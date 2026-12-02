@@ -18,7 +18,7 @@ pub use speed_curve::{SpeedCurveProfile, fit_speed_curve, speed_curve_profile};
 mod playback;
 mod render;
 pub use cover::{CoverImage, audio_file_length, load_project_cover, load_texture_thumbnail};
-pub use media::{MediaInspection, ResourceAudioClip, inspect_media};
+pub use media::{MediaInspection, ResourceAudioClip, ResourceAudioFrame, inspect_media};
 mod anchors;
 mod assets;
 mod autoplay;
@@ -79,6 +79,7 @@ pub fn suspend_audio() {
 }
 
 pub struct Preview {
+    audition_music: Option<usize>,
     note_audition: Option<note_audition::NoteAudition>,
     speed_curve_horizon: f64,
     extension_effects: extension_effects::ExtensionEffects,

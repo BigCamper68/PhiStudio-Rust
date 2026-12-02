@@ -201,6 +201,10 @@ impl crate::workbench::Workbench {
                     .id_source("audio-guide-controls-scroll")
                     .max_height(ui.available_height().max(80.))
                     .touch_show_y(ui, |ui| {
+                        self.audio_guide
+                            .stems
+                            .controls(ui, &mut self.options.audio_guide.separation);
+                        ui.separator();
                         generate = self.audio_guide.controls(ui, &mut self.options.audio_guide);
                     });
             });

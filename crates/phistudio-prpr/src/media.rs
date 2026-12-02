@@ -1,6 +1,6 @@
 //! Resource inspection decodes on the file worker; playback uses the native mixer.
 use anyhow::{Result, ensure};
-pub use sasa::AudioClip as ResourceAudioClip;
+pub use sasa::{AudioClip as ResourceAudioClip, Frame as ResourceAudioFrame};
 use std::{
     fs::File,
     io::{Cursor, Read},

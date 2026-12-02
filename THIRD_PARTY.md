@@ -39,6 +39,7 @@ licenses remain applicable. This document does not relicense third-party work.
 | egui-miniquad | 0.14.0, vendored with local changes | MIT OR Apache-2.0; both license texts and `PHISTUDIO-PATCH.md` are in `vendor/egui-miniquad` |
 | glam | [bitshifter/glam-rs](https://github.com/bitshifter/glam-rs), 0.30.10 | MIT OR Apache-2.0; shared pure vector/matrix math, matching Macroquad |
 | RustFFT | [ejmahler/RustFFT](https://github.com/ejmahler/RustFFT), 6.4.1 | MIT OR Apache-2.0; MIT notice in `licenses/RustFFT-MIT.txt` |
+| matrixmultiply | [bluss/matrixmultiply](https://github.com/bluss/matrixmultiply), 0.3.11 | MIT OR Apache-2.0, with the MIT notice in `licenses/matrixmultiply-MIT.txt` |
 | sha2 | [RustCrypto/hashes](https://github.com/RustCrypto/hashes), 0.10.9 | MIT OR Apache-2.0; MIT notice in `licenses/sha2-MIT.txt` |
 | fastblur | [fschutt/fastblur](https://github.com/fschutt/fastblur), 0.1.1 | MIT; `licenses/fastblur-LICENSE.txt` |
 | fs2 | [danburkert/fs2-rs](https://github.com/danburkert/fs2-rs), 0.4.3 | MIT OR Apache-2.0; consult the pinned crate source |
@@ -68,6 +69,14 @@ The Gradle wrapper and build tooling use Gradle's Apache-2.0 licensed software.
 Android packages also include the selected NDK's runtime notices for the bundled
 C++ runtime. The Android and iOS packaging scripts include this document, the
 application license, and the retained `licenses` directory.
+
+## Optional audio models
+
+Open-Unmix **UMX** and **UMX-HQ** pretrained checkpoints are by Fabian-Robert
+Stöter and Antoine Liutkus, published under the MIT license. PhiStudio downloads
+unmodified files on demand from the [UMX record](https://zenodo.org/records/3340804)
+and the [UMX-HQ record](https://zenodo.org/records/3267291). Its own CPU runtime
+uses the checkpoint tensors as described in [Audio stems](docs/AUDIO-STEMS.md).
 
 ## Fonts
 

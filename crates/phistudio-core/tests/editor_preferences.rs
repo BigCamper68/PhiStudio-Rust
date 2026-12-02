@@ -47,6 +47,7 @@ fn preferences_round_trip_layout_and_audio_without_touching_project_or_recovery(
                 sensitivity: 0.7,
                 min_gap_ms: 45,
                 band: 2,
+                separation: phistudio_core::StemSeparation::FourStems,
             },
             ..Default::default()
         },

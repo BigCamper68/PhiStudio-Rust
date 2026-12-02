@@ -47,6 +47,13 @@ opt-level = 2
 [profile.dev.package.wasmi_core]
 opt-level = 2
 
+# Keep local stem inference practical in development and debug Android builds.
+[profile.dev.package.phistudio-audio]
+opt-level = 2
+
+[profile.dev.package.matrixmultiply]
+opt-level = 2
+
 [profile.release]
 opt-level = 2
 lto = "thin"

@@ -6,6 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+matrixmultiply = "=0.3.11"
 rustfft = "=6.4.1"
 sha2 = "0.10"
 tempfile.workspace = true

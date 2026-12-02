@@ -399,11 +399,11 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             app.error = Some(format!("Could not update field Preview: {error}"));
         }
         app.audio_guide.generation_requested = app.audio_notes.show;
-        app.audio_guide.update(
+        app.audio_guide.update_preview(
+            &mut preview,
             app.session,
             app.asset_revision,
             app.project_options.music.as_deref(),
-            preview.analysis_music(),
             &app.options.audio_guide,
         );
         app.transport.music_duration = preview.music_duration();

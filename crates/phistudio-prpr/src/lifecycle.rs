@@ -53,6 +53,7 @@ impl Preview {
         let mut noise_fields = noise_fields::NoiseFields::default();
         noise_fields.load(document).await?;
         let mut preview = Self {
+            audition_music: None,
             speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
             extension_effects: Default::default(),
             noise_fields,
@@ -219,6 +220,7 @@ impl Preview {
         self.music_offset = options.music_offset_seconds(document);
         let key = (root.map(Path::to_owned), options.music.clone());
         if self.music_key.as_ref() != Some(&key) {
+            self.audition_music = None;
             self.music_warning = None;
             let mut music = None;
             if let Some(path) = &key.1 {

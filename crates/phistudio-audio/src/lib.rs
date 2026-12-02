@@ -1,8 +1,9 @@
-//! Offline, deterministic audio guides. No chart edits, playback or model runtime.
+//! Offline audio analysis and music source separation.
 pub mod cache;
 mod onset;
 mod spectrum;
 mod statistics;
+pub mod stems;
 mod waveform;
 use std::sync::{
     Arc,

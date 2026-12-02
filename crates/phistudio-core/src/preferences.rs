@@ -288,7 +288,17 @@ impl NumericDragOptions {
     }
 }
 
-/// Passive visual guides only: never serialized into authored chart documents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StemSeparation {
+    Vocals,
+    FourStems,
+    #[default]
+    #[serde(other)]
+    Off,
+}
+
+/// Local audio guide preferences, independent of authored chart documents.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioGuideOptions {
@@ -299,6 +309,7 @@ pub struct AudioGuideOptions {
     pub sensitivity: f32,
     pub min_gap_ms: u32,
     pub band: usize,
+    pub separation: StemSeparation,
 }
 impl Default for AudioGuideOptions {
     fn default() -> Self {
@@ -310,6 +321,7 @@ impl Default for AudioGuideOptions {
             sensitivity: 0.5,
             min_gap_ms: 30,
             band: 0,
+            separation: StemSeparation::Off,
         }
     }
 }

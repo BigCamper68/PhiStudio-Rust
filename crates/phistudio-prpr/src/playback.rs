@@ -6,6 +6,29 @@ impl Preview {
     pub fn analysis_music(&self) -> Option<crate::ResourceAudioClip> {
         self.music_length.map(|_| self.resource.music.clone())
     }
+
+    /// Audition a stem on the editor transport using the original chart clock.
+    pub fn audition_music(&mut self, stem: Option<&crate::ResourceAudioClip>) -> Result<()> {
+        let key = stem.map(|clip| clip.frames().as_ptr() as usize);
+        if !self.audio_available || self.audition_music == key {
+            return Ok(());
+        }
+        let original = self.analysis_music();
+        if let (Some(stem), Some(original)) = (stem, &original) {
+            anyhow::ensure!(
+                (stem.length() - original.length()).abs() <= 1. / f64::from(stem.sample_rate()),
+                "Stem length does not match the current music"
+            );
+        }
+        let selected = stem.cloned().or_else(|| original.clone());
+        if let Err(error) = self.transport.set_music(&mut self.resource.audio, selected) {
+            self.audition_music = None;
+            let _ = self.transport.set_music(&mut self.resource.audio, original);
+            return Err(error);
+        }
+        self.audition_music = key;
+        Ok(())
+    }
     pub fn set_playback(&mut self, seconds: f64, playing: bool, seek: bool) -> Result<()> {
         let seek = seek || (!self.transport.playing() && seconds != self.last_time);
         self.needs_seek |= seek;
@@ -80,6 +103,7 @@ impl Preview {
             "chart_seconds": self.last_time, "playing": self.transport.playing(),
             "sound_delays_ms": [self.editor_options.hitsound_delay_ms, self.editor_options.drag_delay_ms],
             "audio_available": self.audio_available, "track_length": self.resource.track_length,
+            "stem_audition": self.audition_music.is_some(),
             "offset_seconds": self.music_offset, "combo": self.judge.combo(),
             "score": self.judge.score(), "counts": self.judge.counts(),
             "judged": judged, "holding": holding, "fake": fake,

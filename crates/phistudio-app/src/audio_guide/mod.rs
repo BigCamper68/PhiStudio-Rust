@@ -2,9 +2,10 @@
 mod controls;
 mod paint;
 mod plugin;
+mod separation;
 mod worker;
 use phistudio_audio::{Analysis, Control, Onset, Selection, Waveform};
-use phistudio_prpr::ResourceAudioClip;
+use phistudio_prpr::{Preview, ResourceAudioClip};
 use std::{path::PathBuf, sync::Arc};
 use worker::{Command, Message, Source, Worker};
 
@@ -50,6 +51,7 @@ pub(crate) struct Guide {
     full_data: bool,
     want_attacks: bool,
     cache_root: Option<PathBuf>,
+    stems: separation::Separation,
 }
 impl Guide {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -57,9 +59,11 @@ impl Guide {
         serde_json::json!({"ready":matches!(self.status,Status::Ready)&&self.full_data,"working":self.working,
             "cached":self.cached,"epoch":self.epoch,"markers":self.markers.iter().map(|m|
                 serde_json::json!({"seconds":m.seconds,"strength":m.strength,"band":m.band})).collect::<Vec<_>>(),
-            "waveform_bytes":self.waveform.as_ref().map(|w|w.memory_bytes())})
+            "waveform_bytes":self.waveform.as_ref().map(|w|w.memory_bytes()),
+            "stem_separation":self.stems.report()})
     }
     pub fn clear_project(&mut self) {
+        self.stems.clear();
         self.show = false;
         self.generation_requested = false;
         self.plugin_requested = false;
@@ -80,7 +84,30 @@ impl Guide {
         self.status = Status::NoMusic;
     }
     pub fn set_cache_root(&mut self, root: Option<PathBuf>) {
+        let model_root = root.clone();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let model_root = model_root.or_else(|| crate::runtime::desktop_workspace().ok());
+        self.stems.set_root(model_root);
         self.cache_root = root;
+    }
+
+    pub fn update_preview(
+        &mut self,
+        preview: &mut Preview,
+        session: u64,
+        assets: u64,
+        music_name: Option<&str>,
+        options: &phistudio_core::AudioGuideOptions,
+    ) {
+        let music = preview.analysis_music();
+        let mut stem = self
+            .stems
+            .update(session, assets, music.as_ref(), options.separation);
+        if let Err(error) = preview.audition_music(stem.as_ref()) {
+            self.stems.audition_error(error);
+            stem = None;
+        }
+        self.update(session, assets, music_name, stem.or(music), options);
     }
     pub fn current(&self, session: u64, assets: u64, music: Option<&str>) -> bool {
         self.key

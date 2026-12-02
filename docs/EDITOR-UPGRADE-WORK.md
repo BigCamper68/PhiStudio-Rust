@@ -35,7 +35,7 @@ upstream source is studied as a behavior reference, not copied or bundled.
   retain version information in About.
 - [x] Settings: application-wide fullscreen on Android, including use of the
   display-cutout area, safe keyboard/system-inset handling and persistence.
-- [ ] LAST: advanced audio guidance and stem separation, with real optional ML
+- [x] LAST: advanced audio guidance and stem separation, with real optional ML
   model support, lightweight/heavier choices and disable controls, source/stem
   audition and waveform/onset guidance, bounded background jobs, cancellation,
   model lifecycle/download validation and useful mobile UX.
@@ -248,8 +248,8 @@ New-note defaults validation:
   idempotent repeated generation and reused FFT (`audio-notes-225`).
   Physical Android/APK verification remains pending.
 
-Remaining work is the full custom easing workspace and, last, advanced stem/ML
-audio guidance. The overall user goal remains active.
+At this checkpoint, the custom easing workspace and advanced stem/ML audio
+guidance were the two remaining items.
 
 Custom easing now has authoritative logical event bindings and native renderer/
 export projection. Curves remain one event through property/time/BPM edits and
@@ -282,4 +282,12 @@ Both inspectors passed portrait and landscape touch probes. Compact playback
 keys allow the original parser to load the 640-curve fixture within the native
 preview budget. Dense and mixed fixtures pass the ordinary app smoke, and all
 five curve workspaces pass Miniquad touch probes at 360×780 logical points in
-all seven locales. The final stem/ML audio work remains open.
+all seven locales.
+
+The final audio stage adds optional Open-Unmix CPU inference, one trusted
+checkpoint for vocals/accompaniment or four UMX-HQ checkpoints for vocals,
+drums, bass and other instruments. The app downloads and verifies models on
+request, reuses them offline, and separates into bounded temporary streams.
+Switching sources updates native audition, waveform and attack markers without
+changing the chart. The project and request guards discard outdated responses.
+See [Audio stems](AUDIO-STEMS.md) for user controls, provenance and validation.
