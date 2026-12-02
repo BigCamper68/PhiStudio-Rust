@@ -75,10 +75,7 @@ impl Workbench {
                 return false;
             }
         }
-        if self.shaders.code != self.shaders.code_original && !self.save_shader_code() {
-            return false;
-        }
-        true
+        self.shaders.code == self.shaders.code_original || self.save_shader_code()
     }
 
     pub(crate) fn select_shader(&mut self, index: usize) {
