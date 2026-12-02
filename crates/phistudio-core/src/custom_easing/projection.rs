@@ -6,6 +6,13 @@ use super::{
 use crate::{Beat, EventType, LineEvent, StoryEvent, StoryKind, TempoMap};
 use serde_json::Value;
 
+/// Renderer adapters may keep a binding if they can install its native tween.
+#[derive(Clone, Copy)]
+pub enum TrackOwner {
+    Line(EventType),
+    Story(StoryKind),
+}
+
 pub fn has_bindings(root: &Value) -> bool {
     root["judgeLineList"]
         .as_array()
@@ -42,6 +49,16 @@ pub fn expand(
     recipes: bool,
     canceled: impl Fn() -> bool,
 ) -> Result<(), ChartError> {
+    expand_except(root, tempo, recipes, canceled, |_, _, _| false)
+}
+
+pub(crate) fn expand_except(
+    root: &mut Value,
+    tempo: &TempoMap,
+    recipes: bool,
+    canceled: impl Fn() -> bool,
+    mut keep: impl FnMut(TrackOwner, usize, &Value) -> bool,
+) -> Result<(), ChartError> {
     let bpm = root["BPMList"].clone();
     let Some(lines) = root.get_mut("judgeLineList").and_then(Value::as_array_mut) else {
         return Ok(());
@@ -52,9 +69,12 @@ pub fn expand(
             for layer in layers {
                 for kind in EventType::ALL {
                     if let Some(track) = layer.get_mut(kind.key()).and_then(Value::as_array_mut) {
-                        projection.expand_track(track, kind, |raw, next| {
-                            super::bake::bake_bound(raw, kind, tempo, next, &canceled)
-                        })?;
+                        projection.expand_filtered_track(
+                            track,
+                            kind,
+                            |index, raw| keep(TrackOwner::Line(kind), index, raw),
+                            |raw, next| super::bake::bake_bound(raw, kind, tempo, next, &canceled),
+                        )?;
                     }
                 }
             }
@@ -62,9 +82,12 @@ pub fn expand(
         if let Some(extended) = line.get_mut("extended") {
             for kind in StoryKind::ALL {
                 if let Some(track) = extended.get_mut(kind.key()).and_then(Value::as_array_mut) {
-                    projection.expand_track(track, ("story", kind), |raw, next| {
-                        super::typed::story(raw, kind, tempo, next, &canceled)
-                    })?;
+                    projection.expand_filtered_track(
+                        track,
+                        ("story", kind),
+                        |index, raw| keep(TrackOwner::Story(kind), index, raw),
+                        |raw, next| super::typed::story(raw, kind, tempo, next, &canceled),
+                    )?;
                 }
             }
         }
@@ -94,6 +117,16 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
         owner: impl Serialize + Copy,
         compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
     ) -> Result<(), ChartError> {
+        self.expand_filtered_track(track, owner, |_, _| false, compile)
+    }
+
+    fn expand_filtered_track(
+        &mut self,
+        track: &mut Vec<Value>,
+        owner: impl Serialize + Copy,
+        mut keep: impl FnMut(usize, &Value) -> bool,
+        compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
+    ) -> Result<(), ChartError> {
         if !track.iter().any(bound) {
             return Ok(());
         }
@@ -103,7 +136,7 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
             if (self.canceled)() {
                 return Err(invalid("Custom easing preparation canceled"));
             }
-            if !bound(&raw) {
+            if !bound(&raw) || keep(index, &raw) {
                 track.push(raw);
                 continue;
             }

@@ -28,13 +28,10 @@ impl Preview {
         prpr_l10n::set_prefered_locale(Some("en-US".parse()?));
         let mut fs = assets::ChartAssets::new(asset_root)?;
         let (extra, shader_warning, shader_key) = effects::load(document, asset_root).await;
-        let mut chart = prpr::parse::parse_rpe(
-            &compatibility::render_source(document)?,
-            &mut fs,
-            extra,
-            options.use_rpe_170_speed,
-        )
-        .await?;
+        let (source_json, curves) = compatibility::prepare_playback(document)?;
+        let mut chart =
+            prpr::parse::parse_rpe(&source_json, &mut fs, extra, options.use_rpe_170_speed).await?;
+        curves.install(&mut chart)?;
         compatibility::apply(document, &mut chart);
         let source_ids = picking::source_map(document, &chart);
         let anchors = anchors::Anchors::install(document, &mut chart);
@@ -115,13 +112,15 @@ impl Preview {
         options: &ProjectOptions,
     ) -> Result<()> {
         let mut fs = assets::ChartAssets::new(asset_root)?;
+        let (source, curves) = compatibility::prepare_playback(document)?;
         let mut chart = prpr::parse::parse_rpe(
-            &compatibility::render_source(document)?,
+            &source,
             &mut fs,
             prpr::core::ChartExtra::default(),
             options.use_rpe_170_speed,
         )
         .await?;
+        curves.install(&mut chart)?;
         self.noise_fields.load(document).await?;
         // Keep the last valid chart if parsing fails, and let the UI report it.
         compatibility::apply(document, &mut chart);

@@ -1,11 +1,33 @@
 //! Package/conversion provenance is applied as data to the original prpr model.
 //! Anim, keyframe interpolation, note evaluation and rendering remain upstream.
+use crate::native_curves::{self, NativeCurves};
 use anyhow::Result;
 use phistudio_core::{AttachedUi, ChartDocument, pec_height_signature, rotation_inheritance};
 use prpr::core::{AnimFloat, Chart, JudgeLineCache, Keyframe, NoteKind};
+use serde_json::Value;
 
+#[cfg(test)]
 pub(crate) fn render_source(document: &ChartDocument) -> Result<String> {
-    let mut value = document.render_value()?;
+    encode_playback(document.render_value()?)
+}
+
+pub(crate) fn prepare_playback(document: &ChartDocument) -> Result<(String, NativeCurves)> {
+    let pec_alpha = document.as_json()["META"]["phiPecAlphaExtension"].as_bool() == Some(true);
+    let mut has_native_curves = false;
+    let mut value = document.render_value_with_tweens(|owner, row, raw| {
+        let keep = native_curves::keep(owner, row, raw, pec_alpha);
+        has_native_curves |= keep;
+        keep
+    })?;
+    let curves = if has_native_curves {
+        NativeCurves::take(&mut value, document.tempo())?
+    } else {
+        NativeCurves::default()
+    };
+    Ok((encode_playback(value)?, curves))
+}
+
+fn encode_playback(mut value: Value) -> Result<String> {
     // The unchanged RPE deserializer requires an i32 JSON token. Old editor
     // files used floats even for 150.0. Fractional precision is restored below
     // on the native Chart; only this parser copy uses whole milliseconds.

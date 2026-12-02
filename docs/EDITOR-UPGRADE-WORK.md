@@ -12,7 +12,7 @@ upstream source is studied as a behavior reference, not copied or bundled.
   horizontal panning, draggable white playhead preserving playback intent,
   adjustable range, reset/fit/snapping/easing/history access, larger vertical
   plotting area and a top-bar loop toggle that plays only the chosen range.
-- [ ] Custom easing workspace replacing the simple Bezier controls: editable
+- [x] Custom easing workspace replacing the simple Bezier controls: editable
   multi-point curves/handles, segment modes, reusable named templates and
   import/export, correct native preview/storage and coherent Undo/Redo.
 - [x] Note Tracing in the Motion Generator tool menu (user clarification):
@@ -278,6 +278,8 @@ preserves typed values and directional playback through reverse time, with
 Unicode prefix and numeric text transitions verified in native prpr. Shader
 uniforms preserve float, vec2 and RGBA values on the independent FX clock.
 Package exports use ordinary RPE tracks and an `extra.json` shader sidecar.
-Both inspectors passed portrait and landscape touch probes. Dense nonlinear
-playback projection remains the last custom easing performance item before
-the final stem/ML audio work.
+Both inspectors passed portrait and landscape touch probes. Compact playback
+keys allow the original parser to load the 640-curve fixture within the native
+preview budget. Dense and mixed fixtures pass the ordinary app smoke, and all
+five curve workspaces pass Miniquad touch probes at 360×780 logical points in
+all seven locales. The final stem/ML audio work remains open.

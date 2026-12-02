@@ -1,9 +1,8 @@
 # Custom easing implementation record
 
-Status: in progress. The graph workspace and persistent template library are
-connected to individual and selected normal line events, Storyboard events,
-interpolated Noise Field keyframes and shader uniforms. Large nonlinear projects
-need further playback performance work.
+The graph workspace and persistent template library are connected to individual
+and selected normal line events, Storyboard events, interpolated Noise Field
+keyframes and shader uniforms. Eligible curves use compact native playback keys.
 
 ## Implemented data and playback integration
 
@@ -37,13 +36,21 @@ hold focused source records, reject changed revisions/inputs and apply as one
 Undo transaction. Their native preview fragments are separate from authored
 records. The caller must also guard project session and request ownership.
 
-Only renderer/export copies expand curves into ordinary linear RPE intervals.
+Portable export and special-case playback use ordinary linear RPE intervals.
 The control hull bounds geometric approximation by 0.001 event-value units
 before native floating-point/time rounding. This avoids aliasing in the original
 parser's quantized Bezier cache and retains excursions between equal values.
-Hold boundaries use instantaneous native value keys in the projection; logical
-authoring events keep positive duration. Their endpoint times do not extend
-prpr's terminal clock or change unrelated line playback.
+Hold boundaries use instantaneous native value keys in the projection. Logical
+authoring events keep positive duration and retain prpr's terminal clock.
+
+In both initial load and chart replacement, the preview adapter passes eligible
+continuous line and Storyboard events to the original parser as single rows. It
+attaches the existing normalized geometry to each row's outgoing native tween
+after verifying its time keys and animation layer. The native engine continues
+to interpolate values and own timing. Playback preserves the portable path for
+Hold, cropped or reversed curves, clamped RGB channels, speed and GIF tracks,
+PEC alpha and leading numeric rows that prpr extrapolates before their start.
+The editable document and portable export retain their existing formats.
 
 Package export also projects secondary RPE chart resources. Opaque JSON resource
 bytes and source files remain unchanged. Exported groups carry complete source
@@ -269,12 +276,28 @@ with a 28.1 MB render copy. The same movement fixture at 640 events reaches
 the 200,000-interval chart cap. These measurements exclude native parsing and
 capture a remaining performance limit for dense nonlinear charts.
 
-## Remaining integration gates
+## Compact native playback validation
 
-- Reduce playback copy generation for larger nonlinear charts while retaining
-  portable export, curve precision, and original native clock semantics.
-- Verify the final renderer path with the dense fixture and the normal
-  application. Physical Android testing remains separate from simulated input.
+The 640-event movement fixture now prepares a 135,210-byte parser copy and
+loads through the original parser and native tween installation in about 47 ms
+on the ARM debug host. The measurement excludes editor startup and graphics.
+Comparisons sample multiple layers, tempo changes, right-continuous Hold and
+reversed fallbacks, pre-start values, both native speed clocks, and typed text,
+scale, incline and RGB.
+
+The ordinary app smoke imports the dense chart and a mixed chart with 160
+movement, 96 RGB and 96 text curves. Both render, replace the native chart after
+an edit and Undo/Redo, and Save/reopen with exactly the original event tracks.
+The two-session curve workspace and template smoke passes again. Logs and
+screenshots are in `artifacts/checks/custom-easing-compact`. The template,
+batch, Storyboard, shader and Noise Field Miniquad touch probes pass at
+360×780 logical points in all seven locales. Portable projection still has its
+200,000-interval chart cap. Physical Android testing remains separate from
+simulated input.
+
+Workspace validation passed with 881 tests passing and 26 ignored, alongside
+all-target Clippy, desktop builds, Android arm64 library check, formatting and
+native source/resource provenance checks.
 
 The behavior reference remains the pinned rpe-next tree in
 `EDITOR-UPGRADE-WORK.md`. No upstream implementation or assets are copied.

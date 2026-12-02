@@ -26,6 +26,7 @@ mod background;
 mod compatibility;
 mod curve;
 mod custom_easing;
+mod native_curves;
 pub use custom_easing::{editable_easing, editable_native_easing};
 mod editor_audio;
 mod interface_audio;

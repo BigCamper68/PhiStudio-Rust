@@ -413,11 +413,25 @@ impl ChartDocument {
         Ok(serde_json::to_string(&self.render_value()?)?)
     }
     pub fn render_value(&self) -> Result<Value, ChartError> {
+        self.render_value_with_tweens(|_, _, _| false)
+    }
+
+    /// Keep a track row's binding only when the caller will install its native tween.
+    pub fn render_value_with_tweens(
+        &self,
+        keep: impl FnMut(crate::custom_easing::projection::TrackOwner, usize, &Value) -> bool,
+    ) -> Result<Value, ChartError> {
         let mut root = self.root.clone();
         root["BPMList"].as_array_mut().unwrap().sort_by_key(|x| {
             serde_json::from_value::<Beat>(x["startTime"].clone()).expect("validated tempo")
         });
-        crate::custom_easing::projection::expand(&mut root, &self.tempo, false, || false)?;
+        crate::custom_easing::projection::expand_except(
+            &mut root,
+            &self.tempo,
+            false,
+            || false,
+            keep,
+        )?;
         Ok(root)
     }
 }
