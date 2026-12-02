@@ -255,8 +255,8 @@ Custom easing now has authoritative logical event bindings and native renderer/
 export projection. Curves remain one event through property/time/BPM edits and
 X/Y timing links; cropped/reversed mappings, package reimport and native jump/
 clock semantics are covered. The inspector identifies custom curves and supports
-explicit standard-easing replacement. This is still not the finished workspace:
-batch workflows and additional owner contexts remain. The normal
+explicit standard-easing replacement. Additional animation owners remain.
+The normal
 event inspector now opens the node/handle workspace with local history,
 pan/pinch navigation and worker-validated inspector drafts. Its Miniquad touch
 and two-session main-application acceptance pass; see `CUSTOM-EASING-WORK.md`
@@ -265,3 +265,10 @@ template library now adds searchable thumbnails, save/rename/replace/delete,
 portable `.rpencurve` import/export and queued private writes that survive project
 switches. Loading a template retains the current event's endpoint values and
 starts a fresh source domain; chart Save and Undo/Redo remain independent.
+
+Event tools and Selection properties now open the same curve editor for a batch
+of ordinary events. One Apply updates the curve of each selected event over its
+own endpoints and interval, and one Undo restores all prior values. The native
+projection indexes time boundaries per track. The batch workspace tests and
+touch validation are recorded in `CUSTOM-EASING-WORK.md`. Storyboard and
+other animation owners remain before the final stem/ML audio work.

@@ -1,9 +1,9 @@
 //! Only playback/export copies expand logical events into portable RPE intervals.
 use super::{
-    authoring::{Recipe, signature},
+    authoring::{Recipe, StartIndex, signature},
     *,
 };
-use crate::{Beat, EventType, LineEvent, TempoMap};
+use crate::{EventType, LineEvent, TempoMap};
 use serde_json::Value;
 
 pub fn has_bindings(root: &Value) -> bool {
@@ -54,6 +54,7 @@ pub fn expand(
                 {
                     continue;
                 }
+                let starts = StartIndex::new(track, None)?;
                 let original = std::mem::take(track);
                 for (index, raw) in original.iter().enumerate() {
                     if canceled() {
@@ -68,18 +69,7 @@ pub fn expand(
                         .custom_easing
                         .as_ref()
                         .ok_or_else(|| invalid("Invalid custom easing event"))?;
-                    let mut next = None;
-                    for (i, other) in original.iter().enumerate() {
-                        if i == index {
-                            continue;
-                        }
-                        if let Some(start) = other.get("startTime") {
-                            let start: Beat = serde_json::from_value(start.clone())?;
-                            if start >= event.end_time {
-                                next = Some(next.map_or(start, |b: Beat| b.min(start)));
-                            }
-                        }
-                    }
+                    let next = starts.at_or_after(event.end_time, index..index + 1);
                     let mut pieces = super::bake::bake_bound(raw, kind, tempo, next, &canceled)?;
                     total += pieces.len();
                     if total > 200_000 {

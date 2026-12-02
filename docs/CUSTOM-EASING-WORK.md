@@ -1,9 +1,8 @@
 # Custom easing implementation record
 
 Status: in progress. The graph workspace and persistent template library are
-connected to normal line-event inspectors. Additional owners and batch workflows
-remain pending; this record does not mark the full custom easing requirement
-complete.
+connected to individual and selected normal line events. Additional animation
+owners remain pending.
 
 ## Implemented data and playback integration
 
@@ -79,7 +78,30 @@ canceling or using the graph does not edit the chart; **Apply event** publishes
 the inspector draft as one normal chart action. Cropped/reversed source domains
 remain attached when editing the root curve. The inspector also permits an
 explicit return to standard easing. Workspace labels cover all seven locales.
-Other owner contexts and batch workflows are still being integrated.
+Other animation owners are still being integrated.
+
+## Selected line events
+
+**Edit easing for selection…** opens the same graph from **Event tools** or
+**Selection properties**, seeded from the lead event. A legacy tool preset with
+Bezier enabled can seed the graph with its saved handles. Standard easing and
+its window are still available in Event tools.
+
+**Apply to selection** prepares one normalized curve on a worker and applies
+it to each selected line event over its current interval and endpoint values.
+The selection, project session, revision and X/Y link mode are checked again
+before applying. X/Y timing remains linked, while easing is applied only to
+the selected axes. Notes in a mixed selection are retained. The whole update
+is one chart Undo, independent of graph Undo and the template library.
+
+Batch capture and playback projection index start beats once per affected
+track to find the native boundary after each custom event. On the local ARM
+debug build, capturing all 800 events in one synthetic track took 18 ms
+compared with 1985 ms at `2227283`. Render copy and JSON encoding went from
+1034 ms to 73 ms and produced the same byte count. A 16,000-event linear batch
+took 390 ms to capture, 2323 ms to prepare, 1134 ms to apply and 1327 ms to
+project and encode. This measures a synthetic linear curve, excludes native
+parsing and makes no claim about large nonlinear curves or production frame time.
 
 ## Shared template library
 
@@ -172,10 +194,18 @@ screenshots were inspected. This includes touch scrolling, file workflows and
 the fixed footer at 240×520 logical points. Logs are retained in
 `artifacts/checks/template-library`. No APK or physical-device run is implied.
 
+The batch checkpoint passes 871 workspace tests (26 explicitly ignored). The
+new cases cover independent endpoints, linked X/Y timing, selection ownership,
+cancellation and exact one-step Undo/Redo. The `curve-batch` Miniquad probe
+opens Event tools, taps the batch editor, inserts a point, applies the curve and
+reloads it in prpr. It passes in all seven locales at 873×393, 582×262 and
+360×780 logical points. The existing template probe and two-session application
+smoke also pass. See `artifacts/checks/custom-easing-batch`.
+
 ## Remaining integration gates
 
-- Connect the workspace to existing batch easing/curve tools and applicable
-  Storyboard/Noise Field and other curve-owner contexts. Retain their explicit
+- Connect the workspace to applicable Storyboard/Noise Field and other
+  curve-owner contexts. Retain their explicit
   scalar/vector/color/text types and ownership.
 - Measure larger curves/projects before adding renderer caches; retain all
   source dependencies and original native clock semantics.

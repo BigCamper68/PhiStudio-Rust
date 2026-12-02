@@ -1,4 +1,5 @@
-//! A local curve draft; chart history remains owned by the calling inspector.
+//! A shared curve workspace for inspector drafts and batch event edits.
+mod batch;
 mod graph;
 mod input;
 pub(crate) mod library;
@@ -11,7 +12,7 @@ mod ui;
 use crate::workbench::Workbench;
 use phistudio_core::{
     Beat, EventId, LineEvent,
-    custom_easing::{Curve, Mode, Snapshot},
+    custom_easing::{Curve, Edit, Mode, Snapshot},
 };
 use std::{
     collections::BTreeSet,
@@ -31,9 +32,25 @@ pub(crate) struct DraftKey {
     pub times: [String; 2],
 }
 struct Request {
-    key: DraftKey,
-    snapshot: Snapshot,
+    owner: Owner,
+    snapshot: Arc<Snapshot>,
     domain: [f64; 2],
+}
+enum Owner {
+    Event(DraftKey),
+    Batch(batch::Key),
+}
+impl Owner {
+    fn stamp(&self) -> (u64, u64) {
+        match self {
+            Self::Event(key) => (key.session, key.revision),
+            Self::Batch(key) => (key.session, key.revision),
+        }
+    }
+}
+enum Prepared {
+    Event(Box<LineEvent>),
+    Batch(Edit),
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tool {
@@ -60,7 +77,7 @@ impl Default for Draft {
 struct Pending {
     serial: u64,
     cancel: Arc<AtomicBool>,
-    receiver: Receiver<Result<LineEvent, String>>,
+    receiver: Receiver<Result<Prepared, String>>,
 }
 impl Drop for Pending {
     fn drop(&mut self) {
@@ -195,10 +212,16 @@ impl State {
         self.library_view = false;
     }
     fn prepare(&mut self) {
+        if self.pending.is_some() {
+            return;
+        }
         self.finish_numeric();
         let Some(request) = &self.request else { return };
         let snapshot = request.snapshot.clone();
-        let kind = request.key.id.kind;
+        let kind = match &request.owner {
+            Owner::Event(key) => Some(key.id.kind),
+            Owner::Batch(_) => None,
+        };
         let curve = self.draft.curve.clone();
         let preserve_domain = self.draft.preserve_domain;
         self.serial = self.serial.wrapping_add(1);
@@ -214,27 +237,36 @@ impl State {
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let active = || canceled.load(Ordering::Relaxed);
+                if active() {
+                    return Err("Custom easing preparation canceled".to_owned());
+                }
+                let snapshot = (*snapshot).clone();
                 let edit = if preserve_domain {
                     snapshot.prepare_preserving_domains(&curve, active)
                 } else {
                     snapshot.prepare(&curve, active)
                 }
                 .map_err(|e| e.to_string())?;
+                let Some(kind) = kind else {
+                    return Ok(Prepared::Batch(edit));
+                };
                 let (_, _, _, raw) = edit
                     .authored_events()
                     .next()
                     .ok_or_else(|| "The curve draft has no source event".to_owned())?;
-                LineEvent::read(kind, raw).map_err(|e| e.to_string())
+                LineEvent::read(kind, raw)
+                    .map(|event| Prepared::Event(Box::new(event)))
+                    .map_err(|e| e.to_string())
             }))
             .unwrap_or_else(|_| Err("Custom easing preparation failed".into()));
             let _ = sender.send(result);
         });
     }
-    fn poll(&mut self) {
-        let Some(pending) = &self.pending else { return };
+    fn poll(&mut self) -> Option<(batch::Key, Edit)> {
+        let pending = self.pending.as_ref()?;
         let result = match pending.receiver.try_recv() {
             Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Empty) => return None,
             Err(mpsc::TryRecvError::Disconnected) => {
                 Err("Custom easing preparation interrupted".into())
             }
@@ -242,17 +274,25 @@ impl State {
         let serial = pending.serial;
         self.pending = None;
         if !self.open || serial != self.serial {
-            return;
+            return None;
         }
         match result {
-            Ok(event) => {
-                if let Some(request) = self.request.take() {
-                    self.completed = Some((request.key, event));
+            Ok(prepared) => {
+                match (self.request.take()?.owner, prepared) {
+                    (Owner::Event(key), Prepared::Event(event)) => {
+                        self.completed = Some((key, *event));
+                    }
+                    (Owner::Batch(key), Prepared::Batch(edit)) => {
+                        self.open = false;
+                        return Some((key, edit));
+                    }
+                    _ => self.error = Some("Custom easing preparation failed".into()),
                 }
                 self.open = false;
             }
             Err(error) => self.error = Some(error),
         }
+        None
     }
     fn finish_numeric(&mut self) {
         if let Some(before) = self.numeric_before.take() {
@@ -280,25 +320,36 @@ impl Workbench {
         })();
         match result {
             Ok((snapshot, curve, domain)) => {
-                self.custom_easing.close();
-                self.curve_templates.confirm = None;
-                self.custom_easing = State {
-                    open: true,
-                    request: Some(Request {
-                        key,
-                        snapshot,
-                        domain,
-                    }),
-                    view: graph::Bounds::fit(&curve),
-                    draft: Draft {
-                        curve,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                self.timeline.cancel_gesture();
+                self.start_custom_easing(Owner::Event(key), snapshot, curve, domain);
             }
             Err(error) => self.error = Some(error.to_string()),
         }
+    }
+
+    fn start_custom_easing(
+        &mut self,
+        owner: Owner,
+        snapshot: Snapshot,
+        curve: Curve,
+        domain: [f64; 2],
+    ) {
+        let preserve_domain = matches!(owner, Owner::Event(_));
+        self.curve_templates.clear_confirmation();
+        self.custom_easing = State {
+            open: true,
+            request: Some(Request {
+                owner,
+                snapshot: Arc::new(snapshot),
+                domain,
+            }),
+            view: graph::Bounds::fit(&curve),
+            draft: Draft {
+                curve,
+                preserve_domain,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        self.timeline.cancel_gesture();
     }
 }

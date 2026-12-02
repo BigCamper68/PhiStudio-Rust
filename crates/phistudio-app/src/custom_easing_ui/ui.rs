@@ -16,24 +16,23 @@ impl Workbench {
             self.custom_easing = state;
             return;
         }
-        if state.request.as_ref().is_none_or(|r| {
-            r.key.session != self.session || r.key.revision != self.editor.revision()
-        }) {
+        let Some(request) = state
+            .request
+            .as_ref()
+            .filter(|r| r.owner.stamp() == (self.session, self.editor.revision()))
+        else {
             state.close();
             self.error = Some("The chart changed. Reopen custom easing before applying".into());
             self.custom_easing = state;
             return;
-        }
-        if blocked || state.input_canceled || ctx.input(|i| !i.raw.has_focus) {
+        };
+        let batch = matches!(&request.owner, Owner::Batch(_));
+        let focused = ctx.input(|i| i.raw.has_focus);
+        if blocked || state.input_canceled || !focused {
             state.cancel_gesture();
         }
-        if blocked || !ctx.input(|i| i.raw.has_focus) {
+        if blocked || !focused {
             state.navigation = Default::default();
-        }
-        state.poll();
-        if !state.open {
-            self.custom_easing = state;
-            return;
         }
         let mut open = true;
         let mut cancel = false;
@@ -136,8 +135,15 @@ impl Workbench {
                 ui.horizontal_wrapped(|ui| {
                     let templates = state.library_view;
                     let usable = !templates || self.curve_templates.can_use();
-                    let button = ui.add_enabled(!blocked && usable && state.pending.is_none() && state.pointer.is_none(), egui::Button::new(tr(if templates { "Use template" } else { "Use curve" })))
-                        .on_hover_text(tr("Use curve updates the inspector draft. Apply the event to save it in the chart."));
+                    let label = if templates { "Use template" } else if batch { "Apply to selection" } else { "Use curve" };
+                    let button = ui.add_enabled(!blocked && usable && state.pending.is_none() && state.pointer.is_none(), egui::Button::new(tr(label)));
+                    let button = if templates {
+                        button
+                    } else if batch {
+                        button.on_hover_text(tr("Apply the curve to the selected events using their current endpoints."))
+                    } else {
+                        button.on_hover_text(tr("Use curve updates the inspector draft. Apply the event to save it in the chart."))
+                    };
                     ctx.data_mut(|d| d.insert_temp(egui::Id::new("custom-easing-use"), button.rect));
                     if button.clicked() {
                         if templates {
@@ -145,7 +151,7 @@ impl Workbench {
                         } else { state.prepare(); }
                     }
                     if !templates && ui.button(tr("Cancel")).clicked() { cancel = true; }
-                    let switch = ui.button(tr(if templates { "Back to curve" } else { "Templates" }));
+                    let switch = ui.add_enabled(state.pending.is_none(), egui::Button::new(tr(if templates { "Back to curve" } else { "Templates" })));
                     ctx.data_mut(|d| d.insert_temp(egui::Id::new("custom-easing-templates"), switch.rect));
                     if switch.clicked() {
                         state.finish_numeric();
@@ -168,7 +174,15 @@ impl Workbench {
         if !open || cancel {
             state.close();
         }
+        let applied = if state.open && !blocked && focused {
+            state.poll()
+        } else {
+            None
+        };
         self.custom_easing = state;
+        if let Some((key, edit)) = applied {
+            self.apply_batch_custom_easing(key, edit);
+        }
         if import {
             self.open_media_picker(crate::media::MediaKind::CurveTemplates);
         }

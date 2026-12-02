@@ -3,6 +3,9 @@ use super::*;
 impl Workbench {
     pub(super) fn event_tools_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(crate::i18n::tr("Event tools")).strong());
+        let curve = self.batch_custom_easing_button(ui, !self.selection().events.is_empty());
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new("batch-custom-easing-open"), curve.rect));
         if ui.button(crate::i18n::tr("Clone events…")).clicked() {
             self.open_clone();
         }
@@ -94,35 +97,16 @@ impl Workbench {
             self.transform_selection(Transform::ReverseTime);
         }
         easing(ui, &mut self.tools.easing);
-        if ui
-            .button(crate::i18n::tr("Apply easing to selection"))
-            .clicked()
-        {
-            self.transform_selection(Transform::Easing(self.tools.easing));
-        }
-        ui.separator();
-        ui.checkbox(
-            &mut self.tools.curve_bezier,
-            crate::i18n::tr("Use Bezier for the selection"),
-        );
         number(ui, "Easing left", &mut self.tools.curve_window[0]);
         number(ui, "Easing right", &mut self.tools.curve_window[1]);
-        if self.tools.curve_bezier {
-            for (i, label) in ["Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"]
-                .into_iter()
-                .enumerate()
-            {
-                number(ui, label, &mut self.tools.curve_points[i]);
-            }
-        }
         if ui
-            .button(crate::i18n::tr("Apply curve / window to selection"))
+            .button(crate::i18n::tr("Apply easing to selection"))
             .clicked()
         {
             self.transform_selection(Transform::Curve {
                 easing: self.tools.easing,
                 window: self.tools.curve_window,
-                bezier: self.tools.curve_bezier.then_some(self.tools.curve_points),
+                bezier: None,
             });
         }
         if ui

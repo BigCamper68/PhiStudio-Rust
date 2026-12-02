@@ -137,6 +137,9 @@ impl Workbench {
             self.tools.show = true;
             self.tools.page = Page::Transform;
         }
+        if !selected.events.is_empty() {
+            self.batch_custom_easing_button(ui, true);
+        }
         ui.small(RichText::new(crate::i18n::tr("Drag a selected object to move the whole selection. Box selects an area; Add toggles objects with a tap.")).color(muted()));
     }
 }

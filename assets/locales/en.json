@@ -78,7 +78,6 @@
   "Apply color": "Apply color",
   "Apply commits one Undo step. Switching effect or workspace also applies valid edits.": "Apply commits one Undo step. Switching effect or workspace also applies valid edits.",
   "Apply curve": "Apply curve",
-  "Apply curve / window to selection": "Apply curve / window to selection",
   "Apply easing to all selected events": "Apply easing to all selected events",
   "Apply easing to selection": "Apply easing to selection",
   "Apply effect": "Apply effect",
@@ -1407,7 +1406,6 @@
   "Use + Keyframe to draw an interval.": "Use + Keyframe to draw an interval.",
   "Use --workspace DIR to enable the project library on desktop": "Use --workspace DIR to enable the project library on desktop",
   "Use 1–20,000 repeated Storyboard objects": "Use 1–20,000 repeated Storyboard objects",
-  "Use Bezier for the selection": "Use Bezier for the selection",
   "Use a GLSL uniform name": "Use a GLSL uniform name",
   "Use a UTF-8 .glsl file up to 1 MiB": "Use a UTF-8 .glsl file up to 1 MiB",
   "Use a branch name of 1–128 bytes": "Use a branch name of 1–128 bytes",
@@ -2310,5 +2308,9 @@
   "Curve templates imported": "Curve templates imported",
   "Choose where to export curve templates": "Choose where to export curve templates",
   "Curve template operation failed": "Curve template operation failed",
-  "Template actions": "Template actions"
+  "Template actions": "Template actions",
+  "Edit easing for selection…": "Edit easing for selection…",
+  "Apply to selection": "Apply to selection",
+  "Apply the curve to the selected events using their current endpoints.": "Apply the curve to the selected events using their current endpoints.",
+  "Apply custom easing": "Apply custom easing"
 }

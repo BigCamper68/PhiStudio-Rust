@@ -78,7 +78,6 @@
   "Apply color": "色を適用",
   "Apply commits one Undo step. Switching effect or workspace also applies valid edits.": "適用は1回の「元に戻す」にまとめられます。効果やワークスペースの切り替え時にも、有効な編集内容を適用します。",
   "Apply curve": "曲線を適用",
-  "Apply curve / window to selection": "曲線 / 範囲を選択対象に適用",
   "Apply easing to all selected events": "選択した全イベントにイージングを適用",
   "Apply easing to selection": "選択対象にイージングを適用",
   "Apply effect": "効果を適用",
@@ -1407,7 +1406,6 @@
   "Use + Keyframe to draw an interval.": "「+ キーフレーム」で区間を描いてください。",
   "Use --workspace DIR to enable the project library on desktop": "PCでは --workspace DIR でプロジェクトライブラリを有効にできます",
   "Use 1–20,000 repeated Storyboard objects": "繰り返す演出オブジェクトを1～20,000個指定してください",
-  "Use Bezier for the selection": "選択対象にBezierを使用",
   "Use a GLSL uniform name": "GLSLのuniform名を指定してください",
   "Use a UTF-8 .glsl file up to 1 MiB": "1 MiB以内のUTF-8形式の.glslファイルを使用してください",
   "Use a branch name of 1–128 bytes": "ブランチ名を1～128バイトで指定してください",
@@ -2310,5 +2308,9 @@
   "Curve templates imported": "カーブテンプレートをインポートしました",
   "Choose where to export curve templates": "カーブテンプレートの保存先を選択してください",
   "Curve template operation failed": "カーブテンプレートの操作に失敗しました",
-  "Template actions": "テンプレートの操作"
+  "Template actions": "テンプレートの操作",
+  "Edit easing for selection…": "選択したイベントのイージングを編集…",
+  "Apply to selection": "選択に適用",
+  "Apply the curve to the selected events using their current endpoints.": "選択したイベントの開始値と終了値を保ったままカーブを適用します。",
+  "Apply custom easing": "カスタムイージングを適用"
 }

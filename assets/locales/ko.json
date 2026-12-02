@@ -78,7 +78,6 @@
   "Apply color": "색상 적용",
   "Apply commits one Undo step. Switching effect or workspace also applies valid edits.": "적용한 변경은 한 번에 실행 취소할 수 있습니다. 효과나 작업 공간을 바꿀 때도 유효한 편집 내용이 적용됩니다.",
   "Apply curve": "곡선 적용",
-  "Apply curve / window to selection": "선택 항목에 곡선 / 구간 적용",
   "Apply easing to all selected events": "선택한 모든 이벤트에 이징 적용",
   "Apply easing to selection": "선택 항목에 이징 적용",
   "Apply effect": "효과 적용",
@@ -1407,7 +1406,6 @@
   "Use + Keyframe to draw an interval.": "+ 키프레임으로 구간을 그리세요.",
   "Use --workspace DIR to enable the project library on desktop": "PC에서는 --workspace DIR로 프로젝트 라이브러리를 활성화할 수 있습니다",
   "Use 1–20,000 repeated Storyboard objects": "반복할 스토리보드 개체를 1~20,000개 지정하세요",
-  "Use Bezier for the selection": "선택 항목에 Bezier 사용",
   "Use a GLSL uniform name": "GLSL uniform 이름을 지정하세요",
   "Use a UTF-8 .glsl file up to 1 MiB": "최대 1 MiB의 UTF-8 .glsl 파일을 사용하세요",
   "Use a branch name of 1–128 bytes": "브랜치 이름은 1–128바이트여야 합니다",
@@ -2310,5 +2308,9 @@
   "Curve templates imported": "곡선 템플릿을 가져왔습니다",
   "Choose where to export curve templates": "곡선 템플릿을 내보낼 위치를 선택하세요",
   "Curve template operation failed": "곡선 템플릿 작업에 실패했습니다",
-  "Template actions": "템플릿 작업"
+  "Template actions": "템플릿 작업",
+  "Edit easing for selection…": "선택한 이벤트의 이징 편집…",
+  "Apply to selection": "선택 항목에 적용",
+  "Apply the curve to the selected events using their current endpoints.": "선택한 이벤트의 시작값과 끝값을 유지하며 곡선을 적용합니다.",
+  "Apply custom easing": "사용자 지정 이징 적용"
 }

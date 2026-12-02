@@ -62,6 +62,109 @@ fn editor() -> (Workbench, DraftKey) {
     (app, key)
 }
 
+fn batch_editor() -> (Workbench, phistudio_core::tools::Selection) {
+    let doc = ChartDocument::empty("Batch curve UI", 120.).unwrap();
+    let mut raw = doc.as_json().clone();
+    let layer = &mut raw["judgeLineList"][0]["eventLayers"][0];
+    layer["moveXEvents"] = serde_json::json!([
+        {"startTime":[0,0,1],"endTime":[1,0,1],"start":10.,"end":50.,"unknown":{"tag":"first"}},
+        {"startTime":[1,0,1],"endTime":[3,0,1],"start":90.,"end":60.,"unknown":{"tag":"second"}}
+    ]);
+    layer["moveYEvents"] = layer["moveXEvents"].clone();
+    let mut app = Workbench::new(ChartDocument::from_value(raw).unwrap(), None);
+    app.options.xy_link = true;
+    let selected = phistudio_core::tools::Selection {
+        notes: Vec::new(),
+        events: (0..2)
+            .map(|index| EventId {
+                line: 0,
+                layer: 0,
+                kind: EventType::MoveX,
+                index,
+            })
+            .collect(),
+    };
+    app.set_selection(selected.clone());
+    (app, selected)
+}
+
+fn finish_batch(app: &mut Workbench) {
+    app.custom_easing.prepare();
+    let ctx = egui::Context::default();
+    for _ in 0..500 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            app.custom_easing_window(ctx)
+        });
+        if !app.custom_easing.open {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!(
+        "Batch curve was not delivered: {:?}",
+        app.custom_easing.error
+    );
+}
+
+#[test]
+fn batch_uses_the_same_curve_with_independent_endpoints_and_one_chart_undo() {
+    let (mut app, selection) = batch_editor();
+    let before = app.editor.document().as_json().clone();
+    app.open_batch_custom_easing();
+    assert!(app.custom_easing.open, "{:?}", app.error);
+    app.custom_easing.insert(0.5);
+    app.custom_easing
+        .edit(app.custom_easing.draft.curve.move_nodes(&[1], 0., 0.3));
+    let curve = app.custom_easing.draft.curve.clone();
+    assert_eq!(app.editor.document().as_json(), &before);
+    finish_batch(&mut app);
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(app.selection(), selection);
+    let doc = app.editor.document();
+    let events = doc.event_values(0, 0, EventType::MoveX).unwrap();
+    for (i, event) in events.iter().enumerate() {
+        let original = &before["judgeLineList"][0]["eventLayers"][0]["moveXEvents"][i];
+        for key in ["startTime", "endTime", "start", "end", "unknown"] {
+            assert_eq!(event[key], original[key]);
+        }
+        let edited = LineEvent::read(EventType::MoveX, event)
+            .unwrap()
+            .custom_easing
+            .unwrap();
+        assert_eq!(edited.curve, curve);
+        assert_eq!(edited.domain, [0., 1.]);
+    }
+    assert_eq!(
+        doc.as_json()["judgeLineList"][0]["eventLayers"][0]["moveYEvents"],
+        before["judgeLineList"][0]["eventLayers"][0]["moveYEvents"]
+    );
+    doc.validate_xy_layer(0, 0).unwrap();
+    let after = doc.as_json().clone();
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &before);
+    assert!(!app.editor.undo());
+    assert!(app.editor.redo());
+    assert_eq!(app.editor.document().as_json(), &after);
+}
+
+#[test]
+fn batch_cancellation_and_changed_selection_do_not_publish() {
+    let (mut app, selected) = batch_editor();
+    let before = app.editor.document().as_json().clone();
+    app.open_batch_custom_easing();
+    app.custom_easing.prepare();
+    app.custom_easing_back();
+    assert!(!app.custom_easing.open);
+    assert!(app.custom_easing.poll().is_none());
+    assert!(!app.editor.is_dirty());
+    app.open_batch_custom_easing();
+    app.select_event(Some(selected.events[1]));
+    finish_batch(&mut app);
+    assert!(app.error.is_some());
+    assert_eq!(app.editor.document().as_json(), &before);
+    assert!(!app.editor.is_dirty());
+}
+
 #[test]
 fn ordered_tap_drag_and_local_history_do_not_mutate_the_chart() {
     let (mut app, key) = editor();

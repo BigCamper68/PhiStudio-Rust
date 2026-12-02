@@ -78,7 +78,6 @@
   "Apply color": "套用顏色",
   "Apply commits one Undo step. Switching effect or workspace also applies valid edits.": "套用會記錄一步復原。切換效果或工作區時也會套用有效修改。",
   "Apply curve": "套用曲線",
-  "Apply curve / window to selection": "將曲線 / 區間套用到選取範圍",
   "Apply easing to all selected events": "將緩動套用到所有選取事件",
   "Apply easing to selection": "將緩動套用到選取範圍",
   "Apply effect": "套用效果",
@@ -1407,7 +1406,6 @@
   "Use + Keyframe to draw an interval.": "使用“+ 關鍵影格”繪製區間。",
   "Use --workspace DIR to enable the project library on desktop": "電腦版可使用 --workspace DIR 啟用專案庫",
   "Use 1–20,000 repeated Storyboard objects": "請使用 1–20,000 個重複的演出物件",
-  "Use Bezier for the selection": "為選取範圍使用Bezier",
   "Use a GLSL uniform name": "請使用 GLSL uniform 名稱",
   "Use a UTF-8 .glsl file up to 1 MiB": "請使用不超過 1 MiB 的 UTF-8 .glsl 檔案",
   "Use a branch name of 1–128 bytes": "請使用 1–128 位元組的分支名稱",
@@ -2310,5 +2308,9 @@
   "Curve templates imported": "曲線範本已匯入",
   "Choose where to export curve templates": "選擇曲線範本的匯出位置",
   "Curve template operation failed": "曲線範本操作失敗",
-  "Template actions": "範本操作"
+  "Template actions": "範本操作",
+  "Edit easing for selection…": "編輯所選事件的緩動…",
+  "Apply to selection": "套用至選取範圍",
+  "Apply the curve to the selected events using their current endpoints.": "保留所選事件的起始值和結束值，並套用此曲線。",
+  "Apply custom easing": "套用自訂緩動"
 }

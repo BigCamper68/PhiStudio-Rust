@@ -78,7 +78,6 @@
   "Apply color": "Aplicar color",
   "Apply commits one Undo step. Switching effect or workspace also applies valid edits.": "Cada aplicación se puede deshacer de una vez. Al cambiar de efecto o espacio de trabajo también se aplican las ediciones válidas.",
   "Apply curve": "Aplicar curva",
-  "Apply curve / window to selection": "Aplicar curva / intervalo a la selección",
   "Apply easing to all selected events": "Aplicar transición a todos los eventos seleccionados",
   "Apply easing to selection": "Aplicar transición a la selección",
   "Apply effect": "Aplicar efecto",
@@ -1407,7 +1406,6 @@
   "Use + Keyframe to draw an interval.": "Use + Fotograma clave para dibujar un intervalo.",
   "Use --workspace DIR to enable the project library on desktop": "Use --workspace DIR para activar la biblioteca de proyectos en escritorio",
   "Use 1–20,000 repeated Storyboard objects": "Use entre 1 y 20000 objetos repetidos del guion gráfico",
-  "Use Bezier for the selection": "Usar Bezier para la selección",
   "Use a GLSL uniform name": "Use un nombre de uniform GLSL",
   "Use a UTF-8 .glsl file up to 1 MiB": "Use un archivo de texto .glsl de hasta 1 MiB en UTF-8",
   "Use a branch name of 1–128 bytes": "Usa un nombre de rama de 1 a 128 bytes",
@@ -2310,5 +2308,9 @@
   "Curve templates imported": "Plantillas de curvas importadas",
   "Choose where to export curve templates": "Elige dónde exportar las plantillas de curvas",
   "Curve template operation failed": "Error en la operación de plantillas de curvas",
-  "Template actions": "Acciones de plantillas"
+  "Template actions": "Acciones de plantillas",
+  "Edit easing for selection…": "Editar la curva de la selección…",
+  "Apply to selection": "Aplicar a la selección",
+  "Apply the curve to the selected events using their current endpoints.": "Aplica la curva a los eventos seleccionados conservando sus valores iniciales y finales.",
+  "Apply custom easing": "Aplicar curva personalizada"
 }

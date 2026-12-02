@@ -25,33 +25,59 @@ pub struct Source {
 }
 impl Source {
     pub fn capture(doc: &ChartDocument, id: EventId) -> Result<Self, ChartError> {
+        TrackSources::new(doc, id)?.capture(id)
+    }
+}
+
+/// One index per source track, even when the selection contains every event.
+struct TrackSources<'a> {
+    track: &'a [Value],
+    bpm: &'a Value,
+    starts: StartIndex,
+    hints: Vec<usize>,
+}
+impl<'a> TrackSources<'a> {
+    fn new(doc: &'a ChartDocument, id: EventId) -> Result<Self, ChartError> {
         if id.layer > 3 {
             return Err(invalid("Only event layers 0–3 are editable"));
         }
         let track = doc.event_values(id.line, id.layer, id.kind)?;
-        let raw = track
-            .get(id.index)
-            .ok_or_else(|| invalid("The easing source event no longer exists"))?;
         if track.len() > tools::MAX_OBJECTS {
             return Err(invalid("The easing source track exceeds 20,000 events"));
         }
+        Ok(Self {
+            track,
+            bpm: &doc.as_json()["BPMList"],
+            starts: StartIndex::new(track, Some(Beat::ZERO))?,
+            hints: track
+                .iter()
+                .enumerate()
+                .filter_map(|(i, raw)| raw.get(RECIPE_KEY).map(|_| i))
+                .collect(),
+        })
+    }
+
+    fn capture(&self, id: EventId) -> Result<Source, ChartError> {
+        let track = self.track;
+        let raw = track
+            .get(id.index)
+            .ok_or_else(|| invalid("The easing source event no longer exists"))?;
         let event = LineEvent::read(id.kind, raw)?;
         if let Some(binding) = &event.custom_easing {
             event.validate(id.kind)?;
-            return Ok(Self {
+            return Ok(Source {
                 id,
                 members: vec![id],
                 raw: raw.clone(),
                 curve: Some(binding.curve.clone()),
-                next_start: next_start(track, id.kind, event.end_time, id.index..id.index + 1)?,
+                next_start: self
+                    .starts
+                    .at_or_after(event.end_time, id.index..id.index + 1),
                 event,
             });
         }
-        let bpm = &doc.as_json()["BPMList"];
-        for (first, value) in track.iter().enumerate().take(id.index + 1) {
-            let Some(recipe) = value.get(RECIPE_KEY) else {
-                continue;
-            };
+        for &first in self.hints.iter().take_while(|i| **i <= id.index) {
+            let recipe = &track[first][RECIPE_KEY];
             // Check the member count before cloning an untrusted recipe body.
             let Some(count) = recipe
                 .get("count")
@@ -80,7 +106,7 @@ impl Source {
                 continue;
             }
             let pieces = &track[first..end];
-            let Ok(signature) = signature(id.kind, &recipe.curve, &recipe.source, bpm, pieces)
+            let Ok(signature) = signature(id.kind, &recipe.curve, &recipe.source, self.bpm, pieces)
             else {
                 continue;
             };
@@ -89,44 +115,54 @@ impl Source {
             }
             let bound = event.end_time;
             let members = (first..end).map(|index| EventId { index, ..id }).collect();
-            return Ok(Self {
+            return Ok(Source {
                 id: EventId { index: first, ..id },
                 members,
                 raw: recipe.source,
                 event,
                 curve: Some(recipe.curve),
-                next_start: next_start(track, id.kind, bound, first..end)?,
+                next_start: self.starts.at_or_after(bound, first..end),
             });
         }
-        let event = LineEvent::read(id.kind, raw)?;
         event.validate(id.kind)?;
         let mut source = raw.clone();
         // Invalid hints are never nested into the next authoring recipe.
         source.as_object_mut().unwrap().shift_remove(RECIPE_KEY);
-        Ok(Self {
+        Ok(Source {
             id,
             members: vec![id],
             raw: source,
             curve: None,
-            next_start: next_start(track, id.kind, event.end_time, id.index..id.index + 1)?,
+            next_start: self
+                .starts
+                .at_or_after(event.end_time, id.index..id.index + 1),
             event,
         })
     }
 }
-fn next_start(
-    track: &[Value],
-    kind: EventType,
-    bound: Beat,
-    excluded: std::ops::Range<usize>,
-) -> Result<Option<Beat>, ChartError> {
-    let mut result = None;
-    for (i, raw) in track.iter().enumerate() {
-        let event = LineEvent::read(kind, raw)?;
-        if !excluded.contains(&i) && event.start_time >= bound {
-            result = Some(result.map_or(event.start_time, |b: Beat| b.min(event.start_time)));
+pub(super) struct StartIndex(Vec<(Beat, usize)>);
+impl StartIndex {
+    pub(super) fn new(track: &[Value], missing: Option<Beat>) -> Result<Self, ChartError> {
+        let mut starts = Vec::with_capacity(track.len());
+        for (i, raw) in track.iter().enumerate() {
+            let beat = raw
+                .get("startTime")
+                .map(Beat::deserialize)
+                .transpose()?
+                .or(missing);
+            if let Some(beat) = beat {
+                starts.push((beat, i));
+            }
         }
+        starts.sort_unstable();
+        Ok(Self(starts))
     }
-    Ok(result)
+    pub(super) fn at_or_after(&self, beat: Beat, excluded: std::ops::Range<usize>) -> Option<Beat> {
+        let first = self.0.partition_point(|(start, _)| *start < beat);
+        self.0[first..]
+            .iter()
+            .find_map(|&(start, i)| (!excluded.contains(&i)).then_some(start))
+    }
 }
 pub(super) fn signature(
     kind: EventType,
@@ -186,12 +222,11 @@ impl Snapshot {
         source.event = LineEvent::read(id.kind, &raw)?;
         source.event.validate(id.kind)?;
         source.curve = source.event.custom_easing.as_ref().map(|b| b.curve.clone());
-        source.next_start = next_start(
+        source.next_start = StartIndex::new(
             doc.event_values(id.line, id.layer, id.kind)?,
-            id.kind,
-            source.event.end_time,
-            id.index..id.index + 1,
-        )?;
+            Some(Beat::ZERO),
+        )?
+        .at_or_after(source.event.end_time, id.index..id.index + 1);
         Ok(snapshot)
     }
     pub fn capture(
@@ -202,29 +237,35 @@ impl Snapshot {
         if ids.is_empty() || ids.len() > tools::MAX_OBJECTS {
             return Err(invalid("Select 1–20,000 events for custom easing"));
         }
+        let ids = ids.iter().copied().collect::<BTreeSet<_>>();
         let mut seen = BTreeSet::new();
         let mut sources = Vec::new();
         let mut expected = Vec::new();
-        for &id in ids {
-            if seen.contains(&(id.line, id.layer, id.kind, id.index)) {
-                continue;
-            }
-            let source = Source::capture(doc, id)?;
-            for member in &source.members {
-                if !seen.insert((member.line, member.layer, member.kind, member.index)) {
-                    return Err(invalid(
-                        "The easing selection contains overlapping curve groups",
-                    ));
+        let mut ids = ids.into_iter().peekable();
+        while let Some(first) = ids.next() {
+            let track = TrackSources::new(doc, first)?;
+            let same_track = |id: &EventId| {
+                (id.line, id.layer, id.kind) == (first.line, first.layer, first.kind)
+            };
+            let mut next = Some(first);
+            while let Some(id) = next {
+                if !seen.contains(&id) {
+                    let source = track.capture(id)?;
+                    for &member in &source.members {
+                        if !seen.insert(member) {
+                            return Err(invalid(
+                                "The easing selection contains overlapping curve groups",
+                            ));
+                        }
+                        expected.push((member, track.track[member.index].clone()));
+                    }
+                    if expected.len() > tools::MAX_OBJECTS {
+                        return Err(invalid("The easing selection exceeds 20,000 events"));
+                    }
+                    sources.push(source);
                 }
-                expected.push((
-                    *member,
-                    doc.event_values(member.line, member.layer, member.kind)?[member.index].clone(),
-                ));
+                next = ids.next_if(same_track);
             }
-            if expected.len() > tools::MAX_OBJECTS {
-                return Err(invalid("The easing selection exceeds 20,000 events"));
-            }
-            sources.push(source);
         }
         Ok(Self {
             sources,

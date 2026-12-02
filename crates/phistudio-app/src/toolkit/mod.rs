@@ -170,6 +170,19 @@ mod tests;
 mod pair_tests;
 
 impl ToolsState {
+    pub(crate) fn legacy_batch_curve(&self) -> Option<LineEvent> {
+        // Tool configurations from earlier versions can seed the graph once.
+        self.curve_bezier.then_some(LineEvent {
+            bezier: 1,
+            bezier_points: self.curve_points,
+            ..Default::default()
+        })
+    }
+
+    pub(crate) fn finish_legacy_batch_curve(&mut self) {
+        self.curve_bezier = false;
+    }
+
     pub(crate) fn sanitize(&mut self) {
         self.easing = self.easing.clamp(1, 29);
         self.parts = self.parts.clamp(1, 20000);

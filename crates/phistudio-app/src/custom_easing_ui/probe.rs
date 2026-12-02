@@ -19,6 +19,7 @@ struct Frame {
     use_curve: Rect,
     add: Rect,
     apply: Rect,
+    batch_open: Rect,
     image: Image,
 }
 async fn frame(
@@ -43,6 +44,7 @@ async fn frame(
         Rect::NOTHING,
     );
     let mut add = Rect::NOTHING;
+    let mut batch_open = Rect::NOTHING;
     gui.run(|ctx, canceled| {
         app.sound_ui(ctx, canceled);
         info.0 = ctx.pixels_per_point();
@@ -59,6 +61,9 @@ async fn frame(
             info.5 = d.get_temp(Id::new("event-apply")).unwrap_or(Rect::NOTHING);
             add = d
                 .get_temp(Id::new(("custom-easing-tool", "Add point")))
+                .unwrap_or(Rect::NOTHING);
+            batch_open = d
+                .get_temp(Id::new("batch-custom-easing-open"))
                 .unwrap_or(Rect::NOTHING);
         });
         if reveal_apply && info.5.is_positive() {
@@ -91,8 +96,121 @@ async fn frame(
         use_curve: info.4,
         add,
         apply: info.5,
+        batch_open,
         image,
     })
+}
+pub(crate) async fn run_batch(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    out: &Path,
+) -> Result<()> {
+    let mut raw = app.editor.document().as_json().clone();
+    raw["judgeLineList"][0]["eventLayers"][0]["moveXEvents"] = serde_json::json!([
+        {"startTime":[0,0,1],"endTime":[4,0,1],"start":10.,"end":100.,"vendor":"first"},
+        {"startTime":[4,0,1],"endTime":[8,0,1],"start":100.,"end":-50.,"vendor":"second"}
+    ]);
+    app.replace_document(ChartDocument::from_value(raw)?, None, None);
+    let selection = phistudio_core::tools::Selection {
+        notes: Vec::new(),
+        events: (0..2)
+            .map(|index| EventId {
+                line: 0,
+                layer: 0,
+                kind: EventType::MoveX,
+                index,
+            })
+            .collect(),
+    };
+    app.set_selection(selection.clone());
+    app.tools.show = true;
+    app.tools.page = crate::toolkit::Page::Events;
+    let original = app.editor.document().as_json().clone();
+    let mut modal = ModalInput::default();
+    let mut f = frame(gui, app, preview, &mut modal, false).await?;
+    for _ in 0..5 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    let scale = f.scale;
+    f.image
+        .export_png(&out.join("batch-entry.png").to_string_lossy());
+    ensure!(
+        f.batch_open.is_positive() && f.screen.contains_rect(f.batch_open),
+        "Batch easing button {:?} is outside viewport {:?}",
+        f.batch_open,
+        f.screen
+    );
+    tap(gui, app, preview, &mut modal, f.batch_open.center(), scale).await?;
+    ensure!(
+        app.custom_easing.open,
+        "Tools did not open the batch curve at {:?}: {:?}",
+        f.batch_open.center(),
+        app.error
+    );
+    for _ in 0..5 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    f = tap(gui, app, preview, &mut modal, f.add.center(), scale).await?;
+    let view = graph::View {
+        rect: f.plot,
+        bounds: app.custom_easing.view,
+    };
+    tap(gui, app, preview, &mut modal, view.point([0.6, 0.6]), scale).await?;
+    let curve = app.custom_easing.draft.curve.clone();
+    ensure!(curve.nodes.len() == 3 && app.editor.document().as_json() == &original);
+    for language in Language::ALL {
+        app.options.language = language;
+        frame(gui, app, preview, &mut modal, false).await?;
+        f = frame(gui, app, preview, &mut modal, false).await?;
+        ensure!(
+            f.screen.expand(2.).contains_rect(f.window) && f.screen.contains_rect(f.use_curve),
+            "Batch graph controls overflow in {}",
+            language.code()
+        );
+    }
+    app.options.language = Language::Russian;
+    frame(gui, app, preview, &mut modal, false).await?;
+    f = frame(gui, app, preview, &mut modal, false).await?;
+    f.image
+        .export_png(&out.join("batch-ru.png").to_string_lossy());
+    tap(gui, app, preview, &mut modal, f.use_curve.center(), scale).await?;
+    for _ in 0..180 {
+        if !app.custom_easing.open {
+            break;
+        }
+        frame(gui, app, preview, &mut modal, false).await?;
+    }
+    ensure!(
+        !app.custom_easing.open && app.error.is_none(),
+        "Batch curve prep/apply failed: {:?} {:?}",
+        app.error,
+        app.custom_easing.error
+    );
+    ensure!(app.selection() == selection);
+    for id in selection.events {
+        let event = app.editor.document().event(id)?;
+        ensure!(
+            event
+                .custom_easing
+                .is_some_and(|binding| binding.curve == curve)
+        );
+    }
+    preview
+        .replace_chart(app.editor.document(), None, &app.project_options)
+        .await?;
+    let edited = app.editor.document().as_json().clone();
+    ensure!(app.editor.undo() && app.editor.document().as_json() == &original);
+    ensure!(!app.editor.undo());
+    ensure!(app.editor.redo() && app.editor.document().as_json() == &edited);
+    std::fs::write(
+        out.join("batch-result.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "pass": true, "event_tools_entry": true, "real_gui_touch": true, "native_load": true,
+            "one_chart_undo": true, "locales": 7, "scale": scale
+        }))?,
+    )?;
+    Ok(())
 }
 fn touch(gui: &mut Gui, phase: TouchPhase, id: u64, pos: Pos2, scale: f32) {
     EventHandler::touch_event(
