@@ -120,6 +120,37 @@ fn raw(body: &str, start: &str) -> Vec<u8> {
 }
 
 #[test]
+fn wasm_dispatch_leaves_a_bounded_allowance_for_allocator_cleanup() {
+    let response = serde_json::to_vec(&Response::default()).unwrap();
+    let payload = ((response.len() as u64) << 32) | 1024;
+    let loop_body = |count| {
+        format!(
+            "i32.const {count} local.set $i (loop $loop local.get $i i32.const 1 i32.sub local.tee $i br_if $loop)"
+        )
+    };
+    let dispatch = loop_body(128);
+    let build = |free: String| {
+        wat::parse_str(format!(r#"(module
+        (memory (export "memory") 1)
+        (data (i32.const 1024) "{}")
+        (func (export "phistudio_api_version") (result i32) i32.const 1)
+        (func (export "phistudio_alloc") (param i32) (result i32) i32.const 8192)
+        (func (export "phistudio_free") (param i32 i32) (local $i i32) {free})
+        (func (export "phistudio_call") (param i32 i32) (result i64) (local $i i32) {dispatch} i64.const {payload}))"#, data(&response))).unwrap()
+    };
+    let mut baseline = WasmPlugin::load(&build(String::new()), WasmLimits::default()).unwrap();
+    baseline.call(&Request::Deactivate).unwrap();
+    let limits = WasmLimits {
+        fuel_per_call: baseline.fuel_consumed(),
+        ..Default::default()
+    };
+    let mut plugin = WasmPlugin::load(&build(loop_body(32)), limits).unwrap();
+    plugin.call(&Request::Deactivate).unwrap();
+    assert!(plugin.fuel_consumed() > limits.fuel_per_call);
+    plugin.call(&Request::Deactivate).unwrap();
+}
+
+#[test]
 fn runaway_callbacks_start_functions_and_memory_growth_are_bounded() {
     let limits = WasmLimits {
         fuel_per_call: 1000,

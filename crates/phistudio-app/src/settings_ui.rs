@@ -2,6 +2,7 @@ use crate::{scroll::TouchCombo as _, workbench::Workbench};
 use phistudio_core::PreviewAspect;
 impl Workbench {
     pub(crate) fn settings_ui(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_os = "ios"))]
         ui.checkbox(
             &mut self.options.fullscreen_app,
             crate::i18n::tr("Fullscreen application"),

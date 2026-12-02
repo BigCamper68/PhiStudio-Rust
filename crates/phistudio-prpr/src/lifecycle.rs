@@ -53,6 +53,7 @@ impl Preview {
         let mut noise_fields = noise_fields::NoiseFields::default();
         noise_fields.load(document).await?;
         let mut preview = Self {
+            movie_disposed: false,
             audition_music: None,
             speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
             extension_effects: Default::default(),
@@ -304,5 +305,12 @@ impl Preview {
             self.audio_warning = Some(format!("Could not pause audio: {error:#}"));
             self.refresh_warning();
         }
+    }
+
+    pub fn reset_project_shaders(&mut self) {
+        self.chart.extra = Default::default();
+        self.shader_key = None;
+        self.shader_warning = None;
+        self.configure_effects();
     }
 }

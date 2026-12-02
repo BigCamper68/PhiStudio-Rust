@@ -168,7 +168,10 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
         assert_eq!(app.shaders.page, ShaderPage::Effect);
         assert!(app.shaders.animation_track().is_none());
         assert!(!app.close_requested);
-        assert!(app.error.is_none());
+        assert!(
+            app.error.is_some(),
+            "Back must preserve the validation error"
+        );
         app.history_step(false);
         app.refresh_shaders();
         assert_eq!(app.editor.document().as_json(), &original);

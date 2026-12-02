@@ -19,6 +19,79 @@ struct Bridge {
 }
 static BRIDGE: OnceLock<Bridge> = OnceLock::new();
 static DOCUMENT_RESULTS: Mutex<Vec<DocumentResult>> = Mutex::new(Vec::new());
+static KEYBOARD_EDITS: Mutex<Vec<KeyboardEdit>> = Mutex::new(Vec::new());
+
+enum KeyboardEdit {
+    Text(String),
+    Delete { before: i32, after: i32 },
+    Submit,
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_rust_MainActivity_queueKeyboardEdit(
+    mut env: JNIEnv,
+    _: JClass,
+    text: JString,
+    before: i32,
+    after: i32,
+) {
+    let edit = if text.is_null() {
+        KeyboardEdit::Delete { before, after }
+    } else {
+        let Ok(value) = env.get_string(&text) else {
+            return;
+        };
+        KeyboardEdit::Text(value.into())
+    };
+    KEYBOARD_EDITS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(edit);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_rust_MainActivity_queueKeyboardSubmit(
+    _: JNIEnv,
+    _: JClass,
+) {
+    KEYBOARD_EDITS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(KeyboardEdit::Submit);
+}
+
+pub(crate) fn drain_keyboard_edits(mut emit: impl FnMut(egui::Event)) {
+    let edits = std::mem::take(&mut *KEYBOARD_EDITS.lock().unwrap_or_else(|e| e.into_inner()));
+    for edit in edits {
+        match edit {
+            KeyboardEdit::Text(text) => {
+                let text: String = text.chars().filter(|ch| !ch.is_control()).collect();
+                if !text.is_empty() {
+                    emit(egui::Event::Text(text));
+                }
+            }
+            KeyboardEdit::Delete { before, after } => {
+                for (key, count) in [(egui::Key::Backspace, before), (egui::Key::Delete, after)] {
+                    for _ in 0..count {
+                        emit_key(key, &mut emit);
+                    }
+                }
+            }
+            KeyboardEdit::Submit => emit_key(egui::Key::Enter, &mut emit),
+        }
+    }
+}
+
+fn emit_key(key: egui::Key, emit: &mut impl FnMut(egui::Event)) {
+    for pressed in [true, false] {
+        emit(egui::Event::Key {
+            key,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+}
 pub(crate) fn with_bridge<T>(
     f: impl FnOnce(&mut JNIEnv<'_>, &JClass<'_>) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {

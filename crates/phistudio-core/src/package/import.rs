@@ -134,16 +134,16 @@ pub(super) fn prepare_workspace(
     let payload = workspace.join("source");
     let manifests = manifest::read(&payload, &files)?;
     let mut hints = HashSet::new();
+    let mut declared_charts = HashSet::new();
     for manifest in &manifests {
-        if manifest.path.parent() != Some(common.as_path()) {
-            continue;
-        }
         if let Some(value) = manifest.get("chart") {
-            hints.insert(
-                manifest
-                    .resolve(value)
-                    .map_err(|_| invalid(format!("Unsafe manifest chart path: {value}")))?,
-            );
+            let path = manifest
+                .resolve(value)
+                .map_err(|_| invalid(format!("Unsafe manifest chart path: {value}")))?;
+            if hints.is_empty() && manifest.path.parent() == Some(common.as_path()) {
+                hints.insert(path.clone());
+            }
+            declared_charts.insert(path);
         }
     }
     fs::create_dir_all(workspace.join("working"))?;
@@ -156,7 +156,9 @@ pub(super) fn prepare_workspace(
         File::open(&full)?
             .take(64 * 1024)
             .read_to_end(&mut prefix)?;
-        if !crate::conversion::looks_like_chart(&prefix) && !(files.len() == 1 && hints.is_empty())
+        if !declared_charts.contains(path)
+            && !crate::conversion::looks_like_chart(&prefix)
+            && !(files.len() == 1 && hints.is_empty())
         {
             continue;
         }

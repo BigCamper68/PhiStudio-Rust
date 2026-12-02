@@ -79,6 +79,7 @@ pub fn suspend_audio() {
 }
 
 pub struct Preview {
+    movie_disposed: bool,
     audition_music: Option<usize>,
     note_audition: Option<note_audition::NoteAudition>,
     speed_curve_horizon: f64,

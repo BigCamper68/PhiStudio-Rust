@@ -208,6 +208,12 @@ mod backend {
         ) -> Result<Self> {
             let log = tempfile::tempfile()?;
             let mut command = Command::new("ffmpeg");
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                command.creation_flags(CREATE_NO_WINDOW);
+            }
             command.args([
                 "-nostdin",
                 "-hide_banner",
@@ -226,7 +232,7 @@ mod backend {
                 "pipe:0",
             ]);
             if let Some(wav) = wav {
-                command.arg("-i").arg(wav);
+                command.arg("-i").arg(std::path::absolute(wav)?);
             }
             command.args([
                 "-map",
@@ -239,8 +245,6 @@ mod backend {
                 "yuv420p",
                 "-b:v",
                 &format!("{}M", s.bitrate_mbps),
-                "-threads",
-                "2",
             ]);
             if wav.is_some() {
                 command.args([
@@ -254,7 +258,7 @@ mod backend {
             }
             command
                 .args(["-t", &p.duration().to_string(), "-movflags", "+faststart"])
-                .arg(path)
+                .arg(std::path::absolute(path)?)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
                 .stderr(Stdio::from(log.try_clone()?));

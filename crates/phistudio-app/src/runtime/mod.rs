@@ -192,6 +192,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     );
     let mut noise_override = None;
     let mut applied_skin: Option<String> = None;
+    #[cfg(not(target_os = "ios"))]
     let mut applied_fullscreen = None;
     let mut frame = 0_u32;
     let mut modal_input = ModalInput::default();
@@ -206,6 +207,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         .transpose()?;
     loop {
         files.update(&mut app);
+        #[cfg(not(target_os = "ios"))]
         if Some(app.options.fullscreen_app) != applied_fullscreen {
             applied_fullscreen = Some(app.options.fullscreen_app);
             macroquad::window::set_fullscreen(app.options.fullscreen_app);
@@ -378,6 +380,9 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         let chart_changed = key != rendered;
         let mut seek = before_ui != app.transport.beat;
         if chart_changed {
+            if key.0 != rendered.0 {
+                preview.reset_project_shaders();
+            }
             if key.0 != rendered.0 || key.3 != rendered.3 {
                 preview.invalidate_resources();
             }

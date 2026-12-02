@@ -333,11 +333,24 @@ pub(crate) fn finish(app: &mut Workbench, gesture: ShaderGesture) {
                 return;
             }
             if d.group.len() > 1 {
-                let values = d
+                let mut values = d
                     .group
                     .iter()
                     .map(|(id, raw)| (id.clone(), selection::shifted(&d, id, raw)))
                     .collect::<Vec<_>>();
+                if d.keyframe.is_none() {
+                    let shifted = d.interval.current[0]
+                        .checked_sub(d.interval.original[0])
+                        .and_then(|delta| {
+                            values.iter_mut().try_for_each(|(_, effect)| {
+                                phistudio_core::shaders::shift_shader_keyframes(effect, delta)
+                            })
+                        });
+                    if let Err(error) = shifted {
+                        app.error = Some(error.to_string());
+                        return;
+                    }
+                }
                 let ids = values.iter().map(|(id, _)| id.clone()).collect();
                 if selection::commit_group(app, values) {
                     app.refresh_shaders();
@@ -371,15 +384,27 @@ pub(crate) fn finish(app: &mut Workbench, gesture: ShaderGesture) {
                         .and_then(|draft| animation_draft(&draft.raw, &name, index));
                 }
             } else {
+                let mut current = d.current;
+                if !d.creating && d.interval.handle.is_none() {
+                    let shifted = d.interval.current[0]
+                        .checked_sub(d.interval.original[0])
+                        .and_then(|delta| {
+                            phistudio_core::shaders::shift_shader_keyframes(&mut current, delta)
+                        });
+                    if let Err(error) = shifted {
+                        app.error = Some(error.to_string());
+                        return;
+                    }
+                }
                 let action = if d.creating {
                     ShaderAction::Insert {
                         index: d.effect,
-                        effect: d.current,
+                        effect: current,
                     }
                 } else {
                     ShaderAction::Update {
                         index: d.effect,
-                        effect: d.current,
+                        effect: current,
                     }
                 };
                 if app.shader_command(action) {

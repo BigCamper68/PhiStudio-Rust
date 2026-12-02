@@ -147,6 +147,18 @@ impl WasmPlugin {
         self.memory
             .read(&self.store, output_ptr as usize, &mut bytes)
             .map_err(|e| e.to_string())?;
+        // The guest owns both buffers. Allow bounded allocator work even if
+        // dispatch used the last of its execution budget.
+        let reserve = self
+            .limits
+            .fuel_per_call
+            .min(65_536)
+            .min(u64::MAX - self.call_budget);
+        let remaining = self.store.get_fuel().map_err(|e| e.to_string())?;
+        self.store
+            .set_fuel(remaining + reserve)
+            .map_err(|e| e.to_string())?;
+        self.call_budget += reserve;
         self.free
             .call(&mut self.store, (output_ptr, output_len))
             .map_err(|e| e.to_string())?;

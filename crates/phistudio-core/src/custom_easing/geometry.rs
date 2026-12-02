@@ -11,12 +11,15 @@ impl Geometry {
     /// Reverse traversal takes the left limit at jumps so animation time
     /// retains the native right-continuous boundary convention.
     pub fn sample_in_direction(&self, x: f64, reversed: bool) -> f64 {
-        if x <= 0. {
+        if x.is_nan() || x <= 0. {
             return 0.;
         }
         if x >= 1. && !reversed {
             return 1.;
         }
+        let Some(last) = self.segments.len().checked_sub(1) else {
+            return x.clamp(0., 1.);
+        };
         let index = self
             .segments
             .partition_point(|s| {
@@ -26,7 +29,7 @@ impl Geometry {
                     s.points[3][0] <= x
                 }
             })
-            .min(self.segments.len() - 1);
+            .min(last);
         let s = &self.segments[index];
         s.point(s.parameter_at(x))[1]
     }

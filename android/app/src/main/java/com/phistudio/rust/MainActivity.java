@@ -65,21 +65,34 @@ class QuadSurface
         return new android.view.inputmethod.BaseInputConnection(this, false) {
             @Override
             public boolean commitText(CharSequence text, int position) {
-                text.toString().codePoints().forEach(QuadNative::surfaceOnCharacter);
+                MainActivity.queueKeyboardEdit(text.toString(), 0, 0);
                 return true;
             }
             @Override
             public boolean deleteSurroundingText(int before, int after) {
-                for (int i = 0; i < before; i++) {
-                    QuadNative.surfaceOnKeyDown(KeyEvent.KEYCODE_DEL);
-                    QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_DEL);
-                }
+                MainActivity.queueKeyboardEdit(null, before, after);
                 return true;
+            }
+            @Override
+            public boolean deleteSurroundingTextInCodePoints(int before, int after) {
+                return deleteSurroundingText(before, after);
             }
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
                 if (isMediaVolumeKey(event.getKeyCode())) {
                     return ((Activity)getContext()).dispatchKeyEvent(event);
+                }
+                if (event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL
+                        || event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        boolean forward = event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL;
+                        MainActivity.queueKeyboardEdit(null, forward ? 0 : 1, forward ? 1 : 0);
+                    }
+                    return true;
+                }
+                if (event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) MainActivity.queueKeyboardSubmit();
+                    return true;
                 }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     QuadNative.surfaceOnKeyDown(event.getKeyCode());
@@ -90,8 +103,7 @@ class QuadSurface
             }
             @Override
             public boolean performEditorAction(int action) {
-                QuadNative.surfaceOnKeyDown(KeyEvent.KEYCODE_ENTER);
-                QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_ENTER);
+                MainActivity.queueKeyboardSubmit();
                 return true;
             }
         };
@@ -242,6 +254,8 @@ public class MainActivity extends Activity {
     private static native void setDisplayDensity(float density);
     private static native void notifySuspended();
     private static native void notifyBackRequested();
+    static native void queueKeyboardEdit(String text, int before, int after);
+    static native void queueKeyboardSubmit();
     static native void documentResult(long token,int status,String path,String name,String error);
 
     public static void videoReset() {
@@ -324,9 +338,9 @@ public class MainActivity extends Activity {
             int[] cutout = new int[4];
             boolean separate = android.os.Build.VERSION.SDK_INT >= 30;
             if (separate) {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                android.graphics.Insets keyboardInsets = insets.getInsets(android.view.WindowInsets.Type.ime());
                 android.graphics.Insets camera = insets.getInsets(android.view.WindowInsets.Type.displayCutout());
-                system = new int[]{bars.left, bars.top, bars.right, bars.bottom};
+                system = new int[]{keyboardInsets.left, keyboardInsets.top, keyboardInsets.right, keyboardInsets.bottom};
                 cutout = new int[]{camera.left, camera.top, camera.right, camera.bottom};
             } else {
                 system = new int[]{insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -343,6 +357,7 @@ public class MainActivity extends Activity {
         });
         if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         setContentView(container);
+        setFullScreen(editorFullscreen);
         container.requestApplyInsets();
 
         QuadNative.activityOnCreate(this);
@@ -364,7 +379,7 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (keyboard != null) keyboard.windowFocusChanged(focused);
-        if (focused && editorFullscreen) setFullScreen(true);
+        if (focused) setFullScreen(editorFullscreen);
     }
 
     @Override
@@ -421,26 +436,28 @@ public class MainActivity extends Activity {
             View decor = getWindow().getDecorView();
             if (android.os.Build.VERSION.SDK_INT >= 28) {
                 LayoutParams attributes = getWindow().getAttributes();
-                attributes.layoutInDisplayCutoutMode = fullscreen
-                    ? (android.os.Build.VERSION.SDK_INT >= 30
-                        ? LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        : LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES)
-                    : LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                attributes.layoutInDisplayCutoutMode = android.os.Build.VERSION.SDK_INT >= 30
+                    ? LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 getWindow().setAttributes(attributes);
+            }
+            int background = android.graphics.Color.rgb(12, 17, 29);
+            getWindow().setNavigationBarColor(background);
+            getWindow().setStatusBarColor(background);
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                getWindow().setNavigationBarContrastEnforced(false);
+                getWindow().setStatusBarContrastEnforced(false);
             }
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 getWindow().setDecorFitsSystemWindows(false);
                 android.view.WindowInsetsController controller = decor.getWindowInsetsController();
                 if (controller != null) {
-                    if (fullscreen) {
-                        controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                        controller.hide(android.view.WindowInsets.Type.systemBars());
-                    } else controller.show(android.view.WindowInsets.Type.systemBars());
+                    controller.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(android.view.WindowInsets.Type.systemBars());
                 }
             } else {
-                decor.setSystemUiVisibility(fullscreen
-                    ? View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    : 0);
+                decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             }
             if (editorContainer != null) editorContainer.requestApplyInsets();
         });

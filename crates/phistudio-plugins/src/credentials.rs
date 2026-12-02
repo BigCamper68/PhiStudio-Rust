@@ -6,8 +6,8 @@ const INDEX_KEY: &str = "phistudio-host-credential-index";
 const MAX_KEYS: usize = 64;
 
 /// A protected index bounds persistent records, including across restarts.
-/// Reserve the slot before writing data: an interrupted write can lose a slot,
-/// but cannot leave an uncounted secret that bypasses the quota.
+/// Reserve the slot before writing data so an interruption cannot create an
+/// uncounted secret. A failed write releases its slot when absence is confirmed.
 pub(crate) struct BoundedCredentialStore {
     inner: Arc<dyn CredentialStore>,
     locks: [Mutex<()>; 16],
@@ -73,14 +73,20 @@ impl CredentialStore for BoundedCredentialStore {
         }
         let _guard = self.owner_lock(plugin)?;
         let mut keys = self.index(plugin)?;
-        if !keys.contains(&secret.key) {
+        let reserved = !keys.contains(&secret.key);
+        if reserved {
             if keys.len() >= MAX_KEYS {
                 return Err("A plugin may store at most 64 credentials".into());
             }
             keys.push(secret.key.clone());
             self.save_index(plugin, &keys)?;
         }
-        self.inner.write(plugin, secret)
+        let result = self.inner.write(plugin, secret);
+        if reserved && result.is_err() && matches!(self.inner.read(plugin, &secret.key), Ok(None)) {
+            keys.pop();
+            let _ = self.save_index(plugin, &keys);
+        }
+        result
     }
     fn remove(&self, plugin: &str, key: &str) -> Result<(), String> {
         validate(plugin, key)?;
@@ -114,7 +120,7 @@ fn validate(plugin: &str, key: &str) -> Result<(), String> {
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 impl CredentialStore for SystemCredentialStore {
     fn supported(&self) -> bool {
-        true
+        keyring::Entry::store_status().is_ok()
     }
     fn read(&self, plugin: &str, key: &str) -> Result<Option<SecretWrite>, String> {
         validate(plugin, key)?;

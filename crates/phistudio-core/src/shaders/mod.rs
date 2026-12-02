@@ -94,6 +94,30 @@ pub enum UniformKind {
     Vec2,
     Color,
 }
+
+/// Move the animation with its owning effect. Edge resizing uses only the
+/// effect's range and does not call this operation.
+pub fn shift_shader_keyframes(effect: &mut Value, delta: Beat) -> Result<(), ChartError> {
+    if delta == Beat::ZERO {
+        return Ok(());
+    }
+    if let Some(vars) = effect.get_mut("vars").and_then(Value::as_object_mut) {
+        for value in vars.values_mut() {
+            if let Some(rows) = value
+                .as_array_mut()
+                .filter(|rows| rows.first().is_some_and(Value::is_object))
+            {
+                for row in rows {
+                    for field in ["startTime", "endTime"] {
+                        let time = Beat::deserialize(&row[field])?.checked_add(delta)?;
+                        row[field] = json!(time);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
 pub fn uniform_type(v: &Value) -> Option<UniformKind> {
     if v.as_f64().is_some_and(|n| (n as f32).is_finite()) {
         Some(UniformKind::Float)

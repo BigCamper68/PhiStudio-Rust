@@ -65,7 +65,6 @@ impl Workbench {
         if !self.flush_shader_draft() {
             self.shaders.key = None;
             self.shaders.animation = None;
-            self.error = None;
             self.status = "Discarded invalid, unapplied shader edits".into();
         }
         self.refresh_shaders();

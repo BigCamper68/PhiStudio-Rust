@@ -1,7 +1,9 @@
 //! Package export is a snapshot: saved projects, source archives and recovery stay untouched.
 use crate::{ChartDocument, ChartError, ProjectOptions};
+#[cfg(any(test, target_os = "android"))]
+use std::fs;
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
@@ -115,11 +117,14 @@ pub fn prepare_project_export_with_plugin_data_checked(
     {
         return Err(invalid("Package has a directory named info.yml"));
     }
-    let mut chart_path = chart
+    let source = chart
         .zip(root.as_deref())
-        .map(|(chart, root)| crate::package::export_chart_path(chart, root))
+        .map(|(chart, root)| crate::package::export_chart_source(chart, root))
         .transpose()?
         .flatten();
+    let mut chart_path = source
+        .as_ref()
+        .and_then(|(path, rpe)| rpe.then(|| path.clone()));
     if chart_path.as_ref().is_none_or(|p| {
         p.extension()
             .is_none_or(|e| !e.eq_ignore_ascii_case("json"))
@@ -148,20 +153,17 @@ pub fn prepare_project_export_with_plugin_data_checked(
         }
         Ok(value.to_owned())
     };
-    let mut manifest = serde_yaml::Mapping::new();
-    if let Some(root) = &root {
-        for name in ["info.yml", "info.yaml"] {
-            let path = root.join(name);
-            if path.is_file() && path.metadata()?.len() <= 1024 * 1024 {
-                if let Ok(serde_yaml::Value::Mapping(value)) =
-                    serde_yaml::from_slice::<serde_yaml::Value>(&fs::read(path)?)
-                {
-                    manifest = value;
-                }
-                break;
-            }
-        }
-    }
+    let mut manifest = root
+        .as_deref()
+        .map(|root| {
+            crate::package::export_manifest(
+                root,
+                &files,
+                source.as_ref().map(|(path, _)| path.as_path()),
+            )
+        })
+        .transpose()?
+        .unwrap_or_default();
     let mut set = |key: &str, value: serde_yaml::Value| {
         manifest.retain(|k, _| k.as_str().is_none_or(|k| !k.eq_ignore_ascii_case(key)));
         manifest.insert(key.into(), value);
@@ -185,9 +187,14 @@ pub fn prepare_project_export_with_plugin_data_checked(
         }
     }
     set("format", "rpe".into());
+    let fractional_offset_ms = document.as_json()["META"]["offset"]
+        .as_f64()
+        .filter(|ms| (i32::MIN as f64..=i32::MAX as f64).contains(ms))
+        .map_or(0., f64::fract);
     set(
         "offset",
-        serde_yaml::to_value(options.manifest_offset_ms as f64 / 1000.).unwrap(),
+        serde_yaml::to_value((options.manifest_offset_ms as f64 + fractional_offset_ms) / 1000.)
+            .unwrap(),
     );
     set(
         "backgroundDim",
@@ -232,6 +239,7 @@ pub fn prepare_project_export_with_plugin_data_checked(
         .sum();
     let (mut noise_chart, noise_resources) =
         crate::noise_fields::export::prepare(document, &files)?;
+    crate::normalize_rpe_fields(&mut noise_chart);
     crate::custom_easing::projection::expand(&mut noise_chart, document.tempo(), true, || {
         !active()
     })?;
@@ -262,7 +270,11 @@ pub fn prepare_project_export_with_plugin_data_checked(
             if sources.contains_key(&path_text(&path)?)
                 || (extra.is_some() && path == Path::new("extra.json"))
                 || path == chart_path
-                || matches!(name.as_str(), "info.yml" | "info.yaml" | "info.txt")
+                || (path.parent() == Some(Path::new(""))
+                    && matches!(
+                        name.as_str(),
+                        "info.yml" | "info.yaml" | "info.txt" | "info.csv"
+                    ))
                 || name.starts_with(".phistudio-")
             {
                 continue;
@@ -406,12 +418,16 @@ fn filtered_chart_resource(
     {
         return Ok(None);
     }
-    let filtered = crate::plugin_data::export_value(&value, policy)?;
+    let (mut filtered, mut changed) = match crate::plugin_data::export_value(&value, policy)? {
+        std::borrow::Cow::Borrowed(_) => (value, false),
+        std::borrow::Cow::Owned(value) => (value, true),
+    };
+    changed |= crate::document::order_rpe_tempos(&mut filtered).unwrap_or(false);
+    changed |= crate::normalize_rpe_fields(&mut filtered);
     let curves = crate::custom_easing::projection::has_bindings(&filtered);
-    if !curves && matches!(filtered, std::borrow::Cow::Borrowed(_)) {
+    if !curves && !changed {
         return Ok(None);
     }
-    let mut filtered = filtered.into_owned();
     if curves {
         let changes = serde_json::from_value(filtered["BPMList"].clone())?;
         let tempo = crate::TempoMap::new(changes)?;

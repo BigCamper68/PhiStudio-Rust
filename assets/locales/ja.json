@@ -2345,5 +2345,9 @@
   "Separation model checksum mismatch": "分離モデルのチェックサムが一致しません",
   "Unexpected model download size": "ダウンロードしたモデルのサイズが一致しません",
   "Stem separation supports music up to 10 minutes": "ステム分離は最大 10 分の楽曲に対応します",
-  "Not enough memory to audition this stem": "このステムの試聴に必要なメモリが不足しています"
+  "Not enough memory to audition this stem": "このステムの試聴に必要なメモリが不足しています",
+  "Problems": "問題",
+  "Problems ({0})": "問題 ({0})",
+  "Copy all": "すべてコピー",
+  "Overlapping shader keyframes on a parameter": "同じシェーダーパラメーターのキーフレームが重なっています"
 }

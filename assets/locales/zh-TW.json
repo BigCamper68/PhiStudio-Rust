@@ -2345,5 +2345,9 @@
   "Separation model checksum mismatch": "分離模型校驗碼不符",
   "Unexpected model download size": "下載的模型大小不符",
   "Stem separation supports music up to 10 minutes": "聲部分離支援最長 10 分鐘的音樂",
-  "Not enough memory to audition this stem": "記憶體不足，無法試聽此聲部"
+  "Not enough memory to audition this stem": "記憶體不足，無法試聽此聲部",
+  "Problems": "問題",
+  "Problems ({0})": "問題（{0}）",
+  "Copy all": "全部複製",
+  "Overlapping shader keyframes on a parameter": "同一著色器參數的關鍵影格重疊"
 }

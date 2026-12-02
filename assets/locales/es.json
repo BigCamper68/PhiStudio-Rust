@@ -2345,5 +2345,9 @@
   "Separation model checksum mismatch": "La suma de verificación del modelo no coincide",
   "Unexpected model download size": "Tamaño inesperado del modelo descargado",
   "Stem separation supports music up to 10 minutes": "La separación admite pistas de hasta 10 minutos",
-  "Not enough memory to audition this stem": "No hay memoria suficiente para escuchar esta pista"
+  "Not enough memory to audition this stem": "No hay memoria suficiente para escuchar esta pista",
+  "Problems": "Problemas",
+  "Problems ({0})": "Problemas ({0})",
+  "Copy all": "Copiar todo",
+  "Overlapping shader keyframes on a parameter": "Los fotogramas de un parámetro se superponen"
 }

@@ -13,7 +13,7 @@ pub use import::{import_project, import_project_checked};
 
 mod metadata;
 use metadata::{described_project, read_description};
-pub(crate) use metadata::{export_chart_path, inspect_workspace, workspace_source_name};
+pub(crate) use metadata::{export_chart_source, inspect_workspace, workspace_source_name};
 pub use metadata::{load_project_options, load_project_options_with_assets};
 mod generation;
 use crate::{
@@ -26,6 +26,7 @@ pub(crate) use generation::{
 use serde::{Deserialize, Serialize};
 #[path = "../package_manifest.rs"]
 mod manifest;
+pub(crate) use manifest::export_manifest;
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},

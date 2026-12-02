@@ -398,6 +398,73 @@ fn redirects_revalidate_origins_and_strip_all_headers_between_servers() {
 }
 
 #[test]
+fn websocket_large_bursts_wait_for_receive_capacity_without_losing_order() {
+    use tokio_tungstenite::tungstenite::{Message, accept};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("ws://{}", listener.local_addr().unwrap());
+    let (sent, complete) = mpsc::channel();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(8)))
+            .unwrap();
+        let mut socket = accept(stream).unwrap();
+        for i in 0..24 {
+            socket.send(Message::Text(i.to_string().into())).unwrap();
+        }
+        sent.send(()).unwrap();
+        assert_eq!(socket.read().unwrap(), Message::Text("done".into()));
+    });
+    let activation = service_call(
+        "open",
+        "websocket",
+        "open",
+        json!({"id":"socket","url":origin}),
+    );
+    let mut f = Fixture::new(vec![origin], Some(activation));
+    success(f.reply("test.network", "open"));
+    complete.recv_timeout(Duration::from_secs(3)).unwrap();
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        f.call(
+            "test.network",
+            "status",
+            "websocket",
+            "status",
+            json!({"id":"socket"}),
+        );
+        let status = success(f.reply("test.network", "status"));
+        assert_eq!(status["state"], "open");
+        if status["queued"] == 16 {
+            break;
+        }
+        assert!(Instant::now() < until, "Queue did not fill: {status}");
+    }
+    for i in 0..24 {
+        f.call(
+            "test.network",
+            "receive",
+            "websocket",
+            "receive",
+            json!({"id":"socket","timeout_ms":2000}),
+        );
+        assert_eq!(
+            success(f.reply("test.network", "receive"))["message"]["text"],
+            i.to_string()
+        );
+    }
+    f.call(
+        "test.network",
+        "send",
+        "websocket",
+        "send",
+        json!({"id":"socket","message":{"kind":"text","text":"done"}}),
+    );
+    success(f.reply("test.network", "send"));
+    server.join().unwrap();
+}
+
+#[test]
 fn websocket_echo_uses_private_async_owned_channels_and_revokes_on_disable() {
     use tokio_tungstenite::tungstenite::{Message, accept};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

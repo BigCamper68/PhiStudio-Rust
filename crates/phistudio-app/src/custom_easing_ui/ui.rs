@@ -256,26 +256,15 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
         .id_source("custom-easing-point-details")
         .max_height(height)
         .touch_show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_id_source("custom-easing-mode")
-                    .selected_text(tr(mode.label()))
-                    .touch_show_ui(ui, |ui| {
-                        for value in Mode::ALL {
-                            ui.selectable_value(&mut mode, value, tr(value.label()));
-                        }
-                    });
-                for (axis, name) in [(0, "X"), (1, "Y")] {
-                    ui.label(name);
-                    changed |= ui
-                        .add_enabled(
-                            !fixed,
-                            crate::numeric::Value::new(&mut point[axis])
-                                .speed(0.002)
-                                .max_decimals(6),
-                        )
-                        .changed();
-                }
-            });
+            egui::ComboBox::from_id_source("custom-easing-mode")
+                .selected_text(tr(mode.label()))
+                .touch_show_ui(ui, |ui| {
+                    for value in Mode::ALL {
+                        ui.selectable_value(&mut mode, value, tr(value.label()));
+                    }
+                });
+            ui.add_space(ui.spacing().item_spacing.y);
+            ui.horizontal_wrapped(|ui| changed |= coordinates(ui, &mut point, !fixed));
             if changed {
                 match next.move_nodes(&state.indices(), point[0] - node.x, point[1] - node.y) {
                     Ok(curve) => next = curve,
@@ -294,16 +283,7 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
                     ui.push_id(label, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr(label));
-                            for (axis, name) in [(0, "X"), (1, "Y")] {
-                                ui.label(name);
-                                edited |= ui
-                                    .add(
-                                        crate::numeric::Value::new(&mut handle[axis])
-                                            .speed(0.002)
-                                            .max_decimals(6),
-                                    )
-                                    .changed();
-                            }
+                            edited |= coordinates(ui, &mut handle, true);
                         });
                     });
                     if edited {
@@ -332,4 +312,22 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
         state.finish_numeric();
         state.set_mode(mode);
     }
+}
+
+fn coordinates(ui: &mut egui::Ui, position: &mut [f64; 2], enabled: bool) -> bool {
+    let mut changed = false;
+    for (name, value) in ["X", "Y"].into_iter().zip(position) {
+        ui.horizontal(|ui| {
+            ui.label(name);
+            changed |= ui
+                .add_enabled(
+                    enabled,
+                    crate::numeric::Value::new(value)
+                        .speed(0.002)
+                        .max_decimals(6),
+                )
+                .changed();
+        });
+    }
+    changed
 }

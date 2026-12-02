@@ -55,6 +55,7 @@ impl Default for TransportState {
 }
 
 pub(crate) struct Windows {
+    pub(crate) problems: bool,
     pub(crate) settings: bool,
     pub(crate) help: bool,
     pub(crate) line_properties: bool,
@@ -68,6 +69,7 @@ pub(crate) struct Windows {
 impl Default for Windows {
     fn default() -> Self {
         Self {
+            problems: false,
             settings: false,
             help: false,
             line_properties: false,

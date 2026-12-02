@@ -2345,5 +2345,9 @@
   "Separation model checksum mismatch": "Контрольная сумма модели не совпадает",
   "Unexpected model download size": "Размер загруженной модели не совпадает",
   "Stem separation supports music up to 10 minutes": "Разделение поддерживает треки до 10 минут",
-  "Not enough memory to audition this stem": "Не хватает памяти для прослушивания стема"
+  "Not enough memory to audition this stem": "Не хватает памяти для прослушивания стема",
+  "Problems": "Проблемы",
+  "Problems ({0})": "Проблемы ({0})",
+  "Copy all": "Скопировать всё",
+  "Overlapping shader keyframes on a parameter": "Ключевые кадры одного параметра шейдера перекрываются"
 }

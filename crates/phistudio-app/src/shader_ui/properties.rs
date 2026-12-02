@@ -43,6 +43,7 @@ impl Workbench {
             return;
         };
         let mut apply = false;
+        let mut paste = false;
         ui.label({
             let __i18n_arg_0 = &(d.index + 1);
             let __i18n_arg_1 = &(d.raw["shader"].as_str().unwrap_or(""));
@@ -85,7 +86,19 @@ impl Workbench {
                 }
             }
             if ui.button(crate::i18n::tr("Copy")).clicked() {
-                self.shaders.clipboard = Some(d.raw.clone());
+                match d
+                    .start
+                    .parse::<Beat>()
+                    .and_then(|start| d.end.parse::<Beat>().map(|end| (start, end)))
+                {
+                    Ok((start, end)) => {
+                        let mut copy = d.raw.clone();
+                        copy["start"] = json!(start);
+                        copy["end"] = json!(end);
+                        self.shaders.clipboard = Some(copy);
+                    }
+                    Err(error) => self.error = Some(error.to_string()),
+                }
             }
             if ui
                 .add_enabled(
@@ -94,15 +107,14 @@ impl Workbench {
                 )
                 .clicked()
             {
-                let index = self.shaders.effects.len();
-                if self.shader_command(ShaderAction::Insert {
-                    index,
-                    effect: self.shaders.clipboard.clone().unwrap(),
-                }) {
-                    self.status = "Pasted shader effect".into();
-                }
+                paste = true;
             }
         });
+        if paste {
+            self.shaders.draft = Some(d);
+            self.paste_shader_effect();
+            return;
+        }
         ui.push_id("shader-effect-fields", |ui| {
             let form = crate::form::Form::new(ui, &["Start FX beat", "End FX beat", "Pass"]);
             form.field(ui, "Start FX beat", |ui| {

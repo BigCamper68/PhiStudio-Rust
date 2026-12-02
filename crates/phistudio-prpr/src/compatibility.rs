@@ -2,7 +2,7 @@
 //! Anim, keyframe interpolation, note evaluation and rendering remain upstream.
 use crate::native_curves::{self, NativeCurves};
 use anyhow::Result;
-use phistudio_core::{AttachedUi, ChartDocument, pec_height_signature, rotation_inheritance};
+use phistudio_core::{ChartDocument, normalize_rpe_fields, pec_height_signature};
 use prpr::core::{AnimFloat, Chart, JudgeLineCache, Keyframe, NoteKind};
 use serde_json::Value;
 
@@ -28,27 +28,7 @@ pub(crate) fn prepare_playback(document: &ChartDocument) -> Result<(String, Nati
 }
 
 fn encode_playback(mut value: Value) -> Result<String> {
-    // The unchanged RPE deserializer requires an i32 JSON token. Old editor
-    // files used floats even for 150.0. Fractional precision is restored below
-    // on the native Chart; only this parser copy uses whole milliseconds.
-    if let Some(ms) = value["META"]["offset"]
-        .as_f64()
-        .filter(|ms| (i32::MIN as f64..=i32::MAX as f64).contains(ms))
-    {
-        value["META"]["offset"] = serde_json::json!(ms as i32);
-    }
-    // Java accepts numeric rotation flags and several spellings of HUD names.
-    // Normalize the renderer's copy; preserve authored data in the document.
-    if let Some(lines) = value["judgeLineList"].as_array_mut() {
-        for line in lines {
-            if let Some(flag) = line.get("rotateWithFather") {
-                line["rotateWithFather"] = serde_json::json!(rotation_inheritance(flag));
-            }
-            if let Some(binding) = AttachedUi::parse(&line["attachUI"]) {
-                line["attachUI"] = serde_json::json!(binding.key());
-            }
-        }
-    }
+    normalize_rpe_fields(&mut value);
     if value["META"]["phiPecAlphaExtension"].as_bool() == Some(true)
         && let Some(lines) = value["judgeLineList"].as_array_mut()
     {
@@ -134,6 +114,42 @@ pub(crate) fn apply(document: &ChartDocument, chart: &mut Chart) {
 mod tests {
     use super::*;
     use prpr::core::ChartExtra;
+    #[test]
+    fn exported_hud_chart_loads_with_the_original_parser_and_clock() {
+        use prpr::fs::{FileSystem, ZipFileSystem};
+        use serde_json::json;
+        let mut raw = ChartDocument::empty("Portable HUD", 120.)
+            .unwrap()
+            .as_json()
+            .clone();
+        raw["judgeLineList"][0]["attachUI"] = json!("comboNumber");
+        raw["judgeLineList"][0]["rotateWithFather"] = json!(1);
+        raw["judgeLineList"][0]["notes"] = json!([phistudio_core::Note {
+            start_time: phistudio_core::Beat::new(6, 0, 1).unwrap(),
+            end_time: phistudio_core::Beat::new(6, 0, 1).unwrap(),
+            ..Default::default()
+        }]);
+        raw["BPMList"] = json!([
+            {"bpm":120., "startTime":[0,0,1]},
+            {"bpm":240., "startTime":[8,0,1]},
+            {"bpm":60., "startTime":[4,0,1]}
+        ]);
+        let doc = ChartDocument::from_value(raw).unwrap();
+        let package =
+            phistudio_core::prepare_project_export(&doc, &Default::default(), None, None).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let mut fs = ZipFileSystem::new(std::fs::read(package.path()).unwrap()).unwrap();
+            let source = String::from_utf8(fs.load_file("chart.rpe.json").await.unwrap()).unwrap();
+            let native = prpr::parse::parse_rpe(&source, &mut fs, ChartExtra::default(), false)
+                .await
+                .unwrap();
+            assert_eq!(native.lines[0].notes[0].time, 4.);
+        });
+    }
     #[test]
     fn deleting_last_events_leaves_each_line_parseable_by_original_prpr() {
         let mut editor =

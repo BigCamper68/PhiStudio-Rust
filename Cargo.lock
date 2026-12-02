@@ -3590,6 +3590,7 @@ dependencies = [
 name = "phistudio-core"
 version = "1.32.0"
 dependencies = [
+ "csv",
  "fs2",
  "glam 0.30.10",
  "phistudio-sdk",

@@ -422,9 +422,7 @@ impl ChartDocument {
         keep: impl FnMut(crate::custom_easing::projection::TrackOwner, usize, &Value) -> bool,
     ) -> Result<Value, ChartError> {
         let mut root = self.root.clone();
-        root["BPMList"].as_array_mut().unwrap().sort_by_key(|x| {
-            serde_json::from_value::<Beat>(x["startTime"].clone()).expect("validated tempo")
-        });
+        order_rpe_tempos(&mut root)?;
         crate::custom_easing::projection::expand_except(
             &mut root,
             &self.tempo,
@@ -434,4 +432,57 @@ impl ChartDocument {
         )?;
         Ok(root)
     }
+}
+
+pub(crate) fn order_rpe_tempos(root: &mut Value) -> Result<bool, ChartError> {
+    let Some(tempos) = root.get_mut("BPMList").and_then(Value::as_array_mut) else {
+        return Ok(false);
+    };
+    let keys = tempos
+        .iter()
+        .map(|row| Beat::deserialize(&row["startTime"]))
+        .collect::<Result<Vec<_>, _>>()?;
+    if keys.is_sorted() {
+        return Ok(false);
+    }
+    let mut rows = keys
+        .into_iter()
+        .zip(std::mem::take(tempos))
+        .collect::<Vec<_>>();
+    rows.sort_by_key(|(beat, _)| *beat);
+    tempos.extend(rows.into_iter().map(|(_, row)| row));
+    Ok(true)
+}
+
+/// Prepare the native field encodings on a playback or export copy.
+pub fn normalize_rpe_fields(root: &mut Value) -> bool {
+    let mut changed = false;
+    if let Some(offset) = root.get_mut("META").and_then(|meta| meta.get_mut("offset"))
+        && let Some(ms) = offset
+            .as_f64()
+            .filter(|ms| (i32::MIN as f64..=i32::MAX as f64).contains(ms))
+        && offset.as_i64().is_none()
+    {
+        *offset = json!(ms as i32);
+        changed = true;
+    }
+    if let Some(lines) = root.get_mut("judgeLineList").and_then(Value::as_array_mut) {
+        for line in lines {
+            if let Some(flag) = line
+                .get_mut("rotateWithFather")
+                .filter(|flag| !flag.is_boolean())
+            {
+                *flag = json!(crate::rotation_inheritance(flag));
+                changed = true;
+            }
+            if let Some(raw) = line.get_mut("attachUI")
+                && let Some(binding) = crate::AttachedUi::parse(raw)
+                && raw.as_str() != Some(binding.key())
+            {
+                *raw = json!(binding.key());
+                changed = true;
+            }
+        }
+    }
+    changed
 }

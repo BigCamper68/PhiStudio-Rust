@@ -12,15 +12,26 @@ fn rebalance(low: &mut BTreeSet<(u32, usize)>, high: &mut BTreeSet<(u32, usize)>
     }
 }
 pub(crate) fn median(values: &[f32], radius: usize) -> Vec<f32> {
+    let key = |i: usize| {
+        let value = values[i];
+        (
+            if value > 0. && value.is_finite() {
+                value.to_bits()
+            } else {
+                0
+            },
+            i,
+        )
+    };
     let mut low = BTreeSet::new();
     let mut high = BTreeSet::new();
     let mut end = 0;
     let mut first = 0;
     let mut result = Vec::with_capacity(values.len());
     for i in 0..values.len() {
-        let target = (i + radius + 1).min(values.len());
+        let target = i.saturating_add(radius).saturating_add(1).min(values.len());
         while end < target {
-            let v = (values[end].max(0.).to_bits(), end);
+            let v = key(end);
             if low.last().is_none_or(|last| v <= *last) {
                 low.insert(v);
             } else {
@@ -30,7 +41,7 @@ pub(crate) fn median(values: &[f32], radius: usize) -> Vec<f32> {
             end += 1;
         }
         while first < i.saturating_sub(radius) {
-            let v = (values[first].max(0.).to_bits(), first);
+            let v = key(first);
             if !low.remove(&v) {
                 high.remove(&v);
             }
@@ -77,6 +88,12 @@ fn noise_floor(values: &[f32]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rolling_median_treats_signed_zero_and_nonfinite_strength_as_silence() {
+        let values = [-0., 1., 2., f32::INFINITY, f32::NAN];
+        assert_eq!(median(&values, 1), [0., 1., 1., 0., 0.]);
+        assert_eq!(median(&values, 0)[0].to_bits(), 0);
+    }
     fn reference(values: &[f32]) -> f32 {
         let mut sorted = values.to_vec();
         sorted.sort_unstable_by(f32::total_cmp);

@@ -54,7 +54,7 @@ mod xy;
 pub use authoring::EditTarget;
 pub use beat::Beat;
 pub use conversion::{ChartFormat, DecodedChart, decode_chart, pec_height_signature};
-pub use document::{ChartDocument, ChartError, LineSummary, Note, NoteKind};
+pub use document::{ChartDocument, ChartError, LineSummary, Note, NoteKind, normalize_rpe_fields};
 pub use events::{EventId, EventType, LineEvent};
 pub use export::{
     ProjectExport, prepare_project_export, prepare_project_export_checked,

@@ -119,28 +119,32 @@ impl Workbench {
                         .monospace(),
                     );
                     ui.separator();
-                    let message = self
-                        .error
-                        .as_deref()
-                        .or(self.render_error.as_deref())
-                        .or(self.resource_warning.as_deref())
-                        .unwrap_or(&self.status);
-                    let color = if self.error.is_some()
-                        || self.render_error.is_some()
-                        || self.resource_warning.is_some()
-                    {
-                        flick()
+                    let count = self.problems().count();
+                    if count > 0 {
+                        let description =
+                            crate::i18n::format("Problems ({0})", &[count.to_string()]);
+                        let label = if ui.available_width() < 100. {
+                            format!("! {count}")
+                        } else {
+                            description.clone()
+                        };
+                        if ui
+                            .small_button(RichText::new(label).color(flick()))
+                            .on_hover_text(description)
+                            .clicked()
+                        {
+                            self.windows.problems = true;
+                        }
                     } else {
-                        muted()
-                    };
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(crate::i18n::tr(message))
-                                .color(color)
-                                .size(11.),
-                        )
-                        .wrap(false),
-                    );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(crate::i18n::tr(&self.status))
+                                    .color(muted())
+                                    .size(11.),
+                            )
+                            .wrap(false),
+                        );
+                    }
                 });
             });
     }

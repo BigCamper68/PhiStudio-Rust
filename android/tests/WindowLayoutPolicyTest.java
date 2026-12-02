@@ -9,6 +9,8 @@ public final class WindowLayoutPolicyTest {
 
     public static void main(String[] args) {
         int[] cameraLeft = {52, 0, 0, 0};
+        check(WindowLayoutPolicy.padding(false, true, new int[4], cameraLeft), 52, 0, 0, 0);
+        check(WindowLayoutPolicy.padding(false, true, new int[]{0, 0, 0, 300}, cameraLeft), 52, 0, 0, 300);
         check(WindowLayoutPolicy.padding(false, true, new int[]{0, 24, 0, 32}, cameraLeft), 52, 24, 0, 32);
         check(WindowLayoutPolicy.padding(true, true, new int[4], cameraLeft), 0, 0, 0, 0);
         check(WindowLayoutPolicy.padding(true, true, new int[]{0, 0, 0, 32}, cameraLeft), 0, 0, 0, 32);

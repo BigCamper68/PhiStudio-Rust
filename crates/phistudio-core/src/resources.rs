@@ -143,7 +143,8 @@ pub fn list_with_references(
     // directory. Resolve its original path through the existing package map.
     let represented = active_chart
         .and_then(|chart| {
-            crate::package::export_chart_path(chart, assets)
+            crate::package::export_chart_source(chart, assets)
+                .map(|source| source.and_then(|(path, rpe)| rpe.then_some(path)))
                 .ok()
                 .flatten()
         })

@@ -1,6 +1,25 @@
 use super::*;
 
 impl Workbench {
+    pub(super) fn paste_shader_effect(&mut self) {
+        if !self.flush_shader_draft() {
+            return;
+        }
+        self.refresh_shaders();
+        if let Some(mut effect) = self.shaders.clipboard.clone() {
+            let index = self.shaders.effects.len();
+            super::layout::place(&mut effect, index as f64);
+            if self.shader_command(ShaderAction::Insert { index, effect }) {
+                self.shaders.selected = Some(index);
+                self.shaders.track = None;
+                self.shaders.selection.clear();
+                self.shaders.key = None;
+                self.refresh_shaders();
+                self.status = "Pasted shader effect".into();
+            }
+        }
+    }
+
     pub(super) fn shader_command(&mut self, action: ShaderAction) -> bool {
         let result = self.editor.execute(Command::EditShader {
             baseline: self.shaders.source.clone(),

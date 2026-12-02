@@ -630,6 +630,14 @@ pub(crate) async fn run(
             "Workspace overflow in {code}"
         );
     }
+    app.options.language = Language::Russian;
+    app.custom_easing.details = true;
+    for _ in 0..3 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    f.image
+        .export_png(&out.join("point-details-ru.png").to_string_lossy());
+    app.custom_easing.details = false;
     app.options.language = Language::English;
     f = frame(gui, app, preview, &mut modal, false).await?;
     f = tap(gui, app, preview, &mut modal, f.use_curve.center(), scale).await?;

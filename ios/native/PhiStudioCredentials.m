@@ -59,5 +59,9 @@ int ps_credentials(const char *operation, const char *owner, const char *name,
 }
 
 void ps_free_credentials(char *value) {
-    if (value) { memset(value, 0, strlen(value)); free(value); }
+    if (!value) return;
+    size_t length = strlen(value);
+    volatile unsigned char *bytes = (volatile unsigned char *)value;
+    for (size_t i = 0; i < length; ++i) bytes[i] = 0;
+    free(value);
 }

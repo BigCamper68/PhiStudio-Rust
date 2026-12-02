@@ -144,6 +144,9 @@ impl Workbench {
             self.close_fullscreen_preview();
             return;
         }
+        if std::mem::take(&mut self.windows.problems) {
+            return;
+        }
         self.timeline.cancel_gesture();
         self.transport.playing = false;
         if self.files.busy {

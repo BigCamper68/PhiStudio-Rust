@@ -72,6 +72,7 @@ pub fn prepare(
 ) -> Result<(Value, BTreeMap<PathBuf, Vec<u8>>), ChartError> {
     let rows = fields(document)?;
     let mut chart = document.serialization_value().into_owned();
+    crate::document::order_rpe_tempos(&mut chart)?;
     let mut resources = BTreeMap::new();
     let needs_guides = rows.iter().any(|v| {
         color(v) != DEFAULT_COLOR

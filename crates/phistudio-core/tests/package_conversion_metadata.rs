@@ -20,6 +20,34 @@ fn archive(path: &Path, entries: &[(&str, &[u8])]) {
     }
     zip.finish().unwrap();
 }
+
+#[test]
+fn csv_selects_assets_and_a_manifest_declared_pec_bypasses_the_content_probe() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("archive.zip");
+    let mut pec = String::from("0\n");
+    for i in 0..270 {
+        pec.push_str(&format!("bp {i} 120\n"));
+    }
+    pec.push_str("n1 0 270 0 1 0\n");
+    archive(&path, &[
+        ("chart.pec", pec.as_bytes()),
+        ("info.csv", b"Chart,Name,Music,Image,Artist,Designer\nignored.pec,Earlier,other.wav,other.png,,\nchart.pec,\"CSV, title\",music.wav,art.png,Composer,Charter\n"),
+        ("music.wav", b"music"), ("other.wav", b"other"),
+        ("art.png", b"art"), ("other.png", b"other"),
+    ]);
+    let project =
+        import_project(&path, &root.path().join("projects"), "archive.zip", true).unwrap();
+    let selected = &project.charts[project.suggested.unwrap()];
+    let doc = load_chart(&selected.path).unwrap();
+    let options = load_project_options(&selected.path).unwrap();
+    assert_eq!(doc.note_count(), 1);
+    assert_eq!(doc.name(), "CSV, title");
+    assert_eq!(options.music.as_deref(), Some("music.wav"));
+    assert_eq!(options.illustration.as_deref(), Some("art.png"));
+    assert_eq!(options.display_field(&doc, "composer"), "Composer");
+    assert_eq!(options.display_field(&doc, "charter"), "Charter");
+}
 #[test]
 fn content_detection_imports_all_formats_and_txt_can_select_pec_over_rpe() {
     let root = tempfile::tempdir().unwrap();

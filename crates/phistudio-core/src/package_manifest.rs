@@ -9,8 +9,15 @@ use std::{
 #[derive(Debug)]
 pub(super) struct Manifest {
     pub path: PathBuf,
-    yaml: bool,
+    format: Format,
     fields: BTreeMap<String, Option<String>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Format {
+    Csv,
+    Text,
+    Yaml,
 }
 impl Manifest {
     pub fn get(&self, key: &str) -> Option<&str> {
@@ -69,8 +76,38 @@ fn scalar(value: &str) -> Option<String> {
     }
     Some(value.to_owned())
 }
-fn parse(path: PathBuf, yaml: bool, source: &str) -> Manifest {
+fn field_key(key: &str) -> String {
+    let key = key.trim().to_ascii_lowercase();
+    match key.as_str() {
+        "song" => "music".into(),
+        "image" | "picture" => "illustration".into(),
+        "artist" | "musician" => "composer".into(),
+        "designer" => "charter".into(),
+        _ => key,
+    }
+}
+
+fn parse(path: PathBuf, format: Format, source: &str) -> Option<Manifest> {
     let source = source.trim_start_matches('\u{feff}');
+    if format == Format::Csv {
+        let mut reader = csv::ReaderBuilder::new()
+            .flexible(true)
+            .from_reader(source.as_bytes());
+        let keys = reader.headers().ok()?.clone();
+        let last = reader.records().last()?.ok()?;
+        let fields = keys
+            .iter()
+            .zip(&last)
+            .filter(|(key, value)| !key.trim().is_empty() && !value.trim().is_empty())
+            .map(|(key, value)| (field_key(key), Some(value.to_owned())))
+            .collect();
+        return Some(Manifest {
+            path,
+            format,
+            fields,
+        });
+    }
+    let yaml = format == Format::Yaml;
     let lines: Vec<_> = source.lines().collect();
     let root = if yaml {
         lines
@@ -94,7 +131,7 @@ fn parse(path: PathBuf, yaml: bool, source: &str) -> Manifest {
         let Some((key, value)) = line.split_once(':') else {
             continue;
         };
-        let key = key.trim().to_lowercase();
+        let key = field_key(key);
         if key.is_empty() || fields.contains_key(&key) {
             continue;
         }
@@ -119,7 +156,11 @@ fn parse(path: PathBuf, yaml: bool, source: &str) -> Manifest {
         };
         fields.insert(key, parsed);
     }
-    Manifest { path, yaml, fields }
+    Some(Manifest {
+        path,
+        format,
+        fields,
+    })
 }
 pub(super) fn read(base: &Path, files: &[PathBuf]) -> Result<Vec<Manifest>, ChartError> {
     let mut result = Vec::new();
@@ -129,18 +170,21 @@ pub(super) fn read(base: &Path, files: &[PathBuf]) -> Result<Vec<Manifest>, Char
             .unwrap_or_default()
             .to_string_lossy()
             .to_ascii_lowercase();
-        if !matches!(name.as_str(), "info.yml" | "info.yaml" | "info.txt") {
-            continue;
-        }
+        let format = match name.as_str() {
+            "info.yml" | "info.yaml" => Format::Yaml,
+            "info.txt" => Format::Text,
+            "info.csv" => Format::Csv,
+            _ => continue,
+        };
         let full = base.join(path);
         if full.metadata()?.len() > 1024 * 1024 {
             continue;
         }
         let source = fs::read_to_string(full)
             .map_err(|e| invalid(format!("Could not read {}: {e}", path.display())))?;
-        result.push(parse(path.clone(), name != "info.txt", &source));
+        result.extend(parse(path.clone(), format, &source));
     }
-    result.sort_by(|a, b| b.yaml.cmp(&a.yaml).then_with(|| a.path.cmp(&b.path)));
+    result.sort_by(|a, b| b.format.cmp(&a.format).then_with(|| a.path.cmp(&b.path)));
     Ok(result)
 }
 pub(super) fn relevant<'a>(all: &'a [Manifest], common: &Path, chart: &Path) -> Vec<&'a Manifest> {
@@ -151,10 +195,69 @@ pub(super) fn relevant<'a>(all: &'a [Manifest], common: &Path, chart: &Path) -> 
     active.sort_by(|a, b| {
         (a.path.parent() != Some(common))
             .cmp(&(b.path.parent() != Some(common)))
-            .then_with(|| b.yaml.cmp(&a.yaml))
+            .then_with(|| b.format.cmp(&a.format))
             .then_with(|| a.path.cmp(&b.path))
     });
     active
+}
+
+pub(crate) fn export_manifest(
+    base: &Path,
+    files: &[PathBuf],
+    chart: Option<&Path>,
+) -> Result<serde_yaml::Mapping, ChartError> {
+    let all = read(base, files)?;
+    let nearby = relevant(
+        &all,
+        Path::new(""),
+        chart.unwrap_or(Path::new("chart.json")),
+    );
+    let selected = nearby
+        .iter()
+        .copied()
+        .find(|manifest| {
+            manifest
+                .get("chart")
+                .and_then(|path| manifest.resolve(path).ok())
+                .as_deref()
+                == chart
+                && chart.is_some()
+        })
+        .or_else(|| {
+            nearby
+                .iter()
+                .copied()
+                .find(|manifest| manifest.path.parent() == chart.and_then(Path::parent))
+        })
+        .or_else(|| nearby.first().copied());
+    let Some(manifest) = selected else {
+        return Ok(serde_yaml::Mapping::new());
+    };
+    if manifest.format == Format::Yaml {
+        let bytes = fs::read(base.join(&manifest.path))?;
+        if let Ok(mapping) = serde_yaml::from_slice::<serde_yaml::Mapping>(&bytes) {
+            return Ok(mapping);
+        }
+    }
+    Ok(manifest
+        .fields
+        .iter()
+        .filter_map(|(key, value)| {
+            let key = match key.as_str() {
+                "illustrator" | "intro" | "description" | "id" => key.as_str(),
+                "previewstart" => "previewStart",
+                "previewend" => "previewEnd",
+                _ => return None,
+            };
+            let value = value.as_deref()?;
+            let value = if matches!(key, "previewStart" | "previewEnd") {
+                serde_yaml::from_str(value).ok()?
+            } else {
+                serde_yaml::Value::String(value.to_owned())
+            };
+            Some((serde_yaml::Value::String(key.to_owned()), value))
+        })
+        .collect())
 }
 fn first<'a>(manifests: &[&'a Manifest], key: &str) -> Option<&'a str> {
     manifests.iter().find_map(|m| m.get(key))
@@ -296,11 +399,15 @@ pub(super) fn options(
         options.authored.insert(key.into(), authored);
         options.display.insert(key.into(), display);
     }
-    let yaml: Vec<_> = manifests.iter().copied().filter(|m| m.yaml).collect();
+    let yaml: Vec<_> = manifests
+        .iter()
+        .copied()
+        .filter(|m| m.format == Format::Yaml)
+        .collect();
     options.manifest_offset_ms = first(&yaml, "offset")
         .and_then(|v| milliseconds(v.trim()))
         .unwrap_or(0);
-    options.background_dim = first(&yaml, "backgrounddim")
+    options.background_dim = first(manifests, "backgrounddim")
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|v| v.is_finite() && (0. ..=1.).contains(v));
     options.use_rpe_170_speed =
@@ -313,7 +420,7 @@ pub(super) fn options(
         first(&yaml, "forceaspectratio").is_some_and(|v| v.eq_ignore_ascii_case("true"));
     options.use_attach_ui_fix =
         first(&yaml, "useattachuifix").map(|v| v.eq_ignore_ascii_case("true"));
-    options.aspect_ratio = first(&yaml, "aspectratio")
+    options.aspect_ratio = first(manifests, "aspectratio")
         .and_then(|s| s.parse::<f32>().ok())
         .filter(|v| v.is_finite() && *v > 0.);
     Ok(options)

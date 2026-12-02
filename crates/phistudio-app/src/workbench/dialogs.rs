@@ -1,7 +1,49 @@
 use super::*;
 
 impl Workbench {
+    pub(super) fn problems(&self) -> impl Iterator<Item = &str> {
+        [
+            self.error.as_deref(),
+            self.render_error.as_deref(),
+            self.resource_warning.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    fn problem_window(&mut self, ctx: &egui::Context) {
+        if !self.windows.problems {
+            return;
+        }
+        let details = self
+            .problems()
+            .map(crate::i18n::tr)
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        if details.is_empty() {
+            self.windows.problems = false;
+            return;
+        }
+        let mut open = true;
+        let screen = ctx.screen_rect();
+        crate::i18n::window("Problems")
+            .open(&mut open)
+            .default_width((screen.width() - 34.).clamp(160., 460.))
+            .show(ctx, |ui| {
+                if ui.button(crate::i18n::tr("Copy all")).clicked() {
+                    ui.output_mut(|output| output.copied_text = details.clone());
+                }
+                egui::ScrollArea::vertical()
+                    .max_height((screen.height() - 120.).max(60.))
+                    .touch_show(ui, |ui| {
+                        ui.add(egui::Label::new(&details).wrap(true));
+                    });
+            });
+        self.windows.problems = open;
+    }
+
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
+        self.problem_window(ctx);
         self.custom_easing_window(ctx);
         self.speed_curve_window(ctx);
         self.editor_sounds_window(ctx);

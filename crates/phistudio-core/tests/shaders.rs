@@ -259,3 +259,24 @@ fn shader_clock_retains_independent_bpm_and_uniform_metadata() {
     editor.undo();
     assert!(editor.document().as_json().get(EXTRA_KEY).is_none());
 }
+#[test]
+fn shader_projection_orders_keys_uses_latest_duplicate_and_handles_empty_defaults() {
+    use phistudio_core::{
+        Beat,
+        shaders::{project_shader_extra, shift_shader_keyframes},
+    };
+    let key = |n, start| json!({"startTime":[n,0,1],"endTime":[n+1,0,1],"start":start,"end":0.,"easingType":1});
+    let raw = json!({"bpm":120., "effects":[{"vars":{"param":[key(5, 5.), key(2, 1.), key(2, 2.)],"default":[]}}]});
+    let projected = project_shader_extra(&raw, false, || false).unwrap();
+    let vars = &projected["effects"][0]["vars"];
+    assert!(vars.get("default").is_none());
+    assert_eq!(vars["param"], json!([key(2, 2.), key(5, 5.)]));
+    assert_eq!(
+        raw["effects"][0]["vars"]["param"].as_array().unwrap().len(),
+        3
+    );
+    let mut effect = raw["effects"][0].clone();
+    shift_shader_keyframes(&mut effect, Beat::new(4, 0, 1).unwrap()).unwrap();
+    assert_eq!(effect["vars"]["param"][0], key(9, 5.));
+    assert_eq!(effect["vars"]["param"][2], key(6, 2.));
+}

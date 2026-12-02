@@ -180,22 +180,26 @@ pub(crate) fn inspect_workspace(
     })
 }
 
-pub(crate) fn export_chart_path(
+pub(crate) fn export_chart_source(
     chart: &Path,
     assets: &Path,
-) -> Result<Option<PathBuf>, ChartError> {
+) -> Result<Option<(PathBuf, bool)>, ChartError> {
     let chart = chart.canonicalize()?;
     for ancestor in chart.ancestors().skip(1).take(66) {
         if let Some(description) = read_description(ancestor)? {
             for stored in description.charts {
-                if stored.format == ChartFormat::Rpe
-                    && safe_inside(ancestor, &stored.working, false)? == chart
-                {
+                if safe_inside(ancestor, &stored.working, false)? == chart {
                     let source = safe_inside(ancestor, &stored.source, false)?;
-                    return Ok(source.strip_prefix(assets).ok().map(Path::to_owned));
+                    return Ok(source
+                        .strip_prefix(assets)
+                        .ok()
+                        .map(|path| (path.to_owned(), stored.format == ChartFormat::Rpe)));
                 }
             }
         }
     }
-    Ok(chart.strip_prefix(assets).ok().map(Path::to_owned))
+    Ok(chart
+        .strip_prefix(assets)
+        .ok()
+        .map(|path| (path.to_owned(), true)))
 }

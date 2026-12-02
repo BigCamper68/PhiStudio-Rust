@@ -67,28 +67,55 @@ pub fn project_shader_extra(
     recipes: bool,
     canceled: impl Fn() -> bool,
 ) -> Result<Cow<'_, Value>, ChartError> {
-    let has_curves = source["effects"]
-        .as_array()
-        .into_iter()
+    let tracks = || {
+        source["effects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|effect| {
+                effect["vars"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|vars| vars.values())
+                    .filter_map(Value::as_array)
+            })
+    };
+    let has_curves = tracks()
         .flatten()
-        .any(|effect| {
-            effect["vars"]
-                .as_object()
-                .into_iter()
-                .flat_map(|vars| vars.values())
-                .any(|track| {
-                    track
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|row| row.get(CURVE_KEY).is_some_and(|v| !v.is_null()))
-                })
-        });
-    if !has_curves {
+        .any(|row| row.get(CURVE_KEY).is_some_and(|v| !v.is_null()));
+    let mut normalize = false;
+    for track in tracks() {
+        normalize |= track.is_empty();
+        if track.first().is_some_and(Value::is_object) {
+            let mut last = None;
+            for row in track {
+                let [start, end] = shader_row_times(row)?;
+                normalize |= last.is_some_and(|(previous_start, previous_end)| {
+                    previous_start >= start || previous_end > start
+                });
+                last = Some((start, end));
+            }
+        }
+    }
+    if !has_curves && !normalize {
         return Ok(Cow::Borrowed(source));
     }
-    let tempo = shader_tempo(source)?;
     let mut next = source.clone();
+    if normalize {
+        if let Some(effects) = next["effects"].as_array_mut() {
+            for effect in effects {
+                if let Some(vars) = effect.get_mut("vars").and_then(Value::as_object_mut) {
+                    // An empty track uses the shader's default uniform value.
+                    vars.retain(|_, value| !value.as_array().is_some_and(Vec::is_empty));
+                }
+            }
+        }
+        visit_tracks(&mut next, |_, rows| normalize_shader_track(rows))?;
+    }
+    if !has_curves {
+        return Ok(Cow::Owned(next));
+    }
+    let tempo = shader_tempo(source)?;
     let mut projection = Projection::new(&source["bpm"], recipes, &canceled);
     visit_tracks(&mut next, |name, track| {
         projection.expand_track(track, ("shader", name), |raw, next| {
@@ -100,6 +127,37 @@ pub fn project_shader_extra(
         return Err(invalid("The shader curve projection exceeds 4 MiB"));
     }
     Ok(Cow::Owned(next))
+}
+
+fn shader_row_times(row: &Value) -> Result<[Beat; 2], ChartError> {
+    Ok([
+        Beat::deserialize(&row["startTime"])?,
+        Beat::deserialize(&row["endTime"])?,
+    ])
+}
+
+fn normalize_shader_track(track: &mut Vec<Value>) -> Result<(), ChartError> {
+    let mut ordered = std::mem::take(track)
+        .into_iter()
+        .map(|row| Ok((shader_row_times(&row)?, row)))
+        .collect::<Result<Vec<_>, ChartError>>()?;
+    ordered.sort_by_key(|([start, _], _)| *start);
+    let mut last: Option<([Beat; 2], Value)> = None;
+    for (time, row) in ordered {
+        if let Some(([start, end], prior)) = last.take()
+            && start != time[0]
+        {
+            if end > time[0] {
+                return Err(invalid("Overlapping shader keyframes on a parameter"));
+            }
+            track.push(prior);
+        }
+        last = Some((time, row));
+    }
+    if let Some((_, row)) = last {
+        track.push(row);
+    }
+    Ok(())
 }
 
 pub(super) fn restore(extra: &mut Value) -> Result<(), ChartError> {

@@ -55,6 +55,15 @@ impl Gui {
             self.inner.push_input_event(event);
         }
         utils::repeat_all_miniquad_input(self, self.subscriber);
+        #[cfg(target_os = "android")]
+        {
+            let focused = self.inner.egui_ctx().wants_keyboard_input() && !self.canceled;
+            crate::android::drain_keyboard_edits(|event| {
+                if focused {
+                    self.inner.push_input_event(event);
+                }
+            });
+        }
         for event in self
             .touch
             .scroll_momentum(self.inner.egui_ctx(), macroquad::prelude::get_time())

@@ -7,6 +7,7 @@ on:
       - 'Cargo.lock'
       - 'crates/phistudio-core/**'
       - 'crates/phistudio-app/**'
+      - 'crates/phistudio-audio/**'
       - 'crates/phistudio-prpr/**'
       - 'crates/phistudio-sdk/**'
       - 'crates/phistudio-plugins/**'
@@ -16,6 +17,8 @@ on:
       - 'assets/locales/**'
       - 'android/app/src/**'
       - 'android/tests/**'
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -91,7 +94,14 @@ jobs:
           cargo clippy --manifest-path examples/plugins/preview-fx/Cargo.toml --target wasm32-unknown-unknown --lib --locked -- -D warnings
           cargo clippy --manifest-path examples/plugins/action-lab/Cargo.toml --target wasm32-unknown-unknown --lib --locked -- -D warnings
           cargo clippy -p phistudio-core -p phistudio-sdk -p phistudio-plugins --all-targets --no-deps --locked -- -D warnings
-          cargo test -p phistudio-core -p phistudio-sdk -p phistudio-plugins --locked
+          cargo test -p phistudio-core -p phistudio-audio -p phistudio-sdk -p phistudio-plugins --locked
+      - name: Check Android keyboard and window layout policy
+        run: |
+          classes=$(mktemp -d)
+          java_src=android/app/src/main/java/com/phistudio/rust
+          javac -d "$classes" "$java_src/KeyboardController.java" "$java_src/WindowLayoutPolicy.java" android/tests/*.java
+          java -cp "$classes" com.phistudio.rust.KeyboardControllerTest
+          java -cp "$classes" com.phistudio.rust.WindowLayoutPolicyTest
       - name: Build a standalone external Rust plugin
         run: |
           python3 plugins/chart-linter/package.py

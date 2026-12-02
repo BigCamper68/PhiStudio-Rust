@@ -147,7 +147,8 @@ pub(crate) fn tr(text: impl AsRef<str>) -> String {
     // Canonical status/error strings may arrive from workers. Only known,
     // anchored message patterns are translated; substituted values stay verbatim.
     for pattern in &catalogue.patterns {
-        if !text.starts_with(&pattern.pieces[0]) {
+        if !text.starts_with(&pattern.pieces[0]) || !text.ends_with(pattern.pieces.last().unwrap())
+        {
             continue;
         }
         let mut cursor = pattern.pieces[0].len();

@@ -307,6 +307,9 @@ impl Io {
                                     .unwrap_or_else(|e| e.into_inner())
                                     .messages
                                     .pop_front();
+                                if message.is_some() {
+                                    socket.notify.notify_waiters();
+                                }
                                 if message.is_some()
                                     || !socket.active()
                                     || matches!(
@@ -415,11 +418,20 @@ async fn run(
     .await;
     let mut recent = VecDeque::new();
     loop {
+        let changed = socket.notify.notified();
         if !socket.active() {
             return Err("cancelled");
         }
+        let can_read = socket
+            .data
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .messages
+            .len()
+            < MAX_QUEUED;
         tokio::select! {
-            next=stream.next()=> {
+            _ = changed, if !can_read => {},
+            next=stream.next(), if can_read => {
                 let Some(message)=next else {return Ok(())};
                 let message=message.map_err(|_|"connection_failed")?;
                 if message.is_close() {return Ok(())}
@@ -430,8 +442,11 @@ async fn run(
                 let mut data=socket.data.lock().unwrap_or_else(|e|e.into_inner());
                 data.received=data.received.saturating_add(size);
                 if data.received>MAX_SOCKET_BYTES {return Err("socket_byte_limit")}
-                if let Some(message)=message {if data.messages.len()>=MAX_QUEUED {return Err("socket_queue_full")};data.messages.push_back(message);}
-                drop(data);socket.notify.notify_waiters();
+                if let Some(message) = message {
+                    data.messages.push_back(message);
+                    drop(data);
+                    socket.notify.notify_waiters();
+                }
             },
             outgoing=receiver.recv()=> {
                 let Some((scope,message))=outgoing else {return Ok(())};

@@ -14,6 +14,7 @@ phistudio-sdk.workspace = true
 tempfile.workspace = true
 zip = { version = "8.3.0", default-features = false, features = ["deflate"] }
 serde_yaml = "0.9.34"
+csv = "=1.4.0"
 
 ttf-parser = "=0.25.1"
 sha2 = "=0.10.9"

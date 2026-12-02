@@ -55,17 +55,166 @@ pub fn validate_native_file(path: &Path) -> Result<(), String> {
         }
     }
     #[cfg(target_os = "windows")]
-    if &header[..2] != b"MZ" {
-        return Err("Native module must be a Windows DLL".into());
+    {
+        let target = match std::env::consts::ARCH {
+            "aarch64" => (0xaa64, 0x20b),
+            "x86_64" => (0x8664, 0x20b),
+            "x86" => (0x14c, 0x10b),
+            "arm" => (0x1c4, 0x10b),
+            _ => (0, 0),
+        };
+        if target.0 == 0 || !pe_library(&mut file, &header, target) {
+            return Err("Native module must be a Windows DLL for the editor's architecture".into());
+        }
     }
     #[cfg(target_os = "macos")]
-    if !matches!(
-        &header[..4],
-        b"\xcf\xfa\xed\xfe" | b"\xfe\xed\xfa\xcf" | b"\xca\xfe\xba\xbe" | b"\xca\xfe\xba\xbf"
-    ) {
-        return Err("Native module must be a Mach-O dynamic library".into());
+    {
+        let cpu = match std::env::consts::ARCH {
+            "aarch64" => 0x0100000c,
+            "x86_64" => 0x01000007,
+            _ => 0,
+        };
+        if cpu == 0 || !mach_library(&mut file, &header, metadata.len(), cpu) {
+            return Err(
+                "Native module must be a Mach-O dynamic library for the editor's architecture"
+                    .into(),
+            );
+        }
     }
     Ok(())
+}
+
+#[cfg(any(test, target_os = "windows", target_os = "macos"))]
+fn read_header<const N: usize>(
+    file: &mut (impl std::io::Read + std::io::Seek),
+    offset: u64,
+) -> Option<[u8; N]> {
+    file.seek(std::io::SeekFrom::Start(offset)).ok()?;
+    let mut buffer = [0; N];
+    file.read_exact(&mut buffer).ok()?;
+    Some(buffer)
+}
+
+#[cfg(any(test, target_os = "windows"))]
+fn pe_library(
+    file: &mut (impl std::io::Read + std::io::Seek),
+    header: &[u8; 64],
+    target: (u16, u16),
+) -> bool {
+    if &header[..2] != b"MZ" {
+        return false;
+    }
+    let offset = u32::from_le_bytes(header[60..64].try_into().unwrap());
+    let Some(pe) = read_header::<26>(file, u64::from(offset)).filter(|_| offset >= 64) else {
+        return false;
+    };
+    let field = |at| u16::from_le_bytes([pe[at], pe[at + 1]]);
+    &pe[..4] == b"PE\0\0"
+        && field(4) == target.0
+        && field(20) >= 2
+        && field(22) & 0x2000 != 0
+        && field(24) == target.1
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mach_library(
+    file: &mut (impl std::io::Read + std::io::Seek),
+    header: &[u8; 64],
+    len: u64,
+    cpu: u32,
+) -> bool {
+    let thin = |header: &[u8]| {
+        &header[..4] == b"\xcf\xfa\xed\xfe"
+            && u32::from_le_bytes(header[4..8].try_into().unwrap()) == cpu
+            && u32::from_le_bytes(header[12..16].try_into().unwrap()) == 6
+    };
+    let stride: u64 = match &header[..4] {
+        b"\xca\xfe\xba\xbe" => 20,
+        b"\xca\xfe\xba\xbf" => 32,
+        _ => return thin(header),
+    };
+    let count = u64::from(u32::from_be_bytes(header[4..8].try_into().unwrap()));
+    let table_end = 8 + count * stride;
+    if count > 128 || table_end > len {
+        return false;
+    }
+    for i in 0..count {
+        let at = 8 + i * stride;
+        let Some(row) = read_header::<20>(file, at) else {
+            return false;
+        };
+        if u32::from_be_bytes(row[..4].try_into().unwrap()) != cpu {
+            continue;
+        }
+        let (offset, size) = if stride == 20 {
+            (
+                u64::from(u32::from_be_bytes(row[8..12].try_into().unwrap())),
+                u64::from(u32::from_be_bytes(row[12..16].try_into().unwrap())),
+            )
+        } else {
+            let Some(row) = read_header::<32>(file, at) else {
+                return false;
+            };
+            (
+                u64::from_be_bytes(row[8..16].try_into().unwrap()),
+                u64::from_be_bytes(row[16..24].try_into().unwrap()),
+            )
+        };
+        if offset >= table_end
+            && size >= 32
+            && offset.checked_add(size).is_some_and(|end| end <= len)
+            && read_header::<32>(file, offset).is_some_and(|header| thin(&header))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod headers {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn native_windows_and_mac_require_the_current_library_type_and_architecture() {
+        let mut pe = [0; 90];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[60] = 64;
+        pe[64..68].copy_from_slice(b"PE\0\0");
+        pe[68..70].copy_from_slice(&0x8664_u16.to_le_bytes());
+        pe[84] = 2;
+        pe[87] = 0x20;
+        pe[88..90].copy_from_slice(&0x20b_u16.to_le_bytes());
+        let header = pe[..64].try_into().unwrap();
+        assert!(pe_library(&mut Cursor::new(pe), header, (0x8664, 0x20b)));
+        assert!(!pe_library(&mut Cursor::new(pe), header, (0xaa64, 0x20b)));
+        pe[87] = 0;
+        let header = pe[..64].try_into().unwrap();
+        assert!(!pe_library(&mut Cursor::new(pe), header, (0x8664, 0x20b)));
+
+        let cpu = 0x0100000c_u32;
+        let mut mach = [0; 96];
+        mach[..4].copy_from_slice(b"\xca\xfe\xba\xbe");
+        mach[7] = 1;
+        mach[8..12].copy_from_slice(&cpu.to_be_bytes());
+        mach[19] = 64;
+        mach[23] = 32;
+        mach[64..68].copy_from_slice(b"\xcf\xfa\xed\xfe");
+        mach[68..72].copy_from_slice(&cpu.to_le_bytes());
+        mach[76] = 6;
+        let header = mach[..64].try_into().unwrap();
+        assert!(mach_library(&mut Cursor::new(mach), header, 96, cpu));
+        assert!(!mach_library(
+            &mut Cursor::new(mach),
+            header,
+            96,
+            0x01000007
+        ));
+        mach[76] = 2;
+        let header = mach[..64].try_into().unwrap();
+        assert!(!mach_library(&mut Cursor::new(mach), header, 96, cpu));
+    }
 }
 
 pub struct NativePlugin {

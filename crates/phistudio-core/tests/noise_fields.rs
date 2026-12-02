@@ -254,7 +254,13 @@ fn native_point_keys_and_rpe_intervals_validate_their_actual_format() {
 }
 #[test]
 fn phira_pro_export_packages_guide_lines_and_reimports_exact_authored_fields() {
-    let mut e = editor();
+    let mut raw = editor().document().as_json().clone();
+    raw["BPMList"] = json!([
+        {"startTime": [0, 0, 1], "bpm": 120},
+        {"startTime": [8, 0, 1], "bpm": 240},
+        {"startTime": [4, 0, 1], "bpm": 60}
+    ]);
+    let mut e = Editor::new(ChartDocument::from_value(raw).unwrap());
     let mut field = create(e.document(), Format::Native);
     field[noise::COLOR] = json!([10, 220, 80]);
     field["unknown"] = json!("preserved");
@@ -288,9 +294,11 @@ fn phira_pro_export_packages_guide_lines_and_reimports_exact_authored_fields() {
             .by_name("phistudio-noise-fields/isSubtract1.png")
             .is_ok()
     );
+    let mut expected = original.clone();
+    expected["BPMList"].as_array_mut().unwrap().swap(1, 2);
     assert_eq!(
         ChartDocument::from_value(chart).unwrap().as_json(),
-        &original
+        &expected
     );
     assert_eq!(e.document().as_json(), &original);
 }

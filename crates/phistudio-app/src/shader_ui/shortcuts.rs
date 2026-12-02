@@ -123,17 +123,7 @@ impl Workbench {
                         }
                     }
                 }
-                Key::V => {
-                    if self.flush_shader_draft() {
-                        self.refresh_shaders();
-                        if let Some(mut effect) = self.shaders.clipboard.clone() {
-                            let index = self.shaders.effects.len();
-                            layout::place(&mut effect, index as f64);
-                            self.shader_command(ShaderAction::Insert { index, effect });
-                            self.shaders.selected = Some(index);
-                        }
-                    }
-                }
+                Key::V => self.paste_shader_effect(),
                 _ => return false,
             }
         } else if modifiers.matches(Modifiers::NONE) {

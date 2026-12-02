@@ -70,6 +70,10 @@ impl Preview {
     }
     /// Exact output size; display scaling and UI density never affect the movie.
     pub fn begin_movie(&mut self, plan: VideoPlan) -> Result<()> {
+        ensure!(
+            !self.movie_disposed,
+            "Video renderer has already been disposed"
+        );
         let mut maximum = 0;
         unsafe {
             macroquad::miniquad::gl::glGetIntegerv(
@@ -78,7 +82,7 @@ impl Preview {
             );
         }
         ensure!(
-            plan.width <= maximum as u32 && plan.height <= maximum as u32,
+            maximum > 0 && plan.width <= maximum as u32 && plan.height <= maximum as u32,
             "Video resolution exceeds this GPU's texture limit"
         );
         unsafe { get_internal_gl() }.flush();
@@ -100,6 +104,9 @@ impl Preview {
         self.render(seconds, self.target_viewport());
     }
     pub fn dispose_movie(&mut self) {
+        if std::mem::replace(&mut self.movie_disposed, true) {
+            return;
+        }
         unsafe { get_internal_gl() }.flush();
         set_default_camera();
         self.target.delete();
