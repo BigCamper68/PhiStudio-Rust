@@ -199,6 +199,17 @@ async fn run() -> Result<()> {
         .submit(Action::Install(Box::new(package)))
         .map_err(|e| anyhow!(e))?;
     wait(&runtime, id).await?;
+    let requested = PermissionRequest::from_manifest(&manifest);
+    let id = runtime
+        .submit(Action::Permissions {
+            plugin: ID.into(),
+            decision: Some(PermissionDecision {
+                requested: requested.clone(),
+                granted: requested,
+            }),
+        })
+        .map_err(|e| anyhow!(e))?;
+    wait(&runtime, id).await?;
     let id = runtime
         .submit(Action::Enable(ID.into()))
         .map_err(|e| anyhow!(e))?;

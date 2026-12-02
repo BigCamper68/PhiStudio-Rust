@@ -95,13 +95,6 @@ jobs:
           cargo clippy --manifest-path examples/plugins/action-lab/Cargo.toml --target wasm32-unknown-unknown --lib --locked -- -D warnings
           cargo clippy -p phistudio-core -p phistudio-sdk -p phistudio-plugins --all-targets --no-deps --locked -- -D warnings
           cargo test -p phistudio-core -p phistudio-audio -p phistudio-sdk -p phistudio-plugins --locked
-      - name: Check Android keyboard and window layout policy
-        run: |
-          classes=$(mktemp -d)
-          java_src=android/app/src/main/java/com/phistudio/rust
-          javac -d "$classes" "$java_src/KeyboardController.java" "$java_src/WindowLayoutPolicy.java" android/tests/*.java
-          java -cp "$classes" com.phistudio.rust.KeyboardControllerTest
-          java -cp "$classes" com.phistudio.rust.WindowLayoutPolicyTest
       - name: Build a standalone external Rust plugin
         run: |
           python3 plugins/chart-linter/package.py
@@ -144,11 +137,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libudev-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libgl1-mesa-dri libwayland-dev libxkbcommon-dev xvfb xauth openjdk-17-jdk-headless
-      - name: Verify Android keyboard focus and cancellation
+      - name: Verify Android keyboard and window layout policy
         run: |
-          mkdir -p "$RUNNER_TEMP/phistudio-keyboard-tests"
-          javac --release 17 -d "$RUNNER_TEMP/phistudio-keyboard-tests" android/app/src/main/java/com/phistudio/rust/KeyboardController.java android/tests/KeyboardControllerTest.java
-          java -cp "$RUNNER_TEMP/phistudio-keyboard-tests" com.phistudio.rust.KeyboardControllerTest
+          classes="$RUNNER_TEMP/phistudio-android-tests"
+          java_src=android/app/src/main/java/com/phistudio/rust
+          mkdir -p "$classes"
+          javac --release 17 -d "$classes" "$java_src/KeyboardController.java" "$java_src/WindowLayoutPolicy.java" android/tests/*.java
+          java -cp "$classes" com.phistudio.rust.KeyboardControllerTest
+          java -cp "$classes" com.phistudio.rust.WindowLayoutPolicyTest
       - name: Verify transient effects on the original prpr graphics pipeline
         run: |
           cargo build -p phistudio-prpr --example preview-effect-probe --locked
