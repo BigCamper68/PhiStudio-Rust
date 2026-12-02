@@ -1,8 +1,8 @@
 # Custom easing implementation record
 
 Status: in progress. The graph workspace and persistent template library are
-connected to individual and selected normal line events. Additional animation
-owners remain pending.
+connected to individual and selected normal line events and interpolated Noise
+Field keyframes. Additional animation owners remain pending.
 
 ## Implemented data and playback integration
 
@@ -103,6 +103,21 @@ took 390 ms to capture, 2323 ms to prepare, 1134 ms to apply and 1327 ms to
 project and encode. This measures a synthetic linear curve, excludes native
 parsing and makes no claim about large nonlinear curves or production frame time.
 
+## Noise Field keyframes
+
+**Edit custom easing…** works on rpe-next motion, scale and rotation intervals,
+and on RGB color intervals in both field formats. Native point keys keep their
+per-axis easing controls. The graph returns a draft to the current field, track
+and keyframe. **Apply keyframe** commits it in one Undo step.
+
+The field sampler compiles the normalized curve separately from the typed
+endpoints. Motion keeps its anchor and transform reference, and color keeps each
+RGB channel. The timeline, editor preview and export use the same progress
+function. The Phira Pro guide export samples curve boundaries, extrema and both
+sides of Hold jumps, including for fields that only have custom motion. The
+source field and curve are restored when the generated guide and its tempo
+context are unchanged.
+
 ## Shared template library
 
 **Templates** opens a searchable list with cached curve thumbnails and point
@@ -202,9 +217,19 @@ reloads it in prpr. It passes in all seven locales at 873×393, 582×262 and
 360×780 logical points. The existing template probe and two-session application
 smoke also pass. See `artifacts/checks/custom-easing-batch`.
 
+Noise Field checks cover 15 core cases and 29 app cases, including motion and
+RGB at a tempo change, a Hold jump in the guide export, restoration of the
+logical source, the inspector draft and exact Undo/Redo. The `curve-noise`
+probe exercises the color inspector, graph and Apply using Miniquad touch at
+873×393 and 360×780 logical points in all seven locales. It reloads the chart
+through prpr. Evidence is in `artifacts/checks/custom-easing-noise`.
+All 415 runnable app library tests, workspace Clippy, the desktop build and
+Android arm64 library check pass at this checkpoint. The batch touch probe
+also passes with the updated draft routing.
+
 ## Remaining integration gates
 
-- Connect the workspace to applicable Storyboard/Noise Field and other
+- Connect the workspace to applicable Storyboard, shader and other
   curve-owner contexts. Retain their explicit
   scalar/vector/color/text types and ownership.
 - Measure larger curves/projects before adding renderer caches; retain all

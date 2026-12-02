@@ -1,7 +1,7 @@
 //! Noise blocks use Storyboard's interval frame and Events' curve conventions.
 use super::*;
 use egui::{Align2, FontId, Shape, Stroke};
-use phistudio_core::{LineEvent, StoryEvent};
+use phistudio_core::StoryEvent;
 pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
     paint_surface(
         app,
@@ -383,11 +383,9 @@ fn curves(
     if a.is_empty() || a.len() != b.len() {
         return;
     }
-    let mut curve_value = raw.clone();
-    curve_value["start"] = json!(0.);
-    curve_value["end"] = json!(1.);
-    curve_value["bezier"] = json!(u8::from(noise::flag(&raw["bezier"])));
-    let curve = serde_json::from_value::<LineEvent>(curve_value).ok();
+    let curve = (!native)
+        .then(|| noise::KeyEasing::read(raw).ok())
+        .flatten();
     let visible = r.intersect(grid.rect);
     let steps = (visible.height() / 4.).ceil().clamp(2., 160.) as usize;
     let lo = a.iter().chain(&b).copied().fold(0., f64::min);
@@ -427,8 +425,10 @@ fn curves(
                         "easeTypeY"
                     };
                     noise::native::ease(raw[key].as_i64().unwrap_or(0) as i32, t as f32) as f64
+                } else if noise::flag(&raw["inst"]) {
+                    1.
                 } else {
-                    curve.as_ref().map_or(t, |event| noise::curve(event, t))
+                    curve.as_ref().map_or(t, |easing| easing.sample(t))
                 };
                 let value = a[channel] + (b[channel] - a[channel]) * progress;
                 value.is_finite().then(|| {

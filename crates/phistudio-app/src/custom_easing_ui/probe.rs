@@ -20,6 +20,7 @@ struct Frame {
     add: Rect,
     apply: Rect,
     batch_open: Rect,
+    noise: [Rect; 2],
     image: Image,
 }
 async fn frame(
@@ -28,6 +29,22 @@ async fn frame(
     preview: &mut Preview,
     modal: &mut ModalInput,
     reveal_apply: bool,
+) -> Result<Frame> {
+    frame_revealing(
+        gui,
+        app,
+        preview,
+        modal,
+        reveal_apply.then_some("event-apply"),
+    )
+    .await
+}
+async fn frame_revealing(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    modal: &mut ModalInput,
+    reveal: Option<&str>,
 ) -> Result<Frame> {
     if modal.update(app) {
         gui.cancel_input();
@@ -45,6 +62,7 @@ async fn frame(
     );
     let mut add = Rect::NOTHING;
     let mut batch_open = Rect::NOTHING;
+    let mut noise = [Rect::NOTHING; 2];
     gui.run(|ctx, canceled| {
         app.sound_ui(ctx, canceled);
         info.0 = ctx.pixels_per_point();
@@ -65,8 +83,11 @@ async fn frame(
             batch_open = d
                 .get_temp(Id::new("batch-custom-easing-open"))
                 .unwrap_or(Rect::NOTHING);
+            noise = ["noise-custom-easing-open", "noise-custom-easing-apply"]
+                .map(|name| d.get_temp(Id::new(name)).unwrap_or(Rect::NOTHING));
         });
-        if reveal_apply && info.5.is_positive() {
+        let target = reveal.and_then(|name| ctx.data_mut(|d| d.get_temp::<Rect>(Id::new(name))));
+        if let Some(target) = target.filter(|rect| rect.is_positive()) {
             let zones = ctx
                 .data_mut(|d| {
                     d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones"))
@@ -77,7 +98,7 @@ async fn frame(
                 .find(|z| z.layer == egui::LayerId::background() && z.axis == 1)
                 && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
             {
-                state.offset.y = (state.offset.y + info.5.center().y - zone.rect.center().y)
+                state.offset.y = (state.offset.y + target.center().y - zone.rect.center().y)
                     .clamp(0., zone.max_offset);
                 state.store(ctx, zone.id);
             }
@@ -97,8 +118,122 @@ async fn frame(
         add,
         apply: info.5,
         batch_open,
+        noise,
         image,
     })
+}
+pub(crate) async fn run_noise(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    out: &Path,
+) -> Result<()> {
+    use phistudio_core::noise_fields::{self as noise, Format, Track};
+    use serde_json::json;
+    let doc = app.editor.document();
+    let end = Beat::new(8, 0, 1)?;
+    let mut field = noise::create(Beat::ZERO, end, Format::Next, false, doc.tempo());
+    field[Track::Color.key()] = json!([{
+        "startTime": Beat::ZERO, "endTime": end,
+        "start": [20, 40, 60], "end": [180, 90, 110],
+        "vendor": {"keep": true}
+    }]);
+    let mut raw = doc.as_json().clone();
+    raw[noise::LIST] = json!([field]);
+    app.replace_document(ChartDocument::from_value(raw)?, None, None);
+    app.advanced.right_mode = crate::advanced_ui::RightMode::NoiseFields;
+    app.select_noise(Some(0), false);
+    app.noise.animation = true;
+    app.noise.track = Track::Color;
+    app.select_noise(Some(0), false);
+    let original = app.editor.document().as_json().clone();
+    let mut modal = ModalInput::default();
+    let mut f = frame(gui, app, preview, &mut modal, false).await?;
+    for _ in 0..5 {
+        f = frame_revealing(
+            gui,
+            app,
+            preview,
+            &mut modal,
+            Some("noise-custom-easing-open"),
+        )
+        .await?;
+    }
+    let scale = f.scale;
+    ensure!(f.noise[0].is_positive() && f.screen.contains_rect(f.noise[0]));
+    tap(gui, app, preview, &mut modal, f.noise[0].center(), scale).await?;
+    ensure!(
+        app.custom_easing.open,
+        "The color key inspector did not open the graph: {:?}",
+        app.error
+    );
+    for _ in 0..5 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    f = tap(gui, app, preview, &mut modal, f.add.center(), scale).await?;
+    let v = graph::View {
+        rect: f.plot,
+        bounds: app.custom_easing.view,
+    };
+    tap(gui, app, preview, &mut modal, v.point([0.45, 0.45]), scale).await?;
+    let curve = app.custom_easing.draft.curve.clone();
+    ensure!(curve.nodes.len() == 3);
+    for language in Language::ALL {
+        app.options.language = language;
+        frame(gui, app, preview, &mut modal, false).await?;
+        f = frame(gui, app, preview, &mut modal, false).await?;
+        ensure!(
+            f.screen.expand(2.).contains_rect(f.window) && f.screen.contains_rect(f.use_curve),
+            "Noise Field curve controls overflow in {}",
+            language.code()
+        );
+    }
+    app.options.language = Language::Russian;
+    frame(gui, app, preview, &mut modal, false).await?;
+    f = frame(gui, app, preview, &mut modal, false).await?;
+    f.image
+        .export_png(&out.join("noise-curve-ru.png").to_string_lossy());
+    tap(gui, app, preview, &mut modal, f.use_curve.center(), scale).await?;
+    for _ in 0..180 {
+        if !app.custom_easing.open {
+            break;
+        }
+        frame(gui, app, preview, &mut modal, false).await?;
+    }
+    ensure!(
+        !app.custom_easing.open && app.editor.document().as_json() == &original,
+        "Use curve did not return an inspector draft"
+    );
+    for _ in 0..5 {
+        f = frame_revealing(
+            gui,
+            app,
+            preview,
+            &mut modal,
+            Some("noise-custom-easing-apply"),
+        )
+        .await?;
+    }
+    ensure!(f.noise[1].is_positive() && f.screen.contains_rect(f.noise[1]));
+    tap(gui, app, preview, &mut modal, f.noise[1].center(), scale).await?;
+    let edited = app.editor.document().as_json().clone();
+    let raw_key = &edited[noise::LIST][0][Track::Color.key()][0];
+    ensure!(noise::editable_curve(raw_key)? == curve);
+    ensure!(raw_key["start"] == json!([20, 40, 60]) && raw_key["end"] == json!([180, 90, 110]));
+    ensure!(raw_key["vendor"] == json!({"keep":true}));
+    preview
+        .replace_chart(app.editor.document(), None, &app.project_options)
+        .await?;
+    ensure!(app.editor.undo() && app.editor.document().as_json() == &original);
+    ensure!(app.editor.redo() && app.editor.document().as_json() == &edited);
+    std::fs::write(
+        out.join("noise-curve-result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pass": true, "typed_rgb": true, "real_gui_touch": true, "native_load": true,
+            "draft_ownership": true, "exact_undo_redo": true, "locales": 7, "scale": scale
+        }))?,
+    )?;
+    Ok(())
 }
 pub(crate) async fn run_batch(
     gui: &mut Gui,

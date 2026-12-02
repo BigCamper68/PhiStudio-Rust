@@ -2312,5 +2312,6 @@
   "Edit easing for selection…": "Editar la curva de la selección…",
   "Apply to selection": "Aplicar a la selección",
   "Apply the curve to the selected events using their current endpoints.": "Aplica la curva a los eventos seleccionados conservando sus valores iniciales y finales.",
-  "Apply custom easing": "Aplicar curva personalizada"
+  "Apply custom easing": "Aplicar curva personalizada",
+  "Choose an interpolated Noise Field keyframe": "Elige un fotograma interpolado del campo de ruido"
 }

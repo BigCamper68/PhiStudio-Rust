@@ -73,10 +73,21 @@ pub fn prepare(
     let rows = fields(document)?;
     let mut chart = document.serialization_value().into_owned();
     let mut resources = BTreeMap::new();
-    if !rows
-        .iter()
-        .any(|v| color(v) != DEFAULT_COLOR || !keys(v, Track::Color).unwrap_or(&[]).is_empty())
-    {
+    let needs_guides = rows.iter().any(|v| {
+        color(v) != DEFAULT_COLOR
+            || !keys(v, Track::Color).unwrap_or(&[]).is_empty()
+            || format(v).is_ok_and(|f| {
+                Track::all(f).iter().copied().any(|track| {
+                    !track.native(f)
+                        && track != Track::Active
+                        && keys(v, track).unwrap_or(&[]).iter().any(|key| {
+                            key.get(crate::custom_easing::CURVE_KEY)
+                                .is_some_and(|v| !v.is_null())
+                        })
+                })
+            })
+    });
+    if !needs_guides {
         return Ok((chart, resources));
     }
     let mut suffix = 0;
@@ -128,11 +139,31 @@ pub fn prepare(
                     let before = (t as f32).next_down() as f64;
                     cuts.push(before);
                 } else {
-                    cuts.extend([
-                        time(key, "startTime", Format::Next, tempo)?,
-                        time(key, "endTime", Format::Next, tempo)?,
-                        time(key, "startTime", Format::Next, tempo)? - 1e-7,
-                    ]);
+                    let a = time(key, "startTime", Format::Next, tempo)?;
+                    let b = time(key, "endTime", Format::Next, tempo)?;
+                    cuts.extend([a, b, a - 1e-7]);
+                    if b > a
+                        && !flag(&key["inst"])
+                        && let Some(binding) = easing::custom_binding(key)?
+                    {
+                        for segment in binding.curve.segments()? {
+                            let at = |x: f64| a + (b - a) * x;
+                            let right = at(segment.points[3][0]);
+                            cuts.push(right);
+                            if segment.hold {
+                                let before = right - 1e-7;
+                                if before > at(segment.points[0][0]) {
+                                    cuts.push(before);
+                                }
+                            }
+                            cuts.extend(
+                                segment
+                                    .extrema()
+                                    .into_iter()
+                                    .map(|t| at(segment.point(t)[0])),
+                            );
+                        }
+                    }
                 }
             }
         }

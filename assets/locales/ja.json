@@ -2312,5 +2312,6 @@
   "Edit easing for selection…": "選択したイベントのイージングを編集…",
   "Apply to selection": "選択に適用",
   "Apply the curve to the selected events using their current endpoints.": "選択したイベントの開始値と終了値を保ったままカーブを適用します。",
-  "Apply custom easing": "カスタムイージングを適用"
+  "Apply custom easing": "カスタムイージングを適用",
+  "Choose an interpolated Noise Field keyframe": "補間のあるノイズフィールドのキーフレームを選択してください"
 }

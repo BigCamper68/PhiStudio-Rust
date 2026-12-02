@@ -1,11 +1,13 @@
 //! Noise Field authoring retains each source dialect and its unknown JSON fields.
 mod authoring;
+mod easing;
 pub mod native;
 mod next;
 pub use authoring::{new_key, new_key_interval, resize_field, shift_key};
 mod runtime;
 mod transactions;
-pub use runtime::{Field, curve};
+pub use easing::{KeyEasing, curve, editable_curve, with_key_curve};
+pub use runtime::Field;
 pub mod export;
 use crate::{Beat, ChartDocument, ChartError, TempoMap};
 pub use next::{NextArea, Sample};
@@ -424,6 +426,7 @@ fn validate_key(key: &Value, track: Track, format: Format) -> Result<(), ChartEr
             if flag(&key["inst"]) && key["start"] != key["end"] {
                 return Err(invalid("Instant key endpoints must match"));
             }
+            easing::custom_binding(key)?;
             for k in ["transformStart", "transformEnd"] {
                 if let Some(v) = key.get(k) {
                     number(v)?;

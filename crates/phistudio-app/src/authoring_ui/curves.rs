@@ -94,25 +94,7 @@ pub(super) fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent, allow
             "Control 2 Y",
         ],
     );
-    form.field(ui, "Easing", |ui| {
-        egui::ComboBox::from_id_source("easing")
-            .width(ui.available_width())
-            .selected_text(crate::i18n::tr(
-                EASINGS
-                    .get((event.easing_type - 1).max(0) as usize)
-                    .copied()
-                    .unwrap_or("Unknown"),
-            ))
-            .touch_show_ui(ui, |ui| {
-                for (i, label) in EASINGS.iter().enumerate() {
-                    ui.selectable_value(
-                        &mut event.easing_type,
-                        i as i32 + 1,
-                        format!("{} · {}", i + 1, crate::i18n::tr(label)),
-                    );
-                }
-            });
-    });
+    easing_picker(ui, &form, &mut event.easing_type);
     if allow_bezier {
         form.field(ui, "Bezier", |ui| {
             let mut bezier = event.bezier != 0;
@@ -138,17 +120,50 @@ pub(super) fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent, allow
             });
         }
     } else {
-        for (label, value) in [
-            ("Easing left", &mut event.easing_left),
-            ("Easing right", &mut event.easing_right),
-        ] {
-            form.field(ui, label, |ui| {
-                ui.add(
-                    crate::numeric::Value::new(value)
-                        .clamp_range(0. ..=1.)
-                        .speed(0.01),
-                )
+        easing_window(ui, &form, &mut event.easing_left, &mut event.easing_right);
+    }
+}
+
+pub(crate) fn standard_easing_fields(
+    ui: &mut egui::Ui,
+    easing: &mut i32,
+    [left, right]: &mut [f64; 2],
+) {
+    let form = crate::form::Form::new(ui, &["Easing", "Easing left", "Easing right"]);
+    easing_picker(ui, &form, easing);
+    easing_window(ui, &form, left, right);
+}
+
+fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) {
+    form.field(ui, "Easing", |ui| {
+        egui::ComboBox::from_id_source("easing")
+            .width(ui.available_width())
+            .selected_text(crate::i18n::tr(
+                EASINGS
+                    .get(easing.saturating_sub(1).max(0) as usize)
+                    .copied()
+                    .unwrap_or("Unknown"),
+            ))
+            .touch_show_ui(ui, |ui| {
+                for (i, label) in EASINGS.iter().enumerate() {
+                    ui.selectable_value(
+                        easing,
+                        i as i32 + 1,
+                        format!("{} · {}", i + 1, crate::i18n::tr(label)),
+                    );
+                }
             });
-        }
+    });
+}
+
+fn easing_window(ui: &mut egui::Ui, form: &crate::form::Form, left: &mut f64, right: &mut f64) {
+    for (label, value) in [("Easing left", left), ("Easing right", right)] {
+        form.field(ui, label, |ui| {
+            ui.add(
+                crate::numeric::Value::new(value)
+                    .clamp_range(0. ..=1.)
+                    .speed(0.01),
+            )
+        });
     }
 }

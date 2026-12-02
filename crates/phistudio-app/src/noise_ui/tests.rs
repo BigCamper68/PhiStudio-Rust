@@ -80,6 +80,81 @@ fn animation_keys_in_both_dialects_keep_unknown_json_and_validate_before_committ
     }
 }
 #[test]
+fn color_curve_returns_to_the_keyframe_draft_and_applies_once() {
+    let mut app = app();
+    let a = Beat::ZERO;
+    let b = Beat::new(8, 0, 1).unwrap();
+    let mut field = noise::create(a, b, Format::Next, false, app.editor.document().tempo());
+    field[Track::Color.key()] = json!([{
+        "startTime":a, "endTime":b, "start":[255,0,0], "end":[0,128,255],
+        "vendor":{"keep":true}
+    }]);
+    app.editor
+        .execute(Command::EditNoise(Action::Insert {
+            index: 0,
+            value: field,
+        }))
+        .unwrap();
+    app.select_noise(Some(0), false);
+    app.noise.animation = true;
+    app.noise.track = Track::Color;
+    app.select_noise(Some(0), false);
+    let original = app.editor.document().as_json().clone();
+    let ctx = egui::Context::default();
+    let frame = |app: &mut Workbench, events| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 960.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        );
+    };
+    let click = |app: &mut Workbench, id: egui::Id| {
+        let rect: Rect = ctx
+            .data_mut(|d| d.get_temp(id))
+            .expect("Visible curve control");
+        let p = rect.center();
+        frame(app, vec![Event::PointerMoved(p), button(p, true)]);
+        frame(app, vec![button(p, false)]);
+    };
+    for _ in 0..5 {
+        frame(&mut app, vec![]);
+    }
+    click(&mut app, egui::Id::new("noise-custom-easing-open"));
+    assert!(app.custom_easing.open, "{:?}", app.error);
+    for _ in 0..5 {
+        frame(&mut app, vec![]);
+    }
+    click(&mut app, egui::Id::new(("custom-easing-tool", "Add point")));
+    click(&mut app, egui::Id::new("custom-easing-plot"));
+    click(&mut app, egui::Id::new("custom-easing-use"));
+    for _ in 0..240 {
+        frame(&mut app, vec![]);
+        if !app.custom_easing.open {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    frame(&mut app, vec![]);
+    let key = phistudio_core::custom_easing::CURVE_KEY;
+    let staged = &app.noise.key_draft.as_ref().unwrap().raw;
+    assert_eq!(staged[key]["curve"]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(app.editor.document().as_json(), &original);
+    click(&mut app, egui::Id::new("noise-custom-easing-apply"));
+    let edited = app.editor.document().as_json().clone();
+    let applied = &edited[noise::LIST][0][Track::Color.key()][0];
+    assert_eq!(applied[key]["curve"]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(applied["start"], json!([255, 0, 0]));
+    assert_eq!(applied["end"], json!([0, 128, 255]));
+    assert_eq!(applied["vendor"], json!({"keep":true}));
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(app.editor.redo());
+    assert_eq!(app.editor.document().as_json(), &edited);
+}
+#[test]
 fn timeline_creation_and_cancellation_are_one_gesture_and_one_history_entry() {
     let mut app = app();
     app.set_tool(Tool::Event);

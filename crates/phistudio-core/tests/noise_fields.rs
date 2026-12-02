@@ -80,6 +80,52 @@ fn insert(editor: &mut Editor, value: Value) {
         .execute(Command::EditNoise(Action::Insert { index: 0, value }))
         .unwrap();
 }
+
+#[test]
+fn custom_field_progress_drives_native_rgb_and_next_motion_in_playback_seconds() {
+    use phistudio_core::custom_easing::{Binding, CURVE_KEY, Curve, Mode, Node};
+    let mut raw = editor().document().as_json().clone();
+    raw["BPMList"] = json!([{"startTime":[0,0,1],"bpm":120.},{"startTime":[4,0,1],"bpm":60.}]);
+    let doc = ChartDocument::from_value(raw).unwrap();
+    let curve = Curve {
+        nodes: vec![
+            Node::new(0., 0., Mode::Hold),
+            Node::new(0.5, 0.75, Mode::Linear),
+            Node::new(1., 1., Mode::Linear),
+        ],
+        ..Curve::default()
+    };
+    for dialect in [Format::Next, Format::Native] {
+        let mut field = noise::create(beat(2), beat(10), dialect, false, doc.tempo());
+        let mut key = json!({
+            "startTime":beat(2), "endTime":beat(6), "start":[10,20,30], "end":[90,60,30],
+            "easingType":5, "vendor":{"keep":true}
+        });
+        key = noise::with_key_curve(&key, dialect, Track::Color, curve.clone()).unwrap();
+        assert_eq!(key[CURVE_KEY], json!(Binding::new(curve.clone())));
+        assert_eq!(key["vendor"], json!({"keep":true}));
+        field[Track::Color.key()] = json!([key]);
+        if dialect == Format::Next {
+            let mut move_x = key.clone();
+            move_x["start"] = json!(0.);
+            move_x["end"] = json!(120.);
+            field[Track::MoveX.key()] = json!([move_x]);
+        }
+        let view = noise::Field::new(&field, doc.tempo()).unwrap();
+        let midpoint = 2.5;
+        assert_eq!(view.color_at(midpoint - 0.01), [10, 20, 30]);
+        assert_eq!(view.color_at(midpoint), [70, 50, 30]);
+        assert_eq!(view.color_at(4.), [90, 60, 30]);
+        if dialect == Format::Next {
+            let scale = 15. / 1350.;
+            assert!((view.sample(midpoint, 1.5).unwrap().pose.center.x - 90. * scale).abs() < 1e-5);
+            assert_eq!(view.sample(midpoint - 0.01, 1.5).unwrap().pose.center.x, 0.);
+        }
+        let mut changed = field.clone();
+        changed[Track::Color.key()][0][CURVE_KEY]["domain"] = json!([0.1, 0.8]);
+        assert!(noise::Field::new(&changed, doc.tempo()).is_err());
+    }
+}
 #[test]
 fn missing_and_null_lists_restore_exactly_with_shared_dirty_state() {
     for shape in [None, Some(Value::Null), Some(json!([]))] {
@@ -284,6 +330,46 @@ fn color_animations_do_not_change_geometry_or_blocking_phases() {
     assert_eq!(b.color, [128, 0, 128]);
     assert_eq!(a.phase, b.phase);
     assert_eq!(a.corners(), b.corners());
+}
+
+#[test]
+fn uncolored_custom_motion_uses_portable_noise_guides_and_reopens_the_logical_curve() {
+    use phistudio_core::custom_easing::{Curve, Mode, Node};
+    let mut ed = editor();
+    let mut field = create(ed.document(), Format::Next);
+    let curve = Curve {
+        nodes: vec![
+            Node::new(0., 0., Mode::Hold),
+            Node::new(0.5, 0.6, Mode::Linear),
+            Node::new(1., 1., Mode::Linear),
+        ],
+        ..Curve::default()
+    };
+    field["moveXEvents"] = json!([noise::with_key_curve(
+        &json!({"startTime":beat(2), "endTime":beat(6), "start":0., "end":100., "vendor":true}),
+        Format::Next,
+        Track::MoveX,
+        curve,
+    )
+    .unwrap()]);
+    insert(&mut ed, field.clone());
+    let (portable, guides) = noise::export::prepare(ed.document(), &[]).unwrap();
+    assert_eq!(guides.len(), 2);
+    let projected = portable["judgeLineList"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    let x = projected["eventLayers"][0]["moveXEvents"]
+        .as_array()
+        .unwrap();
+    let at = x
+        .iter()
+        .find(|raw| raw["startTime"] == json!(beat(4)))
+        .unwrap();
+    assert!((at["start"].as_f64().unwrap() - 60.).abs() < 1e-4);
+    let restored = ChartDocument::from_value(portable).unwrap();
+    assert_eq!(noise::fields(&restored).unwrap(), &[field]);
 }
 
 #[test]

@@ -281,6 +281,23 @@ impl Workbench {
         };
         let native = self.noise.track.native(self.noise_format());
         let track = self.noise.track;
+        let curve_key = |app: &Workbench, d: &KeyDraft| {
+            Some(crate::custom_easing_ui::NoiseKey {
+                session: app.session,
+                revision: app.editor.revision(),
+                field: app.noise.selected?,
+                track,
+                format: app.noise_format(),
+                index: app.noise.key_selected?,
+                event: d.raw.clone(),
+                times: d.times.clone(),
+            })
+        };
+        if let Some(key) = curve_key(self, &d)
+            && let Some(raw) = self.custom_easing.take_noise(&key)
+        {
+            d.raw = raw;
+        }
         let form = crate::form::Form::new(
             ui,
             &[
@@ -304,6 +321,7 @@ impl Workbench {
         }
         let mut palette = None;
         let mut sample = None;
+        let mut open_curve = false;
         if native {
             match track {
                 Track::Move | Track::Scale => {
@@ -394,26 +412,17 @@ impl Workbench {
                     d.raw["end"] = d.raw["start"].clone();
                 }
             }
-            let mut curve_json = d.raw.clone();
-            curve_json["start"] = json!(0.);
-            curve_json["end"] = json!(1.);
-            curve_json["bezier"] = json!(u8::from(noise::flag(&d.raw["bezier"])));
-            if let Ok(mut curve) = serde_json::from_value::<phistudio_core::LineEvent>(curve_json) {
-                let old = curve.clone();
-                crate::authoring_ui::easing_fields(ui, &mut curve);
-                if curve != old {
-                    let value = json!(curve);
-                    for key in [
-                        "easingType",
-                        "easingLeft",
-                        "easingRight",
-                        "bezier",
-                        "bezierPoints",
-                    ] {
-                        d.raw[key] = value[key].clone();
-                    }
-                }
-                crate::authoring_ui::draw_sampled_curve(ui, |t| noise::curve(&curve, t) as f32);
+            key_easing_properties(ui, &mut d.raw);
+            let button = ui.add_enabled(
+                !instant,
+                egui::Button::new(crate::i18n::tr("Edit custom easing…")),
+            );
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(egui::Id::new("noise-custom-easing-open"), button.rect)
+            });
+            open_curve = button.clicked();
+            if let Ok(easing) = noise::KeyEasing::read(&d.raw) {
+                crate::authoring_ui::draw_sampled_curve(ui, |t| easing.sample(t) as f32);
             }
             number(ui, &form, &mut d.raw, &["linkgroup"], "Link group", 1.);
         }
@@ -504,7 +513,11 @@ impl Workbench {
                     }
                 });
         }
+        let request = open_curve.then(|| curve_key(self, &d)).flatten();
         self.noise.key_draft = Some(d);
+        if let Some(key) = request {
+            self.open_noise_easing(key);
+        }
         if let Some(target) = sample {
             self.open_noise_sample(target);
         }
@@ -514,7 +527,11 @@ impl Workbench {
             self.open_noise_color(Some((index, end)), rgb);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Apply keyframe")).clicked() && self.flush_noise_draft() {
+            let apply = ui.button(crate::i18n::tr("Apply keyframe"));
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(egui::Id::new("noise-custom-easing-apply"), apply.rect)
+            });
+            if apply.clicked() && self.flush_noise_draft() {
                 self.refresh_noise();
             }
             if ui.button(crate::i18n::tr("Reset edits")).clicked() {
@@ -542,6 +559,53 @@ impl Workbench {
         }
         if self.flush_noise_draft() {
             self.refresh_noise();
+        }
+    }
+}
+
+fn key_easing_properties(ui: &mut egui::Ui, raw: &mut Value) {
+    use phistudio_core::custom_easing::CURVE_KEY;
+    let custom = raw.get(CURVE_KEY).filter(|binding| !binding.is_null());
+    if custom.is_some() || noise::flag(&raw["bezier"]) {
+        ui.strong(crate::i18n::tr(if custom.is_some() {
+            "Custom easing"
+        } else {
+            "Bezier"
+        }));
+        if let Some(name) = custom
+            .and_then(|v| v["curve"]["name"].as_str())
+            .filter(|name| !name.trim().is_empty())
+        {
+            ui.label(name);
+        }
+        if ui
+            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
+            .clicked()
+        {
+            if let Some(object) = raw.as_object_mut() {
+                object.shift_remove(CURVE_KEY);
+            }
+            raw["easingType"] = json!(1);
+            raw["easingLeft"] = json!(0.);
+            raw["easingRight"] = json!(1.);
+            raw["bezier"] = json!(0);
+        }
+    } else {
+        let standard = raw["easingType"].as_i64().unwrap_or(1) as i32;
+        let mut easing = standard;
+        let window = [
+            raw["easingLeft"].as_f64().unwrap_or(0.),
+            raw["easingRight"].as_f64().unwrap_or(1.),
+        ];
+        let mut bounds = window;
+        crate::authoring_ui::standard_easing_fields(ui, &mut easing, &mut bounds);
+        if easing != standard {
+            raw["easingType"] = json!(easing);
+        }
+        for (i, key) in ["easingLeft", "easingRight"].into_iter().enumerate() {
+            if bounds[i] != window[i] {
+                raw[key] = json!(bounds[i]);
+            }
         }
     }
 }

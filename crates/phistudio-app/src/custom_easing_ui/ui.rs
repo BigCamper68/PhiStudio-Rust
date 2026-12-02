@@ -26,7 +26,8 @@ impl Workbench {
             self.custom_easing = state;
             return;
         };
-        let batch = matches!(&request.owner, Owner::Batch(_));
+        let batch = matches!(&request.owner, Owner::Batch(..));
+        let keyframe = matches!(&request.owner, Owner::Noise(_));
         let focused = ctx.input(|i| i.raw.has_focus);
         if blocked || state.input_canceled || !focused {
             state.cancel_gesture();
@@ -137,7 +138,7 @@ impl Workbench {
                     let usable = !templates || self.curve_templates.can_use();
                     let label = if templates { "Use template" } else if batch { "Apply to selection" } else { "Use curve" };
                     let button = ui.add_enabled(!blocked && usable && state.pending.is_none() && state.pointer.is_none(), egui::Button::new(tr(label)));
-                    let button = if templates {
+                    let button = if templates || keyframe {
                         button
                     } else if batch {
                         button.on_hover_text(tr("Apply the curve to the selected events using their current endpoints."))

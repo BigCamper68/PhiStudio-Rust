@@ -1,14 +1,14 @@
 //! rpe-next 220 intervals and cumulative anchor geometry use standard easing
 //! equations, including the rpe-next Elastic InOut period.
 use super::*;
-use crate::LineEvent;
 use glam::{DMat3, DVec2, DVec3, Vec2};
 use native::Pose;
 #[derive(Clone, Debug)]
 struct Key {
     start: f64,
     end: f64,
-    curve: LineEvent,
+    values: [f64; 2],
+    easing: KeyEasing,
     anchor: DVec2,
     reference: [f64; 2],
     prefix: DMat3,
@@ -63,9 +63,7 @@ impl TrackData {
         let mut keys = super::keys(field, kind)?
             .iter()
             .map(|value| {
-                let mut curve_value = value.clone();
-                curve_value["bezier"] = json!(u8::from(flag(&value["bezier"])));
-                let curve: LineEvent = serde_json::from_value(curve_value)?;
+                let values = [number(&value["start"])?, number(&value["end"])?];
                 let anchor = value
                     .get("anchor")
                     .map(point)
@@ -73,14 +71,15 @@ impl TrackData {
                     .map(DVec2::from_array)
                     .unwrap_or(center);
                 Ok(Key {
-                    start: tempo.seconds_at(curve.start_time.as_f64()),
-                    end: tempo.seconds_at(curve.end_time.as_f64()),
+                    start: time(value, "startTime", Format::Next, tempo)?,
+                    end: time(value, "endTime", Format::Next, tempo)?,
                     anchor,
                     reference: [
-                        value["transformStart"].as_f64().unwrap_or(curve.start),
-                        value["transformEnd"].as_f64().unwrap_or(curve.end),
+                        value["transformStart"].as_f64().unwrap_or(values[0]),
+                        value["transformEnd"].as_f64().unwrap_or(values[1]),
                     ],
-                    curve,
+                    values,
+                    easing: KeyEasing::read(value)?,
                     prefix: DMat3::IDENTITY,
                     instant: flag(&value["inst"]),
                 })
@@ -113,10 +112,8 @@ impl TrackData {
         } else {
             ((t - key.start) / (key.end - key.start)).clamp(0., 1.)
         };
-        (
-            key.curve.start + (key.curve.end - key.curve.start) * curve(&key.curve, p),
-            Some(key),
-        )
+        let [a, b] = key.values;
+        (a + (b - a) * key.easing.sample(p), Some(key))
     }
     fn transform(&self, p: DVec2, t: f64) -> DVec2 {
         let (value, key) = self.sample(t);

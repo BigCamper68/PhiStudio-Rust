@@ -56,7 +56,7 @@ impl Workbench {
         })();
         match result {
             Ok((snapshot, curve)) => {
-                self.start_custom_easing(Owner::Batch(key), snapshot, curve, [0., 1.])
+                self.start_custom_easing(Owner::Batch(key, snapshot), curve, [0., 1.])
             }
             Err(error) => self.error = Some(error.to_string()),
         }

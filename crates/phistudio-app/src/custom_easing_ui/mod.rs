@@ -33,24 +33,85 @@ pub(crate) struct DraftKey {
 }
 struct Request {
     owner: Owner,
-    snapshot: Arc<Snapshot>,
     domain: [f64; 2],
 }
 enum Owner {
-    Event(DraftKey),
-    Batch(batch::Key),
+    Event(DraftKey, Snapshot),
+    Batch(batch::Key, Snapshot),
+    Noise(NoiseKey),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NoiseKey {
+    pub session: u64,
+    pub revision: u64,
+    pub field: usize,
+    pub track: phistudio_core::noise_fields::Track,
+    pub format: phistudio_core::noise_fields::Format,
+    pub index: usize,
+    pub event: serde_json::Value,
+    pub times: [String; 2],
 }
 impl Owner {
     fn stamp(&self) -> (u64, u64) {
         match self {
-            Self::Event(key) => (key.session, key.revision),
-            Self::Batch(key) => (key.session, key.revision),
+            Self::Event(key, _) => (key.session, key.revision),
+            Self::Batch(key, _) => (key.session, key.revision),
+            Self::Noise(key) => (key.session, key.revision),
         }
+    }
+
+    fn prepare(
+        &self,
+        curve: Curve,
+        preserve_domain: bool,
+        canceled: impl Fn() -> bool,
+    ) -> Result<Prepared, phistudio_core::ChartError> {
+        let (snapshot, kind) = match self {
+            Self::Event(key, snapshot) => (snapshot, Some(key.id.kind)),
+            Self::Batch(_, snapshot) => (snapshot, None),
+            Self::Noise(key) => {
+                let mut raw = key.event.clone();
+                for (field, text) in ["startTime", "endTime"].into_iter().zip(&key.times) {
+                    let beat: Beat = text.parse()?;
+                    raw[field] = serde_json::to_value(beat)?;
+                }
+                return phistudio_core::noise_fields::with_key_curve(
+                    &raw, key.format, key.track, curve,
+                )
+                .map(Prepared::Noise);
+            }
+        };
+        let edit = if preserve_domain {
+            snapshot
+                .clone()
+                .prepare_preserving_domains(&curve, canceled)?
+        } else {
+            snapshot.clone().prepare(&curve, canceled)?
+        };
+        let Some(kind) = kind else {
+            return Ok(Prepared::Batch(edit));
+        };
+        let (_, _, _, raw) = edit.authored_events().next().ok_or_else(|| {
+            phistudio_core::ChartError::Invalid("The curve draft has no source event".into())
+        })?;
+        LineEvent::read(kind, raw).map(|event| Prepared::Event(Box::new(event)))
+    }
+}
+impl NoiseKey {
+    fn seed(&self) -> Result<Curve, phistudio_core::ChartError> {
+        if self.times[0].parse::<Beat>()? >= self.times[1].parse::<Beat>()? {
+            return Err(phistudio_core::ChartError::Invalid(
+                "Choose an interpolated Noise Field keyframe".into(),
+            ));
+        }
+        phistudio_core::noise_fields::editable_curve(&self.event)
     }
 }
 enum Prepared {
     Event(Box<LineEvent>),
     Batch(Edit),
+    Noise(serde_json::Value),
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tool {
@@ -88,7 +149,7 @@ impl Drop for Pending {
 pub(crate) struct State {
     pub open: bool,
     pub input_canceled: bool,
-    request: Option<Request>,
+    request: Option<Arc<Request>>,
     draft: Draft,
     undo: Vec<Draft>,
     redo: Vec<Draft>,
@@ -103,6 +164,7 @@ pub(crate) struct State {
     serial: u64,
     pending: Option<Pending>,
     completed: Option<(DraftKey, LineEvent)>,
+    completed_noise: Option<(NoiseKey, serde_json::Value)>,
     error: Option<String>,
     preview: f64,
     animate: bool,
@@ -120,6 +182,7 @@ impl State {
         self.pending = None;
         self.request = None;
         self.completed = None;
+        self.completed_noise = None;
         self.navigation = Default::default();
         self.open = false;
         self.serial = self.serial.wrapping_add(1);
@@ -134,6 +197,10 @@ impl State {
     }
     pub(crate) fn take_completed(&mut self, key: &DraftKey) -> Option<LineEvent> {
         let (expected, event) = self.completed.take()?;
+        (expected == *key).then_some(event)
+    }
+    pub(crate) fn take_noise(&mut self, key: &NoiseKey) -> Option<serde_json::Value> {
+        let (expected, event) = self.completed_noise.take()?;
         (expected == *key).then_some(event)
     }
     fn remember(&mut self, before: Draft) {
@@ -216,11 +283,8 @@ impl State {
             return;
         }
         self.finish_numeric();
-        let Some(request) = &self.request else { return };
-        let snapshot = request.snapshot.clone();
-        let kind = match &request.owner {
-            Owner::Event(key) => Some(key.id.kind),
-            Owner::Batch(_) => None,
+        let Some(request) = self.request.clone() else {
+            return;
         };
         let curve = self.draft.curve.clone();
         let preserve_domain = self.draft.preserve_domain;
@@ -240,25 +304,14 @@ impl State {
                 if active() {
                     return Err("Custom easing preparation canceled".to_owned());
                 }
-                let snapshot = (*snapshot).clone();
-                let edit = if preserve_domain {
-                    snapshot.prepare_preserving_domains(&curve, active)
-                } else {
-                    snapshot.prepare(&curve, active)
-                }
-                .map_err(|e| e.to_string())?;
-                let Some(kind) = kind else {
-                    return Ok(Prepared::Batch(edit));
-                };
-                let (_, _, _, raw) = edit
-                    .authored_events()
-                    .next()
-                    .ok_or_else(|| "The curve draft has no source event".to_owned())?;
-                LineEvent::read(kind, raw)
-                    .map(|event| Prepared::Event(Box::new(event)))
+                request
+                    .owner
+                    .prepare(curve, preserve_domain, active)
                     .map_err(|e| e.to_string())
             }))
             .unwrap_or_else(|_| Err("Custom easing preparation failed".into()));
+            // Return sole ownership to the window before it consumes the reply.
+            drop(request);
             let _ = sender.send(result);
         });
     }
@@ -278,13 +331,17 @@ impl State {
         }
         match result {
             Ok(prepared) => {
-                match (self.request.take()?.owner, prepared) {
-                    (Owner::Event(key), Prepared::Event(event)) => {
+                let request = Arc::into_inner(self.request.take()?)?;
+                match (request.owner, prepared) {
+                    (Owner::Event(key, _), Prepared::Event(event)) => {
                         self.completed = Some((key, *event));
                     }
-                    (Owner::Batch(key), Prepared::Batch(edit)) => {
+                    (Owner::Batch(key, _), Prepared::Batch(edit)) => {
                         self.open = false;
                         return Some((key, edit));
+                    }
+                    (Owner::Noise(key), Prepared::Noise(event)) => {
+                        self.completed_noise = Some((key, event));
                     }
                     _ => self.error = Some("Custom easing preparation failed".into()),
                 }
@@ -320,28 +377,25 @@ impl Workbench {
         })();
         match result {
             Ok((snapshot, curve, domain)) => {
-                self.start_custom_easing(Owner::Event(key), snapshot, curve, domain);
+                self.start_custom_easing(Owner::Event(key, snapshot), curve, domain);
             }
             Err(error) => self.error = Some(error.to_string()),
         }
     }
 
-    fn start_custom_easing(
-        &mut self,
-        owner: Owner,
-        snapshot: Snapshot,
-        curve: Curve,
-        domain: [f64; 2],
-    ) {
-        let preserve_domain = matches!(owner, Owner::Event(_));
+    pub(crate) fn open_noise_easing(&mut self, key: NoiseKey) {
+        match key.seed() {
+            Ok(curve) => self.start_custom_easing(Owner::Noise(key), curve, [0., 1.]),
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
+    fn start_custom_easing(&mut self, owner: Owner, curve: Curve, domain: [f64; 2]) {
+        let preserve_domain = matches!(owner, Owner::Event(..));
         self.curve_templates.clear_confirmation();
         self.custom_easing = State {
             open: true,
-            request: Some(Request {
-                owner,
-                snapshot: Arc::new(snapshot),
-                domain,
-            }),
+            request: Some(Arc::new(Request { owner, domain })),
             view: graph::Bounds::fit(&curve),
             draft: Draft {
                 curve,

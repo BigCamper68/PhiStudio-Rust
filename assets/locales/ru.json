@@ -2312,5 +2312,6 @@
   "Edit easing for selection…": "Редактировать кривую выделения…",
   "Apply to selection": "Применить к выделению",
   "Apply the curve to the selected events using their current endpoints.": "Применить кривую к выделенным событиям, сохранив их начальные и конечные значения.",
-  "Apply custom easing": "Применить пользовательскую кривую"
+  "Apply custom easing": "Применить пользовательскую кривую",
+  "Choose an interpolated Noise Field keyframe": "Выберите ключевой кадр Noise Field с интерполяцией"
 }

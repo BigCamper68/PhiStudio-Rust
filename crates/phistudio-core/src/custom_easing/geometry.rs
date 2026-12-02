@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone, Debug)]
 pub struct Geometry {
     pub segments: Vec<Segment>,
 }

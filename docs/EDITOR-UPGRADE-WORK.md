@@ -271,4 +271,6 @@ of ordinary events. One Apply updates the curve of each selected event over its
 own endpoints and interval, and one Undo restores all prior values. The native
 projection indexes time boundaries per track. The batch workspace tests and
 touch validation are recorded in `CUSTOM-EASING-WORK.md`. Storyboard and
-other animation owners remain before the final stem/ML audio work.
+other animation owners remain before the final stem/ML audio work. Interpolated
+Noise Field keys now use the same workspace, preserving scalar values, RGB,
+anchors and the original field format on Save and reimport.

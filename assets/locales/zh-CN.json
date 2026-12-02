@@ -2312,5 +2312,6 @@
   "Edit easing for selection…": "编辑所选事件的缓动…",
   "Apply to selection": "应用到选区",
   "Apply the curve to the selected events using their current endpoints.": "保留所选事件的起始值和结束值，并应用此曲线。",
-  "Apply custom easing": "应用自定义缓动"
+  "Apply custom easing": "应用自定义缓动",
+  "Choose an interpolated Noise Field keyframe": "请选择有插值的噪域关键帧"
 }

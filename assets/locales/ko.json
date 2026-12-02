@@ -2312,5 +2312,6 @@
   "Edit easing for selection…": "선택한 이벤트의 이징 편집…",
   "Apply to selection": "선택 항목에 적용",
   "Apply the curve to the selected events using their current endpoints.": "선택한 이벤트의 시작값과 끝값을 유지하며 곡선을 적용합니다.",
-  "Apply custom easing": "사용자 지정 이징 적용"
+  "Apply custom easing": "사용자 지정 이징 적용",
+  "Choose an interpolated Noise Field keyframe": "보간되는 노이즈 필드 키프레임을 선택하세요"
 }
