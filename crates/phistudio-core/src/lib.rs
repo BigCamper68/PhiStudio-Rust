@@ -76,9 +76,9 @@ pub use package::{
     load_project_options_with_assets, project_entry_path, write_project_archive,
 };
 pub use preferences::{
-    AudioGuideOptions, EditorOptions, EditorPreferences, Language, MultiLinePreferences,
-    NumericDragOptions, PreviewAspect, StemSeparation, ThemeColors, load_editor_preferences,
-    save_editor_preferences,
+    AudioGuideOptions, ComboLabel, EditorOptions, EditorPreferences, Language,
+    MultiLinePreferences, NumericDragOptions, PreviewAspect, StemSeparation, ThemeColors,
+    load_editor_preferences, save_editor_preferences,
 };
 pub use project_activity::{project_edit_time, record_project_edit_time};
 pub use project_assets::{

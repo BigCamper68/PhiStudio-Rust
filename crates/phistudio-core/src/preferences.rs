@@ -58,6 +58,28 @@ impl PreviewAspect {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ComboLabel {
+    Combo,
+    Record,
+    #[default]
+    #[serde(other)]
+    Autoplay,
+}
+impl ComboLabel {
+    pub const ALL: [Self; 3] = [Self::Autoplay, Self::Combo, Self::Record];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Autoplay => "AUTOPLAY",
+            Self::Combo => "COMBO",
+            Self::Record => "RECORD",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorOptions {
@@ -85,6 +107,7 @@ pub struct EditorOptions {
     pub mark_active_line_id: bool,
     pub highlight_current_line: bool,
     pub preview_hud: bool,
+    pub combo_label: ComboLabel,
     pub preview_particles: bool,
     pub preview_accuracy: bool,
     pub preview_double_hint: bool,
@@ -133,6 +156,7 @@ impl Default for EditorOptions {
             mark_active_line_id: true,
             highlight_current_line: true,
             preview_hud: true,
+            combo_label: ComboLabel::default(),
             preview_particles: true,
             preview_accuracy: false,
             preview_double_hint: true,

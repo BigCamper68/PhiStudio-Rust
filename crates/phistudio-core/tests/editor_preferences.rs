@@ -25,6 +25,7 @@ fn preferences_round_trip_layout_and_audio_without_touching_project_or_recovery(
         hitsound_volume: 0.6,
         options: EditorOptions {
             fullscreen_app: true,
+            combo_label: ComboLabel::Record,
             audio_notes: tools::AudioNoteOptions {
                 position: tools::AudioPosition::Random,
                 seed: 975,
@@ -102,6 +103,7 @@ fn invalid_values_are_bounded_and_unknown_versions_are_left_untouched() {
 fn notes_seek_limit_defaults_off_for_legacy_preferences_and_survives_saving() {
     let legacy: EditorOptions = serde_json::from_str("{\"snap_time\":false}").unwrap();
     assert_eq!(legacy.numeric_drag, NumericDragOptions::default());
+    assert_eq!(legacy.combo_label, ComboLabel::Autoplay);
     assert!(!legacy.seek_notes_only);
     assert!(!legacy.audio_guide.waveform && !legacy.audio_guide.attacks);
     assert_eq!(legacy.preview_grid_brightness, 0.5);

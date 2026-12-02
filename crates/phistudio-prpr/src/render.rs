@@ -205,7 +205,13 @@ impl Preview {
         self.pause_bounds = hud::pause_bounds(&self.resource);
         if self.editor_options.preview_hud {
             ui.text_painter = &mut self.text;
-            hud::render(&mut ui, &self.chart, &self.judge, &self.resource);
+            hud::render(
+                &mut ui,
+                &self.chart,
+                &self.judge,
+                &self.resource,
+                self.editor_options.combo_label,
+            );
         }
         self.finish_effects(viewport);
         // prpr draws with ordinary alpha blending. Egui composites the finished

@@ -2,7 +2,7 @@
 use crate::{gui::Gui, workbench::Workbench};
 use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
-use phistudio_core::{Beat, ChartDocument, Command, Note};
+use phistudio_core::{Beat, ChartDocument, ComboLabel, Command, Note};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -66,6 +66,7 @@ pub async fn run() -> Result<()> {
     std::fs::write(&chart, document.to_json()?)?;
     let mut app = Workbench::new(document, Some(chart.clone()));
     app.show_projects = false;
+    app.options.combo_label = ComboLabel::Record;
     app.project_options.music = Some("music.wav".into());
     app.project_options.manifest_offset_ms = 100;
     app.project_options.illustration = None;

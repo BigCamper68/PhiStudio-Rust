@@ -3,7 +3,7 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     workbench::Workbench,
 };
-use phistudio_core::PreviewAspect;
+use phistudio_core::{ComboLabel, PreviewAspect};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Category {
@@ -124,6 +124,7 @@ impl Category {
                         "Mark active line ID",
                         "Highlight current line preview",
                         "Show HUD",
+                        "Combo label",
                         "Enable chart shaders",
                         "Hit effects",
                         "Simultaneous note highlight",
@@ -511,6 +512,16 @@ impl Workbench {
             crate::i18n::tr("Highlight current line preview"),
         );
         ui.checkbox(&mut self.options.preview_hud, crate::i18n::tr("Show HUD"));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Combo label"));
+            egui::ComboBox::from_id_source("combo-label")
+                .selected_text(self.options.combo_label.text())
+                .touch_show_ui(ui, |ui| {
+                    for label in ComboLabel::ALL {
+                        ui.selectable_value(&mut self.options.combo_label, label, label.text());
+                    }
+                });
+        });
         ui.checkbox(
             &mut self.options.preview_shaders,
             crate::i18n::tr("Enable chart shaders"),

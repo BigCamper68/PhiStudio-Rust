@@ -2,6 +2,7 @@
 //! Draw geometry, fonts, sizes and attachUI calls are retained verbatim.
 //! The editor supplies a steady playing state; its transport handles pause input.
 use macroquad::prelude::*;
+use phistudio_core::ComboLabel;
 use prpr::{
     core::{Chart, PGR_FONT, Point, Resource, UIElement},
     ext::semi_white,
@@ -9,7 +10,13 @@ use prpr::{
     ui::Ui,
 };
 
-pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource) {
+pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource, label: ComboLabel) {
+    let combo_label = if res.config.autoplay() {
+        label
+    } else {
+        ComboLabel::Combo
+    }
+    .text();
     let p = 1.;
     let eps = 2e-2 / res.aspect_ratio;
     let top = -1. / res.aspect_ratio;
@@ -113,16 +120,12 @@ pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource) 
                     None,
                     (0., combo_top + unit_h * 0.2),
                     |ui, c| {
-                        ui.text(if res.config.autoplay() {
-                            "AUTOPLAY"
-                        } else {
-                            "COMBO"
-                        })
-                        .pos(0., combo_top)
-                        .anchor(0.5, 0.)
-                        .size(0.4)
-                        .color(c)
-                        .draw_using(&PGR_FONT);
+                        ui.text(combo_label)
+                            .pos(0., combo_top)
+                            .anchor(0.5, 0.)
+                            .size(0.4)
+                            .color(c)
+                            .draw_using(&PGR_FONT);
                     },
                 );
             } else {
@@ -148,16 +151,12 @@ pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource) 
                 let ct = ui.text("COMBO").size(0.4).measure().center();
                 let combo_top = btm + 0.01 + ct.y;
                 chart.with_element(ui, res, UIElement::Combo, None, (0., combo_top), |ui, c| {
-                    ui.text(if res.config.autoplay() {
-                        "AUTOPLAY"
-                    } else {
-                        "COMBO"
-                    })
-                    .pos(0., combo_top)
-                    .anchor(0.5, 0.5)
-                    .size(0.4)
-                    .color(c)
-                    .draw_using(&PGR_FONT);
+                    ui.text(combo_label)
+                        .pos(0., combo_top)
+                        .anchor(0.5, 0.5)
+                        .size(0.4)
+                        .color(c)
+                        .draw_using(&PGR_FONT);
                 });
             }
         }
