@@ -34,7 +34,8 @@ fn key(document: &ChartDocument, root: Option<&Path>) -> anyhow::Result<ShaderKe
 async fn compile(key: &ShaderKey) -> anyhow::Result<ChartExtra> {
     let mut fs =
         crate::assets::ChartAssets::new(key.root.as_deref())?.with_sources(key.sources.clone());
-    prpr::parse::parse_extra(&serde_json::to_string(&key.source)?, &mut fs).await
+    let portable = shaders::project_shader_extra(&key.source, false, || false)?;
+    prpr::parse::parse_extra(&serde_json::to_string(portable.as_ref())?, &mut fs).await
 }
 pub(crate) async fn load(
     document: &ChartDocument,

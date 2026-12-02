@@ -299,8 +299,34 @@ pub fn properties(
         event.easing_right = template.easing_right;
         event.bezier = template.bezier;
         event.bezier_points = template.bezier_points;
+        event.custom_easing = template.custom_easing.clone();
         event.linkgroup = template.linkgroup;
         let changed = event.merge(kind, Some(&value))?;
+        if changed != value {
+            edit.remove(id);
+            edit.add(id.line, id.kind, changed);
+        }
+    }
+    Ok(edit)
+}
+
+/// Copy the curve and legacy easing settings without changing typed endpoints.
+pub fn easing(
+    doc: &ChartDocument,
+    ids: &[StoryId],
+    template: &StoryEvent,
+) -> Result<StoryEdit, ChartError> {
+    let mut edit = StoryEdit::new("Apply custom easing");
+    for id in checked(doc, ids)? {
+        let value = raw(doc, id)?;
+        let mut event = StoryEvent::deserialize(&value)?;
+        event.easing_type = template.easing_type;
+        event.easing_left = template.easing_left;
+        event.easing_right = template.easing_right;
+        event.bezier = template.bezier;
+        event.bezier_points = template.bezier_points;
+        event.custom_easing = template.custom_easing.clone();
+        let changed = event.merge(id.kind, Some(&value))?;
         if changed != value {
             edit.remove(id);
             edit.add(id.line, id.kind, changed);
@@ -373,6 +399,7 @@ pub(crate) fn transform_bounds(
                     .checked_add(clipboard.last.checked_sub(event.start_time)?)?;
                 event.start_time = start;
                 std::mem::swap(&mut event.start, &mut event.end);
+                event.reverse_curve();
                 let mut curve = LineEvent {
                     easing_type: event.easing_type,
                     easing_left: event.easing_left,
@@ -390,6 +417,7 @@ pub(crate) fn transform_bounds(
             }
             Transform::ReverseValues => std::mem::swap(&mut event.start, &mut event.end),
             Transform::Easing(easing) => {
+                event.custom_easing = None;
                 event.easing_type = easing;
                 event.bezier = 0;
             }
@@ -398,6 +426,7 @@ pub(crate) fn transform_bounds(
                 window,
                 bezier,
             } => {
+                event.custom_easing = None;
                 event.easing_type = easing;
                 event.easing_left = window[0];
                 event.easing_right = window[1];

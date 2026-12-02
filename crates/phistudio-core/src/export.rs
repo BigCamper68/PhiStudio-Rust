@@ -220,7 +220,8 @@ pub fn prepare_project_export_with_plugin_data_checked(
         .get(crate::shaders::EXTRA_KEY)
         .map(|v| {
             crate::shaders::validate_shader_extra(v)?;
-            serde_json::to_vec_pretty(v).map_err(ChartError::from)
+            let portable = crate::shaders::project_shader_extra(v, true, || !active())?;
+            serde_json::to_vec(portable.as_ref()).map_err(ChartError::from)
         })
         .transpose()?;
     let sources = crate::shaders::shader_sources(document)?;

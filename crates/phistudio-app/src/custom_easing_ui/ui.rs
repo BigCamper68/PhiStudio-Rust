@@ -27,7 +27,7 @@ impl Workbench {
             return;
         };
         let batch = matches!(&request.owner, Owner::Batch(..));
-        let keyframe = matches!(&request.owner, Owner::Noise(_));
+        let keyframe = matches!(&request.owner, Owner::Noise(_) | Owner::Shader(..));
         let focused = ctx.input(|i| i.raw.has_focus);
         if blocked || state.input_canceled || !focused {
             state.cancel_gesture();

@@ -14,6 +14,21 @@ impl Workbench {
         if a.index >= rows.len() {
             return;
         }
+        let effect = d.index;
+        let session = self.session;
+        let revision = self.editor.revision();
+        let curve_key = |a: &AnimationDraft| crate::custom_easing_ui::ShaderKey {
+            session,
+            revision,
+            effect,
+            uniform: a.name.clone(),
+            index: a.index,
+            event: a.raw.clone(),
+            times: [a.start.clone(), a.end.clone()],
+        };
+        if let Some(raw) = self.custom_easing.take_shader(&curve_key(&a)) {
+            a.raw = raw;
+        }
 
         let mut next = a.index;
         egui::ComboBox::from_id_source("shader-keyframe")
@@ -71,16 +86,29 @@ impl Workbench {
                     }
                 });
             }
-            shader_easing_fields(ui, &mut a.curve);
+            crate::authoring_ui::key_easing_properties(ui, &mut a.raw, false);
         });
-        draw_curve(ui, EventType::MoveX, &a.curve);
+        let curve = ui.button(crate::i18n::tr("Edit custom easing…"));
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(egui::Id::new("shader-custom-easing-open"), curve.rect)
+        });
+        if curve.clicked()
+            && let Some(tempo) = self.shaders.tempo.clone()
+        {
+            self.open_shader_easing(curve_key(&a), tempo);
+        }
+        draw_key_curve(ui, &a.raw);
         let mut add = false;
         let mut remove = false;
         let mut apply = false;
         ui.horizontal_wrapped(|ui| {
             add = ui.button(crate::i18n::tr("Append keyframe")).clicked();
             remove = ui.button(crate::i18n::tr("Delete keyframe")).clicked();
-            apply = ui.button(crate::i18n::tr("Apply keyframe")).clicked();
+            let button = ui.button(crate::i18n::tr("Apply keyframe"));
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(egui::Id::new("shader-custom-easing-apply"), button.rect)
+            });
+            apply = button.clicked();
         });
         let name = a.name.clone();
         let index = a.index;
@@ -137,24 +165,17 @@ impl Workbench {
                 return false;
             }
         };
-        if end <= start || a.curve.easing_left >= a.curve.easing_right {
+        let (_, [left, right]) = crate::authoring_ui::key_easing_settings(&a.raw);
+        let unchanged_instant = end == start
+            && serde_json::from_value::<Beat>(a.raw["startTime"].clone()).ok() == Some(start)
+            && serde_json::from_value::<Beat>(a.raw["endTime"].clone()).ok() == Some(end);
+        if end < start || (end == start && !unchanged_instant) || left >= right {
             self.error = Some("Use a positive keyframe interval and easing window".into());
             return false;
         }
         for (key, beat) in [("startTime", start), ("endTime", end)] {
             if serde_json::from_value::<Beat>(a.raw[key].clone()).ok() != Some(beat) {
                 a.raw[key] = json!(beat);
-            }
-        }
-        if a.raw["easingType"].as_i64().unwrap_or(1) != a.curve.easing_type as i64 {
-            a.raw["easingType"] = json!(a.curve.easing_type);
-        }
-        for (key, value, default) in [
-            ("easingLeft", a.curve.easing_left, 0.),
-            ("easingRight", a.curve.easing_right, 1.),
-        ] {
-            if a.raw[key].as_f64().unwrap_or(default) != value {
-                a.raw[key] = json!(value);
             }
         }
         if let Some(d) = &mut self.shaders.draft
@@ -164,5 +185,19 @@ impl Workbench {
             *row = a.raw.clone();
         }
         true
+    }
+}
+
+fn draw_key_curve(ui: &mut egui::Ui, raw: &Value) {
+    use phistudio_core::custom_easing::{Binding, CURVE_KEY};
+    use serde::Deserialize as _;
+    if let Ok(binding) = Binding::deserialize(&raw[CURVE_KEY])
+        && let Ok(geometry) = binding.curve.geometry()
+    {
+        crate::authoring_ui::draw_sampled_curve(ui, |t| geometry.sample(t) as f32);
+    } else {
+        let (easing, window) = crate::authoring_ui::key_easing_settings(raw);
+        let legacy = phistudio_prpr::LegacyEasing::rpe(easing, window, None);
+        crate::authoring_ui::draw_sampled_curve(ui, |t| legacy.sample(t as f32));
     }
 }

@@ -89,6 +89,17 @@ impl Workbench {
         let Some(mut d) = self.advanced.story.take() else {
             return;
         };
+        let session = self.session;
+        let curve_key = |d: &StoryDraft| crate::custom_easing_ui::StoryKey {
+            session,
+            revision: d.revision,
+            id,
+            event: d.event.clone(),
+            times: [d.start.clone(), d.end.clone()],
+        };
+        if let Some(event) = self.custom_easing.take_story(&curve_key(&d)) {
+            d.event = event;
+        }
         ui.label({
             let __i18n_arg_0 = &(d.line);
             let __i18n_arg_1 = &(crate::i18n::tr(d.kind.label()));
@@ -161,26 +172,25 @@ impl Workbench {
                     }
                 });
             }
-            let mut curve = story_curve(&d.event);
-            crate::authoring_ui::easing_fields(ui, &mut curve);
-            d.event.easing_type = curve.easing_type;
-            d.event.easing_left = curve.easing_left;
-            d.event.easing_right = curve.easing_right;
-            d.event.bezier = curve.bezier;
-            d.event.bezier_points = curve.bezier_points;
+            easing_properties(ui, &mut d.event);
             form.field(ui, "Link group", |ui| {
                 ui.add(crate::numeric::Value::new(&mut d.event.linkgroup).clamp_range(0..=i32::MAX))
             });
         });
-        crate::authoring_ui::draw_curve(
-            ui,
-            phistudio_core::EventType::MoveX,
-            &story_curve(&d.event),
-        );
+        let edit_curve = ui.button(crate::i18n::tr("Edit custom easing…"));
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(egui::Id::new("story-custom-easing-open"), edit_curve.rect)
+        });
+        if edit_curve.clicked() {
+            self.open_story_easing(curve_key(&d));
+        }
+        draw_story_curve(ui, &d.event);
         ui.horizontal_wrapped(|ui| {
-            apply = ui
-                .button(crate::i18n::tr("Apply storyboard event"))
-                .clicked();
+            let button = ui.button(crate::i18n::tr("Apply storyboard event"));
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(egui::Id::new("story-custom-easing-apply"), button.rect)
+            });
+            apply = button.clicked();
             delete = ui
                 .add_enabled(
                     d.index.is_some(),
@@ -212,14 +222,10 @@ impl Workbench {
                     &d.event,
                 )
             } else {
-                phistudio_core::story_tools::transform(
+                phistudio_core::story_tools::easing(
                     self.editor.document(),
                     &self.story_selection(),
-                    phistudio_core::tools::Transform::Curve {
-                        easing: d.event.easing_type,
-                        window: [d.event.easing_left, d.event.easing_right],
-                        bezier: (d.event.bezier != 0).then_some(d.event.bezier_points),
-                    },
+                    &d.event,
                 )
             };
             if !self.apply_story_tool(edit) {
@@ -248,5 +254,56 @@ impl Workbench {
         } else {
             self.advanced.story = Some(d);
         }
+    }
+}
+
+fn easing_properties(ui: &mut egui::Ui, event: &mut StoryEvent) {
+    if event.custom_easing.is_some() || event.bezier != 0 {
+        ui.strong(crate::i18n::tr(if event.custom_easing.is_some() {
+            "Custom easing"
+        } else {
+            "Bezier"
+        }));
+        if let Some(binding) = &event.custom_easing
+            && !binding.curve.name.trim().is_empty()
+        {
+            ui.label(&binding.curve.name);
+        }
+        if ui
+            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
+            .clicked()
+        {
+            event.custom_easing = None;
+            event.easing_type = 1;
+            event.easing_left = 0.;
+            event.easing_right = 1.;
+            event.bezier = 0;
+        }
+    } else {
+        let mut window = [event.easing_left, event.easing_right];
+        crate::authoring_ui::standard_easing_fields(ui, &mut event.easing_type, &mut window);
+        [event.easing_left, event.easing_right] = window;
+    }
+}
+
+fn draw_story_curve(ui: &mut egui::Ui, event: &StoryEvent) {
+    if let Some(binding) = &event.custom_easing
+        && let Ok(geometry) = binding.curve.geometry()
+    {
+        let reversed = binding.domain == [1., 0.];
+        crate::authoring_ui::draw_sampled_curve(ui, |t| {
+            if reversed {
+                (1. - geometry.sample_in_direction(1. - t, true)) as f32
+            } else {
+                geometry.sample(t) as f32
+            }
+        });
+    } else {
+        let easing = phistudio_prpr::LegacyEasing::rpe(
+            event.easing_type,
+            [event.easing_left, event.easing_right],
+            (event.bezier != 0).then_some(event.bezier_points),
+        );
+        crate::authoring_ui::draw_sampled_curve(ui, |t| easing.sample(t as f32));
     }
 }

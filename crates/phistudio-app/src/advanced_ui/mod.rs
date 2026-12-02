@@ -91,15 +91,3 @@ impl Workbench {
             || std::mem::take(&mut a.history)
     }
 }
-pub(crate) fn story_curve(event: &StoryEvent) -> phistudio_core::LineEvent {
-    phistudio_core::LineEvent {
-        start_time: event.start_time,
-        end_time: event.end_time,
-        easing_type: event.easing_type,
-        easing_left: event.easing_left,
-        easing_right: event.easing_right,
-        bezier: event.bezier,
-        bezier_points: event.bezier_points,
-        ..Default::default()
-    }
-}

@@ -8,13 +8,14 @@ use highlight::glsl_layout;
 mod animation;
 mod commands;
 mod model;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) mod probe;
 mod properties;
 mod shortcuts;
 mod source;
 mod toolbar;
 use crate::{
     advanced_ui::RightMode,
-    authoring_ui::{draw_curve, shader_easing_fields},
     media::{MediaFile, MediaKind},
     scroll::{TouchCombo as _, TouchScroll as _},
     theme::*,
@@ -25,7 +26,7 @@ pub(crate) mod grid;
 pub(crate) mod layout;
 mod navigation;
 pub(crate) mod timeline;
-use phistudio_core::{Beat, Command, EventType, LineEvent, TempoMap, shaders::*};
+use phistudio_core::{Beat, Command, TempoMap, shaders::*};
 use serde_json::{Value, json};
 
 const TEMPLATE: &str = "#version 100\nprecision mediump float;\nvarying vec2 uv;\nuniform sampler2D screenTexture;\nuniform float time;\nuniform vec2 screenSize;\nuniform float amount; // %0.5%\n\nvoid main() {\n    vec4 color = texture2D(screenTexture, uv);\n    gl_FragColor = vec4(mix(color.rgb, color.bgr, amount), color.a);\n}\n";
@@ -89,7 +90,6 @@ struct AnimationDraft {
     raw: Value,
     start: String,
     end: String,
-    curve: LineEvent,
 }
 
 #[cfg(test)]

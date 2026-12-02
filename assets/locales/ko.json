@@ -2313,5 +2313,13 @@
   "Apply to selection": "선택 항목에 적용",
   "Apply the curve to the selected events using their current endpoints.": "선택한 이벤트의 시작값과 끝값을 유지하며 곡선을 적용합니다.",
   "Apply custom easing": "사용자 지정 이징 적용",
-  "Choose an interpolated Noise Field keyframe": "보간되는 노이즈 필드 키프레임을 선택하세요"
+  "Choose an interpolated Noise Field keyframe": "보간되는 노이즈 필드 키프레임을 선택하세요",
+  "Storyboard curves use the full event interval": "스토리보드 곡선은 이벤트 구간 전체에 적용됩니다",
+  "Invalid typed animation endpoints": "애니메이션의 시작값 또는 끝값이 올바르지 않습니다",
+  "The typed easing exceeds its native projection budget": "곡선이 재생 데이터 한도를 초과했습니다",
+  "Invalid Storyboard text endpoints": "스토리보드의 시작 또는 끝 텍스트가 올바르지 않습니다",
+  "Text counter values exceed native playback precision": "텍스트 카운터 값이 엔진의 재생 정밀도를 초과했습니다",
+  "The text counter has too many transitions for native export": "텍스트 카운터의 전환이 너무 많아 내보낼 수 없습니다",
+  "Shader curves use the full keyframe interval": "셰이더 곡선은 키프레임 구간 전체에 적용됩니다",
+  "The shader curve projection exceeds 4 MiB": "셰이더 곡선의 재생 데이터가 4 MiB를 초과했습니다"
 }

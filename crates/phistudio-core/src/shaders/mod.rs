@@ -2,7 +2,9 @@
 //! export as a standard sidecar. History never snapshots the note document.
 mod transactions;
 pub(crate) use transactions::{prepare, prepare_source};
+mod curves;
 mod extra;
+pub use curves::{project_shader_extra, with_shader_curve};
 use extra::validate_authored_effect;
 pub use extra::{
     default_shader_extra, load_shader_extra, shader_effects, shader_tempo, validate_shader_extra,
@@ -64,10 +66,13 @@ impl ShaderEffect {
                 for event in events {
                     let a: Beat = serde_json::from_value(event["startTime"].clone())?;
                     let b: Beat = serde_json::from_value(event["endTime"].clone())?;
-                    if b <= a
+                    if b < a
                         || uniform_type(&event["start"]).is_none()
                         || uniform_type(&event["start"]) != uniform_type(&event["end"])
                     {
+                        return Err(invalid("Invalid uniform keyframe interval or value"));
+                    }
+                    if curves::binding(event)?.is_some() && b == a {
                         return Err(invalid("Invalid uniform keyframe interval or value"));
                     }
                 }

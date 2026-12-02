@@ -105,6 +105,11 @@ pub struct StoryEvent {
     pub easing_right: f64,
     pub bezier: u8,
     pub bezier_points: [f64; 4],
+    #[serde(
+        rename = "phiStudioCustomEasing",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub custom_easing: Option<Box<crate::custom_easing::Binding>>,
     #[serde(default)]
     pub linkgroup: i32,
 }
@@ -125,6 +130,7 @@ impl StoryEvent {
             easing_right: 1.,
             bezier: 0,
             bezier_points: [0., 0., 1., 1.],
+            custom_easing: None,
             linkgroup: 0,
         }
     }
@@ -154,7 +160,67 @@ impl StoryEvent {
                 return Err(ChartError::Invalid("Invalid storyboard value".into()));
             }
         }
+        if let Some(binding) = &self.custom_easing {
+            binding.validate()?;
+            if binding.domain != [0., 1.] && binding.domain != [1., 0.] {
+                return Err(ChartError::Invalid(
+                    "Storyboard curves use the full event interval".into(),
+                ));
+            }
+        }
         Ok(())
+    }
+
+    pub fn with_curve(
+        mut self,
+        curve: crate::custom_easing::Curve,
+        preserve_direction: bool,
+    ) -> Self {
+        let reversed = preserve_direction && self.curve_reversed();
+        let mut binding = crate::custom_easing::Binding::new(curve);
+        if reversed {
+            binding.domain = [1., 0.];
+            binding.source = Some([self.end.clone(), self.start.clone()]);
+        }
+        self.custom_easing = Some(Box::new(binding));
+        self.easing_type = 1;
+        self.easing_left = 0.;
+        self.easing_right = 1.;
+        self.bezier = 0;
+        self
+    }
+
+    pub fn validate_curve_projection(
+        &self,
+        kind: StoryKind,
+        tempo: &crate::TempoMap,
+        canceled: impl Fn() -> bool,
+    ) -> Result<(), ChartError> {
+        self.validate(kind)?;
+        if self.custom_easing.is_some() {
+            crate::custom_easing::typed::story(
+                &serde_json::to_value(self)?,
+                kind,
+                tempo,
+                None,
+                &canceled,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn curve_reversed(&self) -> bool {
+        self.custom_easing
+            .as_ref()
+            .is_some_and(|b| b.domain == [1., 0.])
+    }
+
+    pub(crate) fn reverse_curve(&mut self) {
+        if let Some(binding) = &mut self.custom_easing {
+            binding.domain.swap(0, 1);
+            binding.source =
+                (binding.domain == [1., 0.]).then(|| [self.end.clone(), self.start.clone()]);
+        }
     }
     pub(crate) fn merge(
         &self,
@@ -164,8 +230,21 @@ impl StoryEvent {
         self.validate(kind)?;
         let mut value = before.cloned().unwrap_or(json!({}));
         let old = before.map(Self::deserialize).transpose()?;
+        let key = crate::custom_easing::CURVE_KEY;
+        if self.custom_easing.is_none()
+            && old
+                .as_ref()
+                .is_some_and(|event| event.custom_easing.is_some())
+            && let Some(object) = value.as_object_mut()
+        {
+            object.shift_remove(key);
+        }
         let old = old.map(|v| serde_json::to_value(v).unwrap());
-        for (k, v) in serde_json::to_value(self)?.as_object().unwrap() {
+        let mut updated = serde_json::to_value(self)?;
+        if self.curve_reversed() {
+            updated[key]["source"] = json!([self.end, self.start]);
+        }
+        for (k, v) in updated.as_object().unwrap() {
             if old.as_ref().is_none_or(|o| o.get(k) != Some(v)) {
                 value[k] = v.clone();
             }

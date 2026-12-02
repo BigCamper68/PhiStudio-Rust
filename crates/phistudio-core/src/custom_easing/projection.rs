@@ -3,7 +3,7 @@ use super::{
     authoring::{Recipe, StartIndex, signature},
     *,
 };
-use crate::{EventType, LineEvent, TempoMap};
+use crate::{Beat, EventType, LineEvent, StoryEvent, StoryKind, TempoMap};
 use serde_json::Value;
 
 pub fn has_bindings(root: &Value) -> bool {
@@ -12,20 +12,28 @@ pub fn has_bindings(root: &Value) -> bool {
         .into_iter()
         .flatten()
         .any(|line| {
-            line["eventLayers"]
-                .as_array()
+            StoryKind::ALL
                 .into_iter()
-                .flatten()
-                .any(|layer| {
-                    EventType::ALL.into_iter().any(|kind| {
-                        layer[kind.key()]
-                            .as_array()
+                .any(|kind| bound_track(&line["extended"][kind.key()]))
+                || line["eventLayers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|layer| {
+                        EventType::ALL
                             .into_iter()
-                            .flatten()
-                            .any(|raw| raw.get(CURVE_KEY).is_some_and(|v| !v.is_null()))
+                            .any(|kind| bound_track(&layer[kind.key()]))
                     })
-                })
         })
+}
+
+fn bound(event: &Value) -> bool {
+    event.get(CURVE_KEY).is_some_and(|v| !v.is_null())
+}
+fn bound_track(track: &Value) -> bool {
+    track
+        .as_array()
+        .is_some_and(|track| track.iter().any(bound))
 }
 
 pub fn expand(
@@ -38,57 +46,25 @@ pub fn expand(
     let Some(lines) = root.get_mut("judgeLineList").and_then(Value::as_array_mut) else {
         return Ok(());
     };
-    let mut total = 0;
+    let mut projection = Projection::new(&bpm, recipes, &canceled);
     for line in lines {
-        let Some(layers) = line.get_mut("eventLayers").and_then(Value::as_array_mut) else {
-            continue;
-        };
-        for layer in layers {
-            for kind in crate::EventType::ALL {
-                let Some(track) = layer.get_mut(kind.key()).and_then(Value::as_array_mut) else {
-                    continue;
-                };
-                if !track
-                    .iter()
-                    .any(|v| v.get(CURVE_KEY).is_some_and(|v| !v.is_null()))
-                {
-                    continue;
+        if let Some(layers) = line.get_mut("eventLayers").and_then(Value::as_array_mut) {
+            for layer in layers {
+                for kind in EventType::ALL {
+                    if let Some(track) = layer.get_mut(kind.key()).and_then(Value::as_array_mut) {
+                        projection.expand_track(track, kind, |raw, next| {
+                            super::bake::bake_bound(raw, kind, tempo, next, &canceled)
+                        })?;
+                    }
                 }
-                let starts = StartIndex::new(track, None)?;
-                let original = std::mem::take(track);
-                for (index, raw) in original.iter().enumerate() {
-                    if canceled() {
-                        return Err(invalid("Custom easing preparation canceled"));
-                    }
-                    if raw.get(CURVE_KEY).is_none_or(Value::is_null) {
-                        track.push(raw.clone());
-                        continue;
-                    }
-                    let event = LineEvent::read(kind, raw)?;
-                    let binding = event
-                        .custom_easing
-                        .as_ref()
-                        .ok_or_else(|| invalid("Invalid custom easing event"))?;
-                    let next = starts.at_or_after(event.end_time, index..index + 1);
-                    let mut pieces = super::bake::bake_bound(raw, kind, tempo, next, &canceled)?;
-                    total += pieces.len();
-                    if total > 200_000 {
-                        return Err(invalid(
-                            "The project's custom easing projection exceeds 200,000 intervals",
-                        ));
-                    }
-                    if recipes {
-                        let signature = signature(kind, &binding.curve, raw, &bpm, &pieces)?;
-                        let recipe = Recipe {
-                            version: 1,
-                            curve: binding.curve.clone(),
-                            source: raw.clone(),
-                            count: pieces.len(),
-                            signature,
-                        };
-                        pieces[0][RECIPE_KEY] = serde_json::to_value(recipe)?;
-                    }
-                    track.extend(pieces);
+            }
+        }
+        if let Some(extended) = line.get_mut("extended") {
+            for kind in StoryKind::ALL {
+                if let Some(track) = extended.get_mut(kind.key()).and_then(Value::as_array_mut) {
+                    projection.expand_track(track, ("story", kind), |raw, next| {
+                        super::typed::story(raw, kind, tempo, next, &canceled)
+                    })?;
                 }
             }
         }
@@ -96,73 +72,158 @@ pub fn expand(
     Ok(())
 }
 
+pub(crate) struct Projection<'a, F> {
+    clock: &'a Value,
+    recipes: bool,
+    canceled: &'a F,
+    total: usize,
+}
+impl<'a, F: Fn() -> bool> Projection<'a, F> {
+    pub(crate) fn new(clock: &'a Value, recipes: bool, canceled: &'a F) -> Self {
+        Self {
+            clock,
+            recipes,
+            canceled,
+            total: 0,
+        }
+    }
+
+    pub(crate) fn expand_track(
+        &mut self,
+        track: &mut Vec<Value>,
+        owner: impl Serialize + Copy,
+        compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
+    ) -> Result<(), ChartError> {
+        if !track.iter().any(bound) {
+            return Ok(());
+        }
+        let starts = StartIndex::new(track, None)?;
+        let original = std::mem::take(track);
+        for (index, raw) in original.into_iter().enumerate() {
+            if (self.canceled)() {
+                return Err(invalid("Custom easing preparation canceled"));
+            }
+            if !bound(&raw) {
+                track.push(raw);
+                continue;
+            }
+            let end = raw
+                .get("endTime")
+                .map(Beat::deserialize)
+                .transpose()?
+                .unwrap_or(Beat::ONE);
+            let next = starts.at_or_after(end, index..index + 1);
+            let mut pieces = compile(&raw, next)?;
+            self.total += pieces.len();
+            if self.total > 200_000 {
+                return Err(invalid(
+                    "The project's custom easing projection exceeds 200,000 intervals",
+                ));
+            }
+            if self.recipes {
+                let binding = Binding::deserialize(&raw[CURVE_KEY])?;
+                let curve = binding.curve;
+                let signature = signature(owner, &curve, &raw, self.clock, &pieces)?;
+                let recipe = Recipe {
+                    version: 1,
+                    curve,
+                    source: raw,
+                    count: pieces.len(),
+                    signature,
+                };
+                let head = pieces
+                    .first_mut()
+                    .ok_or_else(|| invalid("The custom easing source domain is empty"))?;
+                head[RECIPE_KEY] = serde_json::to_value(recipe)?;
+            }
+            track.extend(pieces);
+        }
+        Ok(())
+    }
+}
+
 /// Reconstruct only complete, unchanged compiler-owned groups during import.
-/// Edited or invalid hints retain their ordinary native events verbatim.
 pub(crate) fn restore(root: &mut Value) -> Result<(), ChartError> {
     let bpm = root["BPMList"].clone();
     let Some(lines) = root.get_mut("judgeLineList").and_then(Value::as_array_mut) else {
         return Ok(());
     };
     for line in lines {
-        let Some(layers) = line.get_mut("eventLayers").and_then(Value::as_array_mut) else {
-            continue;
-        };
-        for layer in layers {
-            for kind in EventType::ALL {
-                let Some(track) = layer.get_mut(kind.key()).and_then(Value::as_array_mut) else {
-                    continue;
-                };
-                if !track.iter().any(|v| v.get(RECIPE_KEY).is_some()) {
-                    continue;
-                }
-                let original = std::mem::take(track);
-                let mut first = 0;
-                while first < original.len() {
-                    let restored = (|| -> Option<(usize, Value)> {
-                        let raw = original[first].get(RECIPE_KEY)?;
-                        let count = raw.get("count")?.as_u64()?;
-                        if count == 0 || count > crate::tools::MAX_OBJECTS as u64 {
-                            return None;
-                        }
-                        let end = first
-                            .checked_add(count as usize)
-                            .filter(|n| *n <= original.len())?;
-                        let recipe: Recipe = serde_json::from_value(raw.clone()).ok()?;
-                        if recipe.version != 1 || recipe.curve.validate().is_err() {
-                            return None;
-                        }
-                        if signature(
-                            kind,
-                            &recipe.curve,
-                            &recipe.source,
-                            &bpm,
-                            &original[first..end],
-                        )
-                        .ok()?
-                            != recipe.signature
-                        {
-                            return None;
-                        }
-                        let mut source = recipe.source;
-                        if source.get(CURVE_KEY).is_none() {
-                            source[CURVE_KEY] =
-                                serde_json::to_value(Binding::new(recipe.curve)).ok()?;
-                        }
-                        let event = LineEvent::read(kind, &source).ok()?;
-                        event.validate(kind).ok()?;
-                        source.as_object_mut()?.shift_remove(RECIPE_KEY);
-                        Some((end, source))
-                    })();
-                    if let Some((end, source)) = restored {
-                        track.push(source);
-                        first = end;
-                    } else {
-                        track.push(original[first].clone());
-                        first += 1;
+        if let Some(layers) = line.get_mut("eventLayers").and_then(Value::as_array_mut) {
+            for layer in layers {
+                for kind in EventType::ALL {
+                    if let Some(track) = layer.get_mut(kind.key()).and_then(Value::as_array_mut) {
+                        restore_track(track, kind, &bpm, |source| {
+                            LineEvent::read(kind, source)?.validate(kind)
+                        });
                     }
+                }
+            }
+        }
+        if let Some(extended) = line.get_mut("extended") {
+            for kind in StoryKind::ALL {
+                if let Some(track) = extended.get_mut(kind.key()).and_then(Value::as_array_mut) {
+                    restore_track(track, ("story", kind), &bpm, |source| {
+                        StoryEvent::deserialize(source)?.validate(kind)
+                    });
                 }
             }
         }
     }
     Ok(())
+}
+
+pub(crate) fn restore_track(
+    track: &mut Vec<Value>,
+    owner: impl Serialize + Copy,
+    clock: &Value,
+    validate_source: impl Fn(&Value) -> Result<(), ChartError>,
+) {
+    if !track.iter().any(|raw| raw.get(RECIPE_KEY).is_some()) {
+        return;
+    }
+    let original = std::mem::take(track);
+    let mut first = 0;
+    while first < original.len() {
+        let restored = (|| -> Option<(usize, Value)> {
+            let raw = original[first].get(RECIPE_KEY)?;
+            let count = raw.get("count")?.as_u64()?;
+            if count == 0 || count > crate::tools::MAX_OBJECTS as u64 {
+                return None;
+            }
+            let end = first
+                .checked_add(count as usize)
+                .filter(|n| *n <= original.len())?;
+            let recipe = Recipe::deserialize(raw).ok()?;
+            if recipe.version != 1 || recipe.curve.validate().is_err() {
+                return None;
+            }
+            if signature(
+                owner,
+                &recipe.curve,
+                &recipe.source,
+                clock,
+                &original[first..end],
+            )
+            .ok()?
+                != recipe.signature
+            {
+                return None;
+            }
+            let mut source = recipe.source;
+            if source.get(CURVE_KEY).is_none() {
+                source[CURVE_KEY] = serde_json::to_value(Binding::new(recipe.curve)).ok()?;
+            }
+            validate_source(&source).ok()?;
+            source.as_object_mut()?.shift_remove(RECIPE_KEY);
+            Some((end, source))
+        })();
+        if let Some((end, source)) = restored {
+            track.push(source);
+            first = end;
+        } else {
+            track.push(original[first].clone());
+            first += 1;
+        }
+    }
 }

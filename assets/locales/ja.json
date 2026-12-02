@@ -2313,5 +2313,13 @@
   "Apply to selection": "選択に適用",
   "Apply the curve to the selected events using their current endpoints.": "選択したイベントの開始値と終了値を保ったままカーブを適用します。",
   "Apply custom easing": "カスタムイージングを適用",
-  "Choose an interpolated Noise Field keyframe": "補間のあるノイズフィールドのキーフレームを選択してください"
+  "Choose an interpolated Noise Field keyframe": "補間のあるノイズフィールドのキーフレームを選択してください",
+  "Storyboard curves use the full event interval": "ストーリーボードのカーブはイベント区間全体に適用されます",
+  "Invalid typed animation endpoints": "アニメーションの開始値または終了値が無効です",
+  "The typed easing exceeds its native projection budget": "カーブが再生データの上限を超えています",
+  "Invalid Storyboard text endpoints": "ストーリーボードの開始または終了テキストが無効です",
+  "Text counter values exceed native playback precision": "テキストカウンターの値がエンジンの再生精度を超えています",
+  "The text counter has too many transitions for native export": "テキストカウンターの遷移が多すぎるためエクスポートできません",
+  "Shader curves use the full keyframe interval": "シェーダーカーブはキーフレームの区間全体に適用されます",
+  "The shader curve projection exceeds 4 MiB": "シェーダーカーブの再生データが 4 MiB を超えています"
 }

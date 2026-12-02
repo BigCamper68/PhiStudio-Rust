@@ -412,7 +412,8 @@ impl Workbench {
                     d.raw["end"] = d.raw["start"].clone();
                 }
             }
-            key_easing_properties(ui, &mut d.raw);
+            let bezier = noise::flag(&d.raw["bezier"]);
+            crate::authoring_ui::key_easing_properties(ui, &mut d.raw, bezier);
             let button = ui.add_enabled(
                 !instant,
                 egui::Button::new(crate::i18n::tr("Edit custom easing…")),
@@ -559,53 +560,6 @@ impl Workbench {
         }
         if self.flush_noise_draft() {
             self.refresh_noise();
-        }
-    }
-}
-
-fn key_easing_properties(ui: &mut egui::Ui, raw: &mut Value) {
-    use phistudio_core::custom_easing::CURVE_KEY;
-    let custom = raw.get(CURVE_KEY).filter(|binding| !binding.is_null());
-    if custom.is_some() || noise::flag(&raw["bezier"]) {
-        ui.strong(crate::i18n::tr(if custom.is_some() {
-            "Custom easing"
-        } else {
-            "Bezier"
-        }));
-        if let Some(name) = custom
-            .and_then(|v| v["curve"]["name"].as_str())
-            .filter(|name| !name.trim().is_empty())
-        {
-            ui.label(name);
-        }
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
-            .clicked()
-        {
-            if let Some(object) = raw.as_object_mut() {
-                object.shift_remove(CURVE_KEY);
-            }
-            raw["easingType"] = json!(1);
-            raw["easingLeft"] = json!(0.);
-            raw["easingRight"] = json!(1.);
-            raw["bezier"] = json!(0);
-        }
-    } else {
-        let standard = raw["easingType"].as_i64().unwrap_or(1) as i32;
-        let mut easing = standard;
-        let window = [
-            raw["easingLeft"].as_f64().unwrap_or(0.),
-            raw["easingRight"].as_f64().unwrap_or(1.),
-        ];
-        let mut bounds = window;
-        crate::authoring_ui::standard_easing_fields(ui, &mut easing, &mut bounds);
-        if easing != standard {
-            raw["easingType"] = json!(easing);
-        }
-        for (i, key) in ["easingLeft", "easingRight"].into_iter().enumerate() {
-            if bounds[i] != window[i] {
-                raw[key] = json!(bounds[i]);
-            }
         }
     }
 }

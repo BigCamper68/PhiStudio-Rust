@@ -21,39 +21,12 @@ pub(super) fn bake_bound(
     if !delta.is_finite() || !(base as f32).is_finite() || !(end as f32).is_finite() {
         return Err(invalid("Easing values exceed native playback precision"));
     }
-    let mut segments = Vec::new();
-    let [from, to] = binding.domain;
-    let (lo, hi) = (from.min(to), from.max(to));
-    let mut clipped = Vec::new();
-    for segment in binding.curve.segments()? {
-        let left = lo.max(segment.points[0][0]);
-        let right = hi.min(segment.points[3][0]);
-        if left >= right {
-            continue;
-        }
-        let mut part = segment.slice(segment.parameter_at(left), segment.parameter_at(right))?;
-        part.points[0][0] = left;
-        part.points[3][0] = right;
-        if to < from {
-            part.points.reverse();
-        }
-        for point in &mut part.points {
-            point[0] = ((point[0] - from) / (to - from)).clamp(0., 1.);
-        }
-        clipped.push(part);
-    }
-    if to < from {
-        clipped.reverse();
-    }
-    for part in clipped {
-        compile(part, delta, &mut segments, canceled, 0)?;
-    }
+    let segments = linearized(binding, delta, canceled)?;
     let terminal_value = segments
         .last()
         .map(|s| base + delta * s.points[3][1])
         .ok_or_else(|| invalid("The custom easing source domain is empty"))?;
-    let begin = tempo.seconds_at(original.start_time.as_f64());
-    let duration = tempo.seconds_at(original.end_time.as_f64()) - begin;
+    let clock = Clock::new([original.start_time, original.end_time], tempo);
     let mut result = Vec::with_capacity(segments.len() + 1);
     // Keep the full editable curve once, rather than cloning/decoding it into
     // every native fragment. Unknown source fields still survive in the template.
@@ -62,23 +35,14 @@ pub(super) fn bake_bound(
         object.shift_remove(CURVE_KEY);
         object.shift_remove(RECIPE_KEY);
     }
-    let beat = |x: f64| {
-        if x <= 0. {
-            Ok(original.start_time)
-        } else if x >= 1. {
-            Ok(original.end_time)
-        } else {
-            Beat::from_grid(tempo.beat_at(begin + x * duration), 1_000_000_000)
-        }
-    };
     for segment in segments {
         if canceled() {
             return Err(invalid("Custom easing preparation canceled"));
         }
         let [a, _, _, d] = segment.points;
         let event = LineEvent {
-            start_time: beat(a[0])?,
-            end_time: beat(d[0])?,
+            start_time: clock.beat(a[0])?,
+            end_time: clock.beat(d[0])?,
             start: base + delta * a[1],
             end: base + delta * d[1],
             constant: original.constant && original.start == original.end,
@@ -111,6 +75,77 @@ pub(super) fn bake_bound(
         result.push(merge(&template, kind, &event)?);
     }
     Ok(result)
+}
+
+/// Event-relative seconds must be converted through the event owner's tempo map.
+pub(super) struct Clock<'a> {
+    beats: [Beat; 2],
+    begin: f64,
+    duration: f64,
+    tempo: &'a TempoMap,
+}
+impl<'a> Clock<'a> {
+    pub(super) fn new(beats: [Beat; 2], tempo: &'a TempoMap) -> Self {
+        let [begin, end] = beats.map(|beat| tempo.seconds_at(beat.as_f64()));
+        Self {
+            beats,
+            begin,
+            duration: end - begin,
+            tempo,
+        }
+    }
+
+    pub(super) fn beat(&self, x: f64) -> Result<Beat, ChartError> {
+        if x <= 0. {
+            Ok(self.beats[0])
+        } else if x >= 1. {
+            Ok(self.beats[1])
+        } else {
+            Beat::from_grid(
+                self.tempo.beat_at(self.begin + x * self.duration),
+                1_000_000_000,
+            )
+        }
+    }
+}
+
+pub(super) fn normalized_segments(binding: &Binding) -> Result<Vec<Segment>, ChartError> {
+    let [from, to] = binding.domain;
+    let (lo, hi) = (from.min(to), from.max(to));
+    let mut clipped = Vec::new();
+    for segment in binding.curve.segments()? {
+        let left = lo.max(segment.points[0][0]);
+        let right = hi.min(segment.points[3][0]);
+        if left >= right {
+            continue;
+        }
+        let mut part = segment.slice(segment.parameter_at(left), segment.parameter_at(right))?;
+        part.points[0][0] = left;
+        part.points[3][0] = right;
+        if to < from {
+            part.points.reverse();
+        }
+        for point in &mut part.points {
+            point[0] = ((point[0] - from) / (to - from)).clamp(0., 1.);
+        }
+        clipped.push(part);
+    }
+    if to < from {
+        clipped.reverse();
+    }
+    Ok(clipped)
+}
+
+pub(super) fn linearized(
+    binding: &Binding,
+    delta: f64,
+    canceled: &impl Fn() -> bool,
+) -> Result<Vec<Segment>, ChartError> {
+    let mut segments = Vec::new();
+    for part in normalized_segments(binding)? {
+        compile(part, delta, &mut segments, canceled, 0)?;
+    }
+    Ok(segments)
 }
 fn merge(source: &Value, kind: EventType, event: &LineEvent) -> Result<Value, ChartError> {
     if !(event.start as f32).is_finite() || !(event.end as f32).is_finite() {

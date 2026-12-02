@@ -120,6 +120,153 @@ fn storyboard_scale_color_text_and_incline_reach_original_native_animation() {
 }
 
 #[test]
+fn custom_story_text_matches_native_reveals_and_counters_through_reversed_holds() {
+    use phistudio_core::custom_easing::{Curve, Mode, Node};
+    use phistudio_core::story_tools::{self, StoryId};
+    use phistudio_core::tools::Transform;
+    use prpr::core::{JudgeLineKind, Tweenable};
+
+    let curve = Curve {
+        nodes: vec![
+            Node::new(0., 0., Mode::Linear),
+            Node::new(0.25, 0.63, Mode::Hold),
+            Node::new(0.5, 1.2, Mode::Linear),
+            Node::new(0.75, -0.15, Mode::Linear),
+            Node::new(1., 1., Mode::Linear),
+        ],
+        ..Curve::default()
+    };
+    let geometry = curve.geometry().unwrap();
+    let base = ChartDocument::empty("Text curves", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    for (from, to) in [
+        ("", "東海✨stars"),
+        ("pré", "précision"),
+        ("🌟shine", "🌟"),
+        ("8%P%", "-14%P%"),
+        ("0.024%P%", "-0.013%P%"),
+        ("before", "after"),
+        ("title", ""),
+    ] {
+        let mut raw = base.clone();
+        raw["BPMList"] = json!([{"startTime":[0,0,1],"bpm":120},{"startTime":[2,0,1],"bpm":60}]);
+        let mut editor = Editor::new(ChartDocument::from_value(raw).unwrap());
+        let kind = StoryKind::Text;
+        let end = Beat::new(8, 0, 1).unwrap();
+        let mut event = StoryEvent::new(kind, Beat::ZERO, end);
+        event.start = json!(from);
+        event.end = json!(to);
+        editor
+            .execute(Command::EditStoryboard {
+                line: 0,
+                kind,
+                index: None,
+                event: Some(event.with_curve(curve.clone(), false)),
+            })
+            .unwrap();
+        for reversed in [false, true] {
+            if reversed {
+                story_tools::transform(
+                    editor.document(),
+                    &[StoryId {
+                        line: 0,
+                        kind,
+                        index: 0,
+                    }],
+                    Transform::ReverseTime,
+                )
+                .unwrap()
+                .apply(&mut editor)
+                .unwrap();
+            }
+            let doc = editor.document();
+            let mut fs = crate::assets::ChartAssets::new(None).unwrap();
+            let mut native = pollster::block_on(prpr::parse::parse_rpe(
+                &crate::compatibility::render_source(doc).unwrap(),
+                &mut fs,
+                prpr::core::ChartExtra::default(),
+                false,
+            ))
+            .unwrap();
+            let JudgeLineKind::Text(anim) = &mut native.lines[0].kind else {
+                panic!("Missing native text animation");
+            };
+            let duration = doc.tempo().seconds_at(end.as_f64());
+            for i in 0..1200 {
+                let t = (i as f64 + 0.371) / 1200.;
+                let x = if reversed { 1. - t } else { t };
+                let y = geometry.sample_in_direction(x, reversed).clamp(0., 1.);
+                let expected = String::tween(&from.to_owned(), &to.to_owned(), y as f32);
+                anim.set_time(t * duration);
+                assert_eq!(
+                    anim.now(),
+                    expected,
+                    "text {from:?} → {to:?}, reverse={reversed}, t={t}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn custom_story_scale_and_rgb_use_native_keys_with_channel_clipping() {
+    use phistudio_core::custom_easing::{Curve, Mode, Node};
+    let curve = Curve {
+        nodes: vec![
+            Node::new(0., 0., Mode::Corner),
+            Node::new(0.4, 1.2, Mode::Smooth),
+            Node::new(0.7, -0.25, Mode::Linear),
+            Node::new(1., 1., Mode::Linear),
+        ],
+        ..Curve::default()
+    };
+    let mut editor = Editor::new(ChartDocument::empty("Color curves", 120.).unwrap());
+    for (kind, a, b) in [
+        (StoryKind::ScaleY, json!(2.), json!(4.)),
+        (StoryKind::Color, json!([240, 40, 0]), json!([60, 120, 255])),
+    ] {
+        let mut event = StoryEvent::new(kind, Beat::ZERO, Beat::new(4, 0, 1).unwrap());
+        event.start = a;
+        event.end = b;
+        editor
+            .execute(Command::EditStoryboard {
+                line: 0,
+                kind,
+                index: None,
+                event: Some(event.with_curve(curve.clone(), false)),
+            })
+            .unwrap();
+    }
+    let mut fs = crate::assets::ChartAssets::new(None).unwrap();
+    let mut native = pollster::block_on(prpr::parse::parse_rpe(
+        &crate::compatibility::render_source(editor.document()).unwrap(),
+        &mut fs,
+        prpr::core::ChartExtra::default(),
+        false,
+    ))
+    .unwrap();
+    let line = &mut native.lines[0];
+    let geom = curve.geometry().unwrap();
+    for i in 0..=500 {
+        let t = i as f64 / 500.;
+        let p = geom.sample(t);
+        line.object.scale.1.set_time(t * 2.);
+        assert!((f64::from(line.object.scale.1.now()) - (2. + 2. * p)).abs() < 0.0011);
+        line.color.set_time(t * 2.);
+        let color = line.color.now();
+        for (i, actual) in [color.r, color.g, color.b].into_iter().enumerate() {
+            let target = ([240., 40., 0.][i] + [-180., 80., 255.][i] * p).clamp(0., 255.);
+            assert!(
+                (f64::from(actual) * 255. - target).abs() <= 0.502,
+                "channel {i} at {t}"
+            );
+        }
+    }
+}
+
+#[test]
 fn saved_trajectory_events_play_through_original_prpr_with_bpm_changes() {
     use phistudio_core::{
         EventType,

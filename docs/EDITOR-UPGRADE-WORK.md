@@ -255,9 +255,8 @@ Custom easing now has authoritative logical event bindings and native renderer/
 export projection. Curves remain one event through property/time/BPM edits and
 X/Y timing links; cropped/reversed mappings, package reimport and native jump/
 clock semantics are covered. The inspector identifies custom curves and supports
-explicit standard-easing replacement. Additional animation owners remain.
-The normal
-event inspector now opens the node/handle workspace with local history,
+explicit standard-easing replacement. The normal event inspector now opens
+the node/handle workspace with local history,
 pan/pinch navigation and worker-validated inspector drafts. Its Miniquad touch
 and two-session main-application acceptance pass; see `CUSTOM-EASING-WORK.md`
 for the current integration boundary and validation record. The persistent
@@ -270,7 +269,15 @@ Event tools and Selection properties now open the same curve editor for a batch
 of ordinary events. One Apply updates the curve of each selected event over its
 own endpoints and interval, and one Undo restores all prior values. The native
 projection indexes time boundaries per track. The batch workspace tests and
-touch validation are recorded in `CUSTOM-EASING-WORK.md`. Storyboard and
-other animation owners remain before the final stem/ML audio work. Interpolated
+touch validation are recorded in `CUSTOM-EASING-WORK.md`. Interpolated
 Noise Field keys now use the same workspace, preserving scalar values, RGB,
 anchors and the original field format on Save and reimport.
+
+Storyboard and shader inspectors now use the shared workspace. Storyboard
+preserves typed values and directional playback through reverse time, with
+Unicode prefix and numeric text transitions verified in native prpr. Shader
+uniforms preserve float, vec2 and RGBA values on the independent FX clock.
+Package exports use ordinary RPE tracks and an `extra.json` shader sidecar.
+Both inspectors passed portrait and landscape touch probes. Dense nonlinear
+playback projection remains the last custom easing performance item before
+the final stem/ML audio work.

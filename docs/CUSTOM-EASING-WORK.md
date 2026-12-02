@@ -1,8 +1,9 @@
 # Custom easing implementation record
 
 Status: in progress. The graph workspace and persistent template library are
-connected to individual and selected normal line events and interpolated Noise
-Field keyframes. Additional animation owners remain pending.
+connected to individual and selected normal line events, Storyboard events,
+interpolated Noise Field keyframes and shader uniforms. Large nonlinear projects
+need further playback performance work.
 
 ## Implemented data and playback integration
 
@@ -78,7 +79,6 @@ canceling or using the graph does not edit the chart; **Apply event** publishes
 the inspector draft as one normal chart action. Cropped/reversed source domains
 remain attached when editing the root curve. The inspector also permits an
 explicit return to standard easing. Workspace labels cover all seven locales.
-Other animation owners are still being integrated.
 
 ## Selected line events
 
@@ -117,6 +117,28 @@ function. The Phira Pro guide export samples curve boundaries, extrema and both
 sides of Hold jumps, including for fields that only have custom motion. The
 source field and curve are restored when the generated guide and its tempo
 context are unchanged.
+
+## Storyboard and shader keyframes
+
+Storyboard retains numbers, RGB arrays and strings as typed endpoints, including
+when copying easing across a mixed Storyboard selection. Reverse time preserves
+the root curve and reverses its traversal. The inspector stages a curve draft;
+**Apply storyboard event** records one chart action. Legacy Bezier handles can
+seed the graph, and **Use standard easing** removes the custom binding.
+
+Portable Storyboard curves use native numeric and RGB intervals. Color channels
+are rounded at the RPE byte precision and kept flat when saturated. Text uses
+constant native intervals at Unicode prefix and `%P%` counter transitions.
+Text progress is clamped to 0–1 to preserve valid character counts. The
+projection retains the original event, fields and curve in a checked reimport
+hint. The parser sees ordinary typed values and tracks.
+
+Shader keyframes retain scalar, vec2 and RGBA values. Their curve progress uses
+the separate `extra.json` BPM map. The original effect parser receives native
+keyframes, and package export writes a compatible sidecar with reimport hints.
+The logical chart and inspector retain one keyframe. The graph uses the project,
+revision, effect, parameter, index, endpoint values and time inputs to reject
+stale results. **Apply keyframe** commits the inspector draft.
 
 ## Shared template library
 
@@ -227,16 +249,32 @@ All 415 runnable app library tests, workspace Clippy, the desktop build and
 Android arm64 library check pass at this checkpoint. The batch touch probe
 also passes with the updated draft routing.
 
+For typed owners, native tests compare Storyboard RGB and scale samples through
+overshoot, and compare Unicode reveals and integer/decimal counters against
+prpr text interpolation across tempo changes, Hold jumps and reversal. Core
+tests cover mixed Storyboard easing, exact history, vector/RGBA shader timing,
+portable recipes and edits that invalidate those recipes. The `curve-story`
+and `curve-shader` Miniquad probes pass at 873×393 and 360×780 logical points.
+They use the real inspector controls, add a point by touch, check seven locales,
+apply the draft, reload the original parser and verify exact Undo/Redo. The
+shader probe loads one native vignette with no shader warning. The Noise Field
+probe still passes. Workspace tests pass (878 passed, 26 explicitly ignored),
+alongside all-target Clippy, Android arm64 library check, desktop build, and the
+two-session application smoke. Evidence is in `artifacts/checks/custom-easing-typed`.
+
+A synthetic ARM debug fixture with 160 four-node Auto movement curves produces
+72,320 native intervals and takes 2.87 seconds to build the playback copy.
+Adding 96 RGB and 96 text curves takes 6.71 seconds including JSON encoding,
+with a 28.1 MB render copy. The same movement fixture at 640 events reaches
+the 200,000-interval chart cap. These measurements exclude native parsing and
+capture a remaining performance limit for dense nonlinear charts.
+
 ## Remaining integration gates
 
-- Connect the workspace to applicable Storyboard, shader and other
-  curve-owner contexts. Retain their explicit
-  scalar/vector/color/text types and ownership.
-- Measure larger curves/projects before adding renderer caches; retain all
-  source dependencies and original native clock semantics.
-- Extend actual Miniquad/Gui touch and main-application acceptance to additional
-  owners before marking the feature complete. Physical
-  Android testing remains separate from simulated input checks.
+- Reduce playback copy generation for larger nonlinear charts while retaining
+  portable export, curve precision, and original native clock semantics.
+- Verify the final renderer path with the dense fixture and the normal
+  application. Physical Android testing remains separate from simulated input.
 
 The behavior reference remains the pinned rpe-next tree in
 `EDITOR-UPGRADE-WORK.md`. No upstream implementation or assets are copied.

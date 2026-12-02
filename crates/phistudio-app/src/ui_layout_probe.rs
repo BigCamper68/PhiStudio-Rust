@@ -136,6 +136,13 @@ pub async fn run() -> Result<()> {
         return crate::custom_easing_ui::probe::run_noise(&mut gui, &mut app, &mut preview, &out)
             .await;
     }
+    if std::env::args().nth(2).as_deref() == Some("curve-story") {
+        return crate::custom_easing_ui::probe::run_story(&mut gui, &mut app, &mut preview, &out)
+            .await;
+    }
+    if std::env::args().nth(2).as_deref() == Some("curve-shader") {
+        return crate::shader_ui::probe::run(&mut gui, &mut app, &mut preview, &out).await;
+    }
     if std::env::args().nth(2).as_deref() == Some("curve-templates") {
         crate::custom_easing_ui::probe::run(&mut gui, &mut app, &mut preview, &out).await?;
         return crate::custom_easing_ui::library::probe::run(

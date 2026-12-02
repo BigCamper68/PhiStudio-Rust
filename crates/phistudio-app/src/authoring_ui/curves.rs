@@ -37,10 +37,6 @@ pub(crate) fn draw_sampled_curve(ui: &mut egui::Ui, sample: impl Fn(f64) -> f32)
     ));
 }
 
-pub(crate) fn easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
-    easing_fields_impl(ui, event, true);
-}
-
 /// Existing Beziers open in the node workspace; ordinary edits retain their data.
 pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
     if event.custom_easing.is_none() && event.bezier != 0 {
@@ -55,15 +51,11 @@ pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
             event.easing_right = 1.;
         }
     } else {
-        easing_fields_impl(ui, event, false);
+        easing_fields_impl(ui, event);
     }
 }
 
-pub(crate) fn shader_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
-    easing_fields_impl(ui, event, false);
-}
-
-pub(super) fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent, allow_bezier: bool) {
+fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent) {
     if let Some(binding) = &event.custom_easing {
         ui.strong(crate::i18n::tr("Custom easing"));
         if !binding.curve.name.trim().is_empty() {
@@ -95,33 +87,7 @@ pub(super) fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent, allow
         ],
     );
     easing_picker(ui, &form, &mut event.easing_type);
-    if allow_bezier {
-        form.field(ui, "Bezier", |ui| {
-            let mut bezier = event.bezier != 0;
-            if ui.checkbox(&mut bezier, "").changed() {
-                event.bezier = u8::from(bezier);
-                if bezier && event.bezier_points == [0.; 4] {
-                    event.bezier_points = [0.25, 0.25, 0.75, 0.75];
-                }
-            }
-        });
-    }
-    if event.bezier != 0 && allow_bezier {
-        for (i, label) in ["Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"]
-            .into_iter()
-            .enumerate()
-        {
-            form.field(ui, label, |ui| {
-                ui.add(
-                    crate::numeric::Value::new(&mut event.bezier_points[i])
-                        .speed(0.01)
-                        .max_decimals(4),
-                )
-            });
-        }
-    } else {
-        easing_window(ui, &form, &mut event.easing_left, &mut event.easing_right);
-    }
+    easing_window(ui, &form, &mut event.easing_left, &mut event.easing_right);
 }
 
 pub(crate) fn standard_easing_fields(
@@ -166,4 +132,60 @@ fn easing_window(ui: &mut egui::Ui, form: &crate::form::Form, left: &mut f64, ri
             )
         });
     }
+}
+
+pub(crate) fn key_easing_properties(ui: &mut egui::Ui, raw: &mut serde_json::Value, bezier: bool) {
+    use phistudio_core::custom_easing::CURVE_KEY;
+    use serde_json::json;
+    let custom = raw.get(CURVE_KEY).filter(|binding| !binding.is_null());
+    if custom.is_some() || bezier {
+        ui.strong(crate::i18n::tr(if custom.is_some() {
+            "Custom easing"
+        } else {
+            "Bezier"
+        }));
+        if let Some(name) = custom
+            .and_then(|v| v["curve"]["name"].as_str())
+            .filter(|name| !name.trim().is_empty())
+        {
+            ui.label(name);
+        }
+        if ui
+            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
+            .clicked()
+        {
+            if let Some(object) = raw.as_object_mut() {
+                object.shift_remove(CURVE_KEY);
+            }
+            raw["easingType"] = json!(1);
+            raw["easingLeft"] = json!(0.);
+            raw["easingRight"] = json!(1.);
+            if bezier {
+                raw["bezier"] = json!(0);
+            }
+        }
+    } else {
+        let (standard, window) = key_easing_settings(raw);
+        let mut easing = standard;
+        let mut bounds = window;
+        standard_easing_fields(ui, &mut easing, &mut bounds);
+        if easing != standard {
+            raw["easingType"] = json!(easing);
+        }
+        for (i, key) in ["easingLeft", "easingRight"].into_iter().enumerate() {
+            if bounds[i] != window[i] {
+                raw[key] = json!(bounds[i]);
+            }
+        }
+    }
+}
+
+pub(crate) fn key_easing_settings(raw: &serde_json::Value) -> (i32, [f64; 2]) {
+    (
+        raw["easingType"].as_i64().unwrap_or(1) as i32,
+        [
+            raw["easingLeft"].as_f64().unwrap_or(0.),
+            raw["easingRight"].as_f64().unwrap_or(1.),
+        ],
+    )
 }

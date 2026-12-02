@@ -2313,5 +2313,13 @@
   "Apply to selection": "Apply to selection",
   "Apply the curve to the selected events using their current endpoints.": "Apply the curve to the selected events using their current endpoints.",
   "Apply custom easing": "Apply custom easing",
-  "Choose an interpolated Noise Field keyframe": "Choose an interpolated Noise Field keyframe"
+  "Choose an interpolated Noise Field keyframe": "Choose an interpolated Noise Field keyframe",
+  "Storyboard curves use the full event interval": "Storyboard curves use the full event interval",
+  "Invalid typed animation endpoints": "Invalid typed animation endpoints",
+  "The typed easing exceeds its native projection budget": "The typed easing exceeds its native projection budget",
+  "Invalid Storyboard text endpoints": "Invalid Storyboard text endpoints",
+  "Text counter values exceed native playback precision": "Text counter values exceed native playback precision",
+  "The text counter has too many transitions for native export": "The text counter has too many transitions for native export",
+  "Shader curves use the full keyframe interval": "Shader curves use the full keyframe interval",
+  "The shader curve projection exceeds 4 MiB": "The shader curve projection exceeds 4 MiB"
 }

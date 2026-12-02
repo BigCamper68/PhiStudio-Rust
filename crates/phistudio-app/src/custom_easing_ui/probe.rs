@@ -20,7 +20,7 @@ struct Frame {
     add: Rect,
     apply: Rect,
     batch_open: Rect,
-    noise: [Rect; 2],
+    revealed: Rect,
     image: Image,
 }
 async fn frame(
@@ -62,7 +62,7 @@ async fn frame_revealing(
     );
     let mut add = Rect::NOTHING;
     let mut batch_open = Rect::NOTHING;
-    let mut noise = [Rect::NOTHING; 2];
+    let mut revealed = Rect::NOTHING;
     gui.run(|ctx, canceled| {
         app.sound_ui(ctx, canceled);
         info.0 = ctx.pixels_per_point();
@@ -83,11 +83,10 @@ async fn frame_revealing(
             batch_open = d
                 .get_temp(Id::new("batch-custom-easing-open"))
                 .unwrap_or(Rect::NOTHING);
-            noise = ["noise-custom-easing-open", "noise-custom-easing-apply"]
-                .map(|name| d.get_temp(Id::new(name)).unwrap_or(Rect::NOTHING));
         });
         let target = reveal.and_then(|name| ctx.data_mut(|d| d.get_temp::<Rect>(Id::new(name))));
         if let Some(target) = target.filter(|rect| rect.is_positive()) {
+            revealed = target;
             let zones = ctx
                 .data_mut(|d| {
                     d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones"))
@@ -118,10 +117,142 @@ async fn frame_revealing(
         add,
         apply: info.5,
         batch_open,
-        noise,
+        revealed,
         image,
     })
 }
+/// Activate the inspector and graph controls through their normal touch routing.
+pub(crate) async fn through_inspector(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    [open, apply]: [&str; 2],
+    screenshot: &Path,
+) -> Result<(Curve, f32)> {
+    let original = app.editor.document().as_json().clone();
+    let mut modal = ModalInput::default();
+    let mut f = frame(gui, app, preview, &mut modal, false).await?;
+    for _ in 0..5 {
+        f = frame_revealing(gui, app, preview, &mut modal, Some(open)).await?;
+    }
+    let scale = f.scale;
+    ensure!(
+        f.revealed.is_positive() && f.screen.contains_rect(f.revealed),
+        "The inspector control {open} was not visible at {:?}",
+        f.revealed
+    );
+    tap(gui, app, preview, &mut modal, f.revealed.center(), scale).await?;
+    ensure!(
+        app.custom_easing.open,
+        "Inspector {open} did not open the graph: {:?}",
+        app.error
+    );
+    for _ in 0..5 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    f = tap(gui, app, preview, &mut modal, f.add.center(), scale).await?;
+    let v = graph::View {
+        rect: f.plot,
+        bounds: app.custom_easing.view,
+    };
+    let count = app.custom_easing.draft.curve.nodes.len();
+    tap(gui, app, preview, &mut modal, v.point([0.45, 0.45]), scale).await?;
+    let curve = app.custom_easing.draft.curve.clone();
+    ensure!(curve.nodes.len() == count + 1);
+    for language in Language::ALL {
+        app.options.language = language;
+        frame(gui, app, preview, &mut modal, false).await?;
+        f = frame(gui, app, preview, &mut modal, false).await?;
+        ensure!(
+            f.screen.expand(2.).contains_rect(f.window) && f.screen.contains_rect(f.use_curve),
+            "Curve controls overflow in {}",
+            language.code()
+        );
+    }
+    app.options.language = Language::Russian;
+    frame(gui, app, preview, &mut modal, false).await?;
+    f = frame(gui, app, preview, &mut modal, false).await?;
+    f.image.export_png(&screenshot.to_string_lossy());
+    tap(gui, app, preview, &mut modal, f.use_curve.center(), scale).await?;
+    for _ in 0..180 {
+        if !app.custom_easing.open {
+            break;
+        }
+        frame(gui, app, preview, &mut modal, false).await?;
+    }
+    ensure!(
+        !app.custom_easing.open && app.editor.document().as_json() == &original,
+        "Use curve did not return an inspector draft: {:?}",
+        app.custom_easing.error
+    );
+    for _ in 0..5 {
+        f = frame_revealing(gui, app, preview, &mut modal, Some(apply)).await?;
+    }
+    ensure!(
+        f.revealed.is_positive() && f.screen.contains_rect(f.revealed),
+        "The inspector control {apply} was not visible"
+    );
+    tap(gui, app, preview, &mut modal, f.revealed.center(), scale).await?;
+    Ok((curve, scale))
+}
+
+pub(crate) async fn run_story(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    out: &Path,
+) -> Result<()> {
+    use phistudio_core::{StoryKind, story_tools::StoryId};
+    use serde_json::json;
+    let mut raw = app.editor.document().as_json().clone();
+    raw["judgeLineList"][0]["extended"]["textEvents"] = json!([{
+        "startTime":[0,0,1],"endTime":[8,0,1],"start":"Title","end":"Title grows",
+        "vendor":{"keep":[1]}
+    }]);
+    app.replace_document(ChartDocument::from_value(raw)?, None, None);
+    app.open_storyboard();
+    app.select_story(Some(StoryId {
+        line: 0,
+        index: 0,
+        kind: StoryKind::Text,
+    }));
+    let original = app.editor.document().as_json().clone();
+    let (curve, scale) = through_inspector(
+        gui,
+        app,
+        preview,
+        ["story-custom-easing-open", "story-custom-easing-apply"],
+        &out.join("story-curve-ru.png"),
+    )
+    .await?;
+    let events = app.editor.document().story_events(0, StoryKind::Text)?;
+    ensure!(
+        events.len() == 1
+            && events[0]
+                .custom_easing
+                .as_ref()
+                .is_some_and(|b| b.curve == curve)
+    );
+    ensure!(events[0].start == "Title" && events[0].end == "Title grows");
+    let edited = app.editor.document().as_json().clone();
+    ensure!(
+        edited["judgeLineList"][0]["extended"]["textEvents"][0]["vendor"] == json!({"keep":[1]})
+    );
+    preview
+        .replace_chart(app.editor.document(), None, &app.project_options)
+        .await?;
+    ensure!(app.editor.undo() && app.editor.document().as_json() == &original);
+    ensure!(app.editor.redo() && app.editor.document().as_json() == &edited);
+    std::fs::write(
+        out.join("story-curve-result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pass":true, "typed_text":true, "real_gui_touch":true, "native_load":true,
+            "exact_undo_redo":true, "locales":7, "scale":scale
+        }))?,
+    )?;
+    Ok(())
+}
+
 pub(crate) async fn run_noise(
     gui: &mut Gui,
     app: &mut Workbench,
@@ -147,75 +278,14 @@ pub(crate) async fn run_noise(
     app.noise.track = Track::Color;
     app.select_noise(Some(0), false);
     let original = app.editor.document().as_json().clone();
-    let mut modal = ModalInput::default();
-    let mut f = frame(gui, app, preview, &mut modal, false).await?;
-    for _ in 0..5 {
-        f = frame_revealing(
-            gui,
-            app,
-            preview,
-            &mut modal,
-            Some("noise-custom-easing-open"),
-        )
-        .await?;
-    }
-    let scale = f.scale;
-    ensure!(f.noise[0].is_positive() && f.screen.contains_rect(f.noise[0]));
-    tap(gui, app, preview, &mut modal, f.noise[0].center(), scale).await?;
-    ensure!(
-        app.custom_easing.open,
-        "The color key inspector did not open the graph: {:?}",
-        app.error
-    );
-    for _ in 0..5 {
-        f = frame(gui, app, preview, &mut modal, false).await?;
-    }
-    f = tap(gui, app, preview, &mut modal, f.add.center(), scale).await?;
-    let v = graph::View {
-        rect: f.plot,
-        bounds: app.custom_easing.view,
-    };
-    tap(gui, app, preview, &mut modal, v.point([0.45, 0.45]), scale).await?;
-    let curve = app.custom_easing.draft.curve.clone();
-    ensure!(curve.nodes.len() == 3);
-    for language in Language::ALL {
-        app.options.language = language;
-        frame(gui, app, preview, &mut modal, false).await?;
-        f = frame(gui, app, preview, &mut modal, false).await?;
-        ensure!(
-            f.screen.expand(2.).contains_rect(f.window) && f.screen.contains_rect(f.use_curve),
-            "Noise Field curve controls overflow in {}",
-            language.code()
-        );
-    }
-    app.options.language = Language::Russian;
-    frame(gui, app, preview, &mut modal, false).await?;
-    f = frame(gui, app, preview, &mut modal, false).await?;
-    f.image
-        .export_png(&out.join("noise-curve-ru.png").to_string_lossy());
-    tap(gui, app, preview, &mut modal, f.use_curve.center(), scale).await?;
-    for _ in 0..180 {
-        if !app.custom_easing.open {
-            break;
-        }
-        frame(gui, app, preview, &mut modal, false).await?;
-    }
-    ensure!(
-        !app.custom_easing.open && app.editor.document().as_json() == &original,
-        "Use curve did not return an inspector draft"
-    );
-    for _ in 0..5 {
-        f = frame_revealing(
-            gui,
-            app,
-            preview,
-            &mut modal,
-            Some("noise-custom-easing-apply"),
-        )
-        .await?;
-    }
-    ensure!(f.noise[1].is_positive() && f.screen.contains_rect(f.noise[1]));
-    tap(gui, app, preview, &mut modal, f.noise[1].center(), scale).await?;
+    let (curve, scale) = through_inspector(
+        gui,
+        app,
+        preview,
+        ["noise-custom-easing-open", "noise-custom-easing-apply"],
+        &out.join("noise-curve-ru.png"),
+    )
+    .await?;
     let edited = app.editor.document().as_json().clone();
     let raw_key = &edited[noise::LIST][0][Track::Color.key()][0];
     ensure!(noise::editable_curve(raw_key)? == curve);

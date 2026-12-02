@@ -64,7 +64,8 @@ pub fn load_shader_extra(doc: &ChartDocument, root: Option<&Path>) -> Result<Val
             if bytes.len() > 4 * 1024 * 1024 {
                 return Err(invalid("Shader data exceeds 4 MiB"));
             }
-            let value = serde_json::from_slice(&bytes)?;
+            let mut value = serde_json::from_slice(&bytes)?;
+            super::curves::restore(&mut value)?;
             validate_shader_extra(&value)?;
             return Ok(value);
         }

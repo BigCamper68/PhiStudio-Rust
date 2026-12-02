@@ -165,7 +165,7 @@ impl StartIndex {
     }
 }
 pub(super) fn signature(
-    kind: EventType,
+    kind: impl Serialize,
     curve: &Curve,
     source: &Value,
     bpm: &Value,

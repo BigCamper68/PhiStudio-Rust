@@ -11,7 +11,7 @@ mod ui;
 
 use crate::workbench::Workbench;
 use phistudio_core::{
-    Beat, EventId, LineEvent,
+    Beat, EventId, LineEvent, StoryEvent, TempoMap,
     custom_easing::{Curve, Edit, Mode, Snapshot},
 };
 use std::{
@@ -39,6 +39,28 @@ enum Owner {
     Event(DraftKey, Snapshot),
     Batch(batch::Key, Snapshot),
     Noise(NoiseKey),
+    Story(StoryKey, TempoMap),
+    Shader(ShaderKey, TempoMap),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShaderKey {
+    pub session: u64,
+    pub revision: u64,
+    pub effect: usize,
+    pub uniform: String,
+    pub index: usize,
+    pub event: serde_json::Value,
+    pub times: [String; 2],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StoryKey {
+    pub session: u64,
+    pub revision: u64,
+    pub id: phistudio_core::story_tools::StoryId,
+    pub event: StoryEvent,
+    pub times: [String; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +80,8 @@ impl Owner {
             Self::Event(key, _) => (key.session, key.revision),
             Self::Batch(key, _) => (key.session, key.revision),
             Self::Noise(key) => (key.session, key.revision),
+            Self::Story(key, _) => (key.session, key.revision),
+            Self::Shader(key, _) => (key.session, key.revision),
         }
     }
 
@@ -70,16 +94,24 @@ impl Owner {
         let (snapshot, kind) = match self {
             Self::Event(key, snapshot) => (snapshot, Some(key.id.kind)),
             Self::Batch(_, snapshot) => (snapshot, None),
+            Self::Story(key, tempo) => {
+                let mut event = key.event.clone().with_curve(curve, preserve_domain);
+                event.start_time = key.times[0].parse()?;
+                event.end_time = key.times[1].parse()?;
+                event.validate_curve_projection(key.id.kind, tempo, canceled)?;
+                return Ok(Prepared::Story(Box::new(event)));
+            }
             Self::Noise(key) => {
-                let mut raw = key.event.clone();
-                for (field, text) in ["startTime", "endTime"].into_iter().zip(&key.times) {
-                    let beat: Beat = text.parse()?;
-                    raw[field] = serde_json::to_value(beat)?;
-                }
+                let raw = timed_key(&key.event, &key.times)?;
                 return phistudio_core::noise_fields::with_key_curve(
                     &raw, key.format, key.track, curve,
                 )
                 .map(Prepared::Noise);
+            }
+            Self::Shader(key, tempo) => {
+                let raw = timed_key(&key.event, &key.times)?;
+                return phistudio_core::shaders::with_shader_curve(&raw, tempo, curve, canceled)
+                    .map(Prepared::Shader);
             }
         };
         let edit = if preserve_domain {
@@ -98,6 +130,17 @@ impl Owner {
         LineEvent::read(kind, raw).map(|event| Prepared::Event(Box::new(event)))
     }
 }
+fn timed_key(
+    raw: &serde_json::Value,
+    times: &[String; 2],
+) -> Result<serde_json::Value, phistudio_core::ChartError> {
+    let mut raw = raw.clone();
+    for (field, text) in ["startTime", "endTime"].into_iter().zip(times) {
+        let beat: Beat = text.parse()?;
+        raw[field] = serde_json::to_value(beat)?;
+    }
+    Ok(raw)
+}
 impl NoiseKey {
     fn seed(&self) -> Result<Curve, phistudio_core::ChartError> {
         if self.times[0].parse::<Beat>()? >= self.times[1].parse::<Beat>()? {
@@ -112,6 +155,8 @@ enum Prepared {
     Event(Box<LineEvent>),
     Batch(Edit),
     Noise(serde_json::Value),
+    Story(Box<StoryEvent>),
+    Shader(serde_json::Value),
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tool {
@@ -165,6 +210,8 @@ pub(crate) struct State {
     pending: Option<Pending>,
     completed: Option<(DraftKey, LineEvent)>,
     completed_noise: Option<(NoiseKey, serde_json::Value)>,
+    completed_story: Option<(StoryKey, StoryEvent)>,
+    completed_shader: Option<(ShaderKey, serde_json::Value)>,
     error: Option<String>,
     preview: f64,
     animate: bool,
@@ -183,6 +230,8 @@ impl State {
         self.request = None;
         self.completed = None;
         self.completed_noise = None;
+        self.completed_story = None;
+        self.completed_shader = None;
         self.navigation = Default::default();
         self.open = false;
         self.serial = self.serial.wrapping_add(1);
@@ -201,6 +250,16 @@ impl State {
     }
     pub(crate) fn take_noise(&mut self, key: &NoiseKey) -> Option<serde_json::Value> {
         let (expected, event) = self.completed_noise.take()?;
+        (expected == *key).then_some(event)
+    }
+
+    pub(crate) fn take_story(&mut self, key: &StoryKey) -> Option<StoryEvent> {
+        let (expected, event) = self.completed_story.take()?;
+        (expected == *key).then_some(event)
+    }
+
+    pub(crate) fn take_shader(&mut self, key: &ShaderKey) -> Option<serde_json::Value> {
+        let (expected, event) = self.completed_shader.take()?;
         (expected == *key).then_some(event)
     }
     fn remember(&mut self, before: Draft) {
@@ -343,6 +402,12 @@ impl State {
                     (Owner::Noise(key), Prepared::Noise(event)) => {
                         self.completed_noise = Some((key, event));
                     }
+                    (Owner::Story(key, _), Prepared::Story(event)) => {
+                        self.completed_story = Some((key, *event));
+                    }
+                    (Owner::Shader(key, _), Prepared::Shader(event)) => {
+                        self.completed_shader = Some((key, event));
+                    }
                     _ => self.error = Some("Custom easing preparation failed".into()),
                 }
                 self.open = false;
@@ -390,8 +455,64 @@ impl Workbench {
         }
     }
 
+    pub(crate) fn open_story_easing(&mut self, key: StoryKey) {
+        let result = (|| {
+            let mut event = key.event.clone();
+            event.start_time = key.times[0].parse()?;
+            event.end_time = key.times[1].parse()?;
+            event.validate(key.id.kind)?;
+            let (curve, domain) = if let Some(binding) = event.custom_easing {
+                (binding.curve, binding.domain)
+            } else {
+                (
+                    phistudio_prpr::editable_native_easing(
+                        event.easing_type,
+                        [event.easing_left, event.easing_right],
+                        (event.bezier != 0).then_some(event.bezier_points),
+                    )?,
+                    [0., 1.],
+                )
+            };
+            Ok::<_, phistudio_core::ChartError>((curve, domain))
+        })();
+        match result {
+            Ok((curve, domain)) => {
+                let tempo = self.editor.document().tempo().clone();
+                self.start_custom_easing(Owner::Story(key, tempo), curve, domain);
+            }
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
+    pub(crate) fn open_shader_easing(&mut self, key: ShaderKey, tempo: TempoMap) {
+        let seed = (|| {
+            if key.times[0].parse::<Beat>()? >= key.times[1].parse::<Beat>()? {
+                return Err(phistudio_core::ChartError::Invalid(
+                    "Invalid uniform keyframe interval or value".into(),
+                ));
+            }
+            let raw = &key.event;
+            if let Some(binding) = raw
+                .get(phistudio_core::custom_easing::CURVE_KEY)
+                .filter(|v| !v.is_null())
+            {
+                let binding: phistudio_core::custom_easing::Binding =
+                    serde_json::from_value(binding.clone())?;
+                binding.validate()?;
+                Ok(binding.curve)
+            } else {
+                let (easing, window) = crate::authoring_ui::key_easing_settings(raw);
+                phistudio_prpr::editable_native_easing(easing, window, None)
+            }
+        })();
+        match seed {
+            Ok(curve) => self.start_custom_easing(Owner::Shader(key, tempo), curve, [0., 1.]),
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
     fn start_custom_easing(&mut self, owner: Owner, curve: Curve, domain: [f64; 2]) {
-        let preserve_domain = matches!(owner, Owner::Event(..));
+        let preserve_domain = matches!(owner, Owner::Event(..) | Owner::Story(..));
         self.curve_templates.clear_confirmation();
         self.custom_easing = State {
             open: true,

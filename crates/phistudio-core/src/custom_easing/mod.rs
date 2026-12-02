@@ -7,6 +7,7 @@ mod edit;
 mod geometry;
 mod library;
 pub mod projection;
+pub(crate) mod typed;
 use crate::ChartError;
 pub use authoring::{Edit, RECIPE_KEY, Snapshot, Source};
 pub use binding::{Binding, CURVE_KEY};

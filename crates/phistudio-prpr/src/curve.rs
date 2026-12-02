@@ -4,6 +4,31 @@ use phistudio_core::{EventType, LineEvent};
 use prpr::core::{BezierTween, ClampedTween, StaticTween, TweenFunction};
 use std::rc::Rc;
 
+/// Native legacy progress without assigning scalar endpoints to a typed owner.
+pub struct LegacyEasing(Rc<dyn TweenFunction>);
+impl LegacyEasing {
+    pub fn rpe(easing: i32, [left, right]: [f64; 2], bezier: Option<[f64; 4]>) -> Self {
+        let tween = prpr::parse::RPE_TWEEN_MAP
+            .get(easing.max(1) as usize)
+            .copied()
+            .unwrap_or(2);
+        let left = left.clamp(0., 1.) as f32;
+        let right = right.clamp(0., 1.) as f32;
+        Self(if let Some(p) = bezier {
+            let [x1, y1, x2, y2] = p.map(|v| v as f32);
+            Rc::new(BezierTween::new((x1, y1), (x2, y2)))
+        } else if tween <= 2 || (left.abs() < 1e-5 && (right - 1.).abs() < 1e-5) || left >= right {
+            StaticTween::get_rc(tween)
+        } else {
+            Rc::new(ClampedTween::new(tween, left..right))
+        })
+    }
+
+    pub fn sample(&self, fraction: f32) -> f32 {
+        self.0.y(fraction.clamp(0., 1.))
+    }
+}
+
 pub struct EventCurve {
     native: Rc<dyn TweenFunction>,
     custom: Option<(phistudio_core::custom_easing::Geometry, [f64; 2], [f64; 2])>,
@@ -23,26 +48,18 @@ impl EventCurve {
                 endpoints: [event.start, event.end],
             };
         }
-        let tween = if kind == EventType::Speed {
-            2
+        let native = if kind == EventType::Speed {
+            StaticTween::get_rc(2)
         } else {
-            prpr::parse::RPE_TWEEN_MAP
-                .get(event.easing_type.max(1) as usize)
-                .copied()
-                .unwrap_or(2)
-        };
-        let left = event.easing_left.clamp(0., 1.) as f32;
-        let right = event.easing_right.clamp(0., 1.) as f32;
-        let curve: Rc<dyn TweenFunction> = if kind != EventType::Speed && event.bezier != 0 {
-            let p = event.bezier_points.map(|v| v as f32);
-            Rc::new(BezierTween::new((p[0], p[1]), (p[2], p[3])))
-        } else if tween <= 2 || (left.abs() < 1e-5 && (right - 1.).abs() < 1e-5) || left >= right {
-            StaticTween::get_rc(tween)
-        } else {
-            Rc::new(ClampedTween::new(tween, left..right))
+            LegacyEasing::rpe(
+                event.easing_type,
+                [event.easing_left, event.easing_right],
+                (event.bezier != 0).then_some(event.bezier_points),
+            )
+            .0
         };
         Self {
-            native: curve,
+            native,
             custom: None,
             endpoints: [event.start, event.end],
         }
