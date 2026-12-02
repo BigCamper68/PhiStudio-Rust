@@ -182,7 +182,7 @@ impl Workbench {
         if self.files.cancel_pending_open() {
             return;
         }
-        if self.close_advanced_window() {
+        if self.close_advanced_window() || self.windows.creation_defaults.take().is_some() {
             return;
         }
         if self.windows.edit {

@@ -136,6 +136,52 @@ fn event_create_move_resize_and_cancel_use_one_history_action_per_gesture() {
 }
 
 #[test]
+fn eraser_targets_subpixel_events_and_checks_the_whole_swipe() {
+    use phistudio_core::EventType;
+    use serde_json::json;
+    let mut raw = ChartDocument::empty("Tiny events", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    let layer = &mut raw["judgeLineList"][0]["eventLayers"][0];
+    layer["moveXEvents"] = json!([
+        {"startTime":[1,0,1],"endTime":[1,1,128],"start":1.,"end":1.},
+        {"startTime":[1,4,128],"endTime":[1,5,128],"start":2.,"end":2.},
+        {"startTime":[1,1,8],"endTime":[2,0,1],"start":3.,"end":3.}
+    ]);
+    let mut app = Workbench::new(ChartDocument::from_value(raw.clone()).unwrap(), None);
+    app.set_tool(Tool::Erase);
+    let grid = test_grid(&app).events();
+    let x = grid.rect.left() + grid.rect.width() * 0.1;
+    let target = egui::pos2(x, grid.y(1. + 0.5 / 128.));
+    grid_events(
+        &mut app,
+        &[pointer(target, true), pointer(target, false)],
+        false,
+    );
+    let remaining = |app: &Workbench| {
+        app.editor
+            .document()
+            .events(0, 0, EventType::MoveX)
+            .unwrap()
+            .iter()
+            .map(|(_, event)| event.start)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(remaining(&app), [2., 3.]);
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &raw);
+
+    let from = egui::pos2(x, grid.y(0.7));
+    let to = egui::pos2(x, grid.y(1.08));
+    grid_events(&mut app, &[pointer(from, true), pointer(to, false)], false);
+    assert_eq!(remaining(&app), [3.]);
+    assert_eq!(app.editor.undo_label(), Some("Delete selection"));
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &raw);
+}
+
+#[test]
 fn dragging_an_event_group_moves_all_tracks_and_one_undo_restores_the_original_chart() {
     let mut app = group_app();
     let before = app.editor.document().as_json().clone();

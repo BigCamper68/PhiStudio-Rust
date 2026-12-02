@@ -95,22 +95,18 @@ impl Workbench {
         let before = self.options.new_note_defaults.clone();
         let selected = self.selection().notes.len() == 1;
         let scope = self.note_default_scope();
-        let mut choose_color = None;
-        ui.push_id("new-note-defaults", |ui| {
-            let content = egui::CollapsingHeader::new(tr("New note defaults"))
-                .id_source("new-note-defaults-body")
-                .show(ui, |ui| {
-                    ui.small(tr("Newly placed notes use these properties. Time, position and note type come from the placement tool."));
-                    if ui.add_enabled(selected, egui::Button::new(tr("Use selected note as defaults")).wrap(true)).clicked() {
-                        self.use_selected_note_defaults();
-                    }
-                    choose_color = note_defaults_controls(ui, &mut self.options.new_note_defaults, scope.as_deref());
-                });
-            ui.ctx().data_mut(|data| {
-                data.insert_temp(egui::Id::new("new-note-defaults-header"), content.header_response.rect);
-                data.insert_temp(egui::Id::new("new-note-defaults-open"), content.body_returned.is_some());
-            });
-        });
+        ui.small(tr("Newly placed notes use these properties. Time, position and note type come from the placement tool."));
+        if ui
+            .add_enabled(
+                selected,
+                egui::Button::new(tr("Use selected note as defaults")).wrap(true),
+            )
+            .clicked()
+        {
+            self.use_selected_note_defaults();
+        }
+        let choose_color =
+            note_defaults_controls(ui, &mut self.options.new_note_defaults, scope.as_deref());
         if self.options.new_note_defaults != before {
             self.note_defaults_changed(&before);
         }

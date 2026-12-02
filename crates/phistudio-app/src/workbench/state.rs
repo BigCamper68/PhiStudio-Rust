@@ -57,6 +57,8 @@ impl Default for TransportState {
 pub(crate) struct Windows {
     pub(crate) problems: bool,
     pub(crate) settings: bool,
+    pub(crate) settings_navigation: crate::settings_ui::Navigation,
+    pub(crate) creation_defaults: Option<crate::creation_defaults_ui::Defaults>,
     pub(crate) help: bool,
     pub(crate) line_properties: bool,
     pub(crate) bpm: bool,
@@ -71,6 +73,8 @@ impl Default for Windows {
         Self {
             problems: false,
             settings: false,
+            settings_navigation: Default::default(),
+            creation_defaults: None,
             help: false,
             line_properties: false,
             bpm: false,

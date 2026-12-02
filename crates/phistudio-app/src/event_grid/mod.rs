@@ -1,6 +1,6 @@
 mod hit_test;
-pub(crate) use hit_test::hits;
 use hit_test::{column, kind_at};
+pub(crate) use hit_test::{erase_sweep, erase_target, hits};
 pub use hit_test::{event_rect, pick};
 mod gestures;
 pub use gestures::{begin, finish, update};

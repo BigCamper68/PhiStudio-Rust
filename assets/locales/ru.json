@@ -2349,5 +2349,12 @@
   "Problems": "Проблемы",
   "Problems ({0})": "Проблемы ({0})",
   "Copy all": "Скопировать всё",
-  "Overlapping shader keyframes on a parameter": "Ключевые кадры одного параметра шейдера перекрываются"
+  "Overlapping shader keyframes on a parameter": "Ключевые кадры одного параметра шейдера перекрываются",
+  "General": "Общие",
+  "Editing": "Редактирование",
+  "Input and shortcuts": "Ввод и горячие клавиши",
+  "Storage and recovery": "Хранение и восстановление",
+  "Search settings…": "Поиск настроек…",
+  "Clear search": "Очистить поиск",
+  "No matching settings": "Настройки не найдены"
 }

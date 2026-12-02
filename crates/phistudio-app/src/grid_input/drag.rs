@@ -30,20 +30,18 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             last,
         } => {
             let steps = ((pos.distance(*last) / 8.).ceil() as usize).clamp(1, 256);
+            selection
+                .events
+                .extend(super::selection::erase_event_stroke(app, *grid, *last, pos));
             for i in 1..=steps {
-                let next = erase_at(
-                    app,
-                    *grid,
-                    *last + (pos - *last) * (i as f32 / steps as f32),
+                let point = *last + (pos - *last) * (i as f32 / steps as f32);
+                selection.notes.extend(
+                    super::selection::note_hits(app, *grid, point)
+                        .into_iter()
+                        .map(|(id, _)| id),
                 );
-                selection.notes.extend(next.notes);
-                selection.events.extend(next.events);
                 if crate::story_grid::active(app) {
-                    stories.extend(crate::story_grid::hits(
-                        app,
-                        grid.events(),
-                        *last + (pos - *last) * (i as f32 / steps as f32),
-                    ));
+                    stories.extend(crate::story_grid::hits(app, grid.events(), point));
                 }
             }
             *selection = std::mem::take(selection).normalized();

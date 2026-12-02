@@ -275,6 +275,7 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
     let mut app = app();
     app.audio_notes.close();
     app.windows.settings = true;
+    app.windows.settings_navigation.category = crate::settings_ui::Category::Audio;
     let before = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
     ctx.set_style(crate::theme::style());
@@ -300,25 +301,35 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
             for _ in 0..3 {
                 let _ = frame(app, ctx, vec![]);
             }
-            let rect = crate::window::visible_rect(ctx, egui::Id::new("Settings")).unwrap();
+            let window = crate::window::visible_rect(ctx, egui::Id::new("Settings")).unwrap();
+            let content = egui::Rect::from_min_max(
+                window.min + egui::vec2(window.width() * 0.24, 82.),
+                window.max,
+            );
             let zone = ctx
                 .data_mut(|d| {
                     d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
                 })
                 .unwrap()
                 .into_iter()
-                .find(|z| z.axis == 1 && z.layer != egui::LayerId::background())
-                .unwrap();
-            let mut state = egui::scroll_area::State::load(ctx, zone.id).unwrap();
-            state.offset.y = zone.max_offset * part as f32 / 20.;
-            state.store(ctx, zone.id);
+                .rev()
+                .find(|z| {
+                    z.axis == 1
+                        && z.layer != egui::LayerId::background()
+                        && content.contains(z.rect.center())
+                });
+            if let Some(zone) = zone {
+                let mut state = egui::scroll_area::State::load(ctx, zone.id).unwrap();
+                state.offset.y = zone.max_offset * part as f32 / 20.;
+                state.store(ctx, zone.id);
+            }
             let out = frame(app, ctx, vec![]);
-            for s in out.shapes {
+            for s in out.shapes.into_iter().rev() {
                 if let egui::Shape::Text(t) = s.1
                     && t.galley.job.text == text
                 {
                     let p = t.pos + t.galley.size() * 0.5;
-                    if rect.contains(p) && p.y > rect.top() + 36. && s.0.contains(p) {
+                    if content.contains(p) && s.0.contains(p) {
                         return p;
                     }
                 }

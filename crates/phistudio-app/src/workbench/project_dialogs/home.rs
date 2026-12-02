@@ -346,7 +346,11 @@ impl Workbench {
                                         );
                                     }
                                     if response.clicked() {
-                                        selected = Some(project.workspace.clone());
+                                        if current {
+                                            self.show_projects = false;
+                                        } else {
+                                            selected = Some(project.workspace.clone());
+                                        }
                                     }
                                     let interact_height = ui.spacing().interact_size.y;
                                     ui.scope(|ui| {

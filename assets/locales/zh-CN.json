@@ -2349,5 +2349,12 @@
   "Problems": "问题",
   "Problems ({0})": "问题（{0}）",
   "Copy all": "全部复制",
-  "Overlapping shader keyframes on a parameter": "同一着色器参数的关键帧重叠"
+  "Overlapping shader keyframes on a parameter": "同一着色器参数的关键帧重叠",
+  "General": "常规",
+  "Editing": "编辑",
+  "Input and shortcuts": "输入与快捷键",
+  "Storage and recovery": "存储与恢复",
+  "Search settings…": "搜索设置…",
+  "Clear search": "清除搜索",
+  "No matching settings": "没有匹配的设置"
 }

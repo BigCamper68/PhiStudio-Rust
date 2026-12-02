@@ -78,7 +78,7 @@ pub(super) async fn run(
                     ui.style_mut().wrap = Some(true);
                     let width = ui.available_width();
                     let area = egui::ScrollArea::vertical()
-                        .touch_show_y(ui, |ui| app.editor_sounds_ui(ui));
+                        .touch_show_y(ui, |ui| app.editor_sounds_ui(ui, false));
                     horizontal_overflow = area.content_size.x - width;
                 });
             });

@@ -2349,5 +2349,12 @@
   "Problems": "問題",
   "Problems ({0})": "問題 ({0})",
   "Copy all": "すべてコピー",
-  "Overlapping shader keyframes on a parameter": "同じシェーダーパラメーターのキーフレームが重なっています"
+  "Overlapping shader keyframes on a parameter": "同じシェーダーパラメーターのキーフレームが重なっています",
+  "General": "一般",
+  "Editing": "編集",
+  "Input and shortcuts": "入力とショートカット",
+  "Storage and recovery": "ストレージと復元",
+  "Search settings…": "設定を検索…",
+  "Clear search": "検索をクリア",
+  "No matching settings": "一致する設定がありません"
 }

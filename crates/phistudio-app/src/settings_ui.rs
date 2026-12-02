@@ -1,15 +1,406 @@
-use crate::{scroll::TouchCombo as _, workbench::Workbench};
+use crate::{
+    i18n::tr,
+    scroll::{TouchCombo as _, TouchScroll as _},
+    workbench::Workbench,
+};
 use phistudio_core::PreviewAspect;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Category {
+    #[default]
+    General,
+    Appearance,
+    Editing,
+    Preview,
+    Audio,
+    Input,
+    Storage,
+    About,
+}
+
+#[derive(Default)]
+pub(crate) struct Navigation {
+    pub(crate) category: Category,
+    query: String,
+}
+
+struct Group {
+    draw: fn(&mut Workbench, &mut egui::Ui),
+    labels: &'static [&'static str],
+}
+
+impl Category {
+    const ALL: [Self; 8] = [
+        Self::General,
+        Self::Appearance,
+        Self::Editing,
+        Self::Preview,
+        Self::Audio,
+        Self::Input,
+        Self::Storage,
+        Self::About,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Editing => "Editing",
+            Self::Preview => "Preview",
+            Self::Audio => "Audio",
+            Self::Input => "Input and shortcuts",
+            Self::Storage => "Storage and recovery",
+            Self::About => "About the project",
+        }
+    }
+
+    fn groups(self) -> &'static [Group] {
+        match self {
+            Self::General => &[
+                Group {
+                    draw: Workbench::settings_language,
+                    labels: &["Language"],
+                },
+                Group {
+                    draw: Workbench::settings_interface,
+                    labels: &["Fullscreen application", "Interface size: {0}%"],
+                },
+                Group {
+                    draw: Workbench::settings_reset,
+                    labels: &["Reset editor preferences"],
+                },
+            ],
+            Self::Appearance => &[
+                Group {
+                    draw: Workbench::theme_settings,
+                    labels: &["Appearance", "Theme color…", "Customize…", "Reset theme"],
+                },
+                Group {
+                    draw: Workbench::skins_ui,
+                    labels: &["Resource skins", "Import skin ZIP…", "Delete skin…"],
+                },
+            ],
+            Self::Editing => &[
+                Group {
+                    draw: Workbench::creation_defaults_buttons,
+                    labels: &[
+                        "New note defaults",
+                        "New line defaults",
+                        "Use selected note as defaults",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_grid,
+                    labels: &[
+                        "Snap time to grid",
+                        "Snap note X to lanes",
+                        "Grid note width",
+                        "Subdivision lines",
+                        "Beat labels",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_editor,
+                    labels: &[
+                        "Jump to changed objects on Undo / Redo",
+                        "Connect following event after value edits",
+                        "Copy multi-selection automatically",
+                    ],
+                },
+            ],
+            Self::Preview => &[
+                Group {
+                    draw: Workbench::settings_preview_layout,
+                    labels: &[
+                        "Preview behind grids",
+                        "Grid preview brightness",
+                        "Screen ratio",
+                        "Note scale",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_preview_effects,
+                    labels: &[
+                        "Mark active line ID",
+                        "Highlight current line preview",
+                        "Show HUD",
+                        "Enable chart shaders",
+                        "Hit effects",
+                        "Simultaneous note highlight",
+                        "Show accuracy",
+                        "Override background dim",
+                        "Background dim",
+                    ],
+                },
+            ],
+            Self::Audio => &[
+                Group {
+                    draw: Workbench::settings_playback,
+                    labels: &[
+                        "Music volume",
+                        "Hitsound volume",
+                        "Tap / Flick delay (ms)",
+                        "Drag delay (ms)",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_editor_sounds,
+                    labels: &[
+                        "Editor sounds",
+                        "Enable editor sounds",
+                        "Editor sound volume",
+                        "Editor Sounds Manager",
+                        "Sound pack",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_audio_guide,
+                    labels: &[
+                        "Audio guide",
+                        "Waveform behind notes",
+                        "Waveform opacity",
+                        "Waveform gain",
+                        "Sound attack markers",
+                        "Attack sensitivity",
+                        "Minimum attack gap (ms)",
+                        "Frequency focus",
+                        "Generate notes from markers…",
+                        "Reset audio guide settings",
+                    ],
+                },
+            ],
+            Self::Input => &[
+                Group {
+                    draw: Workbench::settings_shortcuts,
+                    labels: &["Keyboard shortcuts…"],
+                },
+                Group {
+                    draw: Workbench::settings_numeric,
+                    labels: &[
+                        "Swipe numeric fields",
+                        "Numeric swipe sensitivity",
+                        "Snap numeric swipes to a step",
+                        "Numeric swipe step",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_scroll_speed,
+                    labels: &["Scroll speed"],
+                },
+            ],
+            Self::Storage => &[Group {
+                draw: Workbench::settings_recovery,
+                labels: &[
+                    "Recovery interval (s)",
+                    "Preferences are saved automatically, separately from chart data.",
+                ],
+            }],
+            Self::About => &[Group {
+                draw: Workbench::about_ui,
+                labels: &[
+                    "PhiStudio Rust",
+                    "Project on GitHub",
+                    "Check for updates now",
+                    "Check for updates on startup",
+                    "Release notes",
+                    "BigCamper68",
+                ],
+            }],
+        }
+    }
+}
+
+fn matches(terms: &[String], labels: &[&str]) -> bool {
+    terms.is_empty()
+        || labels.iter().any(|label| {
+            let source = label.to_lowercase();
+            let local = tr(label).to_lowercase();
+            terms
+                .iter()
+                .all(|term| source.contains(term) || local.contains(term))
+        })
+}
+
 impl Workbench {
-    pub(crate) fn settings_ui(&mut self, ui: &mut egui::Ui) {
-        #[cfg(not(target_os = "ios"))]
-        ui.checkbox(
-            &mut self.options.fullscreen_app,
-            crate::i18n::tr("Fullscreen application"),
-        )
-        .on_hover_text(crate::i18n::tr(
-            "Use the whole display, including the camera cutout area on Android.",
-        ));
+    pub(crate) fn settings_window(&mut self, ctx: &egui::Context) {
+        if self.show_projects || !self.windows.settings {
+            return;
+        }
+        let mut open = true;
+        let screen = ctx.screen_rect();
+        let width = (screen.width() - 34.).clamp(170., 740.);
+        let height = (screen.height() - 65.).clamp(90., 570.);
+        crate::i18n::window("Settings")
+            .open(&mut open)
+            .default_size([width, height])
+            .default_pos([screen.center().x - width / 2., screen.top() + 16.])
+            .min_width(170.)
+            .collapsible(false)
+            .resize(|resize| resize.max_size(egui::vec2(width, height)))
+            .show(ctx, |ui| {
+                ui.set_enabled(!self.modal_open());
+                self.settings_ui(ui);
+            });
+        self.windows.settings &= open;
+    }
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui) {
+        let nav = &mut self.windows.settings_navigation;
+        ui.style_mut().wrap = Some(true);
+        let split = ui.available_width() >= 470.;
+        let query_changed = ui
+            .horizontal(|ui| {
+                let clear = !nav.query.is_empty();
+                let spare = if clear {
+                    ui.spacing().interact_size.y + ui.spacing().item_spacing.x
+                } else {
+                    0.
+                };
+                let response = ui.add_sized(
+                    [
+                        (ui.available_width() - spare).max(1.),
+                        ui.spacing().interact_size.y,
+                    ],
+                    egui::TextEdit::singleline(&mut nav.query)
+                        .id_source("settings-search")
+                        .hint_text(tr("Search settings…")),
+                );
+                if clear
+                    && ui
+                        .add_sized([ui.spacing().interact_size.y; 2], egui::Button::new("×"))
+                        .on_hover_text(tr("Clear search"))
+                        .clicked()
+                {
+                    nav.query.clear();
+                    return true;
+                }
+                response.changed()
+            })
+            .inner;
+        ui.separator();
+        if !split {
+            let previous = nav.category;
+            egui::ComboBox::from_id_source("settings-category")
+                .width(ui.available_width())
+                .selected_text(tr(nav.category.label()))
+                .touch_show_ui(ui, |ui| {
+                    for category in Category::ALL {
+                        ui.selectable_value(&mut nav.category, category, tr(category.label()));
+                    }
+                });
+            if previous != nav.category {
+                nav.query.clear();
+            }
+        }
+        let height = ui.available_height().max(42.);
+        if split {
+            ui.horizontal_top(|ui| {
+                let rail = (ui.available_width() * 0.25).clamp(130., 173.);
+                let nav = &mut self.windows.settings_navigation;
+                ui.allocate_ui_with_layout(
+                    egui::vec2(rail, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_source("settings-categories")
+                            .max_height(height)
+                            .touch_show_y(ui, |ui| {
+                                ui.with_layout(
+                                    egui::Layout::top_down(egui::Align::Min)
+                                        .with_cross_justify(true),
+                                    |ui| {
+                                        for category in Category::ALL {
+                                            let item = egui::SelectableLabel::new(
+                                                nav.query.is_empty() && nav.category == category,
+                                                tr(category.label()),
+                                            );
+                                            if ui.add(item).clicked() {
+                                                nav.category = category;
+                                                nav.query.clear();
+                                            }
+                                        }
+                                    },
+                                );
+                            });
+                    },
+                );
+                ui.separator();
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| self.settings_content(ui, height, query_changed),
+                );
+            });
+        } else {
+            self.settings_content(ui, height, query_changed);
+        }
+    }
+
+    fn settings_content(&mut self, ui: &mut egui::Ui, height: f32, query_changed: bool) {
+        let nav = &self.windows.settings_navigation;
+        let current = nav.category;
+        let terms: Vec<_> = nav
+            .query
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
+        let searching = !terms.is_empty();
+        let width = ui.available_width().max(1.);
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_source(("settings-content", (!searching).then_some(current)))
+            .max_height(height)
+            .max_width(width)
+            .auto_shrink([false, false]);
+        if searching && query_changed {
+            scroll = scroll.vertical_scroll_offset(0.);
+        }
+        scroll.touch_show(ui, |ui| {
+            let mut found = false;
+            for category in Category::ALL {
+                if !searching && category != current {
+                    continue;
+                }
+                let category_match = matches(&terms, &[category.label()]);
+                let groups = category
+                    .groups()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, group)| category_match || matches(&terms, group.labels));
+                if groups.clone().next().is_none() {
+                    continue;
+                }
+                found = true;
+                ui.push_id(category, |ui| {
+                    if category != Category::About {
+                        ui.heading(tr(category.label()));
+                    }
+                    for (index, group) in groups {
+                        ui.push_id(index, |ui| {
+                            if category == Category::About {
+                                (group.draw)(self, ui);
+                            } else {
+                                egui::Frame::none()
+                                    .fill(crate::theme::raised())
+                                    .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
+                                    .rounding(6.)
+                                    .inner_margin(10.)
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        (group.draw)(self, ui);
+                                    });
+                            }
+                        });
+                        ui.add_space(5.);
+                    }
+                });
+            }
+            if !found {
+                ui.label(tr("No matching settings"));
+            }
+        });
+    }
+
+    fn settings_language(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::tr("Language"));
             egui::ComboBox::from_id_source("interface-language")
@@ -29,8 +420,43 @@ impl Workbench {
                     }
                 });
         });
-        ui.separator();
-        ui.strong(crate::i18n::tr("Preview"));
+    }
+
+    fn settings_interface(&mut self, ui: &mut egui::Ui) {
+        #[cfg(not(target_os = "ios"))]
+        ui.checkbox(
+            &mut self.options.fullscreen_app,
+            crate::i18n::tr("Fullscreen application"),
+        )
+        .on_hover_text(crate::i18n::tr(
+            "Use the whole display, including the camera cutout area on Android.",
+        ));
+        egui::ComboBox::from_id_source("editor-ui-scale")
+            .selected_text({
+                let __i18n_arg_0 = &(self.options.ui_scale * 100.);
+                crate::i18n::format("Interface size: {0}%", &[format!("{:.0}", __i18n_arg_0)])
+            })
+            .touch_show_ui(ui, |ui| {
+                for scale in [0.75, 0.9, 1., 1.1, 1.25, 1.5] {
+                    ui.selectable_value(
+                        &mut self.options.ui_scale,
+                        scale,
+                        format!("{:.0}%", scale * 100.),
+                    );
+                }
+            });
+    }
+
+    fn settings_reset(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .button(crate::i18n::tr("Reset editor preferences"))
+            .clicked()
+        {
+            self.apply_preferences(&Default::default());
+        }
+    }
+
+    fn settings_preview_layout(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.options.preview_behind_grid, crate::i18n::tr("Preview behind grids"))
             .on_hover_text(crate::i18n::tr("Show the chart behind the note and event grids. Replace the sidebar preview with a fullscreen button."));
         ui.label(crate::i18n::tr("Grid preview brightness"));
@@ -70,6 +496,9 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Phira note_scale: scales notes and hit effects. Default: 1.000.",
         ));
+    }
+
+    fn settings_preview_effects(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(
             &mut self.options.mark_active_line_id,
             crate::i18n::tr("Mark active line ID"),
@@ -111,12 +540,9 @@ impl Workbench {
         if let Some(dim) = &mut self.options.preview_dim {
             ui.add(egui::Slider::new(dim, 0. ..=1.).text(crate::i18n::tr("Background dim")));
         }
-        ui.separator();
-        self.skins_ui(ui);
-        ui.separator();
-        self.theme_settings(ui);
-        ui.separator();
-        ui.strong(crate::i18n::tr("Grid and gestures"));
+    }
+
+    fn settings_numeric(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(
             &mut self.options.numeric_drag.enabled,
             crate::i18n::tr("Swipe numeric fields"),
@@ -140,7 +566,9 @@ impl Workbench {
                 .unconfigured(),
         );
         ui.small(crate::i18n::tr("Step 5 gives values ending in 0 or 5. Use any positive step, such as 0.05. Typed numbers and formulas keep their precision."));
-        ui.separator();
+    }
+
+    fn settings_grid(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(
             &mut self.options.snap_time,
             crate::i18n::tr("Snap time to grid"),
@@ -148,10 +576,6 @@ impl Workbench {
         ui.checkbox(
             &mut self.options.snap_x,
             crate::i18n::tr("Snap note X to lanes"),
-        );
-        ui.add(
-            egui::Slider::new(&mut self.options.scroll_speed, 0.25..=3.)
-                .text(crate::i18n::tr("Scroll speed")),
         );
         ui.add(
             egui::Slider::new(&mut self.options.grid_note_width, 24. ..=90.)
@@ -165,17 +589,16 @@ impl Workbench {
             &mut self.options.beat_labels,
             crate::i18n::tr("Beat labels"),
         );
-        ui.separator();
-        self.new_note_defaults_ui(ui);
-        self.new_line_defaults_ui(ui);
-        ui.separator();
-        ui.strong(crate::i18n::tr("Audio"));
-        self.editor_sounds_ui(ui);
-        ui.collapsing(crate::i18n::tr("Audio guide"), |ui| {
-            if self.audio_guide.controls(ui, &mut self.options.audio_guide) {
-                self.open_audio_notes();
-            }
-        });
+    }
+
+    fn settings_scroll_speed(&mut self, ui: &mut egui::Ui) {
+        ui.add(
+            egui::Slider::new(&mut self.options.scroll_speed, 0.25..=3.)
+                .text(crate::i18n::tr("Scroll speed")),
+        );
+    }
+
+    fn settings_playback(&mut self, ui: &mut egui::Ui) {
         for (label, value) in [
             ("Music volume", &mut self.transport.music_volume),
             ("Hitsound volume", &mut self.transport.hitsound_volume),
@@ -202,11 +625,9 @@ impl Workbench {
             egui::Slider::new(&mut self.options.drag_delay_ms, -200. ..=200.)
                 .text(crate::i18n::tr("Drag delay (ms)")),
         );
-        ui.separator();
-        ui.strong(crate::i18n::tr("Editor"));
-        if ui.button(crate::i18n::tr("Keyboard shortcuts…")).clicked() {
-            self.advanced.shortcuts_window = true;
-        }
+    }
+
+    fn settings_editor(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(
             &mut self.options.history_jump,
             crate::i18n::tr("Jump to changed objects on Undo / Redo"),
@@ -219,20 +640,9 @@ impl Workbench {
             &mut self.options.auto_copy_selection,
             crate::i18n::tr("Copy multi-selection automatically"),
         );
-        egui::ComboBox::from_id_source("editor-ui-scale")
-            .selected_text({
-                let __i18n_arg_0 = &(self.options.ui_scale * 100.);
-                crate::i18n::format("Interface size: {0}%", &[format!("{:.0}", __i18n_arg_0)])
-            })
-            .touch_show_ui(ui, |ui| {
-                for scale in [0.75, 0.9, 1., 1.1, 1.25, 1.5] {
-                    ui.selectable_value(
-                        &mut self.options.ui_scale,
-                        scale,
-                        format!("{:.0}%", scale * 100.),
-                    );
-                }
-            });
+    }
+
+    fn settings_recovery(&mut self, ui: &mut egui::Ui) {
         ui.add(
             egui::Slider::new(&mut self.options.recovery_seconds, 1..=60)
                 .text(crate::i18n::tr("Recovery interval (s)")),
@@ -240,13 +650,133 @@ impl Workbench {
         ui.small(crate::i18n::tr(
             "Preferences are saved automatically, separately from chart data.",
         ));
-        if ui
-            .button(crate::i18n::tr("Reset editor preferences"))
-            .clicked()
-        {
-            self.apply_preferences(&Default::default());
+    }
+
+    fn settings_shortcuts(&mut self, ui: &mut egui::Ui) {
+        if ui.button(crate::i18n::tr("Keyboard shortcuts…")).clicked() {
+            self.advanced.shortcuts_window = true;
         }
-        ui.separator();
-        self.about_ui(ui);
+    }
+
+    fn settings_audio_guide(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new(tr("Audio guide"))
+            .open((!self.windows.settings_navigation.query.is_empty()).then_some(true))
+            .show(ui, |ui| {
+                if self.audio_guide.controls(ui, &mut self.options.audio_guide) {
+                    self.open_audio_notes();
+                }
+            });
+    }
+
+    fn settings_editor_sounds(&mut self, ui: &mut egui::Ui) {
+        self.editor_sounds_ui(ui, !self.windows.settings_navigation.query.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::creation_defaults_ui::Defaults;
+    use egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+
+    fn draw(
+        app: &mut Workbench,
+        ctx: &Context,
+        size: egui::Vec2,
+        events: Vec<Event>,
+    ) -> FullOutput {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        )
+    }
+
+    fn label(output: &FullOutput, value: &str) -> Option<Pos2> {
+        output.shapes.iter().find_map(|shape| match &shape.1 {
+            Shape::Text(text) if text.galley.job.text == value => {
+                let point = text.pos + text.galley.size() * 0.5;
+                shape.0.contains(point).then_some(point)
+            }
+            _ => None,
+        })
+    }
+
+    fn click(app: &mut Workbench, ctx: &Context, size: egui::Vec2, point: Pos2) {
+        for pressed in [true, false] {
+            draw(
+                app,
+                ctx,
+                size,
+                vec![
+                    Event::PointerMoved(point),
+                    Event::PointerButton {
+                        pos: point,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    }
+
+    #[test]
+    fn settings_can_find_localized_controls_in_other_categories_and_open_shared_defaults() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(873., 393.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        assert!(label(&output, "Editing").unwrap().x < label(&output, "Language").unwrap().x);
+        let search = label(&output, "Search settings…").unwrap();
+        click(&mut app, &ctx, size, search);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(
+            &mut app,
+            &ctx,
+            size,
+            vec![Event::Text("music volume".into())],
+        );
+        assert!(label(&output, "Music volume").is_some());
+        assert!(label(&output, "Language").is_none());
+        app.options.language = phistudio_core::Language::Russian;
+        let _language = crate::i18n::Scope::enter(app.options.language);
+        app.windows.settings_navigation.query = tr("New note defaults");
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let button = ctx
+            .data_mut(|d| d.get_temp::<Rect>(egui::Id::new("new-note-defaults-header")))
+            .unwrap();
+        assert!(label(&output, &tr("New note defaults")).is_some());
+        click(&mut app, &ctx, size, button.center());
+        assert!(app.windows.creation_defaults == Some(Defaults::Notes));
+        app.back();
+        assert!(app.windows.creation_defaults.is_none() && app.windows.settings);
+        app.windows.settings = false;
+
+        let size = egui::vec2(1120., 780.);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let button = label(&output, &tr("New line defaults")).unwrap();
+        click(&mut app, &ctx, size, button);
+        assert!(app.windows.creation_defaults == Some(Defaults::Lines));
     }
 }

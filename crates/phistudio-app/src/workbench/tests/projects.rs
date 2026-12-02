@@ -162,6 +162,58 @@ fn a_project_browser_blocks_shortcuts_without_discarding_the_current_history() {
 }
 
 #[test]
+fn clicking_the_current_project_closes_the_browser_and_keeps_unsaved_state() {
+    let root = tempfile::tempdir().unwrap();
+    let document = ChartDocument::empty("Current project fixture", 120.).unwrap();
+    let location = phistudio_core::create_project(root.path(), &document).unwrap();
+    let mut app = Workbench::new(document, Some(location.chart));
+    app.library = Some(phistudio_core::list_projects(root.path()).unwrap());
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    app.show_projects = true;
+    app.transport.beat = 3.5;
+    let session = app.session;
+    let revision = app.editor.revision();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(700., 420.);
+    let output = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        },
+        |ctx| app.ui(ctx, false),
+    );
+    let row = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.1 {
+            egui::Shape::Text(text)
+                if text.galley.job.text.starts_with("Current project fixture") =>
+            {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+        .unwrap();
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![egui::Event::PointerMoved(row), pointer(row, true)],
+        false,
+    );
+    frame(&mut app, &ctx, size, vec![pointer(row, false)], false);
+    assert!(!app.show_projects);
+    assert!(app.files.request.is_none());
+    assert_eq!(app.session, session);
+    assert_eq!(app.editor.revision(), revision);
+    assert_eq!(app.transport.beat, 3.5);
+    assert!(app.editor.is_dirty() && app.editor.can_undo());
+}
+
+#[test]
 fn saving_a_managed_project_keeps_its_private_location() {
     let root = tempfile::tempdir().unwrap();
     let saved = ChartDocument::empty("Saved project", 120.).unwrap();

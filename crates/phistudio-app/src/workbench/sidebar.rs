@@ -50,6 +50,7 @@ impl Workbench {
                                         }
                                         self.noise_properties(ui);
                                     }
+                                    self.creation_defaults_buttons(ui);
                                     return;
                                 }
                                 if self.advanced.right_mode
@@ -69,6 +70,7 @@ impl Workbench {
                                         }
                                         self.shader_properties(ui);
                                     }
+                                    self.creation_defaults_buttons(ui);
                                     return;
                                 }
                                 let groups =
@@ -267,6 +269,7 @@ impl Workbench {
                                         self.windows.bpm = true;
                                     }
                                 });
+                                self.creation_defaults_buttons(ui);
                                 ui.separator();
                                 if !self.windows.floating_properties {
                                     if self.windows.scroll_to_properties {

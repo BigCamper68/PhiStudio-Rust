@@ -48,6 +48,7 @@ async fn frame(
             .unwrap_or_default();
         if let Some(zone) = zones
             .into_iter()
+            .rev()
             .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             && target.is_positive()
             && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
@@ -108,6 +109,7 @@ pub(super) async fn run(
     app.select(None);
     app.tools.show = false;
     app.windows.settings = true;
+    app.windows.settings_navigation.category = crate::settings_ui::Category::Editing;
     let defaults = LineCreationDefaults {
         x: 125.,
         y: -75.,
@@ -197,6 +199,7 @@ pub(super) async fn run(
     );
     app.options.new_line_defaults = defaults;
     app.windows.settings = false;
+    app.windows.creation_defaults = None;
     app.execute(Command::AddLines { count: 3 });
     ensure!(
         app.error.is_none()

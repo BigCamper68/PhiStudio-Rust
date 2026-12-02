@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
             public void hide() { input.hideSoftInputFromWindow(view.getWindowToken(), 0); }
         });
         android.widget.FrameLayout container = new android.widget.FrameLayout(this);
-        container.setBackgroundColor(android.graphics.Color.rgb(12,17,29));
+        container.setBackgroundColor(android.graphics.Color.BLACK);
         container.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));
         editorContainer = container;
         container.setOnApplyWindowInsetsListener((root,insets) -> {

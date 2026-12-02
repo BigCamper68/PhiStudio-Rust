@@ -2349,5 +2349,12 @@
   "Problems": "Problems",
   "Problems ({0})": "Problems ({0})",
   "Copy all": "Copy all",
-  "Overlapping shader keyframes on a parameter": "Overlapping shader keyframes on a parameter"
+  "Overlapping shader keyframes on a parameter": "Overlapping shader keyframes on a parameter",
+  "General": "General",
+  "Editing": "Editing",
+  "Input and shortcuts": "Input and shortcuts",
+  "Storage and recovery": "Storage and recovery",
+  "Search settings…": "Search settings…",
+  "Clear search": "Clear search",
+  "No matching settings": "No matching settings"
 }

@@ -2349,5 +2349,12 @@
   "Problems": "Problemas",
   "Problems ({0})": "Problemas ({0})",
   "Copy all": "Copiar todo",
-  "Overlapping shader keyframes on a parameter": "Los fotogramas de un parámetro se superponen"
+  "Overlapping shader keyframes on a parameter": "Los fotogramas de un parámetro se superponen",
+  "General": "General",
+  "Editing": "Edición",
+  "Input and shortcuts": "Entrada y atajos",
+  "Storage and recovery": "Almacenamiento y recuperación",
+  "Search settings…": "Buscar ajustes…",
+  "Clear search": "Borrar búsqueda",
+  "No matching settings": "No hay ajustes que coincidan"
 }

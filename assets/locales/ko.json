@@ -2349,5 +2349,12 @@
   "Problems": "문제",
   "Problems ({0})": "문제 ({0})",
   "Copy all": "모두 복사",
-  "Overlapping shader keyframes on a parameter": "같은 셰이더 매개변수의 키프레임이 겹칩니다"
+  "Overlapping shader keyframes on a parameter": "같은 셰이더 매개변수의 키프레임이 겹칩니다",
+  "General": "일반",
+  "Editing": "편집",
+  "Input and shortcuts": "입력 및 단축키",
+  "Storage and recovery": "저장 및 복구",
+  "Search settings…": "설정 검색…",
+  "Clear search": "검색 지우기",
+  "No matching settings": "일치하는 설정이 없습니다"
 }

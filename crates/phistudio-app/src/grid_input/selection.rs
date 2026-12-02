@@ -104,15 +104,42 @@ pub(super) fn erase_at(app: &mut Workbench, grid: Grid, pos: Pos2) -> Selection 
         let line = app.line;
         for (source, panel) in app.line_panels(grid, true) {
             app.line = source;
-            selection.events.extend(
-                crate::event_grid::pick(app, panel.events(), pos)
-                    .map(|(id, _)| id)
-                    .filter(|id| id.layer < 4),
-            );
+            selection
+                .events
+                .extend(crate::event_grid::erase_target(app, panel.events(), pos));
         }
         app.line = line;
     }
     selection.normalized()
+}
+
+pub(super) fn erase_event_stroke(
+    app: &mut Workbench,
+    grid: Grid,
+    from: Pos2,
+    to: Pos2,
+) -> Vec<EventId> {
+    let grid = app.multi_base(grid);
+    if from == to
+        || crate::story_grid::active(app)
+        || !Rect::from_two_pos(from, to).intersects(grid.event_rect)
+    {
+        return vec![];
+    }
+    let line = app.line;
+    let mut ids = Vec::new();
+    for (source, panel) in app.line_panels(grid, true) {
+        app.line = source;
+        ids.extend(crate::event_grid::erase_sweep(
+            app,
+            panel.events(),
+            grid.event_rect,
+            from,
+            to,
+        ));
+    }
+    app.line = line;
+    ids
 }
 
 pub(crate) fn note_hits(app: &mut Workbench, grid: Grid, pos: Pos2) -> Vec<(NoteId, Note)> {

@@ -59,28 +59,9 @@ impl Workbench {
         self.audio_guide_window(ctx);
         self.audio_notes_window(ctx);
         self.multi_line_window(ctx);
-        if !self.show_projects && self.windows.settings {
-            let mut open = true;
-            crate::i18n::window("Settings")
-                .open(&mut open)
-                .default_width(320.)
-                .default_pos([48., 56.])
-                .resize(|r| {
-                    r.max_size([
-                        (ctx.screen_rect().width() - 32.).max(180.),
-                        (ctx.screen_rect().height() - 90.).max(100.),
-                    ])
-                })
-                .show(ctx, |ui| {
-                    ui.set_enabled(!self.modal_open());
-                    egui::ScrollArea::vertical()
-                        .id_source("settings-scroll")
-                        .max_height((ctx.screen_rect().height() - 100.).max(80.))
-                        .touch_show(ui, |ui| {
-                            self.settings_ui(ui);
-                        });
-                });
-            self.windows.settings &= open;
+        self.settings_window(ctx);
+        if !self.show_projects {
+            self.creation_defaults_window(ctx);
         }
         if !self.show_projects && self.preview.floating && !self.options.preview_behind_grid {
             let mut open = true;

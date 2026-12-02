@@ -2349,5 +2349,12 @@
   "Problems": "問題",
   "Problems ({0})": "問題（{0}）",
   "Copy all": "全部複製",
-  "Overlapping shader keyframes on a parameter": "同一著色器參數的關鍵影格重疊"
+  "Overlapping shader keyframes on a parameter": "同一著色器參數的關鍵影格重疊",
+  "General": "一般",
+  "Editing": "編輯",
+  "Input and shortcuts": "輸入與快速鍵",
+  "Storage and recovery": "儲存與復原",
+  "Search settings…": "搜尋設定…",
+  "Clear search": "清除搜尋",
+  "No matching settings": "沒有相符的設定"
 }

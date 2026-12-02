@@ -7,30 +7,32 @@ use crate::{
 use phistudio_core::{EditorSoundCategory as Category, EditorSoundPack, EditorSoundTone};
 
 impl Workbench {
-    pub(crate) fn editor_sounds_ui(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing(tr("Editor sounds"), |ui| {
-            let width = ui
-                .available_width()
-                .min(ui.clip_rect().right() - ui.next_widget_position().x)
-                .max(1.);
-            ui.set_width(width);
-            ui.style_mut().wrap = Some(true);
-            ui.checkbox(
-                &mut self.options.editor_sounds.enabled,
-                tr("Enable editor sounds"),
-            );
-            volume(
-                ui,
-                &mut self.options.editor_sounds.volume,
-                "Editor sound volume",
-            );
-            ui.push_id("sound-settings", |ui| {
-                pack_selector(ui, &mut self.options.editor_sounds)
+    pub(crate) fn editor_sounds_ui(&mut self, ui: &mut egui::Ui, reveal: bool) {
+        egui::CollapsingHeader::new(tr("Editor sounds"))
+            .open(reveal.then_some(true))
+            .show(ui, |ui| {
+                let width = ui
+                    .available_width()
+                    .min(ui.clip_rect().right() - ui.next_widget_position().x)
+                    .max(1.);
+                ui.set_width(width);
+                ui.style_mut().wrap = Some(true);
+                ui.checkbox(
+                    &mut self.options.editor_sounds.enabled,
+                    tr("Enable editor sounds"),
+                );
+                volume(
+                    ui,
+                    &mut self.options.editor_sounds.volume,
+                    "Editor sound volume",
+                );
+                ui.push_id("sound-settings", |ui| {
+                    pack_selector(ui, &mut self.options.editor_sounds)
+                });
+                if ui.button(tr("Editor Sounds Manager")).clicked() {
+                    self.sounds.open = true;
+                }
             });
-            if ui.button(tr("Editor Sounds Manager")).clicked() {
-                self.sounds.open = true;
-            }
-        });
     }
     pub(crate) fn accept_editor_sound(&mut self, event: Event, file: MediaFile) {
         let target = self.sounds.import_target.take();

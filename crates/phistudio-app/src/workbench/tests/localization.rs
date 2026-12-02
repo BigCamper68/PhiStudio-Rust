@@ -83,7 +83,8 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     ],
                 );
             }
-            click(&mut app, &ctx, size, position(&texts, "English"));
+            let language_control = position(&texts, "English");
+            click(&mut app, &ctx, size, language_control);
             let mut texts = render(&mut app, &ctx, size, vec![]);
             for _ in 0..8 {
                 if texts.iter().any(|(_, text)| text == language.native_name()) {
@@ -94,7 +95,7 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     &ctx,
                     size,
                     vec![
-                        egui::Event::PointerMoved(egui::pos2(160., 190.)),
+                        egui::Event::PointerMoved(language_control + egui::vec2(0., 55.)),
                         egui::Event::Scroll(egui::vec2(0., -90.)),
                     ],
                 );
@@ -125,12 +126,8 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
             let mut restored = Workbench::new(ChartDocument::empty("Another", 120.).unwrap(), None);
             restored.apply_preferences(&preferences);
             assert_eq!(restored.options.language, language);
-            click(
-                &mut app,
-                &ctx,
-                size,
-                position(&texts, language.native_name()),
-            );
+            let language_control = position(&texts, language.native_name());
+            click(&mut app, &ctx, size, language_control);
             let mut texts = render(&mut app, &ctx, size, vec![]);
             for _ in 0..8 {
                 if texts.iter().any(|(_, text)| text == "English") {
@@ -141,7 +138,7 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     &ctx,
                     size,
                     vec![
-                        egui::Event::PointerMoved(egui::pos2(160., 190.)),
+                        egui::Event::PointerMoved(language_control + egui::vec2(0., 55.)),
                         egui::Event::Scroll(egui::vec2(0., 90.)),
                     ],
                 );

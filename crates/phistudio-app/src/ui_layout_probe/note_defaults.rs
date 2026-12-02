@@ -50,6 +50,7 @@ async fn frame(
             .unwrap_or_default();
         if let Some(zone) = zones
             .into_iter()
+            .rev()
             .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             && !matches!(aim, Aim::Grid)
             && target.is_positive()
@@ -140,6 +141,7 @@ pub(super) async fn run(
         ..Default::default()
     };
     app.options.new_note_defaults = defaults.clone();
+    app.windows.settings_navigation.category = crate::settings_ui::Category::Editing;
     let original = app.editor.document().as_json().clone();
     let revision = app.editor.revision();
     let mut modal = crate::runtime::ModalInput::default();
@@ -221,6 +223,7 @@ pub(super) async fn run(
     );
     app.options.new_note_defaults = defaults.clone();
     app.windows.settings = false;
+    app.windows.creation_defaults = None;
     app.windows.sidebar = false;
     app.set_tool(crate::workbench::Tool::Place(NoteKind::Tap));
     for _ in 0..6 {
