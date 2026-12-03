@@ -143,7 +143,7 @@ fn safe_div(a: f32, b: f32) -> f32 {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub center: Vec2,
     pub size: Vec2,

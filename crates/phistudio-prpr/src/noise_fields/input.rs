@@ -3,7 +3,8 @@
 use super::model::BlockArea;
 use super::model::Pose;
 use macroquad::prelude::{Touch, TouchPhase, Vec2, vec2};
-use std::collections::HashSet;
+use phistudio_core::noise_fields::Sample;
+use std::collections::{HashMap, HashSet};
 
 pub(super) const MAX_TOUCHES: usize = 10;
 const INSET: f32 = 10. * 0.05; // JudgeControl prefab: 5% of world screen height.
@@ -14,6 +15,7 @@ pub(super) struct Hover {
     id: Option<u64>,
     pub position: Vec2,
     pub scale: f32,
+    pub color: [u8; 3],
     from: f32,
     target: f32,
     elapsed: f32,
@@ -42,7 +44,7 @@ impl Hover {
 
 #[derive(Default)]
 pub(super) struct Input {
-    blocked: HashSet<u64>,
+    blocked: HashMap<u64, [u8; 3]>,
     suppressed: HashSet<u64>,
     pub positions: Vec<Vec2>,
     pub hovers: [Hover; MAX_TOUCHES],
@@ -99,12 +101,14 @@ impl Input {
                 self.blocked.remove(&touch.id);
             }
             let position = touch_world(touch.position, aspect);
-            let blocked = self.blocked.contains(&touch.id)
-                || (!ended && position.is_finite() && contains_samples(&fields, position, single));
-            if blocked {
+            let previous = self.blocked.get(&touch.id).copied();
+            let inside = (!ended && position.is_finite())
+                .then(|| blocking_color(&fields, position, single))
+                .flatten();
+            if let Some(color) = inside.or(previous) {
                 self.suppressed.insert(touch.id);
                 if !ended {
-                    self.blocked.insert(touch.id);
+                    self.blocked.insert(touch.id, color);
                     visible_ids.push(touch.id);
                     if self.positions.len() < MAX_TOUCHES {
                         self.positions.push(position);
@@ -118,14 +122,17 @@ impl Input {
                         let hover = &mut self.hovers[slot];
                         hover.id = Some(touch.id);
                         hover.position = position;
+                        hover.color = color;
                         hover.set_visible(true);
                     }
                 }
+                false
+            } else {
+                true
             }
-            !blocked
         });
         // Includes release, cancellation and a lost native contact on suspend.
-        self.blocked.retain(|id| visible_ids.contains(id));
+        self.blocked.retain(|id, _| visible_ids.contains(id));
         for hover in &mut self.hovers {
             if !hover.id.is_some_and(|id| visible_ids.contains(&id)) {
                 hover.set_visible(false);
@@ -152,24 +159,30 @@ fn inside(pose: Pose, p: Vec2, margin: f32) -> bool {
     local.x <= half.x && local.y <= half.y
 }
 
-fn contains_samples(
-    fields: &[&phistudio_core::noise_fields::Sample],
-    p: Vec2,
-    single: bool,
-) -> bool {
-    let (mut normal, mut count, mut inset, mut expanded) = (false, 0, false, 0);
+fn blocking_color(fields: &[&Sample], p: Vec2, single: bool) -> Option<[u8; 3]> {
+    let (mut normal, mut subtract, mut inset, mut expanded) = (None, None, false, 0);
+    let mut count = 0;
     for s in fields {
         let p = s.pose.center + (p - s.pose.center) / vec2(1., s.y_scale);
         if s.subtract {
-            count += usize::from(inside(s.pose, p, 0.));
+            if inside(s.pose, p, 0.) {
+                count += 1;
+                subtract = Some(s.color);
+            }
             expanded += usize::from(inside(s.pose, p, INSET));
         } else {
-            normal |= inside(s.pose, p, 0.);
+            if inside(s.pose, p, 0.) {
+                normal = Some(s.color);
+            }
             inset |= inside(s.pose, p, -INSET);
         }
     }
     let parity = |n| if single { n == 1 } else { n % 2 == 1 };
-    (normal ^ parity(count)) && (inset ^ parity(expanded))
+    if (normal.is_some() ^ parity(count)) && (inset ^ parity(expanded)) {
+        normal.or(subtract)
+    } else {
+        None
+    }
 }
 #[cfg(test)]
 fn contains(fields: &[(Pose, bool)], p: Vec2) -> bool {
@@ -355,5 +368,52 @@ mod tests {
         assert_eq!(input.hovers[0].scale, 5.75);
         input.filter(&mut vec![], &fields, 2.5, 1., 0.05);
         assert_eq!(input.hovers[0].scale, 0.);
+    }
+
+    #[test]
+    fn each_trail_keeps_its_field_color_outside_the_field_and_during_release() {
+        let colors = [[0, 255, 0], [20, 40, 255]];
+        let fields = [-2., 2.]
+            .into_iter()
+            .zip(colors)
+            .map(|(x, color)| Sample {
+                pose: Pose {
+                    center: vec2(x, 0.),
+                    size: vec2(3., 4.),
+                    angle: 0.,
+                },
+                y_scale: 1.,
+                phase: 2,
+                opacity: 1.,
+                subtract: false,
+                color,
+            })
+            .collect::<Vec<_>>();
+        let mut input = Input::default();
+        let mut touches = vec![
+            touch(1, TouchPhase::Started, vec2(-0.4, 0.)),
+            touch(2, TouchPhase::Started, vec2(0.4, 0.)),
+        ];
+        input.filter_samples(&mut touches, &fields, 1., 0.05, false);
+        assert!(touches.is_empty());
+        let mut touches = vec![
+            touch(1, TouchPhase::Moved, vec2(-0.9, 0.9)),
+            touch(2, TouchPhase::Moved, vec2(0.9, 0.9)),
+        ];
+        input.filter_samples(&mut touches, &fields, 1., 0.1, false);
+        assert!(touches.is_empty());
+        assert_eq!(
+            input.hovers[..2]
+                .iter()
+                .map(|hover| hover.color)
+                .collect::<Vec<_>>(),
+            colors
+        );
+        input.filter_samples(&mut vec![], &[], 1., 0.05, false);
+        input.filter_samples(&mut vec![], &[], 1., 0.05, false);
+        for (hover, color) in input.hovers.iter().zip(colors) {
+            assert_eq!(hover.color, color);
+            assert_eq!(hover.scale, 5.75);
+        }
     }
 }

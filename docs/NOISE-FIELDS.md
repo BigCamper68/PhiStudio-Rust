@@ -160,6 +160,12 @@ chart shader checkbox only controls chart-authored effects. Autoplay, scrubbing,
 fullscreen Preview and offline frame export use the same field renderer.
 Charts without fields allocate no field materials or intermediate targets.
 
+**Lightweight Noise Fields** in **Settings → Preview** uses smaller masks and
+an animated grain and outline at quarter canvas resolution. It skips scene
+refraction and uses a simpler touch glow. It uses the same phase timing,
+animated geometry, colors, inversion rules and Playtest input filtering as the
+default renderer. The preference is off by default and is saved per editor.
+
 Playtest follows build 160 JudgeControl: active normal rectangles form a union,
 subtract rectangles toggle parity, and blocking requires both the original mask
 and the adjusted mask. Normal rectangles shrink by 5% of the world screen height;
@@ -167,6 +173,8 @@ subtract rectangles expand by the same amount. Tests use the animated, rotated
 rectangles, with degenerate axes rejected. Entering a field latches that finger
 until release/cancellation, even if it leaves the field or the field disappears.
 Other fingers remain usable. Ready/Disabled fields never block new contacts.
+Each blocked contact carries its field's color as it moves outside the field
+and during release.
 
 A documented, reversible prpr patch provides a callback after native input merging,
 viewport normalization and timestamping, before all four note kinds are judged.

@@ -432,6 +432,8 @@
   "Either side": "任意一侧",
   "Ellipse": "椭圆",
   "Enable chart shaders": "启用谱面着色器",
+  "Lightweight Noise Fields": "轻量噪声场",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "简化噪声场的视觉效果以提升性能。触摸阻挡和游玩规则保持不变。",
   "End": "结束",
   "End (seconds)": "结束（秒）",
   "End FX beat": "特效结束拍",

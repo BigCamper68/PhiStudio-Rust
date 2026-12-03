@@ -194,7 +194,11 @@ impl Preview {
         {
             self.resource.emitter.draw(dt);
         }
-        self.noise_fields.render(&mut self.resource, viewport);
+        self.noise_fields.render(
+            &mut self.resource,
+            viewport,
+            self.editor_options.lightweight_noise_fields,
+        );
         self.resource.camera.render_target = Some(
             self.resource
                 .chart_target

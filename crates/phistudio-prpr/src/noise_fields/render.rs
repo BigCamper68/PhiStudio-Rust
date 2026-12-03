@@ -1,7 +1,7 @@
 //! BlockRender's mask, subtraction, dilation and composition passes, adapted
 //! to the shared Macroquad context. Shader arithmetic and material values come
 //! from the supplied Phigros build; see SOURCE.json.
-use super::input::Input;
+use super::{colors::Projection, input::Input};
 use anyhow::{Context, Result};
 use macroquad::{
     miniquad::{BlendFactor, BlendState, BlendValue, Equation, PipelineParams, UniformType},
@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 const VERT: &str = "#version 100\nattribute vec3 position; attribute vec2 texcoord; attribute vec4 color0; varying vec2 uv; varying vec4 col; void main(){gl_Position=vec4(position,1.);uv=texcoord;col=color0/255.;}";
 const SPRITE: &str = "#version 100\nprecision highp float; varying vec2 uv; varying vec4 col; uniform sampler2D Texture; void main(){gl_FragColor=texture2D(Texture,uv)*col;}";
 const PACK: &str = "#version 100\nprecision highp float; varying vec2 uv; uniform sampler2D Active; uniform sampler2D Ready; uniform sampler2D Normal; uniform sampler2D Subtract; void main(){gl_FragColor=vec4(texture2D(Active,uv).r,texture2D(Ready,uv).r,texture2D(Normal,uv).r,texture2D(Subtract,uv).g);}";
+const QUAD: [Vec2; 4] = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y];
 
 struct Program {
     material: Material,
@@ -129,16 +130,20 @@ impl Drop for Program {
 
 struct Targets {
     size: (u32, u32),
+    lightweight: bool,
     buffers: Vec<RenderTarget>,
+    atlas: Option<RenderTarget>,
 }
 impl Targets {
-    fn new(w: u32, h: u32) -> Self {
-        let (bw, bh) = ((w / 8).max(1), (h / 8).max(1));
+    fn new(w: u32, h: u32, lightweight: bool) -> Self {
+        let divisor = if lightweight { 16 } else { 8 };
+        let (bw, bh) = ((w / divisor).max(1), (h / divisor).max(1));
         // Six camera masks; three resolved subtract masks; active/ready/disabled
         // composition; edge; packed masks; scene color.
-        let buffers: Vec<_> = (0..16)
+        let buffers: Vec<_> = (0..if lightweight { 8 } else { 16 })
             .map(|i| {
                 let (x, y) = match i {
+                    7 if lightweight => ((w / 4).max(1), (h / 4).max(1)),
                     12 => (bw * 2, bh * 2),
                     14 => ((w / 6).max(1), (h / 6).max(1)),
                     _ => (bw, bh),
@@ -154,8 +159,15 @@ impl Targets {
             .collect();
         Self {
             size: (w, h),
+            lightweight,
             buffers,
+            atlas: None,
         }
+    }
+
+    fn mask_size(&self) -> (u32, u32) {
+        let texture = self.buffers[0].texture;
+        (texture.width() as u32, texture.height() as u32)
     }
 }
 impl Drop for Targets {
@@ -164,7 +176,18 @@ impl Drop for Targets {
         for rt in &self.buffers {
             rt.delete();
         }
+        if let Some(atlas) = self.atlas.take() {
+            atlas.delete();
+        }
     }
+}
+
+struct Frame {
+    projection: Projection,
+    palette: Option<Texture2D>,
+    output: RenderTarget,
+    xor: bool,
+    time: f32,
 }
 
 pub(super) struct Renderer {
@@ -178,6 +201,10 @@ pub(super) struct Renderer {
     targets: Option<Targets>,
     textures: [Texture2D; 4],
     hover: Program,
+    tinted_hover: Program,
+    lightweight_masks: Program,
+    lightweight_fill: Program,
+    overlay: Program,
     hover_vertices: Vec<[f32; 4]>,
     hover_indices: Vec<u16>,
     touch_shine: [f32; 3],
@@ -333,6 +360,16 @@ impl Renderer {
                 "#version 100\nprecision highp float; varying vec2 uv; uniform sampler2D Texture; void main(){vec4 c=texture2D(Texture,uv); c.rgb*=c.a; gl_FragColor=c;}",
                 over,
             )?,
+            tinted_hover: Program::new(
+                VERT,
+                "#version 100\nprecision highp float; varying vec2 uv; varying vec4 col; uniform sampler2D Texture; void main(){vec4 c=texture2D(Texture,uv); float a=c.r*c.a; gl_FragColor=vec4(col.rgb*a,a);}",
+                over,
+            )?,
+            lightweight_masks: Program::new(VERT, include_str!("lite_masks.glsl"), None)
+                .context("Lightweight Noise Field masks")?,
+            lightweight_fill: Program::new(VERT, include_str!("lite_fill.glsl"), None)
+                .context("Lightweight Noise Field shading")?,
+            overlay: Program::new(VERT, SPRITE, over)?,
             hover_vertices: hover_sprite.vertices,
             hover_indices: hover_sprite.indices,
             touch_shine,
@@ -351,7 +388,7 @@ impl Renderer {
         input: &Input,
         full: (i32, i32, i32, i32),
         xor: bool,
-        single: bool,
+        lightweight: bool,
     ) {
         let t = res.time as f32;
         if areas.is_empty() && input.hovers.iter().all(|h| h.scale == 0.) {
@@ -361,23 +398,73 @@ impl Renderer {
             return;
         };
         unsafe { get_internal_gl() }.flush();
-        target.swap();
-        let source = target.old().texture;
+        let source = if lightweight {
+            None
+        } else {
+            target.swap();
+            Some(target.old().texture)
+        };
         let output = target.output();
-        let (w, h) = (source.width() as u32, source.height() as u32);
-        if self.targets.as_ref().is_none_or(|r| r.size != (w, h)) {
-            self.targets = Some(Targets::new(w, h));
+        let (w, h) = (
+            output.texture.width() as u32,
+            output.texture.height() as u32,
+        );
+        if self
+            .targets
+            .as_ref()
+            .is_none_or(|r| r.size != (w, h) || r.lightweight != lightweight)
+        {
+            self.targets = Some(Targets::new(w, h, lightweight));
         }
-        let Some(targets) = &self.targets else { return };
-        let rt = &targets.buffers;
         let cv = res.camera.viewport.unwrap_or(full);
-        let vp = (cv.0 - full.0, cv.1 - full.1, cv.2, cv.3);
+        let projection = Projection {
+            aspect: res.aspect_ratio,
+            flip: res.config.flip_x(),
+            viewport: (cv.0 - full.0, cv.1 - full.1, cv.2, cv.3),
+            size: (w, h),
+        };
+        let targets = self.targets.as_mut().unwrap();
+        let mask_size = targets.mask_size();
+        let colored_hover = input.hovers.iter().any(|hover| {
+            hover.scale > 0. && hover.color != phistudio_core::noise_fields::DEFAULT_COLOR
+        });
+        let palette = self.colors.update(
+            areas,
+            projection,
+            mask_size,
+            !xor,
+            colored_hover && !lightweight,
+        );
+        if !lightweight && palette.is_some() && targets.atlas.is_none() {
+            let atlas = render_target(mask_size.0, mask_size.1 * 3);
+            atlas.texture.set_filter(FilterMode::Nearest);
+            targets.atlas = Some(atlas);
+        }
         push_camera_state();
         unsafe { get_internal_gl() }.quad_gl.scissor(None);
-        let time = vec4(t / 20., t, t * 2., t * 3.);
-        for p in &self.programs {
-            p.vec4("_BlockTime", time);
+        self.render_masks(areas, projection, xor);
+        let frame = Frame {
+            projection,
+            palette,
+            output,
+            xor,
+            time: t,
+        };
+        if let Some(source) = source {
+            self.render_full(frame, input, source);
+        } else {
+            self.render_lightweight(frame, input);
         }
+        pop_camera_state();
+    }
+
+    fn render_masks(
+        &self,
+        areas: &[phistudio_core::noise_fields::Sample],
+        projection: Projection,
+        xor: bool,
+    ) {
+        let rt = &self.targets.as_ref().unwrap().buffers;
         for (i, buffer) in rt.iter().enumerate().take(6) {
             camera(*buffer);
             clear_background(BLANK);
@@ -402,9 +489,7 @@ impl Renderer {
                     continue;
                 }
                 let fade = area.opacity;
-                let points = area
-                    .corners()
-                    .map(|p| project_point(p, res.aspect_ratio, res.config.flip_x(), vp, (w, h)));
+                let points = area.corners().map(|p| projection.point(p));
                 if points.iter().all(|p| p.is_finite()) {
                     mesh(
                         points,
@@ -424,6 +509,23 @@ impl Renderer {
             }
             gl_use_default_material();
             unsafe { get_internal_gl() }.flush();
+        }
+    }
+
+    fn render_full(&self, frame: Frame, input: &Input, source: Texture2D) {
+        let Frame {
+            projection,
+            palette,
+            output,
+            xor,
+            time: t,
+        } = frame;
+        let targets = self.targets.as_ref().unwrap();
+        let rt = &targets.buffers;
+        let (w, h) = projection.size;
+        let time = vec4(t / 20., t, t * 2., t * 3.);
+        for p in &self.programs {
+            p.vec4("_BlockTime", time);
         }
         for (program, out, input) in [(0, 6, 1), (1, 7, 3), (1, 8, 5)] {
             let p = if xor {
@@ -463,46 +565,36 @@ impl Renderer {
             &[("_MainTex", composed), ("_ComposeRT", rt[9].texture)],
             true,
         );
-        camera(rt[15]);
-        clear_background(BLANK);
-        gl_use_material(self.hover.material);
-        for hover in input.hovers.iter().filter(|h| h.scale > 0.) {
-            let vertices: Vec<_> = self
-                .hover_vertices
-                .iter()
-                .map(|v| {
-                    let p = hover.position + vec2(v[0], v[1]) * hover.scale;
-                    let p = project_point(p, res.aspect_ratio, res.config.flip_x(), vp, (w, h));
-                    macroquad::models::Vertex {
-                        position: vec3(p.x * 2. - 1., p.y * 2. - 1., 0.),
-                        uv: vec2(v[2], v[3]),
-                        color: WHITE,
-                    }
-                })
-                .collect();
-            let gl = unsafe { get_internal_gl() }.quad_gl;
-            gl.texture(Some(self.textures[3]));
-            gl.draw_mode(DrawMode::Triangles);
-            gl.geometry(&vertices, &self.hover_indices);
+        if let Some(palette) = palette {
+            let atlas = targets.atlas.unwrap();
+            camera(atlas);
+            clear_background(BLANK);
+            mesh(QUAD.map(|p| p * vec2(1., 2. / 3.)), WHITE, Some(palette));
+            unsafe { get_internal_gl() }.flush();
+            let (bw, bh) = targets.mask_size();
+            set_camera(&Camera2D {
+                zoom: Vec2::ONE,
+                render_target: Some(atlas),
+                viewport: Some((0, (2 * bh) as i32, bw as i32, bh as i32)),
+                ..Default::default()
+            });
+            self.draw_hovers(input, projection, true);
+            for program in [&self.programs[7], &self.programs[8]] {
+                program.material.set_texture("_Palette", atlas.texture);
+            }
+            self.programs[8].float("_HoverHalfTexel", 0.5 / bh as f32);
+        } else {
+            camera(rt[15]);
+            clear_background(BLANK);
+            self.draw_hovers(input, projection, false);
         }
-        gl_use_default_material();
-        unsafe { get_internal_gl() }.flush();
-        let palette = self.colors.update(
-            areas,
-            res.aspect_ratio,
-            res.config.flip_x(),
-            vp,
-            (w, h),
-            single || !xor,
-        );
-        let mut masks = vec![
+        let masks = [
             ("Active", rt[9].texture),
             ("Ready", rt[10].texture),
             ("Normal", rt[4].texture),
             ("Subtract", rt[8].texture),
         ];
         let pack = if palette.is_some() {
-            masks.push(("Hover", rt[15].texture));
             &self.color_pack
         } else {
             &self.pack
@@ -525,10 +617,6 @@ impl Renderer {
             Some(source),
         );
         unsafe { get_internal_gl() }.flush();
-        if let Some(texture) = palette {
-            self.programs[7].material.set_texture("_Palette", texture);
-            self.programs[8].material.set_texture("_Palette", texture);
-        }
         self.programs[if palette.is_some() { 7 } else { 5 }].pass(
             output,
             &[
@@ -542,7 +630,7 @@ impl Renderer {
         p.material
             .set_uniform("_TouchPosCount", input.positions.len() as i32);
         for (i, position) in input.positions.iter().enumerate() {
-            let uv = project_point(*position, res.aspect_ratio, res.config.flip_x(), vp, (w, h));
+            let uv = projection.point(*position);
             p.vec4(
                 &format!("_TouchPos{i}"),
                 vec4(uv.x * w as f32 / h as f32, uv.y, 0., 0.),
@@ -571,7 +659,89 @@ impl Renderer {
             textures.push(("_TouchHoverRT", rt[15].texture));
         }
         p.pass(output, &textures, false);
-        pop_camera_state();
+    }
+
+    fn render_lightweight(&self, frame: Frame, input: &Input) {
+        let Frame {
+            projection,
+            palette,
+            output,
+            xor,
+            time: t,
+        } = frame;
+        let targets = self.targets.as_ref().unwrap();
+        let rt = &targets.buffers;
+        let names = [
+            "Active",
+            "ActiveSubtract",
+            "Ready",
+            "ReadySubtract",
+            "Disabled",
+            "DisabledSubtract",
+        ];
+        let masks = std::array::from_fn::<_, 6, _>(|i| (names[i], rt[i].texture));
+        self.lightweight_masks
+            .float("Inversion", if xor { 1. } else { 0. });
+        self.lightweight_masks.pass(rt[6], &masks, true);
+        let (w, h) = targets.mask_size();
+        self.lightweight_fill.vec4(
+            "FieldParams",
+            vec4(
+                1. / w as f32,
+                1. / h as f32,
+                t,
+                if palette.is_some() { 1. } else { 0. },
+            ),
+        );
+        self.lightweight_fill.pass(
+            rt[7],
+            &[
+                ("Mask", rt[6].texture),
+                ("Palette", palette.unwrap_or(self.textures[1])),
+                ("Texture", self.textures[1]),
+            ],
+            true,
+        );
+        self.overlay
+            .pass(output, &[("Texture", rt[7].texture)], false);
+        self.draw_hovers(input, projection, true);
+    }
+
+    fn draw_hovers(&self, input: &Input, projection: Projection, tinted: bool) {
+        let mut hovers = input.hovers.iter().filter(|h| h.scale > 0.).peekable();
+        if hovers.peek().is_none() {
+            return;
+        }
+        let material = if tinted {
+            self.tinted_hover.material
+        } else {
+            self.hover.material
+        };
+        gl_use_material(material);
+        let mut vertices = Vec::with_capacity(self.hover_vertices.len());
+        for hover in hovers {
+            let [r, g, b] = hover.color;
+            let color = if tinted {
+                Color::from_rgba(r, g, b, 255)
+            } else {
+                WHITE
+            };
+            vertices.clear();
+            vertices.extend(self.hover_vertices.iter().map(|v| {
+                let p = projection.point(hover.position + vec2(v[0], v[1]) * hover.scale);
+                macroquad::models::Vertex {
+                    position: vec3(p.x * 2. - 1., p.y * 2. - 1., 0.),
+                    uv: vec2(v[2], v[3]),
+                    color,
+                }
+            }));
+            let gl = unsafe { get_internal_gl() }.quad_gl;
+            gl.texture(Some(self.textures[3]));
+            gl.draw_mode(DrawMode::Triangles);
+            gl.geometry(&vertices, &self.hover_indices);
+        }
+        gl_use_default_material();
+        unsafe { get_internal_gl() }.flush();
     }
 }
 impl Drop for Renderer {

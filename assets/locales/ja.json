@@ -432,6 +432,8 @@
   "Either side": "どちらでも",
   "Ellipse": "楕円",
   "Enable chart shaders": "譜面のシェーダーを有効化",
+  "Lightweight Noise Fields": "軽量ノイズフィールド",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "ノイズフィールドの描画を簡略化して動作を軽くします。タッチの遮断やプレイのルールはそのままです。",
   "End": "終了",
   "End (seconds)": "終了（秒）",
   "End FX beat": "効果の終了拍",

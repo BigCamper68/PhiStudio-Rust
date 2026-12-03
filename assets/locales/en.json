@@ -432,6 +432,8 @@
   "Either side": "Either side",
   "Ellipse": "Ellipse",
   "Enable chart shaders": "Enable chart shaders",
+  "Lightweight Noise Fields": "Lightweight Noise Fields",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.",
   "End": "End",
   "End (seconds)": "End (seconds)",
   "End FX beat": "End FX beat",

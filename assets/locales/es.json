@@ -432,6 +432,8 @@
   "Either side": "Cualquier lado",
   "Ellipse": "Elipse",
   "Enable chart shaders": "Activar sombreadores del mapa",
+  "Lightweight Noise Fields": "Campos de ruido ligeros",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "Simplifica los efectos de los campos de ruido para mejorar el rendimiento. Se conservan el bloqueo de toques y las reglas de juego.",
   "End": "Fin",
   "End (seconds)": "Fin (segundos)",
   "End FX beat": "Pulso FX final",

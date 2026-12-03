@@ -432,6 +432,8 @@
   "Either side": "어느 쪽이든",
   "Ellipse": "타원",
   "Enable chart shaders": "채보 셰이더 사용",
+  "Lightweight Noise Fields": "경량 노이즈 필드",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "노이즈 필드 효과를 단순화해 성능을 개선합니다. 터치 차단과 플레이 규칙은 그대로 유지됩니다.",
   "End": "끝",
   "End (seconds)": "끝 (초)",
   "End FX beat": "효과 끝 박",

@@ -96,7 +96,12 @@ impl NoiseFields {
             .collect();
         self.sample_key = Some(key);
     }
-    pub(crate) fn render(&mut self, resource: &mut Resource, viewport: (i32, i32, i32, i32)) {
+    pub(crate) fn render(
+        &mut self,
+        resource: &mut Resource,
+        viewport: (i32, i32, i32, i32),
+        lightweight: bool,
+    ) {
         self.sample(resource.time, resource.aspect_ratio);
         if let Some(renderer) = &mut self.renderer {
             renderer.render(
@@ -105,7 +110,7 @@ impl NoiseFields {
                 &self.input,
                 viewport,
                 self.next_parity && !self.single_inversion,
-                self.single_inversion,
+                lightweight,
             );
         }
     }

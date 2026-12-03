@@ -126,6 +126,7 @@ impl Category {
                         "Show HUD",
                         "Combo label",
                         "Enable chart shaders",
+                        "Lightweight Noise Fields",
                         "Hit effects",
                         "Simultaneous note highlight",
                         "Show accuracy",
@@ -528,6 +529,8 @@ impl Workbench {
             &mut self.options.preview_shaders,
             crate::i18n::tr("Enable chart shaders"),
         );
+        ui.checkbox(&mut self.options.lightweight_noise_fields, tr("Lightweight Noise Fields"))
+            .on_hover_text(tr("Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same."));
         ui.checkbox(
             &mut self.options.preview_particles,
             crate::i18n::tr("Hit effects"),

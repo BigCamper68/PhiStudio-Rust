@@ -432,6 +432,8 @@
   "Either side": "Любая сторона",
   "Ellipse": "Эллипс",
   "Enable chart shaders": "Включить шейдеры чарта",
+  "Lightweight Noise Fields": "Облегчённые шумовые поля",
+  "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "Упрощает эффекты шумовых полей для повышения производительности. Блокировка касаний и правила игры сохраняются.",
   "End": "Конец",
   "End (seconds)": "Конец (секунды)",
   "End FX beat": "Конечная доля эффекта",

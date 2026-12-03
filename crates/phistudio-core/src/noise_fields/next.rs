@@ -142,7 +142,7 @@ pub struct NextArea {
     tracks: [TrackData; 5],
     subtract: bool,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub pose: Pose,
     pub y_scale: f32,
