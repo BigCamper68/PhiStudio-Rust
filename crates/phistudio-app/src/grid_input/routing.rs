@@ -66,8 +66,7 @@ pub fn handle(
                         &app.timeline.input.pinch,
                         pinch_pair(&app.timeline.input.touches),
                     ) {
-                        app.timeline.zoom =
-                            (pinch.grid.zoom * distance / pinch.distance).clamp(24., 280.);
+                        app.timeline.zoom = pinch_zoom(pinch.grid.zoom, distance, pinch.distance);
                         let anchor = pinch.grid.raw_beat(pinch.center.y);
                         app.set_grid_beat(
                             (anchor

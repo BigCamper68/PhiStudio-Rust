@@ -25,6 +25,10 @@ use std::collections::BTreeMap;
 
 const SLOP: f32 = 8.;
 
+pub(crate) fn pinch_zoom(initial_zoom: f32, distance: f32, initial_distance: f32) -> f32 {
+    (initial_zoom * distance / initial_distance).clamp(24., 280.)
+}
+
 /// Continue navigation after an extension's tap recognizer yields its gesture.
 pub(crate) fn begin_navigation(app: &mut Workbench, grid: Grid, origin: Pos2, intent: Intent) {
     app.timeline.input.pointer_active = true;

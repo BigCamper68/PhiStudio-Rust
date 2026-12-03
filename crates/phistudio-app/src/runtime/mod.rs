@@ -372,8 +372,10 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             ));
         }
         if let Some(point) = app.preview.pick.take() {
-            let image = app.preview.image_rect(app.preview.rect);
-            let radius = [12. / image.width(), 12. / image.height()];
+            let radius = [
+                12. / app.preview.rect.width(),
+                12. / app.preview.rect.height(),
+            ];
             match preview.pick_note(point, radius) {
                 Ok(Some(id)) => app.go_to_note(id),
                 Ok(None) => {}

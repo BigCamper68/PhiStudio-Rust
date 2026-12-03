@@ -235,7 +235,7 @@ fn fullscreen_multitouch_cancels_only_the_scrub_and_retains_playback_intent() {
         vec![touch(2, egui::TouchPhase::Start)],
         true,
     );
-    assert!(app.transport.playing && app.is_scrubbing() && app.preview.blocked);
+    assert!(app.transport.playing && app.is_scrubbing() && app.preview.owns_multitouch());
     frame(
         &mut app,
         &ctx,
@@ -266,14 +266,17 @@ fn fullscreen_multitouch_cancels_only_the_scrub_and_retains_playback_intent() {
 }
 
 #[test]
-fn fullscreen_pinch_zooms_about_the_fingers_and_keeps_the_single_touch_actions() {
+fn fullscreen_pinch_changes_grid_scale_and_scrub_speed_without_scaling_the_image() {
     use egui::TouchPhase::{End, Move, Start};
     for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
         let mut app = Workbench::new(ChartDocument::empty("Pinch preview", 120.).unwrap(), None);
+        let texture = egui::TextureId::User(42);
+        app.preview.texture = Some(texture);
         app.open_fullscreen_preview();
         app.transport.beat = 12.;
         app.transport.playing = true;
-        let timeline_zoom = app.timeline.zoom;
+        app.timeline.zoom = 96.;
+        app.options.scroll_speed = 1.;
         let context = egui::Context::default();
         let mut router = crate::touch::TouchRouter::default();
         frame(&mut app, &context, size, vec![], false);
@@ -288,12 +291,23 @@ fn fullscreen_pinch_zooms_about_the_fingers_and_keeps_the_single_touch_actions()
         send(&mut app, Start, 2, center + egui::vec2(28., 0.));
         send(&mut app, Move, 1, center - egui::vec2(56., 0.));
         send(&mut app, Move, 2, center + egui::vec2(56., 0.));
-        assert_eq!(app.preview.rect, viewport);
-        let image = app.preview.image_rect(viewport);
-        assert!((image.width() / viewport.width() - 2.).abs() < 0.001);
-        let u = (center.x - viewport.left()) / viewport.width();
-        assert!((image.left() + u * image.width() - center.x).abs() < 0.001);
-        assert!(image.contains_rect(viewport));
+        assert!((app.timeline.zoom - 192.).abs() < 0.001);
+        let output = context.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        );
+        let image = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.1 {
+                egui::Shape::Mesh(mesh) if mesh.texture_id == texture => Some(mesh),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(image.calc_bounds(), viewport);
 
         send(&mut app, End, 2, center + egui::vec2(56., 0.));
         send(&mut app, Move, 1, center + egui::vec2(0., 60.));
@@ -302,20 +316,30 @@ fn fullscreen_pinch_zooms_about_the_fingers_and_keeps_the_single_touch_actions()
         assert!(!app.is_scrubbing());
         assert!(app.transport.playing);
         assert_eq!(app.transport.beat, 12.);
-        assert_eq!(app.timeline.zoom, timeline_zoom);
-        assert_eq!(app.preview.image_rect(viewport), image);
 
         send(&mut app, Start, 3, center);
-        send(&mut app, End, 3, center);
-        let [x, y] = app.preview.pick.take().unwrap();
-        assert!((x - u).abs() < 0.001 && (y - 0.5).abs() < 0.001);
+        send(&mut app, End, 3, center + egui::vec2(0., 96.));
+        assert!((app.transport.beat - 12.5).abs() < 0.001);
+
+        let beat = app.transport.beat;
+        send(&mut app, Start, 4, center - egui::vec2(56., 0.));
+        send(&mut app, Start, 5, center + egui::vec2(56., 0.));
+        send(&mut app, Move, 4, center - egui::vec2(28., 0.));
+        send(&mut app, Move, 5, center + egui::vec2(28., 0.));
+        send(&mut app, End, 5, center + egui::vec2(28., 0.));
+        send(&mut app, End, 4, center - egui::vec2(28., 0.));
+        assert!((app.timeline.zoom - 96.).abs() < 0.001);
+        assert_eq!(app.transport.beat, beat);
+
+        send(&mut app, Start, 6, center);
+        send(&mut app, End, 6, center - egui::vec2(0., 96.));
+        assert!((app.transport.beat - 11.5).abs() < 0.001);
+        assert!(app.preview.pick.is_none());
         assert!(!app.editor.is_dirty());
 
         let exit = app.fullscreen_exit_rect(viewport).center();
-        send(&mut app, Start, 4, exit);
-        send(&mut app, End, 4, exit);
+        send(&mut app, Start, 7, exit);
+        send(&mut app, End, 7, exit);
         assert!(!app.preview.fullscreen);
-        app.open_fullscreen_preview();
-        assert_eq!(app.preview.image_rect(viewport), viewport);
     }
 }

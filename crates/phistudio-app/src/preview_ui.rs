@@ -1,5 +1,4 @@
-mod zoom;
-use self::zoom::{Pinch, Zoom};
+use crate::grid_input::pinch_zoom;
 use crate::touch::pinch_pair;
 use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
@@ -12,9 +11,8 @@ pub(crate) struct PreviewState {
     pub floating: bool,
     pub exit_bounds: [f32; 4],
     touches: BTreeMap<u64, egui::Pos2>,
-    zoom: Zoom,
-    pinch: Option<Pinch>,
-    pub blocked: bool,
+    pinch: Option<PreviewPinch>,
+    blocked: bool,
     pub pick: Option<[f32; 2]>,
     pub drag: Option<PreviewDrag>,
 }
@@ -28,7 +26,6 @@ impl Default for PreviewState {
             floating: false,
             exit_bounds: [0., 0., 0.09, 0.15],
             touches: Default::default(),
-            zoom: Zoom::default(),
             pinch: None,
             blocked: false,
             pick: None,
@@ -44,17 +41,13 @@ impl PreviewState {
         self.blocked = false;
     }
 
-    pub fn image_rect(&self, viewport: Rect) -> Rect {
-        if self.fullscreen {
-            self.zoom.image(viewport)
-        } else {
-            viewport
-        }
-    }
-
     pub fn owns_multitouch(&self) -> bool {
         self.blocked && !self.touches.is_empty()
     }
+}
+struct PreviewPinch {
+    grid_zoom: f32,
+    distance: f32,
 }
 pub(crate) struct PreviewDrag {
     pub origin: egui::Pos2,
@@ -67,7 +60,6 @@ impl Workbench {
     pub(crate) fn open_fullscreen_preview(&mut self) {
         self.cancel_plugin_input();
         self.preview.cancel_gesture();
-        self.preview.zoom = Zoom::default();
         self.preview.fullscreen = true;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
@@ -132,21 +124,16 @@ impl Workbench {
     }
     pub(crate) fn paint_preview(&mut self, ui: &mut egui::Ui, rect: Rect) {
         self.preview.rect = rect;
-        let image = self.preview.image_rect(rect);
-        let painter = if image == rect {
-            ui.painter().clone()
-        } else {
-            ui.painter_at(rect)
-        };
         if self.render_error.is_none()
             && let Some(texture) = self.preview.texture
         {
-            painter.image(texture, image, self.preview_uv(), egui::Color32::WHITE);
+            ui.painter()
+                .image(texture, rect, self.preview_uv(), egui::Color32::WHITE);
         } else {
-            painter.rect_filled(rect, 0., base());
+            ui.painter().rect_filled(rect, 0., base());
         }
-        self.paint_note_trace_path(&painter, image);
-        self.plugin_preview_overlay(&painter, image, "preview");
+        self.paint_note_trace_path(ui.painter(), rect);
+        self.plugin_preview_overlay(ui.painter(), rect, "preview");
     }
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
         if self.options.preview_behind_grid {
@@ -196,9 +183,7 @@ impl Workbench {
         self.paint_preview(ui, rect);
         ui.painter()
             .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
-        let plugin_input = self
-            .plugin_preview_input(ui, rect, rect, Rect::NOTHING)
-            .is_some();
+        let plugin_input = self.plugin_preview_input(ui, rect, Rect::NOTHING).is_some();
         if response.clicked() && !self.modal_open() && !plugin_input {
             self.open_fullscreen_preview();
         }
@@ -208,7 +193,6 @@ impl Workbench {
         self.cancel_noise_preview_editor();
         self.noise.sample_target = None;
         self.preview.cancel_gesture();
-        self.preview.zoom = Zoom::default();
         self.preview.fullscreen = false;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
@@ -263,29 +247,12 @@ impl Workbench {
                 let rect = Rect::from_center_size(area.center(), size);
                 self.paint_preview(ui, rect);
                 let exit = self.fullscreen_exit_rect(rect);
-                let image = self.preview.image_rect(rect);
-                let back =
-                    ui.interact(exit, egui::Id::new("fullscreen-HUD-return"), Sense::hover());
-                if image != rect {
-                    ui.painter().rect_filled(
-                        exit,
-                        4.,
-                        if back.hovered() { raised() } else { panel() },
-                    );
-                    ui.painter().text(
-                        exit.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "←",
-                        egui::FontId::proportional(20.),
-                        text(),
-                    );
-                    back.on_hover_text(crate::i18n::tr("Return to editor"));
-                }
+                ui.interact(exit, egui::Id::new("fullscreen-HUD-return"), Sense::hover());
                 if !self.modal_open() {
                     self.noise_preview_editor(ui, rect);
                     self.noise_sample_input(ui, rect);
                     let events = ui.input(|i| i.events.clone());
-                    let routed = self.plugin_preview_input(ui, image, rect, exit);
+                    let routed = self.plugin_preview_input(ui, rect, exit);
                     if self.preview.fullscreen {
                         self.fullscreen_input(&events, routed.as_deref(), rect, exit);
                     }
@@ -353,35 +320,33 @@ impl Workbench {
                     self.close_fullscreen_preview();
                 }
             } else if rect.contains(pos) {
-                let image = self.preview.image_rect(rect);
                 self.preview.pick = Some([
-                    (pos.x - image.left()) / image.width(),
-                    (pos.y - image.top()) / image.height(),
+                    (pos.x - rect.left()) / rect.width(),
+                    (pos.y - rect.top()) / rect.height(),
                 ]);
             }
         }
     }
-    fn start_preview_pinch(&mut self, rect: Rect) {
-        self.preview.pinch = if rect.is_positive()
-            && self.preview.touches.len() == 2
+    fn start_preview_pinch(&mut self) {
+        self.preview.pinch = if self.preview.touches.len() == 2
             && self.noise.preview_original.is_none()
             && self.noise.sample_target.is_none()
-            && let Some((center, distance)) = pinch_pair(&self.preview.touches)
+            && let Some((_, distance)) = pinch_pair(&self.preview.touches)
         {
-            Some(self.preview.zoom.start(rect, center, distance))
+            Some(PreviewPinch {
+                grid_zoom: self.timeline.zoom,
+                distance,
+            })
         } else {
             None
         };
     }
 
-    fn update_preview_pinch(&mut self, rect: Rect) {
-        let Some(pinch) = &self.preview.pinch else {
-            return;
-        };
-        if pinch.viewport != rect {
-            self.start_preview_pinch(rect);
-        } else if let Some((center, distance)) = pinch_pair(&self.preview.touches) {
-            self.preview.zoom.update(pinch, center, distance);
+    fn update_preview_pinch(&mut self) {
+        if let Some(pinch) = &self.preview.pinch
+            && let Some((_, distance)) = pinch_pair(&self.preview.touches)
+        {
+            self.timeline.zoom = pinch_zoom(pinch.grid_zoom, distance, pinch.distance);
         }
     }
 
@@ -410,7 +375,7 @@ impl Workbench {
                             self.cancel_noise_bounds_drag();
                             self.preview.blocked = true;
                             self.preview.drag = None;
-                            self.start_preview_pinch(rect);
+                            self.start_preview_pinch();
                         } else if !self.preview.blocked && native {
                             self.preview_press(pos, rect, exit);
                         }
@@ -419,7 +384,7 @@ impl Workbench {
                         if let Some(point) = self.preview.touches.get_mut(&id.0) {
                             *point = pos;
                             if self.preview.blocked {
-                                self.update_preview_pinch(rect);
+                                self.update_preview_pinch();
                             } else if native {
                                 self.preview_move(pos);
                             }
@@ -428,9 +393,9 @@ impl Workbench {
                     egui::TouchPhase::End => {
                         if let Some(point) = self.preview.touches.get_mut(&id.0) {
                             *point = pos;
-                            self.update_preview_pinch(rect);
+                            self.update_preview_pinch();
                             self.preview.touches.remove(&id.0);
-                            self.start_preview_pinch(rect);
+                            self.start_preview_pinch();
                             if !self.preview.blocked && native {
                                 self.preview_release(pos, rect);
                             }

@@ -62,7 +62,6 @@ impl Workbench {
         &mut self,
         ui: &egui::Ui,
         rect: Rect,
-        visible: Rect,
         exit: Rect,
     ) -> Option<Vec<Event>> {
         if self.noise.preview_original.is_some() || self.noise.sample_target.is_some() {
@@ -96,7 +95,6 @@ impl Workbench {
         };
         Some(self.plugin_region_input(&events, region, &|pos| {
             !exit.contains(pos)
-                && visible.contains(pos)
                 && ui.clip_rect().contains(pos)
                 && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
         }))
