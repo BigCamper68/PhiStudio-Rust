@@ -70,7 +70,7 @@ pub(super) fn video_picture(ui: &mut egui::Ui, s: &mut VideoSettings) {
                 }
             }
         });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("Width"));
         ui.add(
             crate::numeric::Value::new(&mut s.width)
@@ -84,7 +84,7 @@ pub(super) fn video_picture(ui: &mut egui::Ui, s: &mut VideoSettings) {
                 .speed(2.),
         );
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("FPS"));
         for fps in [24, 25, 30, 50, 60, 120] {
             ui.selectable_value(&mut s.fps, fps, fps.to_string());

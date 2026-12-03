@@ -21,7 +21,7 @@ impl Workbench {
                 ui.label(RichText::new(&name).strong());
                 ui.label(crate::i18n::tr("Move this local project and its resources to Trash? You can undo the deletion from Projects."));
                 if self.editor.is_dirty() && self.file.as_ref().is_some_and(|path| path.starts_with(&workspace)) { ui.colored_label(flick(), crate::i18n::tr("Unsaved edits in this project will be discarded.")); }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(RichText::new(crate::i18n::tr("Move to Trash")).color(flick())).clicked() { self.files.request = Some(FileRequest::TrashProject { workspace, name }); self.files.delete_project = None; }
                     if ui.button(crate::i18n::tr("Cancel")).clicked() { self.files.delete_project = None; }
                 });

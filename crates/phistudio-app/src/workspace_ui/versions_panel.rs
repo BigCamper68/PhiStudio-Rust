@@ -15,7 +15,7 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(match state.status.as_ref().and_then(|s| s.state.branch()) {
                 Some(name) => format!("HEAD · {name}"),
                 None if state.status.is_some() => crate::i18n::tr("Detached HEAD"),

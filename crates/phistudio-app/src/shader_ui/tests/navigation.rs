@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
+    let mut app = app();
+    app.add_shader();
+    let _language = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(190., 820.));
+    let out = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.style_mut().wrap = Some(true);
+                app.shader_properties(ui);
+            });
+        },
+    );
+    for label in ["Apply effect", "Reset edits", "Source ↗"] {
+        let label = crate::i18n::tr(label);
+        let (clip, text) = out
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.1 {
+                egui::Shape::Text(text) if text.galley.job.text == label => Some((shape.0, text)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        assert_eq!(text.galley.rows.len(), 1, "{label}");
+        assert!(clip.contains_rect(Rect::from_min_size(text.pos, text.galley.size())));
+    }
+}
+
+#[test]
 fn compact_and_tablet_workspace_switch_add_undo_and_return_use_real_widgets() {
     for size in [vec2(873., 393.), vec2(1194., 834.)] {
         let mut app = app();

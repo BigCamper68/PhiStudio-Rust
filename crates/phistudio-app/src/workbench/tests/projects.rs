@@ -1,6 +1,93 @@
 use super::*;
 
 #[test]
+fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
+    let _language = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let mut app = Workbench::new(ChartDocument::empty("Projects", 120.).unwrap(), None);
+    app.options.language = phistudio_core::Language::Russian;
+    let last = PathBuf::from("project-9");
+    app.show_projects = true;
+    app.library = Some(phistudio_core::ProjectLibrary {
+        projects: (0..10)
+            .map(|index| phistudio_core::ProjectSummary {
+                workspace: PathBuf::from(format!("project-{index}")),
+                name: format!("Project {index}"),
+                source_name: String::new(),
+                notes: 0,
+                events: Some(0),
+                edit_time_ms: 0,
+                last_opened_ms: 0,
+                cover: None,
+            })
+            .collect(),
+        issues: vec![],
+    });
+    let size = egui::vec2(873., 393.);
+    let draw = |app: &mut Workbench| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        )
+    };
+    let text_pos = |out: &egui::FullOutput, label| {
+        let label = crate::i18n::tr(label);
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.1 {
+                egui::Shape::Text(text) if text.galley.job.text == label => {
+                    let point = text.pos + text.galley.size() * 0.5;
+                    shape.0.contains(point).then_some(point)
+                }
+                _ => None,
+            })
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap_or_else(|| panic!("Missing {label}"))
+    };
+    let mut router = crate::touch::TouchRouter::default();
+    let mut time = 1.;
+    let mut tap = |app: &mut Workbench, pos| {
+        for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+            let (events, canceled) = router.event_with_context(&ctx, phase, 1, pos, time);
+            frame(app, &ctx, size, events, canceled);
+            time += 0.1;
+        }
+        time += 0.5;
+    };
+    draw(&mut app);
+    let zone = crate::scroll::at(&ctx, egui::pos2(size.x * 0.5, size.y * 0.7)).unwrap();
+    assert!(crate::scroll::move_by(&ctx, zone, -zone.max_offset));
+    for action in ["Export…", "Rename / duplicate…", "Versions…"] {
+        let out = draw(&mut app);
+        let more = text_pos(&out, "More…");
+        assert!(more.y > size.y - 100.);
+        tap(&mut app, more);
+        draw(&mut app);
+        let item = text_pos(&draw(&mut app), action);
+        tap(&mut app, item);
+        match action {
+            "Export…" => assert!(matches!(
+                app.files.request.take(),
+                Some(crate::files::FileRequest::ExportProject(path)) if path == last
+            )),
+            "Rename / duplicate…" => assert_eq!(
+                app.workspace.view.take(),
+                Some(crate::workspace_ui::View::Project(last.clone()))
+            ),
+            _ => assert_eq!(
+                app.workspace.view.take(),
+                Some(crate::workspace_ui::View::Versions(last.clone()))
+            ),
+        }
+    }
+}
+
+#[test]
 fn note_viewport_index_reuses_cursor_frames_and_tracks_edit_undo_and_document_changes() {
     let mut app = Workbench::new(ChartDocument::empty("Indexed notes", 120.).unwrap(), None);
     app.execute(Command::AddNote {

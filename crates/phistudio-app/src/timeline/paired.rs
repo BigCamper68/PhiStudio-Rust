@@ -122,12 +122,10 @@ pub(crate) fn show(
         Stroke::new(1_f32, border()),
     );
     let y = grid.baseline();
-    for rect in [grid.rect, grid.event_rect] {
-        q.line_segment(
-            [pos2(rect.left(), y), pos2(rect.right(), y)],
-            Stroke::new(1.5_f32, accent()),
-        );
-    }
+    q.line_segment(
+        [pos2(grid.rect.left(), y), pos2(grid.event_rect.right(), y)],
+        Stroke::new(1.5_f32, accent()),
+    );
     q.rect_filled(
         Rect::from_center_size(pos2(frame.left() + 22., y), vec2(42., 22.)),
         4.,

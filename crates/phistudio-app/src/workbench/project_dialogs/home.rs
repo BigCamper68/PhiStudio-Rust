@@ -1,4 +1,5 @@
 use super::*;
+use crate::workspace_ui::View;
 
 impl Workbench {
     pub(in super::super) fn projects_home(&mut self, ctx: &egui::Context) {
@@ -352,39 +353,56 @@ impl Workbench {
                                             selected = Some(project.workspace.clone());
                                         }
                                     }
-                                    let interact_height = ui.spacing().interact_size.y;
-                                    ui.scope(|ui| {
-                                        ui.spacing_mut().interact_size.y = 64.;
-                                        ui.spacing_mut().interact_size.x = more_width;
-                                        ui.menu_button(crate::i18n::tr("More…"), |ui| {
-                                            ui.spacing_mut().interact_size.y = interact_height;
-                                            if ui.button(crate::i18n::tr("Export…")).clicked() {
-                                                export = Some(project.workspace.clone());
-                                                ui.close_menu();
-                                            }
-                                            if ui
-                                                .button(crate::i18n::tr("Rename / duplicate…"))
-                                                .clicked()
-                                            {
-                                                manage = Some((
-                                                    crate::workspace_ui::View::Project(
-                                                        project.workspace.clone(),
-                                                    ),
-                                                    project.name.clone(),
-                                                ));
-                                                ui.close_menu();
-                                            }
-                                            if ui.button(crate::i18n::tr("Versions…")).clicked() {
-                                                manage = Some((
-                                                    crate::workspace_ui::View::Versions(
-                                                        project.workspace.clone(),
-                                                    ),
-                                                    String::new(),
-                                                ));
-                                                ui.close_menu();
-                                            }
-                                        });
-                                    });
+                                    let popup =
+                                        ui.make_persistent_id(("project-more", &project.workspace));
+                                    let more = ui.add_sized(
+                                        [more_width, 64.],
+                                        egui::Button::new(crate::i18n::tr("More…")),
+                                    );
+                                    if more.clicked() {
+                                        ui.memory_mut(|mem| mem.toggle_popup(popup));
+                                    }
+                                    if !blocked && ui.is_rect_visible(more.rect) {
+                                        // Keep the popup clear of both the trigger and the bottom edge.
+                                        let side = if more.rect.center().y
+                                            < ctx.screen_rect().center().y
+                                        {
+                                            egui::AboveOrBelow::Below
+                                        } else {
+                                            egui::AboveOrBelow::Above
+                                        };
+                                        egui::popup::popup_above_or_below_widget(
+                                            ui,
+                                            popup,
+                                            &more,
+                                            side,
+                                            |ui| {
+                                                ui.set_width(180.);
+                                                if ui.button(crate::i18n::tr("Export…")).clicked()
+                                                {
+                                                    export = Some(project.workspace.clone());
+                                                }
+                                                if ui
+                                                    .button(crate::i18n::tr("Rename / duplicate…"))
+                                                    .clicked()
+                                                {
+                                                    manage = Some((
+                                                        View::Project(project.workspace.clone()),
+                                                        project.name.clone(),
+                                                    ));
+                                                }
+                                                if ui.button(crate::i18n::tr("Versions…")).clicked()
+                                                {
+                                                    manage = Some((
+                                                        View::Versions(project.workspace.clone()),
+                                                        String::new(),
+                                                    ));
+                                                }
+                                            },
+                                        );
+                                    } else if ui.memory(|mem| mem.is_popup_open(popup)) {
+                                        ui.memory_mut(|mem| mem.close_popup());
+                                    }
                                     if ui
                                         .add_sized(
                                             [delete_width, 64.],

@@ -248,27 +248,29 @@ impl Workbench {
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
         let nav = &mut self.windows.settings_navigation;
         ui.style_mut().wrap = Some(true);
+        ui.visuals_mut().widgets.inactive.bg_stroke =
+            egui::Stroke::new(1_f32, crate::theme::border());
         let split = ui.available_width() >= 470.;
         let query_changed = ui
             .horizontal(|ui| {
                 let clear = !nav.query.is_empty();
-                let spare = if clear {
-                    ui.spacing().interact_size.y + ui.spacing().item_spacing.x
-                } else {
-                    0.
-                };
-                let response = ui.add_sized(
-                    [
-                        (ui.available_width() - spare).max(1.),
-                        ui.spacing().interact_size.y,
-                    ],
+                let height = ui.spacing().interact_size.y;
+                let width =
+                    (ui.available_width() * 0.9 - height - ui.spacing().item_spacing.x).max(1.);
+                let line_height = ui.text_style_height(&egui::TextStyle::Body);
+                let response = ui.add(
                     egui::TextEdit::singleline(&mut nav.query)
                         .id_source("settings-search")
+                        .desired_width(width)
+                        .margin(egui::vec2(
+                            ui.spacing().button_padding.x,
+                            (height - line_height).max(0.) * 0.5,
+                        ))
                         .hint_text(tr("Search settings…")),
                 );
                 if clear
                     && ui
-                        .add_sized([ui.spacing().interact_size.y; 2], egui::Button::new("×"))
+                        .add_sized([height; 2], egui::Button::new("×"))
                         .on_hover_text(tr("Clear search"))
                         .clicked()
                 {
@@ -381,7 +383,7 @@ impl Workbench {
                                 (group.draw)(self, ui);
                             } else {
                                 egui::Frame::none()
-                                    .fill(crate::theme::raised())
+                                    .fill(crate::theme::panel())
                                     .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
                                     .rounding(6.)
                                     .inner_margin(10.)
@@ -402,7 +404,7 @@ impl Workbench {
     }
 
     fn settings_language(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Language"));
             egui::ComboBox::from_id_source("interface-language")
                 .selected_text(self.options.language.native_name())
@@ -474,7 +476,7 @@ impl Workbench {
                         .map(|v| v / 100.)
                 }),
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Screen ratio"));
             egui::ComboBox::from_id_source("preview-ratio")
                 .selected_text(crate::i18n::tr(self.options.preview_aspect.label()))
@@ -733,6 +735,58 @@ mod tests {
                 ],
             );
         }
+    }
+
+    #[test]
+    fn settings_search_has_balanced_padding_and_controls_have_a_visible_frame() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        app.windows.settings_navigation.category = Category::Editing;
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(873., 580.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw(&mut app, &ctx, size, vec![]);
+        let hint = label(&out, "Search settings…").unwrap();
+        let search = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.1 {
+                Shape::Rect(rect)
+                    if rect.fill == crate::theme::base() && rect.rect.contains(hint) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+            .unwrap();
+        assert!(
+            (hint.y - search.center().y).abs() <= 1.,
+            "{hint:?} {search:?}"
+        );
+        let window = crate::window::visible_rect(&ctx, egui::Id::new("Settings")).unwrap();
+        assert!(search.width() < window.width() * 0.9);
+        let button = ctx
+            .data_mut(|d| d.get_temp::<Rect>(egui::Id::new("new-note-defaults-header")))
+            .unwrap();
+        let frame = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.1 {
+                Shape::Rect(rect) if rect.rect.contains_rect(button) => Some(rect),
+                _ => None,
+            })
+            .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+            .unwrap();
+        assert_eq!(frame.fill, crate::theme::raised(), "{frame:?}");
+        assert_eq!(frame.stroke.color, crate::theme::border(), "{frame:?}");
     }
 
     #[test]

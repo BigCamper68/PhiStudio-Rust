@@ -8,7 +8,7 @@ impl Workbench {
         self.timeline.area = Rect::NOTHING;
         self.timeline.hover = None;
         self.timeline.cancel_gesture();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             self.workspace_selector(ui);
             if ui.button(crate::i18n::tr("Back to timeline")).clicked() {
                 self.shaders.code_view = false;

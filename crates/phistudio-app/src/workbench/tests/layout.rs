@@ -1,6 +1,39 @@
 use super::*;
 
 #[test]
+fn paired_timeline_cursor_covers_the_divider_in_both_modes() {
+    use crate::advanced_ui::RightMode;
+
+    let mut app = Workbench::new(
+        ChartDocument::empty("Paired timelines", 120.).unwrap(),
+        None,
+    );
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    let size = Vec2::new(873., 393.);
+    for mode in [RightMode::Shaders, RightMode::NoiseFields] {
+        app.advanced.right_mode = mode;
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        );
+        let grid = crate::grid_input::geometry(app.timeline.area, &app);
+        let y = grid.baseline();
+        let a = egui::pos2(grid.rect.left(), y);
+        let b = egui::pos2(grid.event_rect.right(), y);
+        let midpoint = egui::pos2((grid.rect.right() + grid.event_rect.left()) * 0.5, y);
+        assert!(out.shapes.iter().any(|shape| {
+            matches!(&shape.1, egui::Shape::LineSegment { points, stroke }
+                if *points == [a, b] && stroke.color == crate::theme::accent())
+                && shape.0.contains(midpoint)
+        }));
+    }
+}
+
+#[test]
 fn preview_fits_a_compact_landscape_viewport() {
     let mut app = Workbench::new(ChartDocument::empty("Test", 120.).unwrap(), None);
     let ctx = egui::Context::default();

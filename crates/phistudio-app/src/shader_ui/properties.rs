@@ -168,7 +168,7 @@ impl Workbench {
         }
         self.shaders.draft = Some(d);
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button(crate::i18n::tr("Apply effect")).clicked() {
                 apply = true;
             }

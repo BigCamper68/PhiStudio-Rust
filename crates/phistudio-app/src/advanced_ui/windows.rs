@@ -89,7 +89,7 @@ impl Workbench {
             let mut open = true;
             window("History", ctx).open(&mut open).show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(
                             self.editor.can_undo(),
