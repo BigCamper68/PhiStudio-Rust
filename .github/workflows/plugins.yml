@@ -34,7 +34,7 @@ jobs:
       matrix:
         include:
           - {runner: ubuntu-24.04, targets: aarch64-linux-android}
-          - {runner: macos-15, targets: 'aarch64-apple-darwin aarch64-apple-ios'}
+          - {runner: macos-15-intel, targets: 'aarch64-apple-darwin aarch64-apple-ios'}
           - {runner: windows-2025, targets: x86_64-pc-windows-msvc}
     steps:
       - name: Check out source
