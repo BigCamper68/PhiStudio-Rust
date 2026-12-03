@@ -26,23 +26,23 @@ permissions:
 
 jobs:
   host-targets:
+    name: Host targets (${{ matrix.targets }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, target: aarch64-linux-android}
-          - {runner: macos-15, target: aarch64-apple-darwin}
-          - {runner: windows-2025, target: x86_64-pc-windows-msvc}
-          - {runner: macos-15, target: aarch64-apple-ios}
+          - {runner: ubuntu-24.04, targets: aarch64-linux-android}
+          - {runner: macos-15, targets: 'aarch64-apple-darwin aarch64-apple-ios'}
+          - {runner: windows-2025, targets: x86_64-pc-windows-msvc}
     steps:
       - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Prepare Android TLS compiler
-        if: matrix.target == 'aarch64-linux-android'
+        if: matrix.targets == 'aarch64-linux-android'
         shell: bash
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
@@ -51,16 +51,21 @@ jobs:
           echo "AR_aarch64_linux_android=$toolchain/llvm-ar" >> "$GITHUB_ENV"
       - name: Check the portable host and platform loader
         shell: bash
+        env:
+          RUST_TARGETS: ${{ matrix.targets }}
         run: |
+          read -r -a targets <<< "$RUST_TARGETS"
           rustup update stable --no-self-update
-          rustup target add ${{ matrix.target }}
-          cargo check -p phistudio-plugins --target ${{ matrix.target }} --locked
+          rustup target add "${targets[@]}"
+          for target in "${targets[@]}"; do
+            cargo check -p phistudio-plugins --target "$target" --locked
+          done
   portable:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Prepare Rust and Wasm target

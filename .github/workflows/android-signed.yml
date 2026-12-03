@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Prepare Java and Android tools
@@ -42,11 +42,18 @@ jobs:
           python3 tools/verify-note-skin.py
           python3 tools/verify-preview-assets.py
           python3 tools/generate-icons.py --check
+      - name: Set up Gradle dependency caching
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
       - name: Build unsigned release APK
         working-directory: android
+        env:
+          # Maven Central rate limits requests from shared runner IPs.
+          PHISTUDIO_MAVEN_CENTRAL_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: ./gradlew :app:assembleRelease --no-daemon
       - name: Upload unsigned build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PhiStudio-Android-unsigned-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -65,7 +72,7 @@ jobs:
     steps:
       # No checkout or application build scripts run in this job.
       - name: Download this run's unsigned APK
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: PhiStudio-Android-unsigned-${{ github.sha }}
           path: unsigned
@@ -145,7 +152,7 @@ jobs:
           print('APK signature, certificate, payload and alignment verified.')
           PY
       - name: Upload signed APK only
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PhiStudio-Android-signed
           path: signed/*.apk

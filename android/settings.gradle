@@ -1,9 +1,22 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        google()
+        mavenCentral {
+            def mirror = providers.environmentVariable('PHISTUDIO_MAVEN_CENTRAL_URL').orNull
+            if (mirror) { url = uri(mirror) }
+        }
+        gradlePluginPortal()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories {
+        google()
+        mavenCentral {
+            def mirror = providers.environmentVariable('PHISTUDIO_MAVEN_CENTRAL_URL').orNull
+            if (mirror) { url = uri(mirror) }
+        }
+    }
 }
 rootProject.name = 'PhiStudio-Rust-Android'
 include ':app'
