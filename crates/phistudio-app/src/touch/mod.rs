@@ -3,6 +3,13 @@
 use egui::{Event, Modifiers, PointerButton, Pos2, TouchDeviceId, TouchId, TouchPhase};
 use std::collections::{BTreeMap, VecDeque};
 
+pub(crate) fn pinch_pair(touches: &BTreeMap<u64, Pos2>) -> Option<(Pos2, f32)> {
+    let mut points = touches.values();
+    let a = *points.next()?;
+    let b = *points.next()?;
+    Some((a + (b - a) * 0.5, a.distance(b).max(12.)))
+}
+
 #[derive(Default)]
 pub struct TouchRouter {
     fingers: BTreeMap<u64, Pos2>,

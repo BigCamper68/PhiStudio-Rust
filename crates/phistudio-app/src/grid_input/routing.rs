@@ -1,11 +1,6 @@
 use super::*;
 
-pub(super) fn pair(touches: &BTreeMap<u64, Pos2>) -> Option<(Pos2, f32)> {
-    let mut points = touches.values();
-    let a = *points.next()?;
-    let b = *points.next()?;
-    Some((a + (b - a) * 0.5, a.distance(b).max(12.)))
-}
+use crate::touch::pinch_pair;
 
 /// Process in event order, including a complete down/move/up batched in one
 /// frame. `eligible` rejects presses covered by a window or popup.
@@ -49,7 +44,8 @@ pub fn handle(
                     if app.timeline.input.owns_touches {
                         app.timeline.input.touches.insert(id.0, pos);
                         if app.timeline.input.pinch.is_none()
-                            && let Some((center, distance)) = pair(&app.timeline.input.touches)
+                            && let Some((center, distance)) =
+                                pinch_pair(&app.timeline.input.touches)
                         {
                             app.timeline.drag = None;
                             app.timeline.input.cycle = None;
@@ -66,9 +62,10 @@ pub fn handle(
                     if let Some(point) = app.timeline.input.touches.get_mut(&id.0) {
                         *point = pos;
                     }
-                    if let (Some(pinch), Some((center, distance))) =
-                        (&app.timeline.input.pinch, pair(&app.timeline.input.touches))
-                    {
+                    if let (Some(pinch), Some((center, distance))) = (
+                        &app.timeline.input.pinch,
+                        pinch_pair(&app.timeline.input.touches),
+                    ) {
                         app.timeline.zoom =
                             (pinch.grid.zoom * distance / pinch.distance).clamp(24., 280.);
                         let anchor = pinch.grid.raw_beat(pinch.center.y);

@@ -1,5 +1,9 @@
+mod zoom;
+use self::zoom::{Pinch, Zoom};
+use crate::touch::pinch_pair;
 use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
+use std::collections::BTreeMap;
 pub(crate) struct PreviewState {
     pub rect: Rect,
     pub texture: Option<egui::TextureId>,
@@ -7,7 +11,9 @@ pub(crate) struct PreviewState {
     pub fullscreen: bool,
     pub floating: bool,
     pub exit_bounds: [f32; 4],
-    pub touches: std::collections::BTreeSet<u64>,
+    touches: BTreeMap<u64, egui::Pos2>,
+    zoom: Zoom,
+    pinch: Option<Pinch>,
     pub blocked: bool,
     pub pick: Option<[f32; 2]>,
     pub drag: Option<PreviewDrag>,
@@ -22,10 +28,32 @@ impl Default for PreviewState {
             floating: false,
             exit_bounds: [0., 0., 0.09, 0.15],
             touches: Default::default(),
+            zoom: Zoom::default(),
+            pinch: None,
             blocked: false,
             pick: None,
             drag: None,
         }
+    }
+}
+impl PreviewState {
+    pub fn cancel_gesture(&mut self) {
+        self.drag = None;
+        self.touches.clear();
+        self.pinch = None;
+        self.blocked = false;
+    }
+
+    pub fn image_rect(&self, viewport: Rect) -> Rect {
+        if self.fullscreen {
+            self.zoom.image(viewport)
+        } else {
+            viewport
+        }
+    }
+
+    pub fn owns_multitouch(&self) -> bool {
+        self.blocked && !self.touches.is_empty()
     }
 }
 pub(crate) struct PreviewDrag {
@@ -38,9 +66,8 @@ pub(crate) struct PreviewDrag {
 impl Workbench {
     pub(crate) fn open_fullscreen_preview(&mut self) {
         self.cancel_plugin_input();
-        self.preview.drag = None;
-        self.preview.touches.clear();
-        self.preview.blocked = false;
+        self.preview.cancel_gesture();
+        self.preview.zoom = Zoom::default();
         self.preview.fullscreen = true;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
@@ -105,16 +132,21 @@ impl Workbench {
     }
     pub(crate) fn paint_preview(&mut self, ui: &mut egui::Ui, rect: Rect) {
         self.preview.rect = rect;
+        let image = self.preview.image_rect(rect);
+        let painter = if image == rect {
+            ui.painter().clone()
+        } else {
+            ui.painter_at(rect)
+        };
         if self.render_error.is_none()
             && let Some(texture) = self.preview.texture
         {
-            ui.painter()
-                .image(texture, rect, self.preview_uv(), egui::Color32::WHITE);
+            painter.image(texture, image, self.preview_uv(), egui::Color32::WHITE);
         } else {
-            ui.painter().rect_filled(rect, 0., base());
+            painter.rect_filled(rect, 0., base());
         }
-        self.paint_note_trace_path(ui.painter(), rect);
-        self.plugin_preview_overlay(ui.painter(), rect, "preview");
+        self.paint_note_trace_path(&painter, image);
+        self.plugin_preview_overlay(&painter, image, "preview");
     }
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
         if self.options.preview_behind_grid {
@@ -164,7 +196,9 @@ impl Workbench {
         self.paint_preview(ui, rect);
         ui.painter()
             .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
-        let plugin_input = self.plugin_preview_input(ui, rect, Rect::NOTHING).is_some();
+        let plugin_input = self
+            .plugin_preview_input(ui, rect, rect, Rect::NOTHING)
+            .is_some();
         if response.clicked() && !self.modal_open() && !plugin_input {
             self.open_fullscreen_preview();
         }
@@ -173,9 +207,8 @@ impl Workbench {
         self.cancel_plugin_input();
         self.cancel_noise_preview_editor();
         self.noise.sample_target = None;
-        self.preview.drag = None;
-        self.preview.touches.clear();
-        self.preview.blocked = false;
+        self.preview.cancel_gesture();
+        self.preview.zoom = Zoom::default();
         self.preview.fullscreen = false;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
@@ -230,14 +263,32 @@ impl Workbench {
                 let rect = Rect::from_center_size(area.center(), size);
                 self.paint_preview(ui, rect);
                 let exit = self.fullscreen_exit_rect(rect);
-                ui.interact(exit, egui::Id::new("fullscreen-HUD-return"), Sense::hover());
+                let image = self.preview.image_rect(rect);
+                let back =
+                    ui.interact(exit, egui::Id::new("fullscreen-HUD-return"), Sense::hover());
+                if image != rect {
+                    ui.painter().rect_filled(
+                        exit,
+                        4.,
+                        if back.hovered() { raised() } else { panel() },
+                    );
+                    ui.painter().text(
+                        exit.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "←",
+                        egui::FontId::proportional(20.),
+                        text(),
+                    );
+                    back.on_hover_text(crate::i18n::tr("Return to editor"));
+                }
                 if !self.modal_open() {
                     self.noise_preview_editor(ui, rect);
                     self.noise_sample_input(ui, rect);
-                    let events = self
-                        .plugin_preview_input(ui, rect, exit)
-                        .unwrap_or_else(|| ui.input(|i| i.events.clone()));
-                    self.fullscreen_input(&events, rect, exit);
+                    let events = ui.input(|i| i.events.clone());
+                    let routed = self.plugin_preview_input(ui, image, rect, exit);
+                    if self.preview.fullscreen {
+                        self.fullscreen_input(&events, routed.as_deref(), rect, exit);
+                    }
                 }
             });
         self.plugin_editor_action_window(ctx);
@@ -302,39 +353,87 @@ impl Workbench {
                     self.close_fullscreen_preview();
                 }
             } else if rect.contains(pos) {
+                let image = self.preview.image_rect(rect);
                 self.preview.pick = Some([
-                    (pos.x - rect.left()) / rect.width(),
-                    (pos.y - rect.top()) / rect.height(),
+                    (pos.x - image.left()) / image.width(),
+                    (pos.y - image.top()) / image.height(),
                 ]);
             }
         }
     }
-    fn fullscreen_input(&mut self, events: &[egui::Event], rect: Rect, exit: Rect) {
+    fn start_preview_pinch(&mut self, rect: Rect) {
+        self.preview.pinch = if rect.is_positive()
+            && self.preview.touches.len() == 2
+            && self.noise.preview_original.is_none()
+            && self.noise.sample_target.is_none()
+            && let Some((center, distance)) = pinch_pair(&self.preview.touches)
+        {
+            Some(self.preview.zoom.start(rect, center, distance))
+        } else {
+            None
+        };
+    }
+
+    fn update_preview_pinch(&mut self, rect: Rect) {
+        let Some(pinch) = &self.preview.pinch else {
+            return;
+        };
+        if pinch.viewport != rect {
+            self.start_preview_pinch(rect);
+        } else if let Some((center, distance)) = pinch_pair(&self.preview.touches) {
+            self.preview.zoom.update(pinch, center, distance);
+        }
+    }
+
+    fn fullscreen_input(
+        &mut self,
+        events: &[egui::Event],
+        routed: Option<&[egui::Event]>,
+        rect: Rect,
+        exit: Rect,
+    ) {
         let touch_frame = events
             .iter()
             .any(|e| matches!(e, egui::Event::Touch { .. }));
         for event in events {
+            if !self.preview.fullscreen {
+                break;
+            }
+            // Count all fingers for navigation. A plugin may consume an
+            // individual contact before a second finger promotes it to a pinch.
+            let native = routed.is_none_or(|events| events.contains(event));
             match *event {
                 egui::Event::Touch { id, phase, pos, .. } => match phase {
                     egui::TouchPhase::Start => {
-                        self.preview.touches.insert(id.0);
+                        self.preview.touches.insert(id.0, pos);
                         if self.preview.touches.len() > 1 {
                             self.cancel_noise_bounds_drag();
                             self.preview.blocked = true;
                             self.preview.drag = None;
-                        } else if !self.preview.blocked {
+                            self.start_preview_pinch(rect);
+                        } else if !self.preview.blocked && native {
                             self.preview_press(pos, rect, exit);
                         }
                     }
-                    egui::TouchPhase::Move
-                        if !self.preview.blocked && self.preview.touches.contains(&id.0) =>
-                    {
-                        self.preview_move(pos)
+                    egui::TouchPhase::Move => {
+                        if let Some(point) = self.preview.touches.get_mut(&id.0) {
+                            *point = pos;
+                            if self.preview.blocked {
+                                self.update_preview_pinch(rect);
+                            } else if native {
+                                self.preview_move(pos);
+                            }
+                        }
                     }
                     egui::TouchPhase::End => {
-                        let owned = self.preview.touches.remove(&id.0);
-                        if owned && !self.preview.blocked {
-                            self.preview_release(pos, rect);
+                        if let Some(point) = self.preview.touches.get_mut(&id.0) {
+                            *point = pos;
+                            self.update_preview_pinch(rect);
+                            self.preview.touches.remove(&id.0);
+                            self.start_preview_pinch(rect);
+                            if !self.preview.blocked && native {
+                                self.preview_release(pos, rect);
+                            }
                         }
                         if self.preview.touches.is_empty() {
                             self.preview.blocked = false;
@@ -342,27 +441,28 @@ impl Workbench {
                     }
                     egui::TouchPhase::Cancel => {
                         self.cancel_noise_bounds_drag();
-                        self.preview.touches.clear();
-                        self.preview.drag = None;
-                        self.preview.blocked = false;
+                        self.preview.cancel_gesture();
                         self.transport.playing = false;
                     }
-                    _ => {}
                 },
                 egui::Event::PointerButton {
                     pos,
                     button: egui::PointerButton::Primary,
                     pressed,
                     ..
-                } if !touch_frame => {
+                } if native && !touch_frame && !self.preview.owns_multitouch() => {
                     if pressed {
                         self.preview_press(pos, rect, exit);
                     } else {
                         self.preview_release(pos, rect);
                     }
                 }
-                egui::Event::PointerMoved(pos) if !touch_frame => self.preview_move(pos),
-                egui::Event::Scroll(delta) => {
+                egui::Event::PointerMoved(pos)
+                    if native && !touch_frame && !self.preview.owns_multitouch() =>
+                {
+                    self.preview_move(pos);
+                }
+                egui::Event::Scroll(delta) if native && !self.preview.owns_multitouch() => {
                     self.transport.beat = (self.transport.beat
                         + (delta.y * self.options.scroll_speed / self.timeline.zoom) as f64)
                         .max(0.);
@@ -557,7 +657,7 @@ mod noise_edit_tests {
     }
     fn input(app: &mut Workbench, events: &[egui::Event]) {
         let rect = app.preview.rect;
-        app.fullscreen_input(events, rect, app.fullscreen_exit_rect(rect));
+        app.fullscreen_input(events, None, rect, app.fullscreen_exit_rect(rect));
     }
     #[test]
     fn field_handles_stage_both_dialects_and_commit_as_one_undo() {

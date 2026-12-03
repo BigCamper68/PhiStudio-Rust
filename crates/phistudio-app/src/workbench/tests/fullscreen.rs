@@ -264,3 +264,58 @@ fn fullscreen_multitouch_cancels_only_the_scrub_and_retains_playback_intent() {
     );
     assert!(!app.transport.playing);
 }
+
+#[test]
+fn fullscreen_pinch_zooms_about_the_fingers_and_keeps_the_single_touch_actions() {
+    use egui::TouchPhase::{End, Move, Start};
+    for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
+        let mut app = Workbench::new(ChartDocument::empty("Pinch preview", 120.).unwrap(), None);
+        app.open_fullscreen_preview();
+        app.transport.beat = 12.;
+        app.transport.playing = true;
+        let timeline_zoom = app.timeline.zoom;
+        let context = egui::Context::default();
+        let mut router = crate::touch::TouchRouter::default();
+        frame(&mut app, &context, size, vec![], false);
+        let viewport = app.preview.rect;
+        let center = viewport.center() + egui::vec2(viewport.width() * 0.15, 0.);
+        let mut send = |app: &mut Workbench, phase, id, point| {
+            let (events, canceled) = router.event(phase, id, point);
+            frame(app, &context, size, events, canceled);
+        };
+
+        send(&mut app, Start, 1, center - egui::vec2(28., 0.));
+        send(&mut app, Start, 2, center + egui::vec2(28., 0.));
+        send(&mut app, Move, 1, center - egui::vec2(56., 0.));
+        send(&mut app, Move, 2, center + egui::vec2(56., 0.));
+        assert_eq!(app.preview.rect, viewport);
+        let image = app.preview.image_rect(viewport);
+        assert!((image.width() / viewport.width() - 2.).abs() < 0.001);
+        let u = (center.x - viewport.left()) / viewport.width();
+        assert!((image.left() + u * image.width() - center.x).abs() < 0.001);
+        assert!(image.contains_rect(viewport));
+
+        send(&mut app, End, 2, center + egui::vec2(56., 0.));
+        send(&mut app, Move, 1, center + egui::vec2(0., 60.));
+        send(&mut app, End, 1, center + egui::vec2(0., 60.));
+        assert!(app.preview.pick.is_none());
+        assert!(!app.is_scrubbing());
+        assert!(app.transport.playing);
+        assert_eq!(app.transport.beat, 12.);
+        assert_eq!(app.timeline.zoom, timeline_zoom);
+        assert_eq!(app.preview.image_rect(viewport), image);
+
+        send(&mut app, Start, 3, center);
+        send(&mut app, End, 3, center);
+        let [x, y] = app.preview.pick.take().unwrap();
+        assert!((x - u).abs() < 0.001 && (y - 0.5).abs() < 0.001);
+        assert!(!app.editor.is_dirty());
+
+        let exit = app.fullscreen_exit_rect(viewport).center();
+        send(&mut app, Start, 4, exit);
+        send(&mut app, End, 4, exit);
+        assert!(!app.preview.fullscreen);
+        app.open_fullscreen_preview();
+        assert_eq!(app.preview.image_rect(viewport), viewport);
+    }
+}

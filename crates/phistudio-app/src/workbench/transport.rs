@@ -7,7 +7,7 @@ impl Workbench {
             || self.plugin_editor_action_modal()
             || self.timeline.input.is_scrubbing()
             || self.preview.drag.as_ref().is_some_and(|d| !d.exit)
-            || (self.preview.fullscreen && self.preview.blocked && !self.preview.touches.is_empty())
+            || (self.preview.fullscreen && self.preview.owns_multitouch())
     }
 
     pub(super) fn seek_max(&mut self) -> f64 {

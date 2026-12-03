@@ -184,7 +184,6 @@ impl Workbench {
         if self.plugins.input.navigation {
             self.timeline.cancel_gesture();
             self.preview.drag = None;
-            self.preview.touches.clear();
             self.plugins.input.navigation = false;
         }
         let Some(mut capture) = self.plugins.input.capture.take() else {

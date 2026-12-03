@@ -289,9 +289,9 @@ impl Workbench {
             .as_ref()
             .is_some_and(|t| t.gesture == ToolGesture::Tap);
         if tap && c.moved {
-            let navigation = (c.region.grid, c.origin, c.region.surface.kind, c.pointer);
+            let navigation = (c.region.grid, c.origin, c.region.surface.kind);
             self.cancel_plugin_input();
-            let (grid, origin, kind, pointer) = navigation;
+            let (grid, origin, kind) = navigation;
             if let Some(grid) = grid {
                 let intent = if matches!(
                     kind,
@@ -315,9 +315,6 @@ impl Workbench {
                     moved: false,
                     exit: false,
                 });
-                if pointer.kind == PointerKind::Touch {
-                    self.preview.touches.insert(pointer.id);
-                }
                 self.plugins.input.navigation = true;
                 return false;
             }

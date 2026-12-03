@@ -265,9 +265,7 @@ impl Workbench {
                         .any(|e| matches!(e, egui::Event::Touch { .. }))
                 })
             {
-                self.preview.drag = None;
-                self.preview.touches.clear();
-                self.preview.blocked = false;
+                self.preview.cancel_gesture();
                 self.transport.playing = false;
             }
             self.fullscreen_preview(ctx);
