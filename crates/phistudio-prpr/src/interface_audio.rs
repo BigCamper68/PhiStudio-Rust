@@ -12,6 +12,8 @@ use std::{
     },
 };
 
+mod samples;
+
 const VOICES: usize = 8;
 static ACTIVE: Mutex<Weak<AtomicU64>> = Mutex::new(Weak::new());
 pub(crate) fn suspend() {
@@ -136,8 +138,13 @@ impl crate::Preview {
     }
 }
 
-/// Original synthesized assets: no Geometry Dash or mod resources are bundled.
 pub fn interface_tone(style: Style, tone: Tone) -> AudioClip {
+    samples::source(style, tone)
+        .and_then(|bytes| AudioClip::new(bytes.to_vec()).ok())
+        .unwrap_or_else(|| synthesized_tone(style, tone))
+}
+
+fn synthesized_tone(style: Style, tone: Tone) -> AudioClip {
     let (frequency, duration, decay) = match tone {
         Tone::Tick => (1800., 0.028, 180.),
         Tone::Pop => (640., 0.055, 85.),
@@ -158,11 +165,11 @@ pub fn interface_tone(style: Style, tone: Tone) -> AudioClip {
             };
             let phase = std::f32::consts::TAU * cycles;
             let signal = match style {
-                Style::Soft => (phase + 1.8 * (-100. * t).exp()).sin(),
                 Style::Mechanical => {
                     phase.sin() * 0.6 + (phase * 2.73).sin() * 0.25 + (phase * 6.17).sin() * 0.15
                 }
                 Style::Arcade => phase.sin() * 0.75 + (phase * 3.).sin() * 0.25,
+                _ => (phase + 1.8 * (-100. * t).exp()).sin(),
             };
             let envelope =
                 (t / 0.002).min(1.) * (-decay * t).exp() * ((duration - t) / 0.005).clamp(0., 1.);
@@ -254,8 +261,8 @@ mod tests {
         assert!(mixer.voices.is_empty());
     }
     #[test]
-    fn every_builtin_is_short_finite_and_fades_to_silence() {
-        for style in Style::ALL {
+    fn synthesized_tones_are_short_finite_and_fade_to_silence() {
+        for style in [Style::Soft, Style::Mechanical, Style::Arcade] {
             for tone in Tone::ALL {
                 let clip = interface_tone(style, tone);
                 assert!(clip.length() > 0. && clip.length() < 0.2);

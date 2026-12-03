@@ -21,10 +21,7 @@ impl Workbench {
     }
 
     pub(super) fn shader_command(&mut self, action: ShaderAction) -> bool {
-        let result = self.editor.execute(Command::EditShader {
-            baseline: self.shaders.source.clone(),
-            action,
-        });
+        let result = self.commit_shader_action(action);
         match result {
             Ok(changed) => {
                 if changed {
@@ -39,6 +36,69 @@ impl Workbench {
                 false
             }
         }
+    }
+
+    fn commit_shader_action(
+        &mut self,
+        mut action: ShaderAction,
+    ) -> Result<bool, phistudio_core::ChartError> {
+        let source = match &mut action {
+            ShaderAction::Insert { effect, .. } | ShaderAction::Update { effect, .. } => {
+                self.materialize_shader_preset(effect)?
+            }
+            _ => None,
+        };
+        let edit = Command::EditShader {
+            baseline: self.shaders.source.clone(),
+            action,
+        };
+        if let Some(source) = source {
+            self.editor
+                .execute_batch("Use bundled shader", vec![source, edit])
+        } else {
+            self.editor.execute(edit)
+        }
+    }
+
+    fn materialize_shader_preset(
+        &self,
+        effect: &mut Value,
+    ) -> Result<Option<Command>, phistudio_core::ChartError> {
+        let Some(name) = effect["shader"].as_str() else {
+            return Ok(None);
+        };
+        let Some(source) = phistudio_core::shaders::bundled_shader(name) else {
+            return Ok(None);
+        };
+        let sources = shader_sources(self.editor.document())?;
+        for index in 0..=4096 {
+            let path = if index == 0 {
+                format!("phistudio-{name}.glsl")
+            } else {
+                format!("phistudio-{name}-{index}.glsl")
+            };
+            if let Some(existing) = sources.get(&path) {
+                if existing.as_str() == Some(source) {
+                    effect["shader"] = json!(format!("/{path}"));
+                    return Ok(None);
+                }
+                continue;
+            }
+            if self
+                .asset_root()
+                .is_some_and(|root| root.join(&path).exists())
+            {
+                continue;
+            }
+            effect["shader"] = json!(format!("/{path}"));
+            return Ok(Some(Command::SetShaderSource {
+                path,
+                source: source.into(),
+            }));
+        }
+        Err(phistudio_core::ChartError::Invalid(
+            "No available project path for the bundled shader".into(),
+        ))
     }
 
     pub(crate) fn flush_shader_draft(&mut self) -> bool {

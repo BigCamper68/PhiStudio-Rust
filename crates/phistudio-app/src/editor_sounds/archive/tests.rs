@@ -122,3 +122,26 @@ fn all_actions_can_have_four_portable_variants() {
         MAX_PACK_FILES
     );
 }
+
+#[test]
+fn sampled_palettes_survive_export_import_and_keep_their_builtin_selection() {
+    use phistudio_core::EditorSoundStyle as Style;
+    let root = tempfile::tempdir().unwrap();
+    for style in [
+        Style::KenneyUi,
+        Style::KenneyInterface,
+        Style::KenneyDigital,
+        Style::KenneySciFi,
+    ] {
+        let pack = EditorSoundPack::builtin(style);
+        let settings = EditorSoundOptions {
+            selected_pack: pack.id.clone(),
+            ..Default::default()
+        }
+        .normalized();
+        assert_eq!(settings.pack().style, style);
+        let exported = export(pack).unwrap();
+        let imported = import(exported.path(), root.path()).unwrap();
+        assert_eq!(imported.style, style);
+    }
+}

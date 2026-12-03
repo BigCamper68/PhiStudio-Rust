@@ -131,6 +131,22 @@ rpe-next implementation code. Regression data in
 `d4b62e04d7d827d481812e49cee0b69d0fab46ad`. Its `SOURCE.json` retains original paths
 and hashes; the samples record the rpe-next generator revision separately.
 
+## Editor sounds and shader presets
+
+- **Kenney** supplies the CC0-1.0 source clips for the four sampled editor
+  palettes. PhiStudio trims, mixes to mono and normalizes selected cues from
+  [UI Audio](https://kenney.nl/assets/ui-audio),
+  [Interface Sounds](https://kenney.nl/assets/interface-sounds),
+  [Digital Audio](https://kenney.nl/assets/digital-audio) and
+  [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds). The source archives,
+  member names and hashes are recorded in `assets/editor-sounds/SOURCE.json`.
+  Original notices are retained in `licenses/editor-sounds/`.
+- **GPUImage** supplies the BSD-3-Clause algorithms for the Sepia and Posterize
+  GLSL ES presets, adapted from
+  [BradLarson/GPUImage at commit 167b038](https://github.com/BradLarson/GPUImage/tree/167b0389bc6e9dc4bb0121550f91d8d5d6412c53/framework/Source).
+  Each shader carries the upstream notice into exported projects. The app also
+  ships `licenses/GPUImage-BSD-3-Clause.txt`.
+
 ## Independently implemented features
 
 The audio-guide analyzer and project version-control implementation are original

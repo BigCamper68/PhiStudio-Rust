@@ -102,9 +102,58 @@ async fn run() -> Result<()> {
         .replace_chart(editor.document(), None, &options)
         .await?;
     ensure!(preview.shader_report()["global"] == 0);
+    // Use a known background so the checks exercise screenTexture sampling.
+    image::RgbImage::from_pixel(8, 8, image::Rgb([186, 110, 64]))
+        .save(out.join("reference.png"))?;
+    let mut chart = editor.document().as_json().clone();
+    chart["META"]["background"] = json!("reference.png");
+    chart["META"]["backgroundDim"] = json!(0.);
+    let doc = ChartDocument::from_value(chart)?;
+    // Native Preview applies its 30% backdrop dim before color effects.
+    for (preset, vars, expected) in [
+        ("sepia", json!({"intensity":1.}), [107, 89, 72]),
+        ("posterize", json!({"colorLevels":4.}), [128, 64, 64]),
+    ] {
+        let mut editor = Editor::new(doc.clone());
+        let path = format!("{preset}.glsl");
+        editor.execute_batch(
+            "Test bundled shader",
+            vec![
+                Command::SetShaderSource {
+                    path: path.clone(),
+                    source: bundled_shader(preset).unwrap().into(),
+                },
+                Command::EditShader {
+                    baseline: default_shader_extra(&doc),
+                    action: ShaderAction::Insert {
+                        index: 0,
+                        effect: json!({"start":[0,0,1],"end":[8,0,1],
+                                       "global":true,"shader":format!("/{path}"),"vars":vars}),
+                    },
+                },
+            ],
+        )?;
+        let mut preview = Preview::new(editor.document(), Some(&out), &options).await?;
+        let report = preview.shader_report();
+        ensure!(
+            report["warning"].is_null() && report["global"] == 1,
+            "{preset}: {report}"
+        );
+        preview.render(1.5, preview.target_viewport());
+        let rendered = preview.snapshot();
+        let sample = (10 * rendered.width as usize + 10) * 4;
+        let pixel = &rendered.bytes[sample..sample + 4];
+        ensure!(
+            pixel
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| (i32::from(*a) - b).abs() <= 3),
+            "{preset}: expected {expected:?}, got {pixel:?}"
+        );
+    }
     std::fs::write(
         out.join("result.txt"),
-        "PASS: authored GLSL overlay, animated float, vec2/RGBA, compiler recovery, exact source Undo and effect removal\n",
+        "PASS: authored GLSL overlay, animated float, vec2/RGBA, compiler recovery, exact source Undo, effect removal, Sepia and Posterize\n",
     )?;
     println!("PASS: native shader authoring pipeline");
     Ok(())

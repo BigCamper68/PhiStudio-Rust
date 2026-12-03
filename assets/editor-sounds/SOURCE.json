@@ -1,0 +1,174 @@
+{
+  "license": "CC0-1.0",
+  "processing": "Decoded to PCM-16 with libsndfile, averaged channels to mono, trimmed silence at 4% of peak and capped each cue for interface feedback. Applied a 2 ms attack and up to a 25 ms release. Normalized each cue to a peak of 0.30.",
+  "packs": {
+    "ui-audio": {
+      "author": "Kenney",
+      "url": "https://kenney.nl/assets/ui-audio",
+      "archive_sha256": "946fc23a63d535d693eb31b2eabb80c8c28d6351e2186b344ceb71b2cb1d5eb6",
+      "cues": {
+        "tick": {
+          "archive_path": "Audio/click4.ogg",
+          "source_sha256": "9c02bbfc872b50eb8750adf4b7c343120f19f5d2f04ab06a7a8948368a77b872",
+          "wav_sha256": "0c35de1126ed284fba21041ec2263683e987eb874dd78452ee220eb861d4d738"
+        },
+        "pop": {
+          "archive_path": "Audio/click3.ogg",
+          "source_sha256": "e3e7fc7ccd9c5cfdf77bffa05aee10d4973812076c76dc889ba2b16ea434127f",
+          "wav_sha256": "d17755d1807b2b2aeb636a97ee545d2f3e35b4bfa480088ce5a02381a762efc2"
+        },
+        "wood": {
+          "archive_path": "Audio/mouseclick1.ogg",
+          "source_sha256": "ece1210c62ccae6c9ea4f4c59466d9d453d6b357c7d4b1a6c31196e5e6fea1bf",
+          "wav_sha256": "6f5d27723fe738cfa86eaba2fb0cb5ddfbe994f4fa53964cf6fd4fb2465abba9"
+        },
+        "glass": {
+          "archive_path": "Audio/rollover5.ogg",
+          "source_sha256": "3e1805b914a66e63695913d19ba98c5ec584cc69d29c7167d83c460ab752a5d3",
+          "wav_sha256": "cb47d48060bf75b4f8057505f4d477064944e265633a76f3c570b5033617ecd5"
+        },
+        "chime": {
+          "archive_path": "Audio/switch26.ogg",
+          "source_sha256": "1a628e2fbede99afdb57533fa367f352fede596df18c91deb841a21f8171654a",
+          "wav_sha256": "4068a4323fe2ec91e74224ebb1db1d81a8569213766f39016ef53a59d940de08"
+        },
+        "bass": {
+          "archive_path": "Audio/switch13.ogg",
+          "source_sha256": "54d1e63b907274bb415a8de7f652194756a8eeab4079a7cf769ec153b93a436a",
+          "wav_sha256": "19286db75a9a8e9d48ed3283ae31daa37640cb994fe86089773b1e3c3f5588de"
+        },
+        "slide": {
+          "archive_path": "Audio/rollover6.ogg",
+          "source_sha256": "18f6f69f5fdbf55c175ca4eca8447d4ad5d8a315efd985038424f922dadefad8",
+          "wav_sha256": "1dc0149171fa59c67ea9ec4ab20a7b17269fbd84c59b0e6786c682de0ea5ca91"
+        }
+      }
+    },
+    "interface-sounds": {
+      "author": "Kenney",
+      "url": "https://kenney.nl/assets/interface-sounds",
+      "archive_sha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232",
+      "cues": {
+        "tick": {
+          "archive_path": "Audio/tick_001.ogg",
+          "source_sha256": "9d057b918024c787bbe6c00beed13a7ef72a3fa0c259add3cef36582792f4230",
+          "wav_sha256": "0c9a297f5e496724c45a6e990299f6b4f4a0a15d72a606a20994ca4da71de3b3"
+        },
+        "pop": {
+          "archive_path": "Audio/select_001.ogg",
+          "source_sha256": "aec0c31ea934a35936ae0d2ab8fac8123c93aa5647f935853a58dbaf90278b7a",
+          "wav_sha256": "ec77fa1d79b5b7c579c5d0aa5f0c5f5189d2e910ea52e15593dccc87f8c4f5e9"
+        },
+        "wood": {
+          "archive_path": "Audio/drop_001.ogg",
+          "source_sha256": "692ee3a6f1821402ca649ff735bee9591dc4846c8098fc7d6a90fd15fa57c1af",
+          "wav_sha256": "ffb7fa0cf2f92c6127ac4a0f766520ec44041816fda55b250315d725c545bedc"
+        },
+        "glass": {
+          "archive_path": "Audio/glass_002.ogg",
+          "source_sha256": "08e972c73e53c91d6d310e107e80db60edce78ae47225889a028e628a6f3da49",
+          "wav_sha256": "1ceb3738271656a12b19348a1a4a607469fd158cd617624fb27d7f38a026b087"
+        },
+        "chime": {
+          "archive_path": "Audio/confirmation_001.ogg",
+          "source_sha256": "063564703b6094d70718a3e787a55cc9141611e4ecd6b6637f8828f79b4a8c3a",
+          "wav_sha256": "52b03f9552f540ad6ceff6f9f5441c57eceb0a784144c18b8864e3e6dec1d304"
+        },
+        "bass": {
+          "archive_path": "Audio/error_004.ogg",
+          "source_sha256": "0b574cea597d96507e782ae9764f88482ce49f46e931e57054bf7150047f2d69",
+          "wav_sha256": "2e43efd3c16039e307e8b77d6ccbf67551ff44b1531a2e4dfa234929db848d5a"
+        },
+        "slide": {
+          "archive_path": "Audio/scratch_003.ogg",
+          "source_sha256": "2d80371b55ebe2e8b916b84093a8ae7717d09a80c6b617079ade5bd0dacba7b7",
+          "wav_sha256": "c5e676fdac720f5b8b11eb32f8221a7e72341cfbb93cf6dccf492afabfe6e2d6"
+        }
+      }
+    },
+    "digital-audio": {
+      "author": "Kenney",
+      "url": "https://kenney.nl/assets/digital-audio",
+      "archive_sha256": "24e6ce28b76a6d8c89cff4d331e0965ff5c3de8a73c612028e9d363cc64e4f06",
+      "cues": {
+        "tick": {
+          "archive_path": "Audio/phaserUp5.ogg",
+          "source_sha256": "704433167121712c456fa7f06af96c975a28f9a022d91feb68196bb073704ea0",
+          "wav_sha256": "fdd8c707efd5cc1df74503ed03e758cbc7f4174e1b193e160a03623344d428dc"
+        },
+        "pop": {
+          "archive_path": "Audio/pepSound3.ogg",
+          "source_sha256": "5e9f2b4a0b14e65a157d0bbcb28cf816926583afa96e753489c722ec3d810a78",
+          "wav_sha256": "62bb337902159a599df2cc93a8e1a3151d115ecdd5fc9c9406f92695f4234ec4"
+        },
+        "wood": {
+          "archive_path": "Audio/phaseJump2.ogg",
+          "source_sha256": "5d85717cfca231f7da7887cef5f44b2131bbe3308eb0c1fee0b4f9e61d59b571",
+          "wav_sha256": "8bd9c01d82b0a2c5fd67609bedd122d725042727f7f17d3706a37ddaaa34a034"
+        },
+        "glass": {
+          "archive_path": "Audio/phaserUp6.ogg",
+          "source_sha256": "39616fbeb3cf28288873502e99acfc590705d54bf7f58ef3f1a23cec72dd22db",
+          "wav_sha256": "a872d5a17051c23408f162136577be83570f62eb1fcc37f12fdd6ba268bbb4cc"
+        },
+        "chime": {
+          "archive_path": "Audio/powerUp2.ogg",
+          "source_sha256": "83786b43d828a399e14ac20604b63a60ca05385977f5477d00304c2adc696204",
+          "wav_sha256": "75a2051b7f0d5678ff2c0a99f7ab54dbe07ba5cf575d6e619656bd035cfae2fd"
+        },
+        "bass": {
+          "archive_path": "Audio/lowDown.ogg",
+          "source_sha256": "e0215fcfd8b9d7877f74d5c46b239a13d7db0d25998da97b80404931ef9eef5d",
+          "wav_sha256": "539339b1c8570496f2f4d66a087a3c41c5b9b1455150b187b3db7fd1661c7206"
+        },
+        "slide": {
+          "archive_path": "Audio/phaserDown2.ogg",
+          "source_sha256": "0eaadbbc5c259cc89a1dfbb0c99b61ca07e08710d035cc9bfc805b68cb0bdc9e",
+          "wav_sha256": "b728ccb67f29f21fa907e64a151f45f56a6bca31edd608225c7258618499c5df"
+        }
+      }
+    },
+    "sci-fi-sounds": {
+      "author": "Kenney",
+      "url": "https://kenney.nl/assets/sci-fi-sounds",
+      "archive_sha256": "119340f351a5098ad814f78719438c0da355a9ce8a4c8a3af6a8d48aa3d49e04",
+      "cues": {
+        "tick": {
+          "archive_path": "Audio/laserRetro_002.ogg",
+          "source_sha256": "df6112dc4eba5444bc28a1c8b80f6ce942bb2696beb466ac8e736b2ebf3e15b9",
+          "wav_sha256": "2b330a2134a1aacb9e096b66d6465352f63fd6b320d50c7e6712ffb47fe73b30"
+        },
+        "pop": {
+          "archive_path": "Audio/laserSmall_000.ogg",
+          "source_sha256": "72b589eadd41781257ac859e4f4d030222e623390e4a1a83f6d05329a6e026f1",
+          "wav_sha256": "f7f9f4c078c56936c2019e90eb9d0b93a5615035ed4751fb307675bbff053659"
+        },
+        "wood": {
+          "archive_path": "Audio/impactMetal_004.ogg",
+          "source_sha256": "0032710d1fc88c217946cd54492f275eb4363bb8025a4bc1b7ce08df7b3c60de",
+          "wav_sha256": "b2091d9a84dceadba563467ae2365c4b68c649f5de19662e0c6deb0b2b18e285"
+        },
+        "glass": {
+          "archive_path": "Audio/laserSmall_003.ogg",
+          "source_sha256": "cfa4391ca280933f567ce81c646b16f7cb2a090866eae674159a20f07641833c",
+          "wav_sha256": "642d90d30583a949c51c7bb271994d9a77a5e2d756ae3bb3e77cfb9f50b1a7d1"
+        },
+        "chime": {
+          "archive_path": "Audio/doorOpen_001.ogg",
+          "source_sha256": "8c204ca94eb722d3af95f29221f4551938ca3c217fda32c14dabe2cf6a9c782b",
+          "wav_sha256": "60c620fa18786a6d951a6b5e70795849edec418e39732061440645247270a7d9"
+        },
+        "bass": {
+          "archive_path": "Audio/impactMetal_002.ogg",
+          "source_sha256": "0c1bb4db8a4d48b2b8c2e65a175d9056b845f1063837599995d81be1c5957d2c",
+          "wav_sha256": "e23f3e8091b68bf900902cfcf3930cc6cf73ceceac556d008958c3be42476801"
+        },
+        "slide": {
+          "archive_path": "Audio/doorClose_002.ogg",
+          "source_sha256": "01c7d15e90ae1b218812597d04c20e3df872367ebf22cd99d66dddd5fdb542a4",
+          "wav_sha256": "583f15f8f72cfc96fe648ef8826c591931babc9f896d544b33bc0c663db6a293"
+        }
+      }
+    }
+  }
+}

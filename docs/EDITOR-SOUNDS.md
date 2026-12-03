@@ -8,9 +8,11 @@ projects and are saved automatically.
 
 ## Sound packs
 
-Soft, Mechanical and Arcade are immutable built-in packs. Duplicate one to edit
-it, or create a new user pack. The **Manage sound packs** section supports naming, switching, copying,
-deleting, importing and exporting user packs. Up to 32 user packs are retained.
+The built-in packs include synthesized Soft, Mechanical and Arcade, plus
+Kenney UI Audio, Interface Sounds, Digital Audio and Sci-Fi Sounds. Each Kenney
+palette has seven sampled cues and is available offline. Duplicate a built-in
+pack to customize it. **Manage sound packs** supports naming, switching, copying,
+deleting, importing and exporting up to 32 user packs.
 Deleting a pack retains imported audio in the private library.
 
 The original single-action preferences migrate to one selected **My sounds** pack,
@@ -59,7 +61,8 @@ discard stale cues.
 **Export sound pack…** writes a `.phisounds.json` file through the existing save
 workflow. The versioned `phistudio.soundpack` document embeds all custom audio as
 base64, so it works on another device without the original paths. Shared files
-are stored once. Master enable/volume and playback muting remain local preferences.
+are stored once. Built-in sounds use the named palette available in the receiving
+app. Master enable/volume and playback muting remain local preferences.
 
 **Import sound pack…** validates the format, references and every audio file on a
 worker before committing the private library directory. Imports always receive a

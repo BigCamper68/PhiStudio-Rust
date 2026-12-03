@@ -111,14 +111,30 @@ pub enum EditorSoundStyle {
     Soft,
     Mechanical,
     Arcade,
+    KenneyUi,
+    KenneyInterface,
+    KenneyDigital,
+    KenneySciFi,
 }
 impl EditorSoundStyle {
-    pub const ALL: [Self; 3] = [Self::Soft, Self::Mechanical, Self::Arcade];
+    pub const ALL: [Self; 7] = [
+        Self::Soft,
+        Self::Mechanical,
+        Self::Arcade,
+        Self::KenneyUi,
+        Self::KenneyInterface,
+        Self::KenneyDigital,
+        Self::KenneySciFi,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Soft => "Soft",
             Self::Mechanical => "Mechanical",
             Self::Arcade => "Arcade",
+            Self::KenneyUi => "Kenney UI Audio",
+            Self::KenneyInterface => "Kenney Interface Sounds",
+            Self::KenneyDigital => "Kenney Digital Audio",
+            Self::KenneySciFi => "Kenney Sci-Fi Sounds",
         }
     }
 }
@@ -273,7 +289,10 @@ impl Default for EditorSoundPack {
 impl EditorSoundPack {
     pub fn builtin(style: EditorSoundStyle) -> Self {
         Self {
-            id: format!("builtin-{}", style.label().to_ascii_lowercase()),
+            id: format!(
+                "builtin-{}",
+                style.label().to_ascii_lowercase().replace(' ', "-")
+            ),
             name: style.label().into(),
             style,
             ..Default::default()

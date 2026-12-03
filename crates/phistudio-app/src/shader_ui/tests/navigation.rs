@@ -278,3 +278,51 @@ fn shader_bpm_grid_and_transport_keep_the_same_playback_time() {
         seconds
     );
 }
+
+#[test]
+fn bundled_presets_embed_reusable_sources_and_preserve_existing_project_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut app = app();
+    app.file = Some(temp.path().join("chart.json"));
+    let collision = temp.path().join("phistudio-sepia.glsl");
+    std::fs::write(&collision, "A project shader").unwrap();
+    let original = app.editor.document().as_json().clone();
+
+    app.shaders.preset = PRESETS.iter().position(|p| *p == "sepia").unwrap();
+    app.add_shader();
+    let document = app.editor.document();
+    assert_eq!(app.shaders.effects[0].shader, "/phistudio-sepia-1.glsl");
+    let sepia = shader_sources(document).unwrap();
+    assert_eq!(sepia.len(), 1);
+    let code = sepia["phistudio-sepia-1.glsl"].as_str().unwrap();
+    assert_eq!(Some(code), bundled_shader("sepia"));
+    assert_eq!(
+        std::fs::read_to_string(collision).unwrap(),
+        "A project shader"
+    );
+    assert_eq!(app.shaders.parameters[0].name, "intensity");
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(app.editor.redo());
+    app.refresh_shaders();
+
+    app.add_shader();
+    assert_eq!(app.shaders.effects[1].shader, "/phistudio-sepia-1.glsl");
+    assert_eq!(shader_sources(app.editor.document()).unwrap(), sepia);
+    let mut posterize = app.shaders.source["effects"][1].clone();
+    posterize["shader"] = json!("posterize");
+    assert!(app.shader_command(ShaderAction::Update {
+        index: 1,
+        effect: posterize
+    }));
+    app.refresh_shaders();
+    assert_eq!(app.shaders.effects[1].shader, "/phistudio-posterize.glsl");
+    assert!(
+        app.shaders
+            .parameters
+            .iter()
+            .any(|p| p.name == "colorLevels")
+    );
+    assert!(app.editor.undo());
+    assert_eq!(shader_sources(app.editor.document()).unwrap(), sepia);
+}

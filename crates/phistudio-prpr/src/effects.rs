@@ -152,5 +152,5 @@ impl Preview {
 
 /// The authoring inspector discovers parameters from the exact playback source.
 pub fn shader_preset(name: &str) -> Option<&'static str> {
-    prpr::core::Effect::get_preset(name)
+    shaders::bundled_shader(name).or_else(|| prpr::core::Effect::get_preset(name))
 }
