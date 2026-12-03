@@ -318,9 +318,42 @@ fn uncolored_exports_keep_native_fields_and_external_marker_edits_are_not_overwr
     }))
     .unwrap();
     let (mut exported, _) = noise::export::prepare(e.document(), &[]).unwrap();
+    // Published v1 hints used the digest of the compact JSON array.
+    use sha2::{Digest, Sha256};
+    let guides = &exported["judgeLineList"].as_array().unwrap()[1..];
+    let legacy_hash = Sha256::digest(serde_json::to_vec(&json!(guides)).unwrap());
+    assert_eq!(
+        exported[noise::export::SOURCE]["lineHash"],
+        format!("{legacy_hash:x}")
+    );
     exported["judgeLineList"][1]["extended"]["colorEvents"][0]["start"] = json!([0, 255, 0]);
     let imported = ChartDocument::from_value(exported.clone()).unwrap();
     assert_eq!(imported.as_json(), &exported);
+}
+#[test]
+fn activation_lookup_preserves_boundaries_and_next_interval_ready_time() {
+    let doc = ChartDocument::empty("Interval boundaries", 60.).unwrap();
+    let mut field = noise::create(beat(2), beat(12), Format::Next, false, doc.tempo());
+    field["activeIntervals"] = json!([
+        {"startTime":beat(10),"endTime":beat(14),"readyFlash":2},
+        {"startTime":beat(5),"endTime":beat(5),"readyFlash":0.5},
+        {"startTime":beat(0),"endTime":beat(3),"readyFlash":false}
+    ]);
+    let area = noise::NextArea::new(&field, doc.tempo()).unwrap();
+    for (time, phase) in [
+        (11., 2),
+        (10., 2),
+        (8., 1),
+        (7.99, 0),
+        (5., 0),
+        (4.5, 1),
+        (4.49, 0),
+        (3., 0),
+        (2., 2),
+    ] {
+        assert_eq!(area.sample(time, 1.).unwrap().phase, phase, "t={time}");
+    }
+    assert!(area.sample(12., 1.).is_none());
 }
 #[test]
 fn color_animations_do_not_change_geometry_or_blocking_phases() {

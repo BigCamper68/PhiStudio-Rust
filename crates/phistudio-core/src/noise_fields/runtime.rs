@@ -1,5 +1,6 @@
 //! Prepared snapshots shared by authoring overlays, export and Preview.
 use super::*;
+use serde::Deserialize;
 #[derive(Clone, Debug)]
 struct ColorKey {
     start: f64,
@@ -18,10 +19,10 @@ pub struct Field {
 }
 impl Field {
     pub fn new(raw: &Value, tempo: &TempoMap) -> Result<Self, ChartError> {
-        validate(raw)?;
         let (native, next) = match format(raw)? {
             Format::Native => {
-                let mut a: native::BlockArea = serde_json::from_value(raw.clone())?;
+                validate(raw)?;
+                let mut a = native::BlockArea::deserialize(raw)?;
                 a.normalize()?;
                 (Some(a), None)
             }

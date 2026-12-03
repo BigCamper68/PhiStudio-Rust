@@ -1,7 +1,5 @@
 //! Package export is a snapshot: saved projects, source archives and recovery stay untouched.
 use crate::{ChartDocument, ChartError, ProjectOptions};
-#[cfg(any(test, target_os = "android"))]
-use std::fs;
 use std::{
     fs::File,
     io::{self, Read, Write},
@@ -437,7 +435,7 @@ fn filtered_chart_resource(
 mod plugin_data_tests {
     use super::*;
     use phistudio_sdk::{PLUGIN_DATA_KEY, PluginData, PluginDataExport, PluginDataPolicy};
-    use std::cell::Cell;
+    use std::{cell::Cell, fs};
 
     #[test]
     fn secondary_chart_filtering_propagates_cancellation_during_json_reads() {

@@ -209,7 +209,5 @@ does not retain arguments, headers, UI values, body contents or raw plugin error
 messages. Elapsed time includes serialization/validation; it is not a hard native
 CPU limit or a full profiler. Existing native execution privileges remain intact.
 
-See [SDK Lab](../examples/plugins/sdk-lab/README.md), the
-[main SDK reference](../crates/phistudio-sdk/README.md), and the
-[implementation checklist](SDK-EXPANSION.md) for validation evidence and platform
-limitations.
+See [SDK Lab](../examples/plugins/sdk-lab/README.md) and the
+[main SDK reference](../crates/phistudio-sdk/README.md) for examples and ABI details.

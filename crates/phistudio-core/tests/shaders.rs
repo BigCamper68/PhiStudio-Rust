@@ -20,7 +20,13 @@ fn preserved_shader_override_exports_standard_sidecar_without_changing_originals
     let exported: serde_json::Value =
         serde_json::from_reader(zip.by_name("extra.json").unwrap()).unwrap();
     assert_eq!(exported, modified);
-    assert_eq!(zip.file_names().filter(|n| *n == "extra.json").count(), 1);
+    assert_eq!(
+        zip.file_names()
+            .map(Result::unwrap)
+            .filter(|n| *n == "extra.json")
+            .count(),
+        1
+    );
     assert_eq!(
         std::fs::read(root.path().join("extra.json")).unwrap(),
         bytes
@@ -199,7 +205,13 @@ fn source_edits_export_recover_and_never_overwrite_original_files() {
     )
     .unwrap();
     let mut zip = zip::ZipArchive::new(std::fs::File::open(export.path()).unwrap()).unwrap();
-    assert_eq!(zip.file_names().filter(|p| *p == "custom.glsl").count(), 1);
+    assert_eq!(
+        zip.file_names()
+            .map(Result::unwrap)
+            .filter(|p| *p == "custom.glsl")
+            .count(),
+        1
+    );
     let mut source = String::new();
     use std::io::Read;
     zip.by_name("custom.glsl")

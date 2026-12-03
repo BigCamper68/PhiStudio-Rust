@@ -560,7 +560,7 @@ fn history_import_rejects_corrupt_graph_hashes_and_paths_without_moving_refs() {
         let mut entries = vec![];
         for i in 0..source.len() {
             let mut e = source.by_index(i).unwrap();
-            let name = e.name().to_owned();
+            let name = e.name().unwrap().into_owned();
             let mut bytes = vec![];
             e.read_to_end(&mut bytes).unwrap();
             entries.push((name, bytes));

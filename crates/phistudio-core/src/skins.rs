@@ -98,7 +98,7 @@ pub fn import(
     let mut metadata = vec![];
     for i in 0..zip.len() {
         let mut file = zip.by_index(i).map_err(|e| invalid(e.to_string()))?;
-        let path = crate::package::relative(file.name())?;
+        let path = crate::package::relative(&file.name().map_err(|e| invalid(e.to_string()))?)?;
         if !names.insert(path.clone()) {
             return Err(invalid("Duplicate path in skin archive"));
         }

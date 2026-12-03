@@ -14,11 +14,11 @@ licenses remain applicable. This document does not relicense third-party work.
   `0afd16621dd66557841a8cffe6813afff63335ec`. Its license is
   [vendor/phira/LICENSE](vendor/phira/LICENSE). `vendor/phira/UPSTREAM.json`
   records the original Git blobs and SHA-256 hashes. The outer vendored workspace
-  member list is adjusted for this application; `UPSTREAM-Cargo.toml` preserves
-  the upstream file. Editor integration is in `crates/phistudio-prpr`. A local
-  Noise Field input-filter hook is documented in `vendor/phira/PHISTUDIO-PATCH.md`
-  and `vendor/phira/patches/noise-touch-filter.patch`. The source verifier reverses
-  that patch before checking the original upstream hashes in `UPSTREAM.json`.
+  selects the renderer crates, zip 9 and lru 0.18. `UPSTREAM-Cargo.toml` preserves the
+  original manifest. Editor integration lives in `crates/phistudio-prpr`. The
+  [patch record](vendor/phira/PHISTUDIO-PATCH.md) documents the Noise Field
+  touch filter and the zip 9 filename API adaptation. The verifier reverses
+  both patches before checking the upstream hashes in `UPSTREAM.json`.
 - **PhiStudio Java**, by BigCamper68 and its contributors, is an MIT-licensed
   reference at commit `bb2e9b34520a97b10e9012c26101aec061b9a004` in
   [BigCamper68/PhiStudio](https://github.com/BigCamper68/PhiStudio).
@@ -44,7 +44,7 @@ licenses remain applicable. This document does not relicense third-party work.
 | fastblur | [fschutt/fastblur](https://github.com/fschutt/fastblur), 0.1.1 | MIT; `licenses/fastblur-LICENSE.txt` |
 | fs2 | [danburkert/fs2-rs](https://github.com/danburkert/fs2-rs), 0.4.3 | MIT OR Apache-2.0; consult the pinned crate source |
 | chrono | [chronotope/chrono](https://github.com/chronotope/chrono), 0.4.45 | MIT OR Apache-2.0; consult the pinned crate source |
-| Wasmi | [wasmi-labs/wasmi](https://github.com/wasmi-labs/wasmi), 2.0.0 | MIT OR Apache-2.0; MIT notice in `licenses/Wasmi-LICENSE-MIT.txt`; portable plugin interpreter, including Wasmi companion crates |
+| Wasmi | [wasmi-labs/wasmi](https://github.com/wasmi-labs/wasmi), 2.0.5 | MIT OR Apache-2.0; MIT notice in `licenses/Wasmi-LICENSE-MIT.txt`; portable plugin interpreter, including Wasmi companion crates |
 | libloading | [nagisa/rust_libloading](https://github.com/nagisa/rust_libloading), 0.8.9 | ISC; notice in `licenses/libloading-LICENSE.txt`; native plugin library loading |
 | reqwest | [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest), 0.12.28 | MIT OR Apache-2.0; asynchronous host HTTP with rustls TLS |
 | tokio-tungstenite / tungstenite | [snapview/tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), 0.30.0 | MIT / MIT OR Apache-2.0; bounded host WebSocket transport |
@@ -143,12 +143,62 @@ under this project's GPL license.
 Application icon variants share the original PhiStudio Rust IPA artwork through
 `tools/icon_art.py`; they are not taken from a third-party icon pack.
 
+## Direct Rust dependencies
+
+The table covers normal and build dependencies declared by workspace members
+across supported targets. License expressions come from the resolved package
+manifests. Regenerate it with `python3 tools/third-party.py`.
+
+<!-- BEGIN cargo inventory -->
+| Package | Locked version | Manifest license |
+| --- | --- | --- |
+| anyhow | 1.0.104 | MIT OR Apache-2.0 |
+| async-trait | 0.1.92 | MIT OR Apache-2.0 |
+| base64 | 0.22.1 | MIT OR Apache-2.0 |
+| cc | 1.9.0 | MIT OR Apache-2.0 |
+| chrono | 0.4.45 | MIT OR Apache-2.0 |
+| csv | 1.4.0 | Unlicense/MIT |
+| egui | 0.21.0 | MIT OR Apache-2.0 |
+| egui-miniquad | 0.14.0 | MIT OR Apache-2.0 |
+| fastblur | 0.1.1 | MIT |
+| fs2 | 0.4.3 | MIT/Apache-2.0 |
+| futures-util | 0.3.34 | MIT OR Apache-2.0 |
+| glam | 0.30.10 | MIT OR Apache-2.0 |
+| glyph_brush | 0.7.12 | Apache-2.0 |
+| image | 0.25.10 | MIT OR Apache-2.0 |
+| jni | 0.21.1 | MIT/Apache-2.0 |
+| keyring | 4.2.0 | MIT OR Apache-2.0 |
+| libloading | 0.8.9 | ISC |
+| macroquad | 0.3.25 | MIT/Apache-2.0 |
+| matrixmultiply | 0.3.11 | MIT/Apache-2.0 |
+| pollster | 0.4.0 | Apache-2.0/MIT |
+| prpr | 0.8.2 | GPL-3.0-only |
+| prpr-l10n | 0.1.0 | See upstream notices |
+| reqwest | 0.12.28 | MIT OR Apache-2.0 |
+| rustfft | 6.4.1 | MIT OR Apache-2.0 |
+| sasa | 0.1.0 | See upstream notices |
+| semver | 1.0.28 | MIT OR Apache-2.0 |
+| serde | 1.0.229 | MIT OR Apache-2.0 |
+| serde_json | 1.0.154 | MIT OR Apache-2.0 |
+| serde_yaml | 0.9.34+deprecated | MIT OR Apache-2.0 |
+| sha2 | 0.10.9 | MIT OR Apache-2.0 |
+| tempfile | 3.27.0 | MIT OR Apache-2.0 |
+| thiserror | 2.0.21 | MIT OR Apache-2.0 |
+| tokio | 1.54.1 | MIT |
+| tokio-tungstenite | 0.30.0 | MIT |
+| ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
+| url | 2.5.9 | MIT OR Apache-2.0 |
+| wasmi | 2.0.5 | MIT/Apache-2.0 |
+| zip | 9.0.5 | MIT |
+<!-- END cargo inventory -->
+
 ## Verification
 
 Run these commands from the repository root to verify retained source and asset
 provenance:
 
 ```sh
+python3 tools/third-party.py --check
 python3 tools/verify-prpr-source.py
 python3 tools/verify-note-skin.py
 python3 tools/verify-preview-assets.py

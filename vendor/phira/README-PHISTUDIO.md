@@ -1,11 +1,10 @@
 # Original Phira renderer
 
 `prpr`, `prpr-auto-offset`, `prpr-l10n` and the optional `prpr-avc` are copied
-verbatim from TeamFlos/phira commit `0afd16621dd66557841a8cffe6813afff63335ec`.
-All source files, crate manifests, shaders and locales are unchanged.
-
-The only build wiring change is the member list in the outer `Cargo.toml`:
-the Phira app and unrelated tools are not members of this nested workspace.
+from TeamFlos/phira commit `0afd16621dd66557841a8cffe6813afff63335ec`.
+The local [touch filter and ZIP patches](PHISTUDIO-PATCH.md) are verified against the
+original source. The outer workspace manifest includes the renderer members and
+uses zip 9 and lru 0.18 for archive and cache safety fixes.
 `UPSTREAM-Cargo.toml` retains the original. `UPSTREAM.json` records the SHA-256
 and upstream Git blob of every copied file. Run
 `python tools/verify-prpr-source.py` from the PhiStudio root to check them.

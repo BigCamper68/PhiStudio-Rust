@@ -289,7 +289,7 @@ pub(crate) fn expand(
         let mut entry = archive
             .by_index(index)
             .map_err(|e| invalid(e.to_string()))?;
-        let relative = package::relative(entry.name())?;
+        let relative = package::relative(&entry.name().map_err(|e| invalid(e.to_string()))?)?;
         if relative.as_os_str().is_empty()
             || !seen.insert(relative.clone())
             || entry.is_dir()

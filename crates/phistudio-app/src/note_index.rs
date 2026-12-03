@@ -4,7 +4,6 @@ use phistudio_core::{Note, NoteKind};
 pub(crate) struct NoteIndex {
     order: Vec<usize>,
     starts: Vec<f64>,
-    ends: Vec<f64>,
     max_end: Vec<f64>,
     size: usize,
 }
@@ -12,31 +11,25 @@ impl NoteIndex {
     pub fn new(notes: &[(usize, Note)]) -> Self {
         let mut order: Vec<_> = (0..notes.len()).collect();
         order.sort_unstable_by_key(|&i| (notes[i].1.start_time, i));
-        let starts: Vec<_> = order
-            .iter()
-            .map(|&i| notes[i].1.start_time.as_f64())
-            .collect();
-        let ends: Vec<_> = order
-            .iter()
-            .map(|&i| {
-                let n = &notes[i].1;
-                if n.kind == NoteKind::Hold {
-                    n.end_time.as_f64().max(n.start_time.as_f64())
-                } else {
-                    n.start_time.as_f64()
-                }
-            })
-            .collect();
         let size = order.len().max(1).next_power_of_two();
         let mut max_end = vec![f64::NEG_INFINITY; size * 2];
-        max_end[size..size + ends.len()].copy_from_slice(&ends);
+        let mut starts = Vec::with_capacity(order.len());
+        for (slot, &i) in order.iter().enumerate() {
+            let note = &notes[i].1;
+            let start = note.start_time.as_f64();
+            starts.push(start);
+            max_end[size + slot] = if note.kind == NoteKind::Hold {
+                note.end_time.as_f64().max(start)
+            } else {
+                start
+            };
+        }
         for i in (1..size).rev() {
             max_end[i] = max_end[i * 2].max(max_end[i * 2 + 1]);
         }
         Self {
             order,
             starts,
-            ends,
             max_end,
             size,
         }
@@ -68,9 +61,7 @@ impl NoteIndex {
             return;
         }
         if hi - lo == 1 {
-            if self.ends[lo] >= first {
-                out.push(self.order[lo]);
-            }
+            out.push(self.order[lo]);
         } else {
             let mid = (lo + hi) / 2;
             self.visit(node * 2, lo, mid, limit, first, out);

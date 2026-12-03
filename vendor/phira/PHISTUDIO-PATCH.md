@@ -1,4 +1,4 @@
-# Local prpr patch
+# Local prpr patches
 
 `patches/noise-touch-filter.patch` adds `Judge::update_with_touch_filter`, a single
 callback after native touches have been merged, transformed and timestamped,
@@ -11,7 +11,11 @@ blocking for Tap, Hold, Drag and Flick together. The upstream input queue is
 private; filtering only its public snapshot cannot suppress native judgement.
 All block geometry and finger state live in `phistudio-prpr`, outside the vendor.
 
+`patches/zip-entry-names.patch` adapts archive entry name decoding in
+`fs.rs` and `ext.rs` to zip 9. The archive API can return an error while
+decoding a filename. Both callers propagate decoding failures and retain the
+existing root-folder handling for valid archives.
+
 `UPSTREAM.json` retains the original revision and hashes. The source verifier
-reverses this exact patch in a temporary directory and checks the restored file
-against its pinned upstream SHA-256 and Git blob, then verifies all other files
-directly. Updating the patch does not waive upstream verification.
+reverses both patches in a temporary directory, then checks the restored files
+against their upstream SHA-256 and Git blobs.

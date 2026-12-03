@@ -87,7 +87,6 @@ impl Input {
         dt: f32,
         single: bool,
     ) {
-        let fields: Vec<_> = samples.iter().filter(|a| a.phase == 2).collect();
         self.suppressed.clear();
         self.positions.clear();
         for hover in &mut self.hovers {
@@ -103,7 +102,7 @@ impl Input {
             let position = touch_world(touch.position, aspect);
             let previous = self.blocked.get(&touch.id).copied();
             let inside = (!ended && position.is_finite())
-                .then(|| blocking_color(&fields, position, single))
+                .then(|| blocking_color(samples, position, single))
                 .flatten();
             if let Some(color) = inside.or(previous) {
                 self.suppressed.insert(touch.id);
@@ -159,10 +158,10 @@ fn inside(pose: Pose, p: Vec2, margin: f32) -> bool {
     local.x <= half.x && local.y <= half.y
 }
 
-fn blocking_color(fields: &[&Sample], p: Vec2, single: bool) -> Option<[u8; 3]> {
+fn blocking_color(fields: &[Sample], p: Vec2, single: bool) -> Option<[u8; 3]> {
     let (mut normal, mut subtract, mut inset, mut expanded) = (None, None, false, 0);
     let mut count = 0;
-    for s in fields {
+    for s in fields.iter().filter(|s| s.phase == 2) {
         let p = s.pose.center + (p - s.pose.center) / vec2(1., s.y_scale);
         if s.subtract {
             if inside(s.pose, p, 0.) {

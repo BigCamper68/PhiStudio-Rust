@@ -302,35 +302,16 @@ impl BlockArea {
                 }
             }
         }
-        if let Some(first) = self.move_events.first().filter(|e| t >= e.time) {
-            let mut v = first.end_position;
-            for (i, e) in self.move_events.iter().enumerate() {
-                let Some(next) = self.move_events.get(i + 1) else {
-                    break;
-                };
-                let p = ratio(t, e.time, next.time);
-                let completed = t >= next.time;
-                v = Point {
-                    x: e.end_position.x
-                        + (next.end_position.x - e.end_position.x)
-                            * if completed {
-                                1.
-                            } else {
-                                ease(e.ease_type_x, p)
-                            },
-                    y: e.end_position.y
-                        + (next.end_position.y - e.end_position.y)
-                            * if completed {
-                                1.
-                            } else {
-                                ease(e.ease_type_y, p)
-                            },
-                };
-                if t < next.time {
-                    break;
-                }
+        let after = self.move_events.partition_point(|event| event.time <= t);
+        if after > 0 {
+            let current = &self.move_events[after - 1];
+            let mut position = current.end_position;
+            if let Some(next) = self.move_events.get(after) {
+                let p = ratio(t, current.time, next.time);
+                position.x += (next.end_position.x - position.x) * ease(current.ease_type_x, p);
+                position.y += (next.end_position.y - position.y) * ease(current.ease_type_y, p);
             }
-            center += world(v, aspect) - base;
+            center += world(position, aspect) - base;
         }
         Pose {
             center,
@@ -436,6 +417,22 @@ mod tests {
         close(a.pose(2., 1.).size, vec2(12., 18.));
         assert!((a.pose(2., 1.).angle - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
     }
+    #[test]
+    fn move_lands_on_the_last_authored_position_even_after_a_large_jump() {
+        let mut a = field();
+        for (time, x) in [(1., 100_000_000.), (2., 0.25), (2., 0.75)] {
+            a.move_events.push(BlockMoveEvent {
+                time,
+                end_position: Point { x, y: 0.5 },
+                ..Default::default()
+            });
+        }
+        close(a.pose(3., 1.).center, vec2(2.5, 0.));
+        close(a.pose(2., 1.).center, vec2(2.5, 0.));
+        a.move_events.pop();
+        close(a.pose(2., 1.).center, vec2(-2.5, 0.));
+    }
+
     #[test]
     fn pivot_scale_then_pivot_rotation_then_absolute_movement() {
         let mut a = field();

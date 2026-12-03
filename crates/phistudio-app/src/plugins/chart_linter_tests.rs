@@ -140,6 +140,8 @@ fn installed(app: &mut Workbench, root: &std::path::Path) {
             );
         }
     }
+    // Menu frames can enqueue plugin events. Panel controls enable after their replies.
+    settle(app);
     assert!(app.plugins.panels[&(ID.into(), "report".into())].open);
 }
 

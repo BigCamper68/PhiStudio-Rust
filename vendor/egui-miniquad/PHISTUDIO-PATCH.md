@@ -21,3 +21,6 @@ All other source is unchanged.
 This adapter is pinned with egui 0.21 because prpr uses Miniquad 0.3.15.
 Upgrading to a modern Miniquad/egui backend requires coordinating with prpr;
 adding a second Macroquad context is not a supported migration path.
+
+The macOS-only copypasta dependency uses its native clipboard backend. Its
+optional X11 and Wayland dependencies are disabled.

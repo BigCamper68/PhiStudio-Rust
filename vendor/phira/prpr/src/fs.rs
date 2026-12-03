@@ -128,11 +128,17 @@ pub struct ZipFileSystem(pub Arc<Mutex<ZipArchive<Cursor<Vec<u8>>>>>, String);
 impl ZipFileSystem {
     pub fn new(bytes: Vec<u8>) -> Result<Self> {
         let zip = ZipArchive::new(Cursor::new(bytes))?;
-        let root_dirs = zip
-            .file_names()
-            .filter(|it| it.ends_with('/') && it.find('/') == Some(it.len() - 1))
-            .collect::<Vec<_>>();
-        let root = if root_dirs.len() == 1 { root_dirs[0].to_owned() } else { String::new() };
+        let mut root = String::new();
+        for name in zip.file_names() {
+            let name = name?;
+            if name.ends_with('/') && name.find('/') == Some(name.len() - 1) {
+                if !root.is_empty() {
+                    root.clear();
+                    break;
+                }
+                root = name.into_owned();
+            }
+        }
         Ok(Self(Arc::new(Mutex::new(zip)), root))
     }
 }
@@ -157,14 +163,15 @@ impl FileSystem for ZipFileSystem {
     }
 
     fn list_root(&self) -> Result<Vec<String>> {
-        Ok(self
-            .0
-            .lock()
-            .unwrap()
-            .file_names()
-            .filter(|it| it.strip_prefix(&self.1).is_some_and(|it| !it.contains('/')))
-            .map(str::to_owned)
-            .collect())
+        let archive = self.0.lock().unwrap();
+        let mut names = Vec::new();
+        for name in archive.file_names() {
+            let name = name?;
+            if name.strip_prefix(&self.1).is_some_and(|it| !it.contains('/')) {
+                names.push(name.into_owned());
+            }
+        }
+        Ok(names)
     }
 
     fn clone_box(&self) -> Box<dyn FileSystem> {

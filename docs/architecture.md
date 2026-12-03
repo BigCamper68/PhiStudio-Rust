@@ -13,8 +13,8 @@ The core's patch history retains reversible data rather than plugin callbacks.
 Typed plugin-data operations expand into that same history. Their versioned
 project entries survive unload; explicit export-copy policies filter chart/package
 snapshots without changing Save, recovery, working documents or opaque resources.
-Application integration is in progress; existing Tools remain built in. See
-[`PLUGINS.md`](PLUGINS.md) for the full scope and remaining gates.
+Existing tools run in the editor. See [Plugin architecture and limitations](PLUGINS.md)
+for extension ownership and provider behavior.
 
 ## State ownership
 

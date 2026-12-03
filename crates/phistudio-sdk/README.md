@@ -3,8 +3,7 @@
 This crate contains the shared protocol for statically linked Rust extensions,
 external Wasm plugins and native C ABI plugins. It does not link egui, prpr,
 the application or platform libraries.
-The plugin-first rollout and incomplete application features are tracked in
-[`docs/PLUGINS.md`](../../docs/PLUGINS.md).
+See [Plugin architecture and limitations](../../docs/PLUGINS.md) for the editor integration.
 
 The development expansion adds reviewed permissions, HTTP/WebSocket, protected
 credentials, audio inspection, richer UI, context commands, embedded tracks and

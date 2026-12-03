@@ -23,7 +23,7 @@ hex = "0.4.3"
 http = "1"
 image = { version = "0.25.10", default-features = false }
 inputbox = "0.1.5"
-lru = "0.16.3"
+lru = "0.18.2"
 lyon = "1.0.19"
 
 macroquad = { git = "https://github.com/Mivik/prpr-macroquad", rev = "2150130", default-features = false }
@@ -60,7 +60,7 @@ tracing = "0.1.44"
 uuid = "1.22.0"
 url = "2"
 walkdir = "2.5.0"
-zip = { version = "8.3.0", default-features = false }
+zip = { version = "9.0.5", default-features = false }
 
 [profile.release]
 opt-level = 2

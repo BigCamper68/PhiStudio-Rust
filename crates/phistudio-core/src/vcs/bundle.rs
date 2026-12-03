@@ -256,7 +256,7 @@ pub fn import_bundle(repo: &mut Repository, path: &Path) -> Result<ImportSummary
     let mut total = 0;
     for i in 0..zip.len() {
         let e = zip.by_index(i).map_err(|e| invalid(&e.to_string()))?;
-        let name = e.name().to_owned();
+        let name = e.name().map_err(|e| invalid(&e.to_string()))?.into_owned();
         if !seen.insert(name.clone())
             || e.is_dir()
             || e.unix_mode()

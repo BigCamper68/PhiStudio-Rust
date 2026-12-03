@@ -47,7 +47,7 @@ pub fn import_project_checked(
             let mut entry = archive
                 .by_index(index)
                 .map_err(|e| invalid(e.to_string()))?;
-            let path = relative(entry.name())?;
+            let path = relative(&entry.name().map_err(|e| invalid(e.to_string()))?)?;
             if path.as_os_str().is_empty() || !names.insert(path.clone()) {
                 return Err(invalid("Duplicate path in ZIP"));
             }

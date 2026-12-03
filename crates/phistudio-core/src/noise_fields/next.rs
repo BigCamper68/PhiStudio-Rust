@@ -115,8 +115,7 @@ impl TrackData {
         let [a, b] = key.values;
         (a + (b - a) * key.easing.sample(p), Some(key))
     }
-    fn transform(&self, p: DVec2, t: f64) -> DVec2 {
-        let (value, key) = self.sample(t);
+    fn transform(&self, p: DVec2, (value, key): (f64, Option<&Key>)) -> DVec2 {
         key.map_or(p, |k| {
             (relative(self.kind, k.reference[0], value, k.anchor) * k.prefix).transform_point2(p)
         })
@@ -211,22 +210,21 @@ impl NextArea {
         Some(self.sample_unbounded(t, aspect))
     }
     fn sample_unbounded(&self, t: f64, aspect: f32) -> Sample {
-        let active = self
-            .intervals
-            .iter()
-            .rev()
-            .find(|i| i[0] <= t + 1e-9 && t + 1e-9 < i[1]);
+        // Validation guarantees sorted, disjoint activation spans after preparation.
+        let now = t + 1e-9;
+        let split = self.intervals.partition_point(|i| i[0] <= now);
+        let active = split > 0 && now < self.intervals[split - 1][1];
         let ready = self
             .intervals
-            .iter()
-            .find(|i| i[0] > t + 1e-9)
-            .filter(|i| t + 1e-9 >= i[0] - i[2] && i[2] > 0.);
-        let values = self.tracks.each_ref().map(|tr| tr.sample(t).0);
-        let center = self.tracks[4].transform(
-            self.tracks[3].transform(self.tracks[2].transform(self.center, t), t),
-            t,
-        ) + DVec2::new(values[0], values[1])
-            - self.center;
+            .get(split)
+            .is_some_and(|i| i[2] > 0. && now >= i[0] - i[2]);
+        let samples = self.tracks.each_ref().map(|track| track.sample(t));
+        let values = samples.map(|(value, _)| value);
+        let mut center = self.center;
+        for (track, sample) in self.tracks[2..].iter().zip(&samples[2..]) {
+            center = track.transform(center, *sample);
+        }
+        let center = center + DVec2::new(values[0], values[1]) - self.center;
         let factor = 10. * aspect / 1350.;
         Sample {
             pose: Pose {
@@ -238,9 +236,9 @@ impl NextArea {
                 angle: -(values[4] as f32).to_radians(),
             },
             y_scale: 1.5 / aspect,
-            phase: if active.is_some() {
+            phase: if active {
                 2
-            } else if ready.is_some() {
+            } else if ready {
                 1
             } else {
                 0

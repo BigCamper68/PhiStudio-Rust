@@ -32,8 +32,7 @@ cargo test -p phistudio-app --lib compiled_wasm_package_installs_enables_and_edi
 ```
 
 This example opts into whole-chart action snapshots. For bounded reads and
-service calls, see the neighboring `note-statistics` example. Remaining SDK
-integration is tracked in `docs/PLUGINS.md`.
+service calls, see the neighboring `note-statistics` example. The [plugin architecture guide](../../../docs/PLUGINS.md) describes the host integration.
 
 ## Native package
 

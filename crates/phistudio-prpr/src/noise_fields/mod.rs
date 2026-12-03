@@ -81,19 +81,20 @@ impl NoiseFields {
         if self.sample_key == Some(key) {
             return;
         }
-        self.samples = self
-            .areas
-            .iter()
-            .enumerate()
-            .filter_map(|(index, original)| {
-                let field = self
-                    .override_area
-                    .as_ref()
-                    .filter(|(i, _)| *i == index)
-                    .map_or(original, |(_, field)| field);
-                field.sample(time, aspect)
-            })
-            .collect();
+        self.samples.clear();
+        self.samples.extend(
+            self.areas
+                .iter()
+                .enumerate()
+                .filter_map(|(index, original)| {
+                    let field = self
+                        .override_area
+                        .as_ref()
+                        .filter(|(i, _)| *i == index)
+                        .map_or(original, |(_, field)| field);
+                    field.sample(time, aspect)
+                }),
+        );
         self.sample_key = Some(key);
     }
     pub(crate) fn render(

@@ -67,7 +67,7 @@ impl ProjectArchive {
             let entry = archive
                 .by_index(index)
                 .map_err(|e| invalid(e.to_string()))?;
-            let path = project_entry_path(entry.name())?;
+            let path = project_entry_path(&entry.name().map_err(|e| invalid(e.to_string()))?)?;
             if names.insert(PathBuf::from(&path), entry.is_dir()).is_some() {
                 return Err(invalid("Duplicate path in ZIP"));
             }

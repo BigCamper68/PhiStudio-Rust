@@ -1,10 +1,10 @@
-# Custom easing implementation record
+# Custom easing
 
 The graph workspace and persistent template library are connected to individual
 and selected normal line events, Storyboard events, interpolated Noise Field
 keyframes and shader uniforms. Eligible curves use compact native playback keys.
 
-## Implemented data and playback integration
+## Data and playback integration
 
 `phistudio-core::custom_easing` owns normalized multi-node cubic geometry,
 locked endpoints, automatic/smooth/corner/linear/hold modes, shape-preserving
@@ -176,128 +176,5 @@ use the generic file bridge with the `.rpencurve` filename. Imported picker
 snapshots are released after success or failure. The private library stays
 available across charts and application launches.
 
-## Validation
-
-The logical-binding checkpoint passes 846 workspace tests with zero failures
-and 26 explicitly ignored cases, workspace Clippy with warnings denied for
-project code, explicit-package formatting and the desktop application build.
-Locale keys/placeholders agree across all seven catalogs. Original prpr, note
-skin and preview-resource provenance checks pass.
-
-Focused cases cover geometry editing, library formats, logical-event persistence,
-X/Y links, cropped/reversed mappings, exact Undo/Redo, cancellation/stale results,
-portable package export/reimport, secondary charts, sparse imports, PEC ownership,
-standard easing replacement and safe Join behavior. Native parser checks compare
-1,001 times per curve for X/Y/rotation/alpha through BPM changes. Speed tests
-exercise both playback choices and RPE 140/170 within the native judgment clock;
-extra cases verify clock preservation, reversed Hold boundaries and agreement
-between the distance graph and normal playback. Idealized integration beyond
-prpr's actual terminal clock is not asserted as native behavior.
-
-`tools/custom-easing-data-smoke.py` exercises the ordinary application with
-private managed storage: selecting one logical event, editing its endpoint,
-Save, exact header Undo/Redo, explicit standard-easing replacement and restoration,
-and preservation of curve metadata, unrelated fields and the external input.
-It does not exercise a new graph window or claim physical-device verification.
-
-The workspace checkpoint adds ten focused app cases. All 402 runnable app
-library tests pass (22 explicitly ignored), as do the 15 custom easing core
-integration cases and workspace Clippy. Actual Miniquad/Gui probes include
-runtime modal-input preflight, insertion, node/handle dragging, native touch
-cancellation, pinch promotion, local history, worker-to-inspector ownership,
-native prpr loading and exact chart Undo/Redo. Both 873×393 and a 990×2145
-framebuffer at density 2.75 pass in all seven locales. Equivalent 150% interface
-scaling also passes using densities 1.5 and 4.125. A regression test covers both
-graph and precision views at those compact logical dimensions. Screenshots were
-inspected; evidence is in `artifacts/checks/custom-easing-248` through
-`custom-easing-251`.
-These are simulated platform inputs, not physical Android/APK verification.
-
-`tools/custom-easing-workspace-smoke.py` also passes two ordinary application
-sessions: the actual inspector entry, canceled and accepted graph drafts,
-retained unsaved numeric properties, Save, exact header Undo/Redo, reimport of
-the saved logical curve and unchanged external source. Evidence is in
-`artifacts/checks/custom-easing-workspace-runtime`.
-
-Template-library validation additionally covers optional import metadata,
-selected/all-library portability, name collisions, stale replacements, failed
-writes, external file changes, corrupt libraries, picker ownership, queued writes
-through project replacement and fresh event values after loading a shared curve.
-The Miniquad probe's `curve-templates` mode extends the real graph/touch checks
-with name input, scrolling, selection, save, import/export and lifecycle flushing.
-The ordinary two-session smoke also saves/reopens a template and verifies that
-chart Undo/Redo never changes its private file.
-
-At the template-library checkpoint, all 412 runnable app library tests pass
-(22 explicitly ignored), together with 18 custom easing core cases and seven
-native parser cases. Workspace all-target Clippy, the desktop app/probe build
-and an `aarch64-linux-android` library check pass. The four density/viewport
-probes in `artifacts/checks/curve-templates-261` through `curve-templates-264`
-pass graph and template acceptance in all seven locales; compact library
-screenshots were inspected. This includes touch scrolling, file workflows and
-the fixed footer at 240×520 logical points. Logs are retained in
-`artifacts/checks/template-library`. No APK or physical-device run is implied.
-
-The batch checkpoint passes 871 workspace tests (26 explicitly ignored). The
-new cases cover independent endpoints, linked X/Y timing, selection ownership,
-cancellation and exact one-step Undo/Redo. The `curve-batch` Miniquad probe
-opens Event tools, taps the batch editor, inserts a point, applies the curve and
-reloads it in prpr. It passes in all seven locales at 873×393, 582×262 and
-360×780 logical points. The existing template probe and two-session application
-smoke also pass. See `artifacts/checks/custom-easing-batch`.
-
-Noise Field checks cover 15 core cases and 29 app cases, including motion and
-RGB at a tempo change, a Hold jump in the guide export, restoration of the
-logical source, the inspector draft and exact Undo/Redo. The `curve-noise`
-probe exercises the color inspector, graph and Apply using Miniquad touch at
-873×393 and 360×780 logical points in all seven locales. It reloads the chart
-through prpr. Evidence is in `artifacts/checks/custom-easing-noise`.
-All 415 runnable app library tests, workspace Clippy, the desktop build and
-Android arm64 library check pass at this checkpoint. The batch touch probe
-also passes with the updated draft routing.
-
-For typed owners, native tests compare Storyboard RGB and scale samples through
-overshoot, and compare Unicode reveals and integer/decimal counters against
-prpr text interpolation across tempo changes, Hold jumps and reversal. Core
-tests cover mixed Storyboard easing, exact history, vector/RGBA shader timing,
-portable recipes and edits that invalidate those recipes. The `curve-story`
-and `curve-shader` Miniquad probes pass at 873×393 and 360×780 logical points.
-They use the real inspector controls, add a point by touch, check seven locales,
-apply the draft, reload the original parser and verify exact Undo/Redo. The
-shader probe loads one native vignette with no shader warning. The Noise Field
-probe still passes. Workspace tests pass (878 passed, 26 explicitly ignored),
-alongside all-target Clippy, Android arm64 library check, desktop build, and the
-two-session application smoke. Evidence is in `artifacts/checks/custom-easing-typed`.
-
-A synthetic ARM debug fixture with 160 four-node Auto movement curves produces
-72,320 native intervals and takes 2.87 seconds to build the playback copy.
-Adding 96 RGB and 96 text curves takes 6.71 seconds including JSON encoding,
-with a 28.1 MB render copy. The same movement fixture at 640 events reaches
-the 200,000-interval chart cap. These measurements exclude native parsing and
-capture a remaining performance limit for dense nonlinear charts.
-
-## Compact native playback validation
-
-The 640-event movement fixture now prepares a 135,210-byte parser copy and
-loads through the original parser and native tween installation in about 47 ms
-on the ARM debug host. The measurement excludes editor startup and graphics.
-Comparisons sample multiple layers, tempo changes, right-continuous Hold and
-reversed fallbacks, pre-start values, both native speed clocks, and typed text,
-scale, incline and RGB.
-
-The ordinary app smoke imports the dense chart and a mixed chart with 160
-movement, 96 RGB and 96 text curves. Both render, replace the native chart after
-an edit and Undo/Redo, and Save/reopen with exactly the original event tracks.
-The two-session curve workspace and template smoke passes again. Logs and
-screenshots are in `artifacts/checks/custom-easing-compact`. The template,
-batch, Storyboard, shader and Noise Field Miniquad touch probes pass at
-360×780 logical points in all seven locales. Portable projection still has its
-200,000-interval chart cap. Physical Android testing remains separate from
-simulated input.
-
-Workspace validation passed with 881 tests passing and 26 ignored, alongside
-all-target Clippy, desktop builds, Android arm64 library check, formatting and
-native source/resource provenance checks.
-
-The behavior reference remains the pinned rpe-next tree in
-`EDITOR-UPGRADE-WORK.md`. No upstream implementation or assets are copied.
+Portable chart projection supports up to 200,000 intervals. Reference behavior
+was studied at rpe-next tree `811699d87c3a3cc25be546da4be8f56c7ceb5bb4`.

@@ -11,6 +11,7 @@ pub use runtime::Field;
 pub mod export;
 use crate::{Beat, ChartDocument, ChartError, TempoMap};
 pub use next::{NextArea, Sample};
+use serde::Deserialize;
 use serde_json::{Value, json};
 pub(crate) use transactions::{Delta, prepare};
 
@@ -167,7 +168,7 @@ pub fn time(value: &Value, key: &str, format: Format, tempo: &TempoMap) -> Resul
     if format == Format::Native {
         number(&value[key])
     } else {
-        Ok(tempo.seconds_at(serde_json::from_value::<Beat>(value[key].clone())?.as_f64()))
+        Ok(tempo.seconds_at(Beat::deserialize(&value[key])?.as_f64()))
     }
 }
 pub fn beat(
@@ -179,7 +180,7 @@ pub fn beat(
     if format == Format::Native {
         Beat::from_grid(tempo.beat_at(number(&value[key])?), 1_000_000_000)
     } else {
-        Ok(serde_json::from_value(value[key].clone())?)
+        Ok(Beat::deserialize(&value[key])?)
     }
 }
 pub fn put_beat(
@@ -253,8 +254,7 @@ pub fn shifted(field: &Value, from: Beat, to: Beat, tempo: &TempoMap) -> Result<
                     - tempo.seconds_at(from.as_f64())
             );
         } else {
-            result[*key] =
-                json!(serde_json::from_value::<Beat>(field[*key].clone())?.checked_add(delta)?);
+            result[*key] = json!(Beat::deserialize(&field[*key])?.checked_add(delta)?);
         }
     }
     for track in Track::all(format) {
@@ -267,9 +267,7 @@ pub fn shifted(field: &Value, from: Beat, to: Beat, tempo: &TempoMap) -> Result<
                     );
                 } else {
                     for key in ["startTime", "endTime"] {
-                        row[key] = json!(
-                            serde_json::from_value::<Beat>(row[key].clone())?.checked_add(delta)?
-                        );
+                        row[key] = json!(Beat::deserialize(&row[key])?.checked_add(delta)?);
                     }
                 }
             }
@@ -310,8 +308,8 @@ pub fn validate(field: &Value) -> Result<(), ChartError> {
             return Err(invalid("Noise Field phase endpoints are reversed"));
         }
     } else {
-        let a: Beat = serde_json::from_value(field["appearTime"].clone())?;
-        let b: Beat = serde_json::from_value(field["disappearTime"].clone())?;
+        let a: Beat = Beat::deserialize(&field["appearTime"])?;
+        let b: Beat = Beat::deserialize(&field["disappearTime"])?;
         if a > b {
             return Err(invalid("Noise Field lifetime endpoints are reversed"));
         }
@@ -329,8 +327,8 @@ pub fn validate(field: &Value) -> Result<(), ChartError> {
                 .iter()
                 .map(|v| {
                     Ok((
-                        serde_json::from_value::<Beat>(v["startTime"].clone())?,
-                        serde_json::from_value::<Beat>(v["endTime"].clone())?,
+                        Beat::deserialize(&v["startTime"])?,
+                        Beat::deserialize(&v["endTime"])?,
                         v,
                     ))
                 })
@@ -377,8 +375,8 @@ fn validate_key(key: &Value, track: Track, format: Format) -> Result<(), ChartEr
             }
         }
     } else {
-        let a: Beat = serde_json::from_value(key["startTime"].clone())?;
-        let b: Beat = serde_json::from_value(key["endTime"].clone())?;
+        let a: Beat = Beat::deserialize(&key["startTime"])?;
+        let b: Beat = Beat::deserialize(&key["endTime"])?;
         if a > b {
             return Err(invalid("Noise Field key endpoints are reversed"));
         }

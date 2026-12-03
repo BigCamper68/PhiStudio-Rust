@@ -11,15 +11,24 @@ manifest = json.loads((root / "UPSTREAM.json").read_text())
 assert manifest["revision"] == "0afd16621dd66557841a8cffe6813afff63335ec"
 # Verify the documented delta and still compare against the actual upstream
 # bytes. Never replace the upstream digest with a patched-file digest.
+patches = {
+    "noise-touch-filter.patch": ["prpr/src/judge.rs"],
+    "zip-entry-names.patch": ["prpr/src/ext.rs", "prpr/src/fs.rs"],
+}
+upstream_bytes = {}
 with tempfile.TemporaryDirectory(prefix="phistudio-prpr-source-") as directory:
     restored = Path(directory)
-    original = restored / "prpr/src/judge.rs"
-    original.parent.mkdir(parents=True)
-    original.write_bytes((root / "prpr/src/judge.rs").read_bytes())
-    subprocess.run(["git", "apply", "--reverse", "--unsafe-paths", str(root / "patches/noise-touch-filter.patch")], cwd=restored, check=True)
-    judge_original = original.read_bytes()
+    for patch, files in patches.items():
+        for name in files:
+            path = restored / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((root / name).read_bytes())
+        subprocess.run(["git", "apply", "--reverse", str(root / "patches" / patch)],
+                       cwd=restored, check=True)
+        for name in files:
+            upstream_bytes[name] = (restored / name).read_bytes()
 for name, expected in manifest["files"].items():
-    data = judge_original if name == "prpr/src/judge.rs" else (root / name).read_bytes()
+    data = upstream_bytes[name] if name in upstream_bytes else (root / name).read_bytes()
     blob = b"blob " + str(len(data)).encode() + b"\0" + data
     assert hashlib.sha256(data).hexdigest() == expected["sha256"], name
     assert hashlib.sha1(blob).hexdigest() == expected["git_blob"], name
@@ -27,5 +36,7 @@ original = (root / "UPSTREAM-Cargo.toml").read_text()
 a = original.index("members = [")
 b = original.index("]", a) + 1
 expected_workspace = original[:a] + 'members = ["prpr", "prpr-auto-offset", "prpr-l10n", "prpr-avc"]' + original[b:]
+expected_workspace = expected_workspace.replace('zip = { version = "8.3.0"', 'zip = { version = "9.0.5"')
+expected_workspace = expected_workspace.replace('lru = "0.16.3"', 'lru = "0.18.2"')
 assert (root / "Cargo.toml").read_text() == expected_workspace
-print(f'PASS: {len(manifest["files"])} verified upstream files with one documented reversible input hook; prpr {manifest["revision"]}')
+print(f'PASS: {len(manifest["files"])} verified upstream files with documented touch and ZIP patches; prpr {manifest["revision"]}')

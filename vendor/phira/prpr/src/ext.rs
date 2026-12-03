@@ -491,9 +491,10 @@ pub fn semi_white(alpha: f32) -> Color {
 pub fn unzip_into<R: std::io::Read + std::io::Seek>(reader: R, dir: &crate::dir::Dir, strip_root: bool) -> Result<()> {
     let mut zip = zip::ZipArchive::new(reader)?;
     let root = if strip_root {
-        if let Some(root) = zip.file_names().min_by_key(|it| it.len()) {
-            if root.ends_with('/') && zip.file_names().all(|it| it.starts_with(root)) {
-                root.to_owned()
+        let names = zip.file_names().collect::<zip::result::ZipResult<Vec<_>>>()?;
+        if let Some(root) = names.iter().min_by_key(|it| it.len()) {
+            if root.ends_with('/') && names.iter().all(|it| it.starts_with(root.as_ref())) {
+                root.to_string()
             } else {
                 String::new()
             }
@@ -510,7 +511,7 @@ pub fn unzip_into<R: std::io::Read + std::io::Seek>(reader: R, dir: &crate::dir:
         let path = entry.enclosed_name().ok_or_else(|| anyhow!("invalid zip"))?;
         let path = path.display().to_string();
         debug!("entry: {path}");
-        if entry.is_dir() && entry.name() != root {
+        if entry.is_dir() && entry.name()? != root {
             if let Some(after) = path.strip_prefix(&root) {
                 debug!("mkdir: {after}");
                 dir.create_dir_all(after)?;

@@ -2,10 +2,19 @@
 //! allow exact reconstruction on reimport without overwriting externally edited lines.
 use super::*;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    io::{BufWriter, Write},
+    path::PathBuf,
+};
 pub const SOURCE: &str = "phiStudioNoiseSource";
-fn hash(value: &Value) -> Result<String, ChartError> {
-    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(value)?)))
+fn hash(value: &(impl serde::Serialize + ?Sized)) -> Result<String, ChartError> {
+    let mut digest = Sha256::new();
+    let mut writer = BufWriter::new(&mut digest);
+    serde_json::to_writer(&mut writer, value)?;
+    writer.flush()?;
+    drop(writer);
+    Ok(format!("{:x}", digest.finalize()))
 }
 fn event(a: f64, b: f64, x: Value, y: Value, tempo: &TempoMap) -> Result<Value, ChartError> {
     Ok(
@@ -189,8 +198,19 @@ pub fn prepare(
                 0,
             )?;
         }
-        let mut tracks = Vec::new();
-        for channel in 0..5 {
+        let mut line = template.clone();
+        let mut layer = json!({});
+        let mut extended = json!({});
+        for (channel, key) in [
+            "moveXEvents",
+            "moveYEvents",
+            "rotateEvents",
+            "scaleXEvents",
+            "scaleYEvents",
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let mut events = Vec::new();
             for pair in points.windows(2) {
                 events.push(event(
@@ -201,7 +221,12 @@ pub fn prepare(
                     tempo,
                 )?);
             }
-            tracks.push(json!(events));
+            let owner = if channel < 3 {
+                &mut layer
+            } else {
+                &mut extended
+            };
+            owner[key] = Value::Array(events);
         }
         let mut speed = Vec::new();
         if f == Format::Native {
@@ -271,7 +296,6 @@ pub fn prepare(
                 )
             })
             .collect::<Result<_, _>>()?;
-        let mut line = template.clone();
         line["Name"] = json!(format!("Noise Field {}", i + 1));
         line["Texture"] = json!(format!(
             "{folder}/isSubtract{}.png",
@@ -291,12 +315,17 @@ pub fn prepare(
         line["anchor"] = json!([0.5, 0.5]);
         line["notes"] = json!([]);
         line["numOfNotes"] = json!(0);
-        line["eventLayers"] = json!([{"moveXEvents":tracks[0],"moveYEvents":tracks[1],"rotateEvents":tracks[2],"alphaEvents":[{"startTime":[0,0,1],"endTime":[0,0,1],"start":255,"end":255}],"speedEvents":speed}]);
-        line["extended"] =
-            json!({"scaleXEvents":tracks[3],"scaleYEvents":tracks[4],"colorEvents":color_events});
+        layer["alphaEvents"] =
+            json!([{"startTime":[0,0,1],"endTime":[0,0,1],"start":255,"end":255}]);
+        layer["speedEvents"] = Value::Array(speed);
+        line["eventLayers"] = Value::Array(vec![layer]);
+        extended["colorEvents"] = Value::Array(color_events);
+        line["extended"] = extended;
         generated.push(line);
     }
-    chart[SOURCE] = json!({"version":1,"baseLineCount":base,"fields":rows,"lineHash":hash(&json!(generated))?,"bpmHash":hash(&chart["BPMList"])?});
+    let fields = chart[LIST].take();
+    chart[SOURCE] = json!({"version":1,"baseLineCount":base,"fields":null,"lineHash":hash(&generated)?,"bpmHash":hash(&chart["BPMList"])?});
+    chart[SOURCE]["fields"] = fields;
     chart["judgeLineList"]
         .as_array_mut()
         .unwrap()
@@ -329,17 +358,16 @@ pub(crate) fn restore(root: &mut Value) -> Result<(), ChartError> {
     };
     let base = base as usize;
     if base > lines.len()
-        || source["lineHash"] != hash(&json!(&lines[base..]))?
+        || source["lineHash"] != hash(&lines[base..])?
         || source["bpmHash"] != hash(&root["BPMList"])?
     {
         return Ok(());
     }
-    let rows = rows.clone();
-    for row in &rows {
+    for row in rows {
         validate(row)?;
     }
     root["judgeLineList"].as_array_mut().unwrap().truncate(base);
-    root[LIST] = json!(rows);
+    root[LIST] = root[SOURCE]["fields"].take();
     root.as_object_mut().unwrap().shift_remove(SOURCE);
     Ok(())
 }
