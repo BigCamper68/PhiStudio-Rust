@@ -46,7 +46,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         frame.max,
     );
     let painter = ui.painter_at(frame);
-    painter.rect_filled(frame, 0., base());
+    gradient::paint(&painter, frame, &app.options.theme_gradient);
 
     let initial = grid_input::geometry(area, app);
     let split_rect = Rect::from_min_max(

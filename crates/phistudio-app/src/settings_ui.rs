@@ -76,6 +76,22 @@ impl Category {
                     labels: &["Appearance", "Theme color…", "Customize…", "Reset theme"],
                 },
                 Group {
+                    draw: Workbench::gradient_settings,
+                    labels: &[
+                        "Background gradient",
+                        "Enable gradient",
+                        "Gradient fill",
+                        "Gradient angle",
+                        "Color stops",
+                        "Gradient opacity",
+                        "Stop opacity",
+                        "Animate gradient",
+                        "Color animation",
+                        "Cycle duration",
+                        "Hue range",
+                    ],
+                },
+                Group {
                     draw: Workbench::skins_ui,
                     labels: &["Resource skins", "Import skin ZIP…", "Delete skin…"],
                 },
@@ -790,6 +806,36 @@ mod tests {
             .unwrap();
         assert_eq!(frame.fill, crate::theme::raised(), "{frame:?}");
         assert_eq!(frame.stroke.color, crate::theme::border(), "{frame:?}");
+    }
+
+    #[test]
+    fn compact_settings_enable_and_animate_the_gradient_without_chart_edits() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Gradient", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        app.windows.settings_navigation.query = "Gradient fill".into();
+        let ctx = Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(360., 640.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+
+        for (caption, enabled, animated) in [
+            ("Enable gradient", true, false),
+            ("Animate gradient", true, true),
+            ("Stop gradient animation", true, false),
+            ("Enable gradient", false, false),
+        ] {
+            let frame = draw(&mut app, &ctx, size, vec![]);
+            click(&mut app, &ctx, size, label(&frame, caption).unwrap());
+            assert_eq!(app.options.theme_gradient.enabled, enabled);
+            assert_eq!(app.options.theme_gradient.animation.enabled, animated);
+        }
+        assert!(!app.editor.is_dirty());
+        assert!(!app.editor.can_undo());
     }
 
     #[test]

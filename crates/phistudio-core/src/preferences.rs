@@ -1,4 +1,9 @@
 //! Versioned editor preferences, separate from chart/package data and recovery.
+mod gradient;
+pub use gradient::{
+    GradientAnimation, GradientAnimationMode, GradientFill, GradientStop, ThemeGradient,
+};
+
 use crate::ChartError;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -93,6 +98,7 @@ pub struct EditorOptions {
     pub audio_notes: crate::tools::AudioNoteOptions,
     pub language: Language,
     pub theme: ThemeColors,
+    pub theme_gradient: ThemeGradient,
     pub skin: Option<String>,
     pub preview_shaders: bool,
     pub lightweight_noise_fields: bool,
@@ -143,6 +149,7 @@ impl Default for EditorOptions {
             audio_notes: crate::tools::AudioNoteOptions::default(),
             language: Language::English,
             theme: ThemeColors::default(),
+            theme_gradient: ThemeGradient::default(),
             skin: None,
             lock_horizontal: false,
             preview_shaders: true,
@@ -255,6 +262,7 @@ impl EditorOptions {
             .release_notes_seen
             .filter(|v| !v.is_empty() && v.len() <= 128);
         self.editor_sounds = self.editor_sounds.normalized();
+        self.theme_gradient = self.theme_gradient.normalized();
         self.audio_guide = self.audio_guide.normalized();
         self.audio_notes = self.audio_notes.normalized();
         self.playtest_countdown = self.playtest_countdown.clamp(1, 3);

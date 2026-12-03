@@ -1,3 +1,5 @@
+pub(crate) mod gradient;
+
 use egui::{Color32, FontId, Rounding, Stroke, Style, TextStyle, Vec2, Visuals};
 
 thread_local! {

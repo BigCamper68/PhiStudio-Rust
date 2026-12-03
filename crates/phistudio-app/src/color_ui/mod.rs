@@ -6,6 +6,8 @@ use crate::{
 };
 use egui::{Color32, Rect, Sense, Stroke, ecolor::HsvaGamma as Hsva, pos2, vec2};
 
+mod gradient;
+
 const ROLES: [&str; 11] = [
     "Background",
     "Panels",
@@ -49,6 +51,7 @@ enum Target {
         revision: u64,
     },
     Theme(Option<usize>),
+    GradientStop(usize),
 }
 pub(crate) struct ColorPicker {
     target: Target,
@@ -172,6 +175,7 @@ impl Workbench {
         });
         if ui.button(crate::i18n::tr("Reset theme")).clicked() {
             self.options.theme = Default::default();
+            self.options.theme_gradient = Default::default();
         }
     }
     pub(crate) fn color_window(&mut self, ctx: &egui::Context) {
@@ -324,6 +328,12 @@ impl Workbench {
             }
         }
         if apply {
+            if let Target::GradientStop(index) = p.target
+                && let Some(stop) = self.options.theme_gradient.stops.get_mut(index)
+                && stop.color == p.original
+            {
+                stop.color = rgba;
+            }
             if let Target::NoteDefaults { before } = p.target
                 && self.options.new_note_defaults.tint_hit_effects == before
             {

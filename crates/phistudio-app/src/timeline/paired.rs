@@ -17,7 +17,7 @@ pub(crate) fn show(
     }
     let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
     let area = Rect::from_min_max(frame.min + vec2(0., header_height), frame.max);
-    ui.painter().rect_filled(frame, 0., base());
+    gradient::paint(ui.painter(), frame, &app.options.theme_gradient);
     let initial = grid_input::geometry(area, app);
     let splitter = Rect::from_min_max(
         pos2(initial.rect.right(), frame.top()),

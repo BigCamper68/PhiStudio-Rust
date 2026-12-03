@@ -349,7 +349,7 @@ pub struct EditorSoundOptions {
 impl Default for EditorSoundOptions {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             volume: 0.35,
             mute_during_playback: true,
             selected_pack: EditorSoundPack::builtin(EditorSoundStyle::Soft).id,
@@ -434,7 +434,7 @@ struct SavedSounds {
 impl Default for SavedSounds {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             volume: 0.35,
             mute_during_playback: true,
             selected_pack: None,

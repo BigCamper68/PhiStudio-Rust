@@ -20,9 +20,26 @@ impl Workbench {
             || self.files.export_package.is_some()
             || self.files.package_dialog
             || self.files.delete_project.is_some();
+        let background = ctx.available_rect();
+        let gradient_enabled = self.options.theme_gradient.enabled;
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(base()).inner_margin(20.))
+            .frame(
+                egui::Frame::none()
+                    .fill(if gradient_enabled {
+                        egui::Color32::TRANSPARENT
+                    } else {
+                        base()
+                    })
+                    .inner_margin(20.),
+            )
             .show(ctx, |ui| {
+                if gradient_enabled {
+                    crate::theme::gradient::paint(
+                        ui.painter(),
+                        background,
+                        &self.options.theme_gradient,
+                    );
+                }
                 let gutter = ui.spacing().scroll_bar_width
                     + ui.spacing().scroll_bar_inner_margin
                     + ui.spacing().scroll_bar_outer_margin;

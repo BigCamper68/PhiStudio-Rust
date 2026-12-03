@@ -245,6 +245,7 @@ impl Workbench {
         self.poll_audio_notes();
         self.pixels_per_point = ctx.pixels_per_point();
         crate::theme::apply(ctx, &self.options.theme);
+        crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
         self.release_notes_window(ctx);
         if self.playtest.active() {

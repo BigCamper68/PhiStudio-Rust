@@ -1,9 +1,10 @@
 # Editor sounds
 
 **Settings → Audio → Editor sounds** contains the master enable switch, volume,
-selected sound pack and **Editor Sounds Manager** button. Feedback is independent
-of music, chart hitsounds, skins, exported charts and video audio. Preferences
-apply across projects and are saved automatically.
+selected sound pack and **Editor Sounds Manager** button. New preferences start
+with editor sounds disabled. Feedback has its own controls and volume, separate
+from music, chart hitsounds and exported audio. Preferences apply across
+projects and are saved automatically.
 
 ## Sound packs
 
