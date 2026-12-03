@@ -2,8 +2,6 @@
 mod settings;
 use settings::video_settings;
 mod files;
-#[cfg(target_os = "android")]
-pub(crate) use files::clear_stale_movies;
 use files::movie_name;
 mod dialog;
 mod generation;

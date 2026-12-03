@@ -1,5 +1,6 @@
 //! Platform pickers exchange paths to bounded private snapshots, never chart
 //! JSON over JNI. ZIP decoding and chart discovery run off the rendering thread.
+pub(crate) mod cleanup;
 mod edit_time;
 mod pickers;
 mod providers;
@@ -172,6 +173,7 @@ enum WorkerResult {
     Deleted {
         trash: phistudio_core::TrashedProject,
         library: phistudio_core::ProjectLibrary,
+        cleanup_error: Option<String>,
     },
     Restored(phistudio_core::ProjectLibrary),
     Exported {
@@ -231,8 +233,9 @@ impl FileManager {
         let skins_loading = root.clone().map(|root| {
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || {
-                #[cfg(target_os = "android")]
-                crate::video_ui::clear_stale_movies(&root);
+                if let Err(error) = cleanup::workspace(&root) {
+                    eprintln!("Could not clean temporary workspace files: {error}");
+                }
                 let _ = tx.send(
                     phistudio_core::skins::list(&root.join("skins")).map_err(|e| e.to_string()),
                 );
@@ -261,6 +264,13 @@ impl FileManager {
         app.presets.flush()?;
         app.curve_templates.flush()?;
         app.clipboard_history.flush()
+    }
+
+    pub fn finish(&self, app: &mut Workbench) -> Result<(), String> {
+        app.files.last_deleted = None;
+        self.root.as_deref().map_or(Ok(()), |root| {
+            phistudio_core::clean_project_trash(root).map_err(|error| error.to_string())
+        })
     }
 }
 

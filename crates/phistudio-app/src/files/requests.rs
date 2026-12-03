@@ -341,6 +341,9 @@ impl FileManager {
                 }
                 let snapshot = matches!(request, FileRequest::SaveWorkspace)
                     .then(|| app.editor.document().clone());
+                let previous_delete = matches!(request, FileRequest::TrashProject { .. })
+                    .then(|| app.files.last_deleted.clone())
+                    .flatten();
                 let session = app.session;
                 let revision = app.editor.revision();
                 app.transport.playing = false;
@@ -379,9 +382,19 @@ impl FileManager {
                         }
                         FileRequest::TrashProject { workspace, name } => {
                             phistudio_core::trash_project(&root, &workspace, &name).map(|trash| {
+                                let cleanup_error = previous_delete.and_then(|previous| {
+                                    phistudio_core::discard_trashed_project(&root, &previous)
+                                        .err()
+                                        .map(|error| {
+                                            format!(
+                                                "Could not clean previous project deletion: {error}"
+                                            )
+                                        })
+                                });
                                 WorkerResult::Deleted {
                                     trash,
                                     library: library_after_change(&root),
+                                    cleanup_error,
                                 }
                             })
                         }

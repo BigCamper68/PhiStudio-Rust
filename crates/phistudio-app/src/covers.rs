@@ -15,6 +15,10 @@ pub(crate) struct Covers {
     frame: u64,
 }
 impl Covers {
+    pub fn forget_project(&mut self, workspace: &Path) {
+        self.entries.retain(|path, _| !path.starts_with(workspace));
+    }
+
     pub fn new() -> Self {
         let (sender, requests) = mpsc::channel::<(PathBuf, egui::Context)>();
         let (results, receiver) = mpsc::channel();

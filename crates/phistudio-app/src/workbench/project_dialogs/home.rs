@@ -447,10 +447,7 @@ impl Workbench {
                     ui.horizontal(|ui| {
                         ui.label({
                             let __i18n_arg_0 = &(trash.name);
-                            crate::i18n::format(
-                                "Moved to Trash: {0}",
-                                std::slice::from_ref(__i18n_arg_0),
-                            )
+                            crate::i18n::format("Deleted: {0}", std::slice::from_ref(__i18n_arg_0))
                         });
                         if ui
                             .add_enabled(

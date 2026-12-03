@@ -218,10 +218,6 @@ pub fn prepare_project_export_with_plugin_data_checked(
         );
     }
     let manifest = serde_yaml::to_string(&manifest).map_err(|e| invalid(e.to_string()))?;
-    #[cfg(target_os = "android")]
-    let export_cache = std::env::current_dir()?.join("export-cache");
-    #[cfg(target_os = "android")]
-    fs::create_dir_all(&export_cache)?;
     let extra = document
         .as_json()
         .get(crate::shaders::EXTRA_KEY)
@@ -250,9 +246,6 @@ pub fn prepare_project_export_with_plugin_data_checked(
     }
     let mut builder = tempfile::Builder::new();
     builder.prefix("phistudio-export-").suffix(".pez");
-    #[cfg(target_os = "android")]
-    let mut file = builder.tempfile_in(export_cache)?;
-    #[cfg(not(target_os = "android"))]
     let mut file = builder.tempfile()?;
     {
         let mut zip = ZipWriter::new(file.as_file_mut());

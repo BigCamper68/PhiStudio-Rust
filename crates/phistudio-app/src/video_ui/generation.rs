@@ -106,13 +106,6 @@ impl Workbench {
         renderer.begin_movie(plan)?;
         let mut builder = tempfile::Builder::new();
         builder.prefix("phistudio-video-");
-        #[cfg(target_os = "android")]
-        let directory = {
-            let cache = std::env::current_dir()?.join("export-cache");
-            std::fs::create_dir_all(&cache)?;
-            builder.tempdir_in(cache)?
-        };
-        #[cfg(not(target_os = "android"))]
         let directory = builder.tempdir()?;
         let name = movie_name(&self.video.name);
         let cancel = Arc::new(AtomicBool::new(false));

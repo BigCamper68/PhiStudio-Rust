@@ -12,6 +12,7 @@ use std::{
 
 unsafe extern "C" {
     fn ps_initialize(controller: *mut c_void);
+    fn ps_clean_document_cache();
     fn ps_density() -> f32;
     fn ps_set_language(
         select_all: *const c_char,
@@ -63,11 +64,18 @@ pub fn initialize() -> Result<PathBuf> {
         .unwrap_or_else(|e| e.into_inner());
     ensure!(controller != 0, "iOS view controller is not initialized");
     unsafe { ps_initialize(controller as *mut c_void) };
-    let root = PathBuf::from(std::env::var_os("HOME").context("Missing iOS application home")?)
-        .join("Documents/PhiStudio");
+    let home = PathBuf::from(std::env::var_os("HOME").context("Missing iOS application home")?);
+    let root = home.join("Documents/PhiStudio");
     std::fs::create_dir_all(&root)?;
     std::env::set_current_dir(&root)?;
     Ok(root)
+}
+
+pub fn prepare_temporary_storage(root: &Path) -> Result<()> {
+    let home = PathBuf::from(std::env::var_os("HOME").context("Missing iOS application home")?);
+    crate::files::cleanup::mobile_temporary(root, home.join("tmp/PhiStudio-runtime"))?;
+    unsafe { ps_clean_document_cache() };
+    Ok(())
 }
 
 pub fn density() -> f32 {

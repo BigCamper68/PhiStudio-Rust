@@ -139,7 +139,8 @@ pub(super) async fn run(
         format!("chart: chart.json\nmusic: {music}\n"),
     )?;
     app.replace_document(document.clone(), Some(chart), Some(root.path().to_owned()));
-    app.audio_guide.set_cache_root(Some(root.path().to_owned()));
+    app.audio_guide
+        .set_storage_root(Some(root.path().to_owned()));
     preview
         .replace_chart(
             app.editor.document(),

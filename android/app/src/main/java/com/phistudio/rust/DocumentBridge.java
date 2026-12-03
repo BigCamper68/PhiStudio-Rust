@@ -14,10 +14,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Android URI access only. Rust owns chart parsing and project workspaces. */
 final class DocumentBridge {
     private static final int REQUEST = 4101;
+    private static final AtomicBoolean CLEANED_CACHE = new AtomicBoolean();
     private final Activity activity;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private long token;
@@ -27,12 +29,24 @@ final class DocumentBridge {
     private long snapshotLimit = 256L*1024*1024;
     DocumentBridge(Activity activity, Bundle state) {
         this.activity = activity;
+        if (CLEANED_CACHE.compareAndSet(false, true)) io.execute(this::cleanSnapshots);
         if (state != null) {
             token = state.getLong("document.token");
             pending = state.getBoolean("document.pending", false);
             exportPath = state.getString("document.exportPath");
             mediaKind = state.getString("document.mediaKind");
             snapshotLimit = state.getLong("document.limit", 256L*1024*1024);
+        }
+    }
+    private void cleanSnapshots() {
+        File[] snapshots = activity.getCacheDir().listFiles((directory, name) ->
+            (name.startsWith("phistudio-import-") && name.endsWith(".package"))
+            || (name.startsWith("phistudio-media-") && name.endsWith(".media")));
+        if (snapshots == null) return;
+        for (File snapshot : snapshots) {
+            if (!snapshot.delete() && snapshot.exists()) {
+                android.util.Log.w("PhiStudio", "Could not remove a temporary document snapshot");
+            }
         }
     }
     void saveState(Bundle state) {

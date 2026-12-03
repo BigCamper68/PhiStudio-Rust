@@ -74,7 +74,7 @@ fn deleting_and_restoring_retains_saved_chart_assets_and_private_library_record(
     assert!(list_projects(root.path()).unwrap().projects.is_empty());
     assert!(last_project(root.path()).unwrap().is_none());
     assert_eq!(
-        fs::read(trash.entry.join("project/chart.json")).unwrap(),
+        fs::read(trash.entry().join("project/chart.json")).unwrap(),
         original
     );
     assert_eq!(fs::read(&source.audio).unwrap(), b"original audio contents");
@@ -102,13 +102,8 @@ fn deletion_and_undo_reject_external_paths_and_never_replace_an_existing_project
     fs::write(workspace.join("keep"), b"new content").unwrap();
     assert!(restore_project(root.path(), &trash).is_err());
     assert_eq!(fs::read(workspace.join("keep")).unwrap(), b"new content");
-    assert!(trash.entry.join("project/chart.json").is_file());
-    let forged = TrashedProject {
-        original: workspace,
-        entry: outside.path().to_owned(),
-        name: "Outside".into(),
-    };
-    assert!(restore_project(root.path(), &forged).is_err());
+    assert!(trash.entry().join("project/chart.json").is_file());
+    assert!(restore_project(outside.path(), &trash).is_err());
 }
 
 #[test]
@@ -120,4 +115,113 @@ fn a_long_display_title_does_not_make_undo_unreadable() {
     let trash = trash_project(root.path(), location.assets.as_deref().unwrap(), &title).unwrap();
     restore_project(root.path(), &trash).unwrap();
     assert_eq!(load_chart(&location.chart).unwrap().name(), title);
+}
+
+#[test]
+fn cleanup_migrates_legacy_trash_without_touching_a_live_undo_or_saved_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let make = |name| {
+        let document = ChartDocument::empty(name, 120.).unwrap();
+        let location = create_project(root.path(), &document).unwrap();
+        let workspace = location.assets.as_deref().unwrap();
+        remember_project(root.path(), location.clone()).unwrap();
+        record_project_edit_time(root.path(), workspace, "editor", 1400).unwrap();
+        let version = versions::save(
+            root.path(),
+            workspace,
+            "Initial",
+            &document,
+            &location,
+            &ProjectOptions::default(),
+        )
+        .unwrap();
+        (location, version.id)
+    };
+    let (saved, saved_version) = make("Keep");
+    let (legacy, _) = make("Old deletion");
+    let legacy_workspace = legacy.assets.unwrap();
+    let legacy_id = legacy_workspace.file_name().unwrap().to_str().unwrap();
+    let old_entry = root.path().join("Trash/deleted-legacy");
+    fs::create_dir_all(&old_entry).unwrap();
+    fs::write(
+        old_entry.join("entry.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "version":1, "folder":legacy_id, "name":"Old deletion"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::rename(&legacy_workspace, old_entry.join("project")).unwrap();
+
+    let (recent, recent_version) = make("Undo this");
+    let recent_workspace = recent.assets.unwrap();
+    let undo = trash_project(root.path(), &recent_workspace, "Undo this").unwrap();
+    clean_project_trash(root.path()).unwrap();
+    assert!(!old_entry.parent().unwrap().exists());
+    assert!(!root.path().join("versions").join(legacy_id).exists());
+    assert!(
+        !root
+            .path()
+            .join("library")
+            .join(format!("{legacy_id}.json"))
+            .exists()
+    );
+    for extension in ["json", "lock"] {
+        assert!(
+            !root
+                .path()
+                .join("activity")
+                .join(format!("{legacy_id}.{extension}"))
+                .exists()
+        );
+    }
+    assert!(!recent_workspace.exists());
+    assert!(undo.entry().join("project/chart.json").is_file());
+    let restored = restore_project(root.path(), &undo).unwrap();
+    assert_eq!(restored, recent_workspace);
+    assert!(!undo.entry().exists());
+    assert_eq!(project_edit_time(root.path(), &restored).unwrap(), 1400);
+    assert_eq!(
+        versions::load(root.path(), &restored, &recent_version)
+            .unwrap()
+            .name,
+        "Initial"
+    );
+    assert_eq!(
+        versions::load(root.path(), &saved.assets.unwrap(), &saved_version)
+            .unwrap()
+            .name,
+        "Initial"
+    );
+
+    let closed = trash_project(root.path(), &restored, "Undo this").unwrap();
+    let entry = closed.entry().to_owned();
+    drop(closed);
+    clean_project_trash(root.path()).unwrap();
+    clean_project_trash(root.path()).unwrap();
+    assert!(!entry.exists());
+    assert!(
+        !root
+            .path()
+            .join("versions")
+            .join(restored.file_name().unwrap())
+            .exists()
+    );
+    assert_eq!(list_projects(root.path()).unwrap().projects.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn cleaning_trash_never_follows_a_link_into_saved_data() {
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let payload = outside.path().join("keep");
+    fs::write(&payload, b"untouched").unwrap();
+    let location =
+        create_project(root.path(), &ChartDocument::empty("Local", 120.).unwrap()).unwrap();
+    let trash = trash_project(root.path(), location.assets.as_deref().unwrap(), "Local").unwrap();
+    std::os::unix::fs::symlink(outside.path(), trash.entry().join("project/link")).unwrap();
+    discard_trashed_project(root.path(), &trash).unwrap();
+    assert!(!trash.entry().exists());
+    assert_eq!(fs::read(&payload).unwrap(), b"untouched");
 }

@@ -34,8 +34,11 @@ impl FileManager {
             }
         }
         self.preferences.update(app);
-        self.checkpoints.update(app);
-        if let (Some(root), Some(path)) = (&self.root, &app.file)
+        if !app.files.busy {
+            self.checkpoints.update(app);
+        }
+        if !app.files.busy
+            && let (Some(root), Some(path)) = (&self.root, &app.file)
             && !app.editor.is_dirty()
         {
             let key = (
@@ -165,8 +168,13 @@ impl FileManager {
                             app.error = None;
                             app.accept_media(kind, file);
                         }
-                        Ok(WorkerResult::Deleted { trash, library }) => {
+                        Ok(WorkerResult::Deleted {
+                            trash,
+                            library,
+                            cleanup_error,
+                        }) => {
                             app.project_deleted(trash, library);
+                            app.error = cleanup_error;
                             self.recorded = None;
                         }
                         Ok(WorkerResult::Restored(library)) => {

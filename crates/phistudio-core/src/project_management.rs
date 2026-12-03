@@ -1,10 +1,13 @@
-//! Private project creation and reversible removal. External media stay unchanged.
+//! Private project creation and reversible removal.
+mod trash;
 use crate::{ChartDocument, ChartError, ProjectLocation, save_chart};
-use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
+};
+pub use trash::{
+    TrashedProject, clean_project_trash, discard_trashed_project, restore_project, trash_project,
 };
 const MIB: u64 = 1024 * 1024;
 fn invalid(message: impl Into<String>) -> ChartError {
@@ -86,88 +89,4 @@ pub fn create_project_with_media(
         chart: workspace.join("chart.json"),
         assets: Some(workspace),
     })
-}
-#[derive(Clone, Debug)]
-pub struct TrashedProject {
-    pub original: PathBuf,
-    pub entry: PathBuf,
-    pub name: String,
-}
-#[derive(Serialize, Deserialize)]
-struct TrashRecord {
-    version: u32,
-    folder: String,
-    name: String,
-}
-pub fn trash_project(
-    root: &Path,
-    workspace: &Path,
-    name: &str,
-) -> Result<TrashedProject, ChartError> {
-    let original = crate::library::checked_workspace(root, workspace)?;
-    let slot = tempfile::Builder::new()
-        .prefix("deleted-")
-        .tempdir_in(directory(root, "trash")?)?;
-    let record = TrashRecord {
-        version: 1,
-        folder: original
-            .file_name()
-            .unwrap()
-            .to_str()
-            .ok_or_else(|| invalid("Invalid project folder"))?
-            .into(),
-        name: name.chars().take(512).collect(),
-    };
-    crate::storage::write_json(&slot.path().join("entry.json"), &record)?;
-    fs::rename(&original, slot.path().join("project"))?;
-    let entry = slot.keep();
-    // A library record is relative to its project; retaining it permits Undo.
-    // The last-session pointer must not refer to a removed workspace.
-    let last = root.join("last-project.json");
-    if let Ok(file) = File::open(&last)
-        && let Ok(location) = crate::json_io::read::<ProjectLocation>(file.take(64 * 1024))
-        && location.chart.starts_with(&original)
-    {
-        let _ = fs::remove_file(last);
-    }
-    Ok(TrashedProject {
-        original,
-        entry,
-        name: name.into(),
-    })
-}
-pub fn restore_project(root: &Path, trash: &TrashedProject) -> Result<PathBuf, ChartError> {
-    let trash_root = directory(root, "trash")?;
-    let entry = trash.entry.canonicalize()?;
-    if entry.parent() != Some(trash_root.as_path()) || !entry.is_dir() {
-        return Err(invalid("Project is outside the private trash"));
-    }
-    let record_path = entry.join("entry.json");
-    let meta = fs::symlink_metadata(&record_path)?;
-    if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > 16 * 1024 {
-        return Err(invalid("Invalid trash record"));
-    }
-    let record: TrashRecord = crate::json_io::read(File::open(&record_path)?)?;
-    let folder = Path::new(&record.folder);
-    if record.version != 1
-        || folder.components().count() != 1
-        || !matches!(folder.components().next(), Some(Component::Normal(_)))
-    {
-        return Err(invalid("Invalid trash project path"));
-    }
-    let source = entry.join("project");
-    let meta = fs::symlink_metadata(&source)?;
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Err(invalid("Invalid trashed project"));
-    }
-    let workspace = crate::library::projects_root(root)?.join(folder);
-    match fs::symlink_metadata(&workspace) {
-        Ok(_) => return Err(invalid("A project already occupies the original folder")),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e.into()),
-    }
-    fs::rename(source, &workspace)?;
-    let _ = fs::remove_file(record_path);
-    let _ = fs::remove_dir(entry);
-    Ok(workspace)
 }

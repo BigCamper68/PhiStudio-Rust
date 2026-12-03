@@ -73,6 +73,17 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         std::fs::create_dir_all(&root)?;
         *root = root.canonicalize()?;
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    if let Some(root) = storage_root.clone() {
+        tokio::task::spawn_blocking(move || -> Result<()> {
+            #[cfg(target_os = "android")]
+            files::cleanup::mobile_temporary(&root, root.join(".tmp"))?;
+            #[cfg(target_os = "ios")]
+            ios::prepare_temporary_storage(&root)?;
+            Ok(())
+        })
+        .await??;
+    }
     let document = match &options.chart {
         Some(path) if storage_root.is_none() => load_chart(path)?,
         _ if options.chart.is_none()
@@ -178,7 +189,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     let mut gui = gui::Gui::new();
     let mut interface_sounds = crate::editor_sounds::Engine::new(preview.create_interface_audio()?);
     app.start_plugins(storage_root.clone());
-    app.audio_guide.set_cache_root(storage_root.clone());
+    app.audio_guide.set_storage_root(storage_root.clone());
     app.updates.set_cache_root(storage_root.clone());
     let mut files = files::FileManager::new(storage_root);
     app.preview.texture = Some(egui::TextureId::User(preview.texture_id()));
@@ -517,5 +528,8 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         .checkpoint(&app, app.close_confirmed)
         .map_err(anyhow::Error::msg)?;
     app.plugins.shutdown().map_err(anyhow::Error::msg)?;
+    if let Err(error) = files.finish(&mut app) {
+        eprintln!("Could not clean project trash: {error}");
+    }
     Ok(())
 }

@@ -26,7 +26,7 @@ pub fn import_project_checked(
     check()?;
     fs::create_dir_all(projects)?;
     let staged = tempfile::Builder::new()
-        .prefix("project-")
+        .prefix(".importing-")
         .tempdir_in(projects)?;
     let payload = staged.path().join("source");
     fs::create_dir_all(&payload)?;
@@ -109,7 +109,20 @@ pub fn import_project_checked(
     // Validate before publishing, including the persisted description paths.
     described_project(staged.path(), &description)?;
     check()?;
-    let workspace = staged.keep();
+    let suffix = staged
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(".importing-"))
+        .ok_or_else(|| invalid("Invalid import staging path"))?;
+    let workspace = projects.join(format!("project-import-{suffix}"));
+    match fs::symlink_metadata(&workspace) {
+        Ok(_) => return Err(invalid("Import destination already exists")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    fs::rename(staged.path(), &workspace)?;
+    let _ = staged.keep();
     described_project(&workspace, &description)
 }
 

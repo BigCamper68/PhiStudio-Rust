@@ -223,7 +223,7 @@ fn deleting_an_active_project_clears_recovery_and_returns_to_projects() {
         .recv_timeout(std::time::Duration::from_secs(3))
         .unwrap()
         .unwrap();
-    let WorkerResult::Deleted { trash, library } = result else {
+    let WorkerResult::Deleted { trash, library, .. } = result else {
         panic!("Expected deletion");
     };
     app.project_deleted(trash, library);
@@ -265,11 +265,65 @@ fn deleting_another_project_keeps_current_edits_and_recovery() {
         .recv_timeout(std::time::Duration::from_secs(3))
         .unwrap()
         .unwrap();
-    let WorkerResult::Deleted { trash, library } = result else {
+    let WorkerResult::Deleted { trash, library, .. } = result else {
         panic!("Expected deletion");
     };
     app.project_deleted(trash, library);
     assert!(app.editor.is_dirty());
     assert_eq!(app.editor.document().note_count(), 1);
     assert_eq!(std::fs::read(recovery).unwrap(), before);
+}
+
+#[test]
+fn project_deletions_replace_the_undo_slot_only_after_success_and_purge_on_exit() {
+    let root = tempfile::tempdir().unwrap();
+    let document = phistudio_core::ChartDocument::empty("Project", 120.).unwrap();
+    let first = phistudio_core::create_project(root.path(), &document)
+        .unwrap()
+        .assets
+        .unwrap();
+    let second = phistudio_core::create_project(root.path(), &document)
+        .unwrap()
+        .assets
+        .unwrap();
+    let mut app = Workbench::new(document, None);
+    let mut files = FileManager::new(Some(root.path().to_owned()));
+    let delete = |path: &std::path::Path| FileRequest::TrashProject {
+        workspace: path.to_owned(),
+        name: "Project".to_owned(),
+    };
+    let run = |files: &mut FileManager, app: &mut Workbench, request| {
+        files.request(app, request);
+        let result = files
+            .worker
+            .take()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .unwrap();
+        let (sender, receiver) = mpsc::channel();
+        assert!(sender.send(result).is_ok());
+        files.worker = Some(receiver);
+        files.update(app);
+    };
+
+    run(&mut files, &mut app, delete(&first));
+    let first_slot = app.files.last_deleted.as_ref().unwrap().entry().to_owned();
+    assert!(first_slot.join("project/chart.json").is_file());
+    run(&mut files, &mut app, delete(&root.path().join("missing")));
+    assert!(app.error.is_some() && first_slot.exists());
+    assert_eq!(app.files.last_deleted.as_ref().unwrap().entry(), first_slot);
+
+    run(&mut files, &mut app, delete(&second));
+    assert!(!first_slot.exists());
+    let undo = app.files.last_deleted.as_ref().unwrap().clone();
+    assert!(undo.entry().join("project/chart.json").is_file());
+    run(&mut files, &mut app, FileRequest::UndoDelete(undo));
+    assert!(app.files.last_deleted.is_none());
+    assert!(!first.exists() && second.join("chart.json").is_file());
+
+    run(&mut files, &mut app, delete(&second));
+    let last_slot = app.files.last_deleted.as_ref().unwrap().entry().to_owned();
+    files.finish(&mut app).unwrap();
+    assert!(app.files.last_deleted.is_none());
+    assert!(!last_slot.exists());
 }

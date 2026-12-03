@@ -122,11 +122,15 @@ impl Workbench {
             );
         }
         self.files.delete_project = None;
+        self.audio_guide.discard_cache();
+        if let Some(covers) = &mut self.project_covers {
+            covers.forget_project(&trash.original);
+        }
         self.files.last_deleted = Some(trash);
         self.library = Some(library);
         self.show_projects = true;
         self.error = None;
-        self.status = "Project moved to Trash".into();
+        self.status = "Project deleted".into();
     }
     pub fn open_projects(&mut self) {
         if !self.flush_shader_draft() {

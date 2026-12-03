@@ -86,7 +86,8 @@ pub use project_assets::{
     write_generated_hitsound,
 };
 pub use project_management::{
-    NewProjectMedia, TrashedProject, create_project_with_media, restore_project, trash_project,
+    NewProjectMedia, TrashedProject, clean_project_trash, create_project_with_media,
+    discard_trashed_project, restore_project, trash_project,
 };
 pub use project_options::ProjectOptions;
 pub use recovery::{RecoverySnapshot, clear_recovery, load_recovery, save_recovery};

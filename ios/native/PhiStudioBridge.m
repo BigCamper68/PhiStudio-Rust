@@ -95,6 +95,21 @@ void ps_set_language(const char *selectAll, const char *copy, const char *paste,
 @end
 static PSServices *services;
 
+static NSURL *documentCache(NSString *name) {
+    return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name] isDirectory:YES];
+}
+
+void ps_clean_document_cache(void) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSString *name in @[@"PhiStudio-imports", @"PhiStudio-exports"]) {
+        NSURL *directory = documentCache(name);
+        NSError *error = nil;
+        if ([fm fileExistsAtPath:directory.path] && ![fm removeItemAtURL:directory error:&error]) {
+            NSLog(@"Could not clean PhiStudio document cache: %@", error.localizedDescription);
+        }
+    }
+}
+
 void ps_initialize(void *pointer) {
     controller = (__bridge UIViewController *)pointer;
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
@@ -169,7 +184,7 @@ static void documentResult(PSDocumentDelegate *delegate, NSString *path, NSStrin
 // on Android. No provider URL is retained by projects, drafts or resource skins.
 static NSString *copySnapshot(NSURL *source, uint64_t limit, NSError **error) {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSURL *directory = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"PhiStudio-imports"] isDirectory:YES];
+    NSURL *directory = documentCache(@"PhiStudio-imports");
     if (![fm createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:error]) return nil;
     NSString *filename = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:source.pathExtension];
     NSURL *target = [directory URLByAppendingPathComponent:filename];
@@ -278,7 +293,7 @@ void ps_export_document(const char *pathValue, const char *nameValue, uint64_t t
     PSDocumentDelegate *delegate = [PSDocumentDelegate new];
     delegate.token = token;
     delegate.exporting = YES;
-    delegate.exportDirectory = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
+    delegate.exportDirectory = [documentCache(@"PhiStudio-exports") URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     document = delegate;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *error = nil;

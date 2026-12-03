@@ -50,9 +50,18 @@ pub(crate) struct Guide {
     cached: bool,
     full_data: bool,
     want_attacks: bool,
-    cache_root: Option<PathBuf>,
+    cache_root: Option<Arc<tempfile::TempDir>>,
     stems: separation::Separation,
 }
+
+fn temporary_cache() -> Option<Arc<tempfile::TempDir>> {
+    tempfile::Builder::new()
+        .prefix("phistudio-audio-")
+        .tempdir()
+        .ok()
+        .map(Arc::new)
+}
+
 impl Guide {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn probe_report(&self) -> serde_json::Value {
@@ -83,12 +92,19 @@ impl Guide {
         self.requested_selection = None;
         self.status = Status::NoMusic;
     }
-    pub fn set_cache_root(&mut self, root: Option<PathBuf>) {
-        let model_root = root.clone();
+    pub fn set_storage_root(&mut self, root: Option<PathBuf>) {
+        self.cache_root = root.as_ref().and_then(|_| temporary_cache());
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        let model_root = model_root.or_else(|| crate::runtime::desktop_workspace().ok());
-        self.stems.set_root(model_root);
-        self.cache_root = root;
+        let root = root.or_else(|| crate::runtime::desktop_workspace().ok());
+        self.stems.set_root(root);
+    }
+
+    pub(crate) fn discard_cache(&mut self) {
+        if let Some(previous) = self.cache_root.take() {
+            self.cache_root = temporary_cache();
+            // A running analyzer owns its directory until its current job ends.
+            std::thread::spawn(move || drop(previous));
+        }
     }
 
     pub fn update_preview(

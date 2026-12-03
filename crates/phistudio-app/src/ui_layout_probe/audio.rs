@@ -115,7 +115,8 @@ pub(super) async fn run(
         Some(chart.clone()),
         Some(root.path().to_owned()),
     );
-    app.audio_guide.set_cache_root(Some(root.path().to_owned()));
+    app.audio_guide
+        .set_storage_root(Some(root.path().to_owned()));
     preview
         .replace_chart(
             app.editor.document(),

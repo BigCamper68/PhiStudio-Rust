@@ -182,12 +182,10 @@ pub fn export_bundle(repo: &Repository) -> Result<crate::ProjectExport, ChartErr
     if bytes.len() > 32 * 1024 * 1024 || hashes.len() > 32768 {
         return Err(invalid("Repository bundle exceeds the metadata limit"));
     }
-    let cache = repo.root.join("export-cache");
-    fs::create_dir_all(&cache)?;
     let mut file = tempfile::Builder::new()
         .prefix("phistudio-history-")
         .suffix(".zip")
-        .tempfile_in(cache)?;
+        .tempfile()?;
     {
         let mut zip = ZipWriter::new(file.as_file_mut());
         let options =

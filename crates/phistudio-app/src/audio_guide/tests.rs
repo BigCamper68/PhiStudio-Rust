@@ -212,14 +212,22 @@ fn replacing_a_document_preserves_the_worker_cache_and_clears_old_project_guides
         phistudio_core::ChartDocument::empty("First", 120.).unwrap(),
         None,
     );
-    app.audio_guide.set_cache_root(Some(root.path().to_owned()));
+    app.audio_guide
+        .set_storage_root(Some(root.path().to_owned()));
+    let cache = app
+        .audio_guide
+        .cache_root
+        .as_ref()
+        .unwrap()
+        .path()
+        .to_owned();
     app.audio_guide.result = Some(fixture());
     app.replace_document(
         phistudio_core::ChartDocument::empty("Second", 140.).unwrap(),
         None,
         None,
     );
-    assert_eq!(app.audio_guide.cache_root.as_deref(), Some(root.path()));
+    assert_eq!(app.audio_guide.cache_root.as_ref().unwrap().path(), cache);
     assert!(app.audio_guide.result.is_none() && app.audio_guide.markers.is_empty());
 }
 

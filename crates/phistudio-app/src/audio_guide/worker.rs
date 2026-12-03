@@ -1,11 +1,8 @@
 use phistudio_audio::{Analysis, Control, Error, Onset, Selection, StereoSource, Waveform, cache};
 use phistudio_prpr::ResourceAudioClip;
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc,
-        mpsc::{self, Receiver, Sender},
-    },
+use std::sync::{
+    Arc,
+    mpsc::{self, Receiver, Sender},
 };
 #[derive(Clone)]
 pub(super) struct Source(pub ResourceAudioClip);
@@ -27,7 +24,7 @@ pub(super) enum Command {
         source: Source,
         control: Control,
         selection: Selection,
-        cache: Option<PathBuf>,
+        cache: Option<Arc<tempfile::TempDir>>,
         want_attacks: bool,
     },
     Select {
@@ -94,10 +91,10 @@ impl Worker {
                                 } else {
                                     None
                                 };
-                                let stored = cache
-                                    .as_ref()
-                                    .zip(key.as_ref())
-                                    .and_then(|(root, key)| cache::load(root, key, &control));
+                                let stored =
+                                    cache.as_ref().zip(key.as_ref()).and_then(|(root, key)| {
+                                        cache::load(root.path(), key, &control)
+                                    });
                                 let cached = stored.is_some();
                                 let full_data = cached || want_attacks;
                                 let data = if let Some(data) = stored {
@@ -115,7 +112,7 @@ impl Worker {
                                             let _ = events.send(Message::Wave { epoch, waveform });
                                         })?;
                                     if let Some((root, key)) = cache.as_ref().zip(key.as_ref()) {
-                                        let _ = cache::store(root, key, &data, &control);
+                                        let _ = cache::store(root.path(), key, &data, &control);
                                     }
                                     data
                                 };
