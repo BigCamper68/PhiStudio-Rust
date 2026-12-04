@@ -227,7 +227,7 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
 
 struct BeatLabel {
     beat: i64,
-    segments: [Option<[Pos2; 2]>; 2],
+    segments: [[Pos2; 2]; 2],
 }
 
 fn beat_lines(
@@ -270,18 +270,21 @@ fn beat_lines(
         .take_while(|&beat| beat <= last)
     {
         let y = beat_y(beat as f64);
-        let segments = [Some(points(-y)), (y >= 0.01).then(|| points(y))];
-        if y - previous >= 1.5 {
-            for segment in segments.into_iter().flatten() {
-                line(painter, plane, segment, true);
-            }
-            previous = y;
+        if y - previous < 1.5 {
+            continue;
         }
+        previous = y;
+        let upper = points(-y);
+        line(painter, plane, upper, true);
+        if y < 0.01 {
+            continue;
+        }
+        let lower = points(y);
+        line(painter, plane, lower, true);
         if app.options.beat_labels {
             labels.push(BeatLabel {
                 beat,
-                segments: segments
-                    .map(|segment| segment.map(|points| points.map(|p| plane.screen(p)))),
+                segments: [upper, lower].map(|segment| segment.map(|p| plane.screen(p))),
             });
         }
     }
@@ -293,10 +296,8 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
     let clip = painter.clip_rect();
     let mut occupied = Vec::<Rect>::new();
     for label in labels {
-        let anchors = label
-            .segments
-            .map(|segment| segment.and_then(|segment| visible_start(segment, clip)));
-        if anchors.iter().all(Option::is_none) {
+        let segments = label.segments.map(|segment| visible_segment(segment, clip));
+        if segments.iter().all(Option::is_none) {
             continue;
         }
         let galley = painter.layout_no_wrap(
@@ -308,37 +309,53 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
         if size.x > clip.width() || size.y > clip.height() {
             continue;
         }
-        let mut positions = anchors.map(|anchor| {
-            anchor.map(|point| {
-                pos2(
-                    point.x.clamp(clip.left(), clip.right() - size.x),
-                    (point.y - size.y / 2.).clamp(clip.top(), clip.bottom() - size.y),
-                )
-            })
-        });
-        let bounds = |pos| Rect::from_min_size(pos, size).expand(2.);
-        if let [Some(above), Some(below)] = positions
-            && bounds(above).intersects(bounds(below))
+        let boxes =
+            segments.map(|segment| segment.map(|segment| beat_label_rect(segment, clip, size)));
+        if let [Some(above), Some(below)] = boxes
+            && above.intersect(clip).intersects(below.intersect(clip))
         {
-            // Share a label when both sides meet at the judgment line.
-            positions = [Some(above + (below - above) * 0.5), None];
+            continue;
         }
         // Thin out a whole beat together so one side cannot disappear first
         // because its label is crowded while the other one is still visible.
-        if positions
+        let padded = |rect: Rect| rect.expand(2.).intersect(clip);
+        if boxes
             .into_iter()
             .flatten()
-            .map(bounds)
+            .map(padded)
             .any(|rect| occupied.iter().any(|other| other.intersects(rect)))
         {
             continue;
         }
-        for pos in positions.into_iter().flatten() {
-            occupied.push(bounds(pos));
-            painter.rect_filled(bounds(pos).shrink(1.), 2., Color32::from_black_alpha(160));
-            painter.galley(pos, galley.clone());
+        for rect in boxes.into_iter().flatten() {
+            occupied.push(padded(rect));
+            painter.rect_filled(rect.expand(1.), 2., Color32::from_black_alpha(160));
+            painter.galley(rect.min, galley.clone());
         }
     }
+}
+
+fn beat_label_rect([start, end]: [Pos2; 2], clip: Rect, size: Vec2) -> Rect {
+    let delta = end - start;
+    let direction = delta.normalized();
+    let inset = clip.shrink2(size * 0.5);
+    let clearance = |point: f32, component: f32, min: f32, max: f32| {
+        if component > 1e-5 {
+            (min - point) / component
+        } else if component < -1e-5 {
+            (max - point) / component
+        } else {
+            0.
+        }
+    };
+    // Move the text along its stroke to make room. At a corner, let the
+    // viewport crop the text instead of sliding it away from the stroke.
+    let offset = 0_f32
+        .max(clearance(start.x, direction.x, inset.left(), inset.right()))
+        .max(clearance(start.y, direction.y, inset.top(), inset.bottom()))
+        .min(delta.length() * 0.5)
+        .min(size.x.max(size.y) * 2.);
+    Rect::from_center_size(start + direction * offset, size)
 }
 
 fn styled_note(
@@ -436,7 +453,7 @@ fn line(painter: &Painter, plane: Plane, points: [Pos2; 2], major: bool) {
     );
 }
 
-fn visible_start([start, end]: [Pos2; 2], clip: Rect) -> Option<Pos2> {
+fn visible_segment([start, end]: [Pos2; 2], clip: Rect) -> Option<[Pos2; 2]> {
     let delta = end - start;
     let mut first = 0_f32;
     let mut last = 1_f32;
@@ -455,5 +472,5 @@ fn visible_start([start, end]: [Pos2; 2], clip: Rect) -> Option<Pos2> {
             last = last.min(a.max(b));
         }
     }
-    (first <= last).then(|| start + delta * first)
+    (first <= last).then(|| [start + delta * first, start + delta * last])
 }
