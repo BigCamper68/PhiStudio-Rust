@@ -340,23 +340,24 @@ impl Default for NumericDragOptions {
     fn default() -> Self {
         Self {
             enabled: true,
-            sensitivity: 1.,
-            snap: false,
-            step: 5.,
+            sensitivity: 0.5,
+            snap: true,
+            step: 0.1,
         }
     }
 }
 impl NumericDragOptions {
     pub fn normalized(mut self) -> Self {
+        let defaults = Self::default();
         self.sensitivity = if self.sensitivity.is_finite() {
             self.sensitivity.clamp(0.01, 100.)
         } else {
-            1.
+            defaults.sensitivity
         };
         self.step = if self.step.is_finite() && self.step > 0. {
             self.step.clamp(0.000001, 1e9)
         } else {
-            5.
+            defaults.step
         };
         self
     }

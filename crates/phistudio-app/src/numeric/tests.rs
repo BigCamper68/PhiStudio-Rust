@@ -126,7 +126,7 @@ fn drag(
 fn horizontal_drags_honor_disable_sensitivity_and_retain_exact_typed_formulas() {
     let defaults = phistudio_core::NumericDragOptions::default();
     let ordinary = drag(0., vec2(100., 0.), defaults, 10);
-    assert!((ordinary - 20.).abs() < 1e-8, "{ordinary}");
+    assert!((ordinary - 10.).abs() < 1e-8, "{ordinary}");
     assert_eq!(drag(12., vec2(0., -100.), defaults, 10), 12.);
     assert_eq!(
         drag(
@@ -145,7 +145,7 @@ fn horizontal_drags_honor_disable_sensitivity_and_retain_exact_typed_formulas() 
             0.,
             vec2(100., 0.),
             phistudio_core::NumericDragOptions {
-                sensitivity: 2.,
+                sensitivity: 2. * defaults.sensitivity,
                 ..defaults
             },
             10
@@ -170,6 +170,8 @@ fn horizontal_drags_honor_disable_sensitivity_and_retain_exact_typed_formulas() 
 fn snapped_drags_accumulate_substeps_and_work_on_negative_and_fractional_values() {
     let options = phistudio_core::NumericDragOptions {
         snap: true,
+        sensitivity: 1.,
+        step: 5.,
         ..Default::default()
     };
     assert_eq!(drag(0., vec2(100., 0.), options, 100), 20.);

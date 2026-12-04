@@ -158,7 +158,28 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
                 );
             }
         }
-        click(&mut app, &ctx, size, text_position(&out, "color"));
+        let grid = crate::grid_input::geometry(app.timeline.area, &app);
+        let header = pos2(
+            grid.event_rect.center().x,
+            app.timeline.area.top() - crate::timeline::NAVIGATION_HEIGHT / 2.,
+        );
+        if crate::scroll::at(&ctx, header).is_some() {
+            let mut router = crate::touch::TouchRouter::default();
+            for (phase, offset, time) in [
+                (egui::TouchPhase::Start, 0., 1.),
+                (egui::TouchPhase::Move, -160., 1.1),
+                (egui::TouchPhase::End, -160., 1.2),
+            ] {
+                let (events, canceled) =
+                    router.event_with_context(&ctx, phase, 1, header + vec2(offset, 0.), time);
+                assert!(!canceled);
+                frame(&mut app, &ctx, size, events);
+            }
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        let parameter = text_position(&out, "color");
+        assert!(parameter.y < app.timeline.area.top());
+        click(&mut app, &ctx, size, parameter);
         let out = frame(&mut app, &ctx, size, vec![]);
         let radius = out
             .shapes

@@ -1,6 +1,59 @@
 use super::*;
 
 #[test]
+fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
+    for size in [vec2(873., 393.), vec2(1194., 834.)] {
+        let mut app = app();
+        app.add_shader();
+        for index in 0..8 {
+            app.shaders.draft.as_mut().unwrap().raw["vars"][format!("uniform{index}")] = json!(1.);
+        }
+        assert!(app.flush_shader_draft());
+        app.refresh_shaders();
+        let ctx = egui::Context::default();
+        ctx.set_style(crate::theme::style());
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        let shader_grid = crate::grid_input::geometry(app.timeline.area, &app);
+        assert!(surface::max_offset(&app, shader_grid.events()) > 0.);
+        let preset = text_position(&out, "New: chromatic");
+        let next = text_position(&out, ">");
+        assert!((preset.y - next.y).abs() < 1.);
+        assert!(preset.x > next.x && preset.x < shader_grid.rect.right());
+        click(&mut app, &ctx, size, preset);
+        let out_menu = frame(&mut app, &ctx, size, vec![]);
+        let grayscale = text_position(&out_menu, "grayscale");
+        click(&mut app, &ctx, size, grayscale);
+        assert_eq!(PRESETS[app.shaders.preset], "grayscale");
+
+        let lane_format = |out: &egui::FullOutput| {
+            out.shapes
+                .iter()
+                .find_map(|s| match &s.1 {
+                    egui::Shape::Text(t) if t.galley.job.text == "X 1" => {
+                        Some(t.galley.job.sections[0].format.clone())
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let shader_format = lane_format(&out);
+        app.advanced.right_mode = RightMode::NoiseFields;
+        let noise = frame(&mut app, &ctx, size, vec![]);
+        let noise_format = lane_format(&noise);
+        assert_eq!(shader_format.font_id, noise_format.font_id);
+        assert_eq!(shader_format.color, noise_format.color);
+
+        app.advanced.right_mode = RightMode::Events;
+        frame(&mut app, &ctx, size, vec![]);
+        let events_grid = crate::grid_input::geometry(app.timeline.area, &app);
+        assert_eq!(shader_grid.rect.top(), events_grid.rect.top());
+    }
+}
+
+#[test]
 fn shader_column_guides_border_the_effect_and_parameter_lanes() {
     let mut app = app();
     app.add_shader();

@@ -7,7 +7,6 @@ pub(crate) fn show(
     ui: &mut egui::Ui,
     canceled: bool,
     resizing: bool,
-    header_height: f32,
     header: fn(&mut Workbench, &mut egui::Ui, grid_input::Grid, Rect),
     paint: fn(&Workbench, &egui::Painter, grid_input::Grid),
 ) {
@@ -16,7 +15,7 @@ pub(crate) fn show(
         return;
     }
     let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
-    let area = Rect::from_min_max(frame.min + vec2(0., header_height), frame.max);
+    let area = Rect::from_min_max(frame.min + vec2(0., NAVIGATION_HEIGHT), frame.max);
     gradient::paint(ui.painter(), frame, &app.options.theme_gradient);
     let initial = grid_input::geometry(area, app);
     let splitter = Rect::from_min_max(

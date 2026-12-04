@@ -102,7 +102,6 @@ fn invalid_values_are_bounded_and_unknown_versions_are_left_untouched() {
 #[test]
 fn notes_seek_limit_defaults_off_for_legacy_preferences_and_survives_saving() {
     let legacy: EditorOptions = serde_json::from_str("{\"snap_time\":false}").unwrap();
-    assert_eq!(legacy.numeric_drag, NumericDragOptions::default());
     assert_eq!(legacy.combo_label, ComboLabel::Autoplay);
     assert!(!legacy.seek_notes_only);
     assert!(!legacy.audio_guide.waveform && !legacy.audio_guide.attacks);
@@ -116,6 +115,28 @@ fn notes_seek_limit_defaults_off_for_legacy_preferences_and_survives_saving() {
             .unwrap()
             .options
             .seek_notes_only
+    );
+}
+
+#[test]
+fn numeric_swipe_defaults_apply_when_preferences_are_missing() {
+    let expected = NumericDragOptions {
+        enabled: true,
+        sensitivity: 0.5,
+        snap: true,
+        step: 0.1,
+    };
+    assert_eq!(EditorOptions::default().numeric_drag, expected);
+    let legacy: EditorOptions = serde_json::from_str("{\"snap_time\":false}").unwrap();
+    assert_eq!(legacy.numeric_drag, expected);
+    assert_eq!(
+        NumericDragOptions {
+            sensitivity: f64::NAN,
+            step: 0.,
+            ..expected
+        }
+        .normalized(),
+        expected
     );
 }
 

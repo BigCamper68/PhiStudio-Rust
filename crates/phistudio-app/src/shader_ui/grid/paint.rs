@@ -14,7 +14,7 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
         if keys {
             for (index, parameter) in app.shaders.parameters.iter().enumerate() {
                 let col = layout::column(app, surface, true, index as f64);
-                heading(painter, surface, col, &parameter.name, index == 0);
+                heading(painter, surface, col, &parameter.name, index == 0, true);
             }
             for parameter in &app.shaders.parameters {
                 paint_rows(app, &p, surface, Some(&parameter.name));
@@ -41,7 +41,14 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
             for n in 0..count {
                 let i = first + n as f64;
                 let col = layout::column(app, surface, false, i);
-                heading(painter, surface, col, &format!("X {:.0}", i + 1.), n == 0);
+                heading(
+                    painter,
+                    surface,
+                    col,
+                    &format!("X {:.0}", i + 1.),
+                    n == 0,
+                    false,
+                );
             }
             paint_rows(app, &p, surface, None);
             if let Some(error) = &app.shaders.error {
@@ -56,7 +63,7 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
         }
     }
 }
-fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool) {
+fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool, keys: bool) {
     let q = p.with_clip_rect(grid.rect.intersect(p.clip_rect()));
     if first {
         q.line_segment(
@@ -72,11 +79,11 @@ fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool) {
     let clip = Rect::from_min_max(pos2(grid.rect.left(), header.top()), grid.rect.right_top());
     p.with_clip_rect(header.intersect(clip).intersect(p.clip_rect()))
         .text(
-            pos2(col.center().x, col.top() - 10.),
+            pos2(col.center().x, col.top() - 11.),
             Align2::CENTER_CENTER,
             label,
-            FontId::proportional(11.),
-            accent(),
+            FontId::proportional(if keys { 11. } else { 10. }),
+            if keys { accent() } else { muted() },
         );
 }
 fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>) {

@@ -3,6 +3,18 @@
 mod parameters;
 mod tempo;
 use super::*;
+use crate::grid_input::Grid;
+
+fn combo_label(ui: &egui::Ui, label: String, width: f32) -> egui::WidgetText {
+    let spacing = ui.spacing();
+    let text_width =
+        width - 2. * spacing.button_padding.x - spacing.icon_spacing - spacing.icon_width;
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let mut job =
+        egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), text_width.max(0.));
+    job.wrap.max_rows = 1;
+    ui.fonts(|fonts| fonts.layout_job(job)).into()
+}
 
 impl Workbench {
     pub(crate) fn grid_beat(&self) -> f64 {
@@ -144,8 +156,6 @@ impl Workbench {
                 self.shaders.offsets[0] = x - 1.;
                 self.timeline.cancel_gesture();
             }
-        });
-        crate::timeline::navigation_row(ui, "shader-preset-navigation", |ui| {
             egui::ComboBox::from_id_source("shader-placement-preset")
                 .width(110.)
                 .selected_text(crate::i18n::format(
@@ -190,8 +200,11 @@ impl Workbench {
             self.shader_navigate(page, None);
         }
     }
-    pub(crate) fn shader_navigation(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn shader_navigation(&mut self, ui: &mut egui::Ui, grid: Grid) {
         self.refresh_shaders();
+        let parameters_grid = grid.events();
+        let max_offset = layout::max_offset(self, parameters_grid);
+        self.shaders.offsets[1] = self.shaders.offsets[1].clamp(0., max_offset);
         ui.set_enabled(!self.modal_open());
         ui.spacing_mut().interact_size.y = 24.;
         ui.spacing_mut().button_padding.y = 3.;
@@ -210,15 +223,17 @@ impl Workbench {
                         .map(|e| format!("#{} · {}", i + 1, e.shader))
                 })
                 .unwrap_or_else(|| crate::i18n::tr("Select effect"));
-            let font = egui::TextStyle::Button.resolve(ui.style());
-            let mut job =
-                egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), 74.);
-            job.wrap.max_rows = 1;
-            let label = ui.fonts(|fonts| fonts.layout_job(job));
+            let parameter_width = 80.;
+            let effect_width = if self.shaders.parameters.is_empty() {
+                104.
+            } else {
+                (ui.available_width() - parameter_width - ui.spacing().item_spacing.x)
+                    .clamp(56., 104.)
+            };
             let mut jump = false;
             egui::ComboBox::from_id_source("shader-effect-list")
-                .width(104.)
-                .selected_text(label)
+                .width(effect_width)
+                .selected_text(combo_label(ui, label, effect_width))
                 .touch_show_ui(ui, |ui| {
                     for (i, effect) in self.shaders.effects.iter().enumerate() {
                         jump |= ui
@@ -237,10 +252,8 @@ impl Workbench {
                     }
                 });
             if jump && let Some(index) = selected {
-                self.jump_shader(index, crate::grid_input::geometry(self.timeline.area, self));
+                self.jump_shader(index, grid);
             }
-        });
-        crate::timeline::navigation_row(ui, "shader-parameter-navigation", |ui| {
             if !self.shaders.parameters.is_empty() {
                 let mut name = self
                     .shaders
@@ -249,9 +262,25 @@ impl Workbench {
                     .unwrap_or_else(|| self.shaders.parameters[0].name.clone());
                 let mut chosen = false;
                 egui::ComboBox::from_id_source("shader-parameter-choice")
-                    .width(88.)
-                    .selected_text(&name)
+                    .width(parameter_width)
+                    .selected_text(combo_label(ui, name.clone(), parameter_width))
                     .touch_show_ui(ui, |ui| {
+                        if max_offset > 0. {
+                            ui.spacing_mut().slider_width = parameter_width;
+                            if ui
+                                .add(
+                                    egui::Slider::new(
+                                        &mut self.shaders.offsets[1],
+                                        0. ..=max_offset,
+                                    )
+                                    .show_value(false),
+                                )
+                                .changed()
+                            {
+                                self.timeline.cancel_gesture();
+                            }
+                            ui.separator();
+                        }
                         for parameter in &self.shaders.parameters {
                             chosen |= ui
                                 .selectable_value(
@@ -269,13 +298,14 @@ impl Workbench {
                         ShaderPage::Parameters
                     };
                     self.shader_navigate(page, Some(name.clone()));
-                    let grid = crate::grid_input::geometry(self.timeline.area, self).events();
                     if let Some(index) = self.shaders.parameters.iter().position(|p| p.name == name)
                     {
-                        let visible =
-                            f64::from(grid.rect.width() / layout::width(self, grid, true));
+                        let visible = f64::from(
+                            parameters_grid.rect.width()
+                                / layout::width(self, parameters_grid, true),
+                        );
                         self.shaders.offsets[1] = (index as f64 + 0.5 - visible / 2.)
-                            .clamp(0., layout::max_offset(self, grid));
+                            .clamp(0., layout::max_offset(self, parameters_grid));
                     }
                 }
             }

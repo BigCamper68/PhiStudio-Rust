@@ -15,6 +15,8 @@ use notes::repeat_span;
 pub(crate) use notes::{NoteBatch, draw_note, draw_texture_at};
 use phistudio_core::{Note, NoteId, NoteKind};
 
+pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
+
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
     if app.noise_note_picker_active() {
         ui.horizontal_wrapped(|ui| {
@@ -57,7 +59,15 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     }
     let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
     let area = Rect::from_min_max(
-        frame.min + vec2(0., if app.multi_line.enabled { 72. } else { 32. }),
+        frame.min
+            + vec2(
+                0.,
+                if app.multi_line.enabled {
+                    72.
+                } else {
+                    NAVIGATION_HEIGHT
+                },
+            ),
         frame.max,
     );
     let painter = ui.painter_at(frame);
@@ -87,10 +97,9 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         app.paint_grid_preview(&painter, grid.full_rect());
     }
 
-    let header_h = 32.;
     let notes_header = Rect::from_min_max(
         pos2(grid.rect.left(), frame.top()),
-        pos2(grid.rect.right(), frame.top() + header_h),
+        pos2(grid.rect.right(), frame.top() + NAVIGATION_HEIGHT),
     );
     ui.allocate_ui_at_rect(notes_header, |ui| {
         ui.set_clip_rect(notes_header.intersect(ui.clip_rect()));
@@ -140,7 +149,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     });
     let header = Rect::from_min_max(
         pos2(grid.event_rect.left(), frame.top()),
-        pos2(grid.event_rect.right(), frame.top() + header_h),
+        pos2(grid.event_rect.right(), frame.top() + NAVIGATION_HEIGHT),
     );
     ui.allocate_ui_at_rect(header, |ui| {
         ui.set_clip_rect(header.intersect(ui.clip_rect()));
