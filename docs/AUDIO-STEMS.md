@@ -10,9 +10,13 @@ download 36 MB for UMX or 143 MB for UMX-HQ. Verified files are reused offline.
 The song stays on the device. The progress control distinguishes preparing the
 model from running separation, and **Cancel** stops either stage.
 
-Once the stems are ready, choose one under **Playback and guide source**. Its
-waveform and attacks use the existing guide switches directly below. The note
-generator can use those attacks while preserving the original chart clock.
+Once the stems are ready, check one or more under **Playback and guide source**.
+The mix drives the waveform and attacks, and **Show stem spectrograms** displays
+the selected tracks in separate frequency lanes. **Import stem…** adds aligned
+audio files through the platform picker, up to four files per song. All tracks
+start at the original music's zero point, share the chart offset, and are padded
+or trimmed to the original duration. Use untrimmed stems from the same recording.
+The note generator can use the mixed attacks on the original chart clock.
 Play, pause, seek and playback rate continue to use the native music transport.
 Choose **Original music** to return to the mix. Changing projects or disabling
 separation releases the temporary stems. The source music, chart, history and
@@ -21,8 +25,9 @@ saved package are independent of this audition.
 ## Local resources
 
 The separator processes songs up to ten minutes at 44.1 kHz. Private temporary
-audio uses approximately 21 MB per minute per stem. Only the original and the
-selected stem are decoded in memory for repeated playback. Model weights stay
+audio uses approximately 21 MB per minute per stem. Stem PCM is mixed on the
+worker in blocks and only the active mix is kept decoded for repeated playback.
+Model weights stay
 under `audio-stems-v1/open-unmix` in private application storage. A failed
 download keeps any already verified checkpoint files available for retry.
 

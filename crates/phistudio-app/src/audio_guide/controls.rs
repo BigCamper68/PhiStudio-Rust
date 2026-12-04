@@ -184,6 +184,7 @@ impl crate::workbench::Workbench {
         }
         let mut open = true;
         let mut generate = false;
+        let mut import_stem = false;
         let max_width = (ctx.screen_rect().width() - 32.).max(160.);
         let max_height = (ctx.screen_rect().height() - 90.).max(100.);
         // Ordinary windows use Order::Middle; the frequency combo uses
@@ -201,7 +202,8 @@ impl crate::workbench::Workbench {
                     .id_source("audio-guide-controls-scroll")
                     .max_height(ui.available_height().max(80.))
                     .touch_show_y(ui, |ui| {
-                        self.audio_guide
+                        import_stem = self
+                            .audio_guide
                             .stems
                             .controls(ui, &mut self.options.audio_guide.separation);
                         ui.separator();
@@ -209,6 +211,9 @@ impl crate::workbench::Workbench {
                     });
             });
         self.audio_guide.show = open;
+        if import_stem {
+            self.open_media_picker(crate::media::MediaKind::Stem);
+        }
         if generate {
             self.open_audio_notes();
         }

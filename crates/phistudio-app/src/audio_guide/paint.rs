@@ -13,6 +13,44 @@ impl Guide {
         pixels_per_point: f32,
     ) {
         let p = painter.with_clip_rect(grid.rect.intersect(painter.clip_rect()));
+        let spectra = self.stems.spectra();
+        if !spectra.is_empty() {
+            let colors = [
+                crate::theme::accent(),
+                Color32::LIGHT_RED,
+                Color32::LIGHT_GREEN,
+                Color32::LIGHT_YELLOW,
+                Color32::LIGHT_BLUE,
+            ];
+            let lane_width = grid.rect.width() / spectra.len() as f32;
+            let mut mesh = egui::Mesh::default();
+            let rows = grid.rect.height().ceil().clamp(1., 192.) as usize;
+            let height = grid.rect.height() / rows as f32;
+            let band_width = lane_width / phistudio_audio::stems::spectrum::BANDS as f32;
+            for i in 0..rows {
+                let y = grid.rect.top() + i as f32 * height;
+                let time = tempo.seconds_at(grid.raw_beat(y + height * 0.5)) + offset;
+                if time < 0. {
+                    continue;
+                }
+                for (lane, spectrum) in spectra.iter().enumerate() {
+                    let Some(bands) = spectrum.rows.get((time / spectrum.step) as usize) else {
+                        continue;
+                    };
+                    for (band, &magnitude) in bands.iter().enumerate().filter(|(_, v)| **v > 0) {
+                        let x =
+                            grid.rect.left() + lane as f32 * lane_width + band as f32 * band_width;
+                        let alpha = f32::from(magnitude) / 255. * options.opacity;
+                        mesh.add_colored_rect(
+                            egui::Rect::from_min_max(pos2(x, y), pos2(x + band_width, y + height)),
+                            colors[lane % colors.len()].gamma_multiply(alpha),
+                        );
+                    }
+                }
+            }
+            p.add(Shape::mesh(mesh));
+            return;
+        }
         if options.waveform
             && let Some(waveform) = &self.waveform
         {

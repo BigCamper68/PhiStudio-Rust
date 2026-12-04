@@ -21,7 +21,21 @@ use std::{
     },
     time::Duration,
 };
-use worker::{Outcome, Request, ResultSet, Task, Worker};
+use worker::{Outcome, Request, ResultSet, Task, Track, Worker};
+
+const MAX_IMPORTED: usize = 4;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrackId {
+    Separated(Stem),
+    Imported(u64),
+}
+
+struct ImportedStem {
+    id: u64,
+    name: String,
+    track: Arc<Track>,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Owner {
@@ -42,7 +56,12 @@ pub(super) struct Separation {
     control: Control,
     separating: Option<Arc<AtomicBool>>,
     result: Option<Arc<ResultSet>>,
-    selected: Option<(Stem, ResourceAudioClip)>,
+    imported: Vec<ImportedStem>,
+    selected: Option<(Vec<TrackId>, ResourceAudioClip)>,
+    pending_mix: Vec<TrackId>,
+    show_spectrum: bool,
+    spectra_requested: bool,
+    spectra: Vec<worker::Spectrum>,
     error: Option<String>,
     canceled: bool,
 }
@@ -55,7 +74,8 @@ impl Separation {
             "error": self.error,
             "canceled": self.canceled,
             "available": self.result.as_ref().map_or(0, |result| result.profile.stems().len()),
-            "selected": source_name(self.selected.as_ref().map(|(stem, _)| *stem)),
+            "selected": self.selection_label(),
+            "selected_count": self.selected.as_ref().map_or(0, |(tracks, _)| tracks.len()),
         })
     }
 
@@ -68,7 +88,9 @@ impl Separation {
         self.source = None;
         self.owner = None;
         self.selected = None;
+        self.clear_spectra();
         self.result = None;
+        self.imported.clear();
         self.error = None;
         self.canceled = false;
     }
@@ -77,11 +99,13 @@ impl Separation {
         self.control.cancel();
         self.serial = self.serial.wrapping_add(1);
         self.pending = false;
+        self.pending_mix.clear();
         self.separating = None;
     }
 
     pub fn audition_error(&mut self, error: anyhow::Error) {
         self.selected = None;
+        self.clear_spectra();
         self.error = Some(error.to_string());
     }
 
@@ -97,11 +121,16 @@ impl Separation {
             assets,
             pcm: c.frames().as_ptr() as usize,
         });
-        if owner != self.owner || mode != self.mode {
+        if owner != self.owner {
             self.clear();
             self.owner = owner;
             self.source = clip.cloned().map(Source);
+        }
+        if mode != self.mode {
+            self.cancel();
+            self.result = None;
             self.mode = mode;
+            self.keep_imported_mix();
         }
         while let Some(worker) = &self.worker {
             let (serial, result) = match worker.replies.try_recv() {
@@ -124,13 +153,107 @@ impl Separation {
             match result {
                 Ok(Outcome::Separated(stems)) => {
                     self.result = Some(stems);
-                    self.selected = None;
+                    self.keep_imported_mix();
                 }
-                Ok(Outcome::Opened(stem, clip)) => self.selected = Some((stem, clip)),
+                Ok(Outcome::Imported(name, track)) => self.imported.push(ImportedStem {
+                    id: serial,
+                    name,
+                    track,
+                }),
+                Ok(Outcome::Mixed(clip)) => {
+                    self.selected = Some((std::mem::take(&mut self.pending_mix), clip));
+                    self.clear_spectra();
+                }
+                Ok(Outcome::Spectra(spectra)) => self.spectra = spectra,
                 Err(error) => self.error = Some(error.to_string()),
             }
         }
+        if self.show_spectrum
+            && !self.pending
+            && !self.spectra_requested
+            && let Some((ids, _)) = &self.selected
+            && !ids.is_empty()
+        {
+            let tracks = self.tracks(ids);
+            self.spectra_requested = true;
+            self.launch(Task::Spectra { tracks });
+        }
         self.selected.as_ref().map(|(_, clip)| clip.clone())
+    }
+
+    fn clear_spectra(&mut self) {
+        self.spectra_requested = false;
+        self.spectra.clear();
+    }
+
+    pub(super) fn spectra(&self) -> &[worker::Spectrum] {
+        if self.show_spectrum {
+            &self.spectra
+        } else {
+            &[]
+        }
+    }
+
+    fn keep_imported_mix(&mut self) {
+        if let Some((tracks, _)) = &self.selected
+            && tracks.iter().any(|id| matches!(id, TrackId::Separated(_)))
+        {
+            let imported = tracks
+                .iter()
+                .copied()
+                .filter(|id| matches!(id, TrackId::Imported(_)))
+                .collect();
+            self.selected = None;
+            self.mix(imported);
+        }
+    }
+
+    fn can_import(&self) -> bool {
+        !self.pending
+            && self.imported.len() < MAX_IMPORTED
+            && self
+                .source
+                .as_ref()
+                .is_some_and(|s| s.0.length() <= phistudio_audio::stems::MAX_SECONDS as f64)
+    }
+
+    pub fn import(&mut self, file: crate::media::MediaFile) -> bool {
+        if !self.can_import() {
+            return false;
+        }
+        let duration = self.source.as_ref().map_or(0., |s| s.0.length());
+        self.launch(Task::Import { file, duration })
+    }
+
+    fn mix(&mut self, ids: Vec<TrackId>) {
+        self.clear_spectra();
+        if ids.is_empty() {
+            self.selected = None;
+            return;
+        }
+        let tracks = self.tracks(&ids);
+        let Some(source) = &self.source else { return };
+        let frames = worker::frames_for(source.0.length());
+        if tracks.len() == ids.len() && self.launch(Task::Mix { tracks, frames }) {
+            self.pending_mix = ids;
+        }
+    }
+
+    fn tracks(&self, ids: &[TrackId]) -> Vec<Arc<Track>> {
+        ids.iter()
+            .filter_map(|id| match *id {
+                TrackId::Separated(stem) => {
+                    let result = self.result.as_ref()?;
+                    let index = result.profile.stems().iter().position(|v| *v == stem)?;
+                    Some(Arc::clone(&result.tracks[index]))
+                }
+                TrackId::Imported(id) => self
+                    .imported
+                    .iter()
+                    .find(|stem| stem.id == id)
+                    .map(|stem| Arc::clone(&stem.track)),
+            })
+            .collect()
     }
 
     fn launch(&mut self, task: Task) -> bool {
@@ -167,7 +290,7 @@ impl Separation {
         true
     }
 
-    pub fn controls(&mut self, ui: &mut egui::Ui, mode: &mut StemSeparation) {
+    pub fn controls(&mut self, ui: &mut egui::Ui, mode: &mut StemSeparation) -> bool {
         ui.style_mut().wrap = Some(true);
         ui.strong(tr("Stem separation"));
         let old_mode = *mode;
@@ -187,42 +310,45 @@ impl Separation {
             });
         widget_rect(ui, "stem-model", model.response.rect);
         if *mode != old_mode {
-            return;
+            return false;
         }
         let profile = match mode {
-            StemSeparation::Off => return,
-            StemSeparation::Vocals => Profile::Vocals,
-            StemSeparation::FourStems => Profile::FourStems,
+            StemSeparation::Off => None,
+            StemSeparation::Vocals => Some(Profile::Vocals),
+            StemSeparation::FourStems => Some(Profile::FourStems),
         };
-        let bytes = profile
-            .checkpoints()
-            .iter()
-            .map(|model| model.bytes)
-            .sum::<usize>();
-        ui.small(format(
-            "Local processing · first download {0} MB",
-            &[bytes.div_ceil(1_000_000).to_string()],
-        ));
-        if let (Some(source), Some(root)) = (self.source.clone(), self.root.clone()) {
-            let separate = ui.add_enabled(!self.pending, egui::Button::new(tr("Separate music")));
-            widget_rect(ui, "stem-separate", separate.rect);
-            if separate.clicked() {
-                let preparing = Arc::new(AtomicBool::new(true));
-                if self.launch(Task::Separate {
-                    source,
-                    profile,
-                    root,
-                    preparing: Arc::clone(&preparing),
-                }) {
-                    self.separating = Some(preparing);
+        if let Some(profile) = profile {
+            let bytes = profile
+                .checkpoints()
+                .iter()
+                .map(|model| model.bytes)
+                .sum::<usize>();
+            ui.small(format(
+                "Local processing · first download {0} MB",
+                &[bytes.div_ceil(1_000_000).to_string()],
+            ));
+            if let (Some(source), Some(root)) = (self.source.clone(), self.root.clone()) {
+                let separate =
+                    ui.add_enabled(!self.pending, egui::Button::new(tr("Separate music")));
+                widget_rect(ui, "stem-separate", separate.rect);
+                if separate.clicked() {
+                    let preparing = Arc::new(AtomicBool::new(true));
+                    if self.launch(Task::Separate {
+                        source,
+                        profile,
+                        root,
+                        preparing: Arc::clone(&preparing),
+                    }) {
+                        self.separating = Some(preparing);
+                    }
                 }
-            }
-        } else {
-            ui.small(tr(if self.root.is_none() {
-                "Open a local project to separate music."
             } else {
-                "Load music to see audio guides."
-            }));
+                ui.small(tr(if self.root.is_none() {
+                    "Open a local project to separate music."
+                } else {
+                    "Load music to see audio guides."
+                }));
+            }
         }
         if self.pending {
             if let Some(preparing) = &self.separating {
@@ -249,38 +375,110 @@ impl Separation {
         } else if self.canceled {
             ui.small(tr("Audio job canceled"));
         }
-        if let Some(result) = self.result.clone() {
-            self.sources(ui, result);
+        if self.result.is_some() || !self.imported.is_empty() {
+            self.sources(ui);
+            if ui
+                .checkbox(&mut self.show_spectrum, tr("Show stem spectrograms"))
+                .changed()
+            {
+                self.clear_spectra();
+            }
+        }
+        ui.add_enabled(self.can_import(), egui::Button::new(tr("Import stem…")))
+            .clicked()
+    }
+
+    fn selection_label(&self) -> &str {
+        match self.selected.as_ref().map(|(ids, _)| ids.as_slice()) {
+            Some([TrackId::Separated(stem)]) => source_name(Some(*stem)),
+            Some([TrackId::Imported(id)]) => self
+                .imported
+                .iter()
+                .find(|stem| stem.id == *id)
+                .map_or("Original music", |stem| stem.name.as_str()),
+            Some([_, _, ..]) => "Mixed stems",
+            _ => "Original music",
         }
     }
 
-    fn sources(&mut self, ui: &mut egui::Ui, result: Arc<ResultSet>) {
+    fn sources(&mut self, ui: &mut egui::Ui) {
         ui.label(tr("Playback and guide source"));
-        let current = self.selected.as_ref().map(|(stem, _)| *stem);
-        let mut selected = current;
+        let current = self
+            .selected
+            .as_ref()
+            .map_or(&[][..], |(ids, _)| ids.as_slice());
+        let mut selected = current.to_vec();
+        let mut remove = None;
         ui.add_enabled_ui(!self.pending, |ui| {
             let source = egui::ComboBox::from_id_source("stem-playback-source")
                 .width(ui.available_width())
-                .selected_text(tr(source_name(current)))
+                .selected_text(tr(self.selection_label()))
                 .touch_show_ui(ui, |ui| {
-                    let original = ui.selectable_value(&mut selected, None, tr(source_name(None)));
+                    let original = ui.selectable_label(selected.is_empty(), tr(source_name(None)));
+                    if original.clicked() {
+                        selected.clear();
+                    }
                     widget_rect(ui, source_name(None), original.rect);
-                    for &stem in result.profile.stems() {
-                        let name = source_name(Some(stem));
-                        let choice = ui.selectable_value(&mut selected, Some(stem), tr(name));
-                        widget_rect(ui, name, choice.rect);
+                    if let Some(result) = &self.result {
+                        for &stem in result.profile.stems() {
+                            let name = source_name(Some(stem));
+                            let choice = stem_checkbox(
+                                ui,
+                                &mut selected,
+                                TrackId::Separated(stem),
+                                &tr(name),
+                            );
+                            widget_rect(ui, name, choice.rect);
+                        }
+                    }
+                    for stem in &self.imported {
+                        ui.horizontal_wrapped(|ui| {
+                            stem_checkbox(
+                                ui,
+                                &mut selected,
+                                TrackId::Imported(stem.id),
+                                &stem.name,
+                            );
+                            if ui.small_button(tr("Remove")).clicked() {
+                                remove = Some(stem.id);
+                            }
+                        });
                     }
                 });
             widget_rect(ui, "stem-source", source.response.rect);
         });
-        if selected != current {
-            if let Some(stem) = selected {
-                self.launch(Task::Open { result, stem });
-            } else {
+        if let Some(id) = remove {
+            selected.retain(|entry| *entry != TrackId::Imported(id));
+        }
+        let changed = selected != current;
+        if let Some(id) = remove {
+            self.imported.retain(|stem| stem.id != id);
+            if changed {
                 self.selected = None;
             }
         }
+        if changed {
+            self.mix(selected);
+        }
     }
+}
+
+fn stem_checkbox(
+    ui: &mut egui::Ui,
+    selected: &mut Vec<TrackId>,
+    id: TrackId,
+    name: &str,
+) -> egui::Response {
+    let mut on = selected.contains(&id);
+    let response = ui.checkbox(&mut on, name);
+    if response.changed() {
+        if on {
+            selected.push(id);
+        } else {
+            selected.retain(|entry| *entry != id);
+        }
+    }
+    response
 }
 
 fn widget_rect(_ui: &egui::Ui, _name: &'static str, _rect: egui::Rect) {
@@ -330,7 +528,7 @@ mod tests {
         stems.update(10, 0, Some(&source), mode);
         let reply = |serial| {
             sender
-                .send((serial, Ok(Outcome::Opened(Stem::Vocals, source.clone()))))
+                .send((serial, Ok(Outcome::Mixed(source.clone()))))
                 .unwrap()
         };
 
@@ -339,6 +537,7 @@ mod tests {
         reply(stems.serial);
         stems.cancel();
         assert!(stems.update(11, 0, Some(&source), mode).is_none());
+        stems.pending_mix = vec![TrackId::Separated(Stem::Vocals)];
         reply(stems.serial);
         assert!(stems.update(11, 0, Some(&source), mode).is_some());
         reply(stems.serial);

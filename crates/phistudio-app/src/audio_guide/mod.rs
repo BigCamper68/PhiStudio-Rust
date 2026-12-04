@@ -63,6 +63,10 @@ fn temporary_cache() -> Option<Arc<tempfile::TempDir>> {
 }
 
 impl Guide {
+    pub(crate) fn import_stem(&mut self, file: crate::media::MediaFile) -> bool {
+        self.stems.import(file)
+    }
+
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn probe_report(&self) -> serde_json::Value {
         serde_json::json!({"ready":matches!(self.status,Status::Ready)&&self.full_data,"working":self.working,

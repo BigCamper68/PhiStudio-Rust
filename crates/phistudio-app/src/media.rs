@@ -13,6 +13,7 @@ pub(crate) enum MediaKind {
     LineTexture,
     Skin,
     Audio,
+    Stem,
     HitSound,
     Illustration,
 }
@@ -23,6 +24,7 @@ impl MediaKind {
             Self::Resource | Self::LineTexture => "Checking project resource…",
             Self::Skin => "Checking skin…",
             Self::Audio => "Checking audio…",
+            Self::Stem => "Checking audio…",
             Self::HitSound => "Checking hitsound…",
             Self::EditorSound(_) => "Checking editor sound…",
             Self::SoundPack => "Importing sound pack…",
@@ -37,6 +39,7 @@ impl MediaKind {
             Self::LineTexture => "Image / texture",
             Self::Skin => "Skin",
             Self::Audio => "Audio",
+            Self::Stem => "Audio stem",
             Self::HitSound => "Hitsound",
             Self::EditorSound(_) => "Editor sound",
             Self::SoundPack => "Sound pack",
@@ -52,7 +55,7 @@ impl MediaKind {
             Self::Resource => "resource",
             Self::LineTexture => "line-texture",
             Self::Skin => "skin",
-            Self::Audio => "audio",
+            Self::Audio | Self::Stem => "audio",
             Self::HitSound | Self::EditorSound(_) => "hitsound",
             Self::Illustration => "illustration",
         }
@@ -175,6 +178,13 @@ impl MediaFile {
             MediaKind::Audio => {
                 phistudio_prpr::audio_file_length(self.path())
                     .map_err(|e| format!("Could not load audio: {e:#}"))?;
+            }
+            MediaKind::Stem => {
+                if phistudio_core::resources::ResourceKind::from_name(self.name())
+                    != Some(phistudio_core::resources::ResourceKind::Audio)
+                {
+                    return Err("Choose an audio file".into());
+                }
             }
             MediaKind::Illustration => {
                 phistudio_prpr::load_project_cover(self.path())

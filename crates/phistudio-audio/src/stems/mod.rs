@@ -1,6 +1,7 @@
 //! Local two- or four-stem separation using official Open-Unmix checkpoints.
 mod model;
 mod signal;
+pub mod spectrum;
 #[cfg(test)]
 mod tests;
 mod weights;

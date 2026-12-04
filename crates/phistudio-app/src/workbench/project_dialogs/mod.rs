@@ -75,6 +75,12 @@ impl Workbench {
             self.accept_hitsound(file);
             return;
         }
+        if kind == MediaKind::Stem {
+            if !self.audio_guide.import_stem(file) {
+                self.error = Some("The stem source is no longer available".into());
+            }
+            return;
+        }
         if let Some(draft) = &mut self.files.new_chart {
             match kind {
                 MediaKind::SoundPack
@@ -84,6 +90,7 @@ impl Workbench {
                 | MediaKind::Resource
                 | MediaKind::LineTexture
                 | MediaKind::HitSound
+                | MediaKind::Stem
                 | MediaKind::Skin => {
                     unreachable!()
                 }
