@@ -347,3 +347,20 @@ fn bundled_presets_embed_reusable_sources_and_preserve_existing_project_files() 
     assert!(app.editor.undo());
     assert_eq!(shader_sources(app.editor.document()).unwrap(), sepia);
 }
+
+#[test]
+fn rainbow_preset_is_saved_as_an_embedded_shader_source() {
+    let mut app = app();
+    let before = app.editor.document().as_json().clone();
+    app.shaders.preset = PRESETS.iter().position(|name| *name == "rainbow").unwrap();
+    app.add_shader();
+
+    assert_eq!(app.shaders.effects[0].shader, "/phistudio-rainbow.glsl");
+    let sources = shader_sources(app.editor.document()).unwrap();
+    assert_eq!(
+        sources["phistudio-rainbow.glsl"].as_str(),
+        bundled_shader("rainbow")
+    );
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &before);
+}

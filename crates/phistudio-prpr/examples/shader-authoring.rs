@@ -113,6 +113,7 @@ async fn run() -> Result<()> {
     for (preset, vars, expected) in [
         ("sepia", json!({"intensity":1.}), [107, 89, 72]),
         ("posterize", json!({"colorLevels":4.}), [128, 64, 64]),
+        ("rainbow", json!({}), [120, 45, 130]),
     ] {
         let mut editor = Editor::new(doc.clone());
         let path = format!("{preset}.glsl");
@@ -153,7 +154,7 @@ async fn run() -> Result<()> {
     }
     std::fs::write(
         out.join("result.txt"),
-        "PASS: authored GLSL overlay, animated float, vec2/RGBA, compiler recovery, exact source Undo, effect removal, Sepia and Posterize\n",
+        "PASS: authored GLSL overlay, animated float, vec2/RGBA, compiler recovery, exact source Undo, effect removal, Sepia, Posterize and Rainbow\n",
     )?;
     println!("PASS: native shader authoring pipeline");
     Ok(())

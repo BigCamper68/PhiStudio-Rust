@@ -140,7 +140,7 @@ pub fn uniform_type(v: &Value) -> Option<UniformKind> {
 /// Working source overrides are saved/recovered with the chart and exported as GLSL.
 pub const SOURCES_KEY: &str = "phiStudioShaderSources";
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
-pub const PRESETS: [&str; 12] = [
+pub const PRESETS: [&str; 13] = [
     "chromatic",
     "circleBlur",
     "fisheye",
@@ -153,6 +153,7 @@ pub const PRESETS: [&str; 12] = [
     "vignette",
     "sepia",
     "posterize",
+    "rainbow",
 ];
 
 /// Additional editor presets are saved as ordinary project GLSL sources.
@@ -160,6 +161,7 @@ pub fn bundled_shader(name: &str) -> Option<&'static str> {
     match name {
         "sepia" => Some(include_str!("../../../../assets/shaders/sepia.glsl")),
         "posterize" => Some(include_str!("../../../../assets/shaders/posterize.glsl")),
+        "rainbow" => Some(include_str!("../../../../assets/shaders/rainbow.glsl")),
         _ => None,
     }
 }

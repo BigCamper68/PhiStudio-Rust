@@ -77,7 +77,7 @@ fn note_size_changes_texture_width_without_changing_height_or_hold_tiling() {
         },
     );
     assert_eq!(output.shapes.len(), 12);
-    for shapes in output.shapes.chunks_exact(3) {
+    for shapes in output.shapes.as_chunks::<3>().0 {
         let uvs = |shape: &Shape| match shape {
             Shape::Mesh(mesh) => mesh
                 .vertices
