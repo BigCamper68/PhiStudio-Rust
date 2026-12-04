@@ -99,7 +99,7 @@ impl Preview {
             }
         }
         serde_json::json!({
-            "editor_preview": {"note_scale":self.resource.config.note_scale,"note_width":self.resource.note_width,"aspect":self.resource.aspect_ratio,"viewport":self.resource.camera.viewport,"pause_bounds":self.pause_bounds,"mark_ids":self.resource.config.chart_debug,"highlight":self.editor_options.highlight_current_line,"custom_sounds":self.resource.extra_sfxs.len()},
+            "editor_preview": {"note_scale":self.resource.config.note_scale,"note_width":self.resource.note_width,"aspect":self.resource.aspect_ratio,"viewport":self.resource.camera.viewport,"pause_bounds":self.pause_bounds,"mark_ids":self.editor_options.mark_active_line_id,"highlight":self.editor_options.highlight_current_line,"custom_sounds":self.resource.extra_sfxs.len()},
             "chart_seconds": self.last_time, "playing": self.transport.playing(),
             "sound_delays_ms": [self.editor_options.hitsound_delay_ms, self.editor_options.drag_delay_ms],
             "audio_available": self.audio_available, "track_length": self.resource.track_length,

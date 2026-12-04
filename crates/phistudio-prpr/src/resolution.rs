@@ -67,7 +67,7 @@ impl Preview {
         if self.last_time.is_finite() {
             let paints = PaintSnapshots::capture(&self.chart);
             self.chart.update(&mut self.resource);
-            self.draw_frame(viewport, 0.);
+            self.draw_frame(viewport, 0., true);
             paints.restore(&self.chart);
         }
         retired.delete();

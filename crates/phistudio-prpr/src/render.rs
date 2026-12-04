@@ -107,10 +107,15 @@ impl Preview {
         }
         self.chart.update(&mut self.resource);
         self.resource.config.particle = self.editor_options.preview_particles;
-        self.draw_frame(viewport, dt);
+        self.draw_frame(viewport, dt, true);
     }
 
-    pub(crate) fn draw_frame(&mut self, viewport: (i32, i32, i32, i32), dt: f32) {
+    pub(crate) fn draw_frame(
+        &mut self,
+        viewport: (i32, i32, i32, i32),
+        dt: f32,
+        show_line_guides: bool,
+    ) {
         self.resource.camera.render_target = Some(self.effect_target());
         let mut clear_camera = self.resource.camera;
         clear_camera.viewport = None;
@@ -150,27 +155,21 @@ impl Preview {
         self.anchors
             .update(&mut self.chart, &self.resource, &mut ui);
         let active_line = self.anchors.visual_line(self.active_line);
-        let old_color = if self.playtest.is_none() && self.editor_options.highlight_current_line {
+        let highlight = self.playtest.is_none() && self.editor_options.highlight_current_line;
+        let old_color = if highlight {
             self.chart.lines.get_mut(active_line).map(|line| {
                 std::mem::replace(
                     &mut line.color,
-                    prpr::core::Anim::fixed(Color::from_rgba(91, 211, 172, 255)),
+                    prpr::core::Anim::fixed(line_guides::ACTIVE_COLOR),
                 )
             })
         } else {
             None
         };
-        let source_ids = self.resource.config.chart_debug && self.anchors.has_visuals();
-        if source_ids {
-            self.resource.config.chart_debug = false;
-        }
         let no_effect = self.resource.no_effect;
         self.resource.no_effect |= !self.editor_options.preview_shaders;
         self.chart.render(&mut ui, &mut self.resource);
         self.resource.no_effect = no_effect;
-        if source_ids {
-            self.resource.config.chart_debug = true;
-        }
         if let Some(color) = old_color {
             self.chart.lines[active_line].color = color;
         }
@@ -178,10 +177,6 @@ impl Preview {
             self.resource.camera.render_target =
                 Some(self.resource.chart_target.as_ref().unwrap().output());
             set_camera(&self.resource.camera);
-        }
-        if source_ids {
-            self.anchors
-                .draw_source_ids(&self.chart, &mut self.resource, &mut ui);
         }
         if let Some(session) = &mut self.playtest {
             session
@@ -217,6 +212,20 @@ impl Preview {
             );
         }
         self.finish_effects(viewport);
+        if show_line_guides && self.editor_options.mark_active_line_id {
+            set_camera(&Camera2D {
+                render_target: Some(self.target),
+                ..self.resource.camera
+            });
+            let mut ui = Ui::new(&mut self.chart_text, Some(actual));
+            line_guides::draw(
+                &self.chart,
+                &self.resource,
+                &mut ui,
+                self.anchors.source_lines,
+                highlight.then_some(self.active_line),
+            );
+        }
         // prpr draws with ordinary alpha blending. Egui composites the finished
         // framebuffer as one opaque image; retain RGB and finish its alpha so
         // translucent notes/dimming do not blend against the editor a second time.

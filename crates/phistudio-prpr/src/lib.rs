@@ -7,6 +7,7 @@ mod cover;
 mod inspection;
 mod lifecycle;
 mod line_audio;
+mod line_guides;
 mod media;
 mod noise_fields;
 mod note_inspection;

@@ -32,7 +32,6 @@ impl Preview {
             self.resource.config.note_scale = options.preview_note_scale;
             self.resource.note_width = options.preview_note_scale * NOTE_WIDTH_RATIO_BASE as f32;
         }
-        self.resource.config.chart_debug = options.mark_active_line_id;
         self.resource.config.show_acc = options.preview_accuracy;
         self.resource.config.double_hint = options.preview_double_hint;
         self.resource.info.background_dim = options.preview_dim.unwrap_or(self.package_dim);

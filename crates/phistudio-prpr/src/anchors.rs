@@ -94,33 +94,6 @@ impl Anchors {
             .find(|v| v.source == source)
             .map_or(source, |v| v.native)
     }
-    pub fn has_visuals(&self) -> bool {
-        !self.visuals.is_empty()
-    }
-
-    pub fn draw_source_ids(&self, chart: &Chart, resource: &mut Resource, ui: &mut Ui) {
-        // Helper visuals never become editor-visible line IDs.
-        use prpr::core::{Matrix, Vector};
-        resource.apply_model_of(
-            &Matrix::identity().append_nonuniform_scaling(&Vector::new(
-                if resource.config.flip_x() { -1. } else { 1. },
-                -1.,
-            )),
-            |res| {
-                for &id in chart.order.iter().filter(|id| **id < self.source_lines) {
-                    res.with_model(chart.lines[id].now_transform(res, &chart.lines), |res| {
-                        res.apply_model(|_| {
-                            ui.text(id.to_string())
-                                .pos(0., -0.01)
-                                .anchor(0.5, 1.)
-                                .size(0.8)
-                                .draw();
-                        });
-                    });
-                }
-            },
-        );
-    }
 
     pub fn update(&self, chart: &mut Chart, resource: &Resource, ui: &mut Ui) {
         for visual in &self.visuals {

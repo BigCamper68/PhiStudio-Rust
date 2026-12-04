@@ -105,7 +105,7 @@ impl Preview {
             .enumerate()
             .flat_map(|(l, line)| (0..line.notes.len()).map(move |i| (l, i)))
             .collect();
-        self.draw_frame(viewport, 0.);
+        self.draw_frame(viewport, 0., false);
         let baseline = self.snapshot();
         paints.restore(&self.chart);
         let result = (|| {
@@ -168,7 +168,7 @@ impl Preview {
                 ),
             ));
         }
-        self.draw_frame(self.resource.last_vp, 0.);
+        self.draw_frame(self.resource.last_vp, 0., false);
         let masked = self.snapshot();
         for (l, i, alpha) in saved {
             self.chart.lines[l].notes[i].object.alpha = alpha;
@@ -224,8 +224,6 @@ impl Preview {
         set_camera(&clear);
         clear_background(BLACK);
         set_camera(&camera);
-        let old_debug = self.resource.config.chart_debug;
-        self.resource.config.chart_debug = false;
         let mut colors = Vec::with_capacity(count);
         let mut lines = Vec::new();
         let mut id = 1_u32;
@@ -266,7 +264,6 @@ impl Preview {
                 note.color = colors.next().unwrap();
             }
         }
-        self.resource.config.chart_debug = old_debug;
         set_default_camera();
         let x = viewport.0 as f32 + point[0] * viewport.2 as f32;
         let y = viewport.1 as f32 + (1. - point[1]) * viewport.3 as f32;
