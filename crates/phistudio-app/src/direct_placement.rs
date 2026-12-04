@@ -159,7 +159,7 @@ impl Workbench {
                 scroll = scroll.vertical_scroll_offset(0.);
             }
             let mut selected = None;
-            let result = egui::Frame::none()
+            egui::Frame::none()
                 .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
                 .inner_margin(egui::Margin::same(4.))
                 .show(ui, |ui| {
@@ -179,12 +179,8 @@ impl Workbench {
                                 selected = Some(line.id);
                             }
                         }
-                    })
-                })
-                .inner;
-            if result.content_size.y > result.inner_rect.height() + 0.5 {
-                ui.small(tr("Scroll to see more lines"));
-            }
+                    });
+                });
             if let Some(id) = selected {
                 self.select_placement_line(id);
             }
@@ -368,8 +364,7 @@ impl Workbench {
         };
         let tempo = self.editor.document().tempo();
         let current = flow.distance(tempo.seconds_at(grid.beat));
-        let scale = plane.distance_scale * (grid.zoom / grid_input::DEFAULT_ZOOM);
-        tempo.beat_at(flow.seconds(current + f64::from(distance.max(0.) / scale)))
+        tempo.beat_at(flow.seconds(current + f64::from(distance.max(0.) / plane.distance_scale)))
     }
 
     pub(crate) fn note_grid_beat(&self, grid: Grid, y: f32, above: Option<bool>) -> Beat {
@@ -392,8 +387,7 @@ impl Workbench {
         let tempo = self.editor.document().tempo();
         let distance =
             flow.distance(tempo.seconds_at(beat)) - flow.distance(tempo.seconds_at(grid.beat));
-        let scale = plane.distance_scale * (grid.zoom / grid_input::DEFAULT_ZOOM);
-        distance.max(0.) as f32 * scale * if above { -1. } else { 1. }
+        distance.max(0.) as f32 * plane.distance_scale * if above { -1. } else { 1. }
     }
 
     pub(crate) fn direct_paste_beat(&self) -> Option<Beat> {

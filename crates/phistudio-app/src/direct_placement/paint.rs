@@ -225,6 +225,11 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
     draw_beat_labels(&painter, labels);
 }
 
+struct BeatLabel {
+    beat: i64,
+    segments: [Option<[Pos2; 2]>; 2],
+}
+
 fn beat_lines(
     app: &Workbench,
     painter: &Painter,
@@ -232,7 +237,7 @@ fn beat_lines(
     grid: Grid,
     first: f64,
     last: f64,
-) -> Vec<(i64, [Pos2; 2])> {
+) -> Vec<BeatLabel> {
     let points = |y| [pos2(grid.rect.left(), y), pos2(grid.rect.right(), y)];
     let beat_y = |beat| app.note_grid_y(grid, beat, false);
     let division = i64::from(app.timeline.division.max(1));
@@ -265,38 +270,37 @@ fn beat_lines(
         .take_while(|&beat| beat <= last)
     {
         let y = beat_y(beat as f64);
-        for offset in [-y, y].into_iter().take(if y < 0.01 { 1 } else { 2 }) {
-            let segment = points(offset);
-            if y - previous >= 1.5 {
+        let segments = [Some(points(-y)), (y >= 0.01).then(|| points(y))];
+        if y - previous >= 1.5 {
+            for segment in segments.into_iter().flatten() {
                 line(painter, plane, segment, true);
             }
-            if app.options.beat_labels {
-                labels.push((beat, segment.map(|p| plane.screen(p))));
-            }
-        }
-        if y - previous >= 1.5 {
             previous = y;
+        }
+        if app.options.beat_labels {
+            labels.push(BeatLabel {
+                beat,
+                segments: segments
+                    .map(|segment| segment.map(|points| points.map(|p| plane.screen(p)))),
+            });
         }
     }
     labels
 }
 
-fn draw_beat_labels(painter: &Painter, mut labels: Vec<(i64, [Pos2; 2])>) {
-    // Keep the same whole beats as the grid scrolls. A subdivision or the
-    // duplicate on the other side of the line can never cover a number.
-    labels.sort_by_key(|(beat, _)| std::cmp::Reverse(beat.trailing_zeros()));
-    let mut clip = painter.clip_rect().shrink(6.);
-    let height = clip.height();
-    // Keep the edge labels clear of the Preview HUD and chart credits.
-    clip.min.y += height * 0.09;
-    clip.max.y -= height * 0.04;
-    let mut occupied: Vec<Rect> = Vec::new();
-    for (beat, segment) in labels {
-        let Some(anchor) = inset_start(segment, clip) else {
+fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
+    labels.sort_by_key(|label| std::cmp::Reverse(label.beat.trailing_zeros()));
+    let clip = painter.clip_rect();
+    let mut occupied = Vec::<Rect>::new();
+    for label in labels {
+        let anchors = label
+            .segments
+            .map(|segment| segment.and_then(|segment| visible_start(segment, clip)));
+        if anchors.iter().all(Option::is_none) {
             continue;
-        };
+        }
         let galley = painter.layout_no_wrap(
-            beat.to_string(),
+            label.beat.to_string(),
             FontId::monospace(10.),
             Color32::from_white_alpha(192),
         );
@@ -304,15 +308,35 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<(i64, [Pos2; 2])>) {
         if size.x > clip.width() || size.y > clip.height() {
             continue;
         }
-        let pos = pos2(
-            anchor.x.clamp(clip.left(), clip.right() - size.x),
-            (anchor.y - size.y / 2.).clamp(clip.top(), clip.bottom() - size.y),
-        );
-        let bounds = Rect::from_min_size(pos, size).expand(2.);
-        if occupied.iter().all(|other| !other.intersects(bounds)) {
-            occupied.push(bounds);
-            painter.rect_filled(bounds.shrink(1.), 2., Color32::from_black_alpha(160));
-            painter.galley(pos, galley);
+        let mut positions = anchors.map(|anchor| {
+            anchor.map(|point| {
+                pos2(
+                    point.x.clamp(clip.left(), clip.right() - size.x),
+                    (point.y - size.y / 2.).clamp(clip.top(), clip.bottom() - size.y),
+                )
+            })
+        });
+        let bounds = |pos| Rect::from_min_size(pos, size).expand(2.);
+        if let [Some(above), Some(below)] = positions
+            && bounds(above).intersects(bounds(below))
+        {
+            // Share a label when both sides meet at the judgment line.
+            positions = [Some(above + (below - above) * 0.5), None];
+        }
+        // Thin out a whole beat together so one side cannot disappear first
+        // because its label is crowded while the other one is still visible.
+        if positions
+            .into_iter()
+            .flatten()
+            .map(bounds)
+            .any(|rect| occupied.iter().any(|other| other.intersects(rect)))
+        {
+            continue;
+        }
+        for pos in positions.into_iter().flatten() {
+            occupied.push(bounds(pos));
+            painter.rect_filled(bounds(pos).shrink(1.), 2., Color32::from_black_alpha(160));
+            painter.galley(pos, galley.clone());
         }
     }
 }
@@ -412,7 +436,7 @@ fn line(painter: &Painter, plane: Plane, points: [Pos2; 2], major: bool) {
     );
 }
 
-fn inset_start([start, end]: [Pos2; 2], clip: Rect) -> Option<Pos2> {
+fn visible_start([start, end]: [Pos2; 2], clip: Rect) -> Option<Pos2> {
     let delta = end - start;
     let mut first = 0_f32;
     let mut last = 1_f32;

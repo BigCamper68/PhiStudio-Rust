@@ -15,12 +15,13 @@ struct Workspace {
 
 impl Workspace {
     fn new() -> Self {
+        Self::with_bpm(120.)
+    }
+
+    fn with_bpm(bpm: f64) -> Self {
         let context = Context::default();
         context.set_fonts(crate::fonts::definitions());
-        let app = Workbench::new(
-            ChartDocument::empty("Direct placement", 120.).unwrap(),
-            None,
-        );
+        let app = Workbench::new(ChartDocument::empty("Direct placement", bpm).unwrap(), None);
         Self {
             app,
             context,
@@ -212,7 +213,7 @@ fn canceled_touch_discards_hold_in_workspace() {
 }
 
 #[test]
-fn chooser_scrubs_and_both_placement_modes_pinch_without_picking_or_placing() {
+fn pinch_changes_scrub_sensitivity_and_preserves_projected_beats() {
     let mut scene = Workspace::new();
     scene.choose_line();
     let center = scene.app.preview.rect.center();
@@ -239,42 +240,50 @@ fn chooser_scrubs_and_both_placement_modes_pinch_without_picking_or_placing() {
     scene.app.timeline.tool = Tool::Place(NoteKind::Hold);
     scene.pinch(projected);
     assert!((scene.app.timeline.zoom - before * 2.).abs() < 0.01);
-    assert!(
-        (scene.point(0., 2., true).distance(center) - 2. * projected.distance(center)).abs() < 0.01
-    );
+    assert_eq!(scene.point(0., 2., true), projected);
     assert!(!scene.app.is_scrubbing());
+    let plane = Plane::new(scene.line, scene.app.preview.rect);
+    let end = plane.screen(pos2(0., 48.));
+    scene.app.timeline.tool = Tool::Place(NoteKind::Tap);
+    scene.gesture(center, end);
+    let scrub_zoomed = scene.app.transport.beat;
+    assert!(scrub_zoomed > 0.);
+    scene.app.transport.beat = 0.;
+    scene.app.timeline.zoom = before;
+    scene.gesture(center, end);
+    assert!((scene.app.transport.beat - 2. * scrub_zoomed).abs() < 1e-5);
     assert_eq!(scene.app.editor.document().note_count(), 0);
+}
+
+fn beat_labels(rect: Rect, output: egui::FullOutput) -> Vec<(String, Rect)> {
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|shape| match shape.1 {
+            egui::Shape::Text(text)
+                if shape.0 == rect && text.galley.job.text.parse::<i64>().is_ok() =>
+            {
+                Some((
+                    text.galley.job.text.clone(),
+                    Rect::from_min_size(text.pos, text.galley.size()),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
 fn dense_beat_labels_are_inside_preview_and_independent_of_minor_grid() {
-    let mut scene = Workspace::new();
+    let mut scene = Workspace::with_bpm(480.);
     scene.open();
-    scene.app.timeline.zoom = 24.;
     scene.app.timeline.division = 16;
     scene.app.options.beat_labels = true;
     let rect = scene.app.preview.rect;
-    let labels = |output: egui::FullOutput| {
-        output
-            .shapes
-            .into_iter()
-            .filter_map(|shape| match shape.1 {
-                egui::Shape::Text(text)
-                    if shape.0 == rect && text.galley.job.text.parse::<i64>().is_ok() =>
-                {
-                    Some((
-                        text.galley.job.text.clone(),
-                        Rect::from_min_size(text.pos, text.galley.size()),
-                    ))
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
     scene.app.options.minor_grid = true;
-    let ticks = labels(scene.frame(vec![]));
+    let ticks = beat_labels(rect, scene.frame(vec![]));
     scene.app.options.minor_grid = false;
-    assert_eq!(ticks, labels(scene.frame(vec![])));
+    assert_eq!(ticks, beat_labels(rect, scene.frame(vec![])));
     assert!(ticks.len() > 5);
     assert_eq!(ticks.iter().filter(|(beat, _)| beat == "0").count(), 1);
     for (index, (_, bounds)) in ticks.iter().enumerate() {
@@ -284,6 +293,27 @@ fn dense_beat_labels_are_inside_preview_and_independent_of_minor_grid() {
                 .iter()
                 .all(|(_, other)| !other.intersects(*bounds))
         );
+    }
+}
+
+#[test]
+fn mirrored_beat_labels_appear_and_leave_at_the_viewport_edges() {
+    let mut scene = Workspace::new();
+    scene.line.rotation = 0.;
+    scene.open();
+    scene.app.options.beat_labels = true;
+    let rect = scene.app.preview.rect;
+    for (cursor, expected) in [(0.48, 0), (0.52, 2), (0.48, 0)] {
+        scene.app.transport.beat = cursor;
+        let edge_labels: Vec<_> = beat_labels(rect, scene.frame(vec![]))
+            .into_iter()
+            .filter_map(|(beat, bounds)| (beat == "8").then_some(bounds))
+            .collect();
+        assert_eq!(edge_labels.len(), expected);
+        if let [above, below] = edge_labels.as_slice() {
+            assert!((above.top() - rect.top()).abs() < 0.1);
+            assert!((below.bottom() - rect.bottom()).abs() < 0.1);
+        }
     }
 }
 
@@ -317,11 +347,6 @@ fn overlapping_chooser_identifies_scrollable_results_and_scrolls_by_touch() {
         labels
             .iter()
             .any(|(label, _)| label == "Matching lines (16)")
-    );
-    assert!(
-        labels
-            .iter()
-            .any(|(label, _)| label == "Scroll to see more lines")
     );
     assert!(labels.iter().any(|(label, _)| label == "Exit to editor"));
     let last_visible_line = |labels: &[(String, Pos2)]| {

@@ -185,7 +185,8 @@ pub fn handle(
 
 fn zoom_grid(app: &mut Workbench, grid: Grid, zoom: f32, anchor_y: f32, current_y: f32) {
     app.timeline.zoom = zoom;
-    // The projected judgment line is the zoom anchor in Preview.
+    // In Preview the base grid zoom changes scrub sensitivity. The projected
+    // beat positions and judgment line follow the chart's native scale.
     if grid.placement.is_none() {
         let anchor = grid.raw_beat(anchor_y);
         app.set_grid_beat((anchor - ((grid.baseline() - current_y) / zoom) as f64).max(0.));
