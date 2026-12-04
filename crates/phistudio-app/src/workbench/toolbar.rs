@@ -39,7 +39,9 @@ impl Workbench {
                                 (Tool::BoxSelect, "Box", text()),
                                 (Tool::Erase, "Erase", flick()),
                             ] {
-                                if shaders && matches!(tool, Tool::Place(_)) {
+                                if (shaders && matches!(tool, Tool::Place(_)))
+                                    || (self.preview.placement.enabled && tool == Tool::Event)
+                                {
                                     continue;
                                 }
                                 if ui
@@ -56,7 +58,9 @@ impl Workbench {
                                     self.set_tool(tool);
                                 }
                             }
-                            self.plugin_tools_toolbar(ui);
+                            if !self.preview.placement.enabled {
+                                self.plugin_tools_toolbar(ui);
+                            }
                             ui.separator();
                             if ui.button(crate::i18n::tr("Grid")).clicked() {
                                 self.windows.grid = !self.windows.grid;

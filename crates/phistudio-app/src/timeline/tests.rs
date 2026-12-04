@@ -31,6 +31,7 @@ fn grid() -> Grid {
         scroll_speed: 1.,
         note_width: 46.,
         camera_x: 0.,
+        placement: None,
     }
 }
 #[test]

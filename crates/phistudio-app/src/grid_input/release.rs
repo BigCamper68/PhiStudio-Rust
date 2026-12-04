@@ -172,8 +172,9 @@ pub(super) fn finish(app: &mut Workbench) {
             }
             Intent::Place(kind) => {
                 app.transport.playing = false;
-                let start = grid.beat(origin.y);
-                add(app, kind, start, start, grid.note_x(origin.x));
+                let above = grid.placement.map(|_| origin.y <= 0.);
+                let start = app.note_grid_beat(grid, origin.y, above);
+                add(app, kind, start, start, grid.note_x(origin.x), above);
             }
             Intent::Select(id, additive) => {
                 app.transport.playing = false;
@@ -189,10 +190,11 @@ pub(super) fn finish(app: &mut Workbench) {
             end,
             x,
             kind,
+            above,
             ..
         }) => {
             app.transport.playing = false;
-            add(app, kind, start, end, x);
+            add(app, kind, start.min(end), start.max(end), x, above);
         }
         Some(Gesture::Event(gesture)) => crate::event_grid::finish(app, gesture),
         Some(Gesture::Story(d)) => crate::story_grid::finish(app, *d),

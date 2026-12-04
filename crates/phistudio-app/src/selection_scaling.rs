@@ -74,11 +74,17 @@ pub(crate) fn frame(app: &mut Workbench, grid: Grid) -> Option<Frame> {
     });
     let top = selected
         .iter()
-        .map(|(_, n)| grid.y(n.end_time.as_f64().max(n.start_time.as_f64())))
+        .map(|(_, n)| {
+            let y = |beat: phistudio_core::Beat| app.note_grid_y(grid, beat.as_f64(), n.above == 1);
+            y(n.start_time).min(y(n.end_time))
+        })
         .fold(f32::INFINITY, f32::min);
     let bottom = selected
         .iter()
-        .map(|(_, n)| grid.y(n.start_time.as_f64()))
+        .map(|(_, n)| {
+            let y = |beat: phistudio_core::Beat| app.note_grid_y(grid, beat.as_f64(), n.above == 1);
+            y(n.start_time).max(y(n.end_time))
+        })
         .fold(f32::NEG_INFINITY, f32::max);
     let bounds = Rect::from_min_max(pos2(grid.x(a.min(b)), top), pos2(grid.x(a.max(b)), bottom))
         .expand2(vec2(0., 8.));

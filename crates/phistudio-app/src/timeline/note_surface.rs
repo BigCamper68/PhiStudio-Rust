@@ -159,66 +159,11 @@ pub(super) fn paint(
             {
                 continue;
             }
-            let group_preview = match &app.timeline.drag {
-                Some(Gesture::SelectionScale {
-                    selection,
-                    anchor,
-                    factor,
-                    ..
-                }) if selection.notes.binary_search(&id).is_ok() => {
-                    let mut note = note.clone();
-                    note.x = anchor + (note.x - anchor) * factor;
-                    Some(note)
-                }
-                Some(Gesture::SelectionMove {
-                    selection,
-                    beats,
-                    x,
-                    ..
-                }) if selection.notes.binary_search(&id).is_ok() => {
-                    let mut note = note.clone();
-                    if let (Ok(start), Ok(end)) = (
-                        note.start_time.checked_add(*beats),
-                        note.end_time.checked_add(*beats),
-                    ) {
-                        note.start_time = start;
-                        note.end_time = end;
-                        note.x += x;
-                    }
-                    Some(note)
-                }
-                Some(Gesture::Story(d)) if d.normal.notes.binary_search(&id).is_ok() && d.moved => {
-                    let mut note = note.clone();
-                    if let Ok(delta) = d.event.start_time.checked_sub(d.original.start_time) {
-                        note.start_time = note
-                            .start_time
-                            .checked_add(delta)
-                            .unwrap_or(note.start_time);
-                        note.end_time = note.end_time.checked_add(delta).unwrap_or(note.end_time);
-                    }
-                    Some(note)
-                }
-                _ => None,
-            };
-            let visual = match &app.timeline.drag {
-                Some(
-                    Gesture::Move {
-                        id: drag_id,
-                        current,
-                        ..
-                    }
-                    | Gesture::Resize {
-                        id: drag_id,
-                        current,
-                        ..
-                    },
-                ) if *drag_id == id => current,
-                _ => group_preview.as_ref().unwrap_or(note),
-            };
+            let visual = gesture_note(app, id, note);
             draw_note(
                 &mut batch,
                 &grid,
-                visual,
+                &visual,
                 app.selected == Some(id) || app.tools.selection.notes.binary_search(&id).is_ok(),
                 false,
                 skin,
@@ -292,4 +237,67 @@ pub(super) fn paint(
         }
     }
     app.line = original_line;
+}
+
+pub(crate) fn gesture_note<'a>(
+    app: &'a Workbench,
+    id: NoteId,
+    note: &'a Note,
+) -> std::borrow::Cow<'a, Note> {
+    let group_preview = match &app.timeline.drag {
+        Some(Gesture::SelectionScale {
+            selection,
+            anchor,
+            factor,
+            ..
+        }) if selection.notes.binary_search(&id).is_ok() => {
+            let mut note = note.clone();
+            note.x = anchor + (note.x - anchor) * factor;
+            Some(note)
+        }
+        Some(Gesture::SelectionMove {
+            selection,
+            beats,
+            x,
+            ..
+        }) if selection.notes.binary_search(&id).is_ok() => {
+            let mut note = note.clone();
+            if let (Ok(start), Ok(end)) = (
+                note.start_time.checked_add(*beats),
+                note.end_time.checked_add(*beats),
+            ) {
+                note.start_time = start;
+                note.end_time = end;
+                note.x += x;
+            }
+            Some(note)
+        }
+        Some(Gesture::Story(d)) if d.normal.notes.binary_search(&id).is_ok() && d.moved => {
+            let mut note = note.clone();
+            if let Ok(delta) = d.event.start_time.checked_sub(d.original.start_time) {
+                note.start_time = note
+                    .start_time
+                    .checked_add(delta)
+                    .unwrap_or(note.start_time);
+                note.end_time = note.end_time.checked_add(delta).unwrap_or(note.end_time);
+            }
+            Some(note)
+        }
+        _ => None,
+    };
+    match &app.timeline.drag {
+        Some(
+            Gesture::Move {
+                id: drag_id,
+                current,
+                ..
+            }
+            | Gesture::Resize {
+                id: drag_id,
+                current,
+                ..
+            },
+        ) if *drag_id == id => std::borrow::Cow::Borrowed(current),
+        _ => group_preview.map_or(std::borrow::Cow::Borrowed(note), std::borrow::Cow::Owned),
+    }
 }

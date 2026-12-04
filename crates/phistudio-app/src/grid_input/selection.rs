@@ -5,19 +5,23 @@ fn note_hits_one(app: &mut Workbench, grid: Grid, pos: Pos2) -> Vec<(NoteId, Not
         return vec![];
     }
     let notes = app.notes();
-    app.note_candidates(grid.raw_beat(pos.y + 27.), grid.raw_beat(pos.y - 27.))
+    let [first, last] = app.note_grid_range(grid, Rect::from_center_size(pos, vec2(0., 54.)));
+    app.note_candidates(first, last)
         .into_iter()
         .rev()
         .filter_map(|candidate| {
             let (index, note) = &notes[candidate];
+            let above = note.above == 1;
+            let start = app.note_grid_y(grid, note.start_time.as_f64(), above);
             let y = if note.kind == NoteKind::Hold {
-                pos.y.clamp(
-                    grid.y(note.end_time.as_f64()),
-                    grid.y(note.start_time.as_f64()),
-                )
+                let end = app.note_grid_y(grid, note.end_time.as_f64(), above);
+                pos.y.clamp(start.min(end), start.max(end))
             } else {
-                grid.y(note.start_time.as_f64())
+                start
             };
+            if grid.placement.is_some() && (pos.y <= 0.) != above {
+                return None;
+            }
             (((pos.x - grid.x(note.x)) / 26_f32.max(grid.note_width / 2.)).powi(2)
                 + ((pos.y - y) / 26.).powi(2)
                 <= 1.)
@@ -206,12 +210,22 @@ fn box_single(app: &mut Workbench, grid: Grid, origin: Pos2, current: Pos2) -> S
     let mut selection = Selection::default();
     if rect.intersects(grid.rect) {
         let notes = app.notes();
-        for candidate in app.note_candidates(
-            grid.raw_beat(rect.bottom() + 7.),
-            grid.raw_beat(rect.top() - 7.),
-        ) {
+        let [first, last] = app.note_grid_range(grid, rect.expand(7.));
+        for candidate in app.note_candidates(first, last) {
             let (index, note) = &notes[candidate];
-            if rect.intersects(grid.note_rect(note).intersect(grid.rect)) {
+            let bounds = if grid.placement.is_some() {
+                let x = grid.x(note.x);
+                let y = app.note_grid_y(grid, note.start_time.as_f64(), note.above == 1);
+                let end = if note.kind == NoteKind::Hold {
+                    app.note_grid_y(grid, note.end_time.as_f64(), note.above == 1)
+                } else {
+                    y
+                };
+                Rect::from_two_pos(pos2(x, y), pos2(x, end)).expand2(vec2(grid.note_width / 2., 6.))
+            } else {
+                grid.note_rect(note)
+            };
+            if rect.intersects(bounds.intersect(grid.rect)) {
                 selection.notes.push(NoteId {
                     line: app.line,
                     index: *index,
@@ -232,6 +246,17 @@ fn box_single(app: &mut Workbench, grid: Grid, origin: Pos2, current: Pos2) -> S
     selection.normalized()
 }
 
-pub(super) fn add(app: &mut Workbench, kind: NoteKind, start: Beat, end: Beat, x: f64) {
-    app.place_note_with_defaults(app.line, kind, start, end, x);
+pub(super) fn add(
+    app: &mut Workbench,
+    kind: NoteKind,
+    start: Beat,
+    end: Beat,
+    x: f64,
+    above: Option<bool>,
+) {
+    if above.is_some() {
+        app.place_note_on_side(app.line, kind, start, end, x, above);
+    } else {
+        app.place_note_with_defaults(app.line, kind, start, end, x);
+    }
 }

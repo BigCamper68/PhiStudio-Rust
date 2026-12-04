@@ -102,6 +102,57 @@ struct NotePose {
     rotation: f64,
 }
 impl Preview {
+    pub fn placement_echoes(
+        &mut self,
+        line_index: usize,
+        sources: &[usize],
+        output: &mut std::collections::BTreeMap<usize, [f32; 2]>,
+    ) {
+        let mut saved = None;
+        let flip = if self.resource.config.flip_x() {
+            -1.
+        } else {
+            1.
+        };
+        for &source in sources.iter().take(256) {
+            let Ok(index) = self.inspection_note(line_index, source) else {
+                continue;
+            };
+            let line = &self.chart.lines[line_index];
+            let note = &line.notes[index];
+            let end = match note.kind {
+                NoteKind::Hold { end_time, .. } => end_time,
+                _ => note.time,
+            };
+            if end < self.resource.time || note.speed == 0. || note.object.now_alpha() <= 0. {
+                continue;
+            }
+            if saved.is_none() {
+                saved = Some(
+                    controls(&mut line.ctrl_obj.borrow_mut()).map(|anim| Cursor::capture(anim)),
+                );
+            }
+            let pose = self.note_pose(line_index, index);
+            let point = pose.transform.transform_point(&pose.origin);
+            let point = [
+                0.5 + point.x * flip * 0.5,
+                0.5 - point.y * self.resource.aspect_ratio * 0.5,
+            ];
+            if point
+                .iter()
+                .all(|value| value.is_finite() && (0. ..=1.).contains(value))
+            {
+                output.insert(source, point);
+            }
+        }
+        if let Some(saved) = saved {
+            let mut ctrl = self.chart.lines[line_index].ctrl_obj.borrow_mut();
+            for (anim, cursor) in controls(&mut ctrl).into_iter().zip(saved) {
+                cursor.restore(anim);
+            }
+        }
+    }
+
     fn inspection_note(&mut self, line_index: usize, source_note: usize) -> Result<usize> {
         ensure!(
             line_index < self.anchors.source_lines,

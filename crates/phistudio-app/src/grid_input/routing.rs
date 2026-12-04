@@ -13,7 +13,7 @@ pub fn handle(
     canceled: bool,
 ) {
     let picking_note = app.noise_note_picker_active();
-    let adapted = if picking_note {
+    let adapted = if picking_note || grid.placement.is_some() {
         None
     } else {
         app.plugin_grid_input(events, grid, area, &eligible, canceled)
@@ -70,7 +70,8 @@ pub fn handle(
                     if let (Some(pinch), Some((center, distance))) = (
                         &app.timeline.input.pinch,
                         pinch_pair(&app.timeline.input.touches),
-                    ) {
+                    ) && grid.placement.is_none()
+                    {
                         app.timeline.zoom = pinch_zoom(pinch.grid.zoom, distance, pinch.distance);
                         let anchor = pinch.grid.raw_beat(pinch.center.y);
                         app.set_grid_beat(
@@ -123,7 +124,9 @@ pub fn handle(
                 }
             }
             Event::PointerMoved(pos) if !suppress_pointer && !canceled => update(app, pos),
-            Event::Zoom(factor) if factor.is_finite() && factor > 0. => {
+            Event::Zoom(factor)
+                if grid.placement.is_none() && factor.is_finite() && factor > 0. =>
+            {
                 if let Some(pos) = app
                     .timeline
                     .hover

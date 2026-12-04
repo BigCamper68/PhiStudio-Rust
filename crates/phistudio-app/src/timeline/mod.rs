@@ -8,10 +8,11 @@ use crate::{
     workbench::Workbench,
 };
 use egui::{Align2, Color32, FontId, Rect, Sense, Shape, Stroke, pos2, vec2};
+pub(crate) use note_surface::gesture_note;
 pub(crate) use notes::note_margin;
 #[cfg(test)]
 use notes::repeat_span;
-pub(crate) use notes::{NoteBatch, draw_note};
+pub(crate) use notes::{NoteBatch, draw_note, draw_texture_at};
 use phistudio_core::{Note, NoteId, NoteKind};
 
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {

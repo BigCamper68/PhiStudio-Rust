@@ -141,7 +141,11 @@ impl Workbench {
             return;
         }
         if self.preview.expanded() {
-            self.close_expanded_preview();
+            if self.preview.placement.enabled {
+                self.close_direct_placement();
+            } else {
+                self.close_expanded_preview();
+            }
             return;
         }
         if std::mem::take(&mut self.windows.problems) {

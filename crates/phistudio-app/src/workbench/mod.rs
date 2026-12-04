@@ -297,7 +297,15 @@ impl Workbench {
             && !self.modal_open()
             && !self.speed_curve.open
         {
-            if self.preview.in_workspace {
+            if self.preview.placement.enabled {
+                if ctx
+                    .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    self.close_direct_placement();
+                } else if self.preview.placement.editing() {
+                    self.tool_shortcuts(ctx);
+                }
+            } else if self.preview.in_workspace {
                 self.expanded_preview_shortcuts(ctx);
             } else {
                 self.tool_shortcuts(ctx);
@@ -314,7 +322,7 @@ impl Workbench {
             .frame(Frame::none())
             .show(ctx, |ui| {
                 if self.preview.in_workspace {
-                    self.workspace_preview(ui, workspace_was_open && !resizing_sidebar);
+                    self.workspace_preview(ui, workspace_was_open && !resizing_sidebar, canceled);
                 } else {
                     self.plugin_timeline(ui, canceled, resizing_sidebar);
                 }

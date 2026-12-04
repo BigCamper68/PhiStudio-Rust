@@ -230,7 +230,8 @@ impl Workbench {
     }
 
     pub(crate) fn multi_active(&self, events: bool) -> bool {
-        self.multi_line.enabled
+        !self.preview.placement.enabled
+            && self.multi_line.enabled
             && self.multi_line.events == events
             && !self.multi_line.lines.is_empty()
             && if events {
@@ -303,6 +304,9 @@ impl Workbench {
             .collect()
     }
     pub(crate) fn multi_base(&self, grid: Grid) -> Grid {
+        if grid.placement.is_some() {
+            return grid;
+        }
         self.multi_line.base.map_or(grid, |base| Grid {
             rect: base.rect,
             event_rect: base.event_rect,

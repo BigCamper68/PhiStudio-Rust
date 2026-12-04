@@ -153,6 +153,7 @@ pub enum Gesture {
         end: Beat,
         x: f64,
         kind: NoteKind,
+        above: Option<bool>,
         grid: Grid,
     },
     Resize {

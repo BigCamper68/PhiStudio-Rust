@@ -60,21 +60,27 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
         } => {
             *moved |= pos.distance(*origin) > SLOP;
             if *moved {
+                let side = grid.placement.map(|_| origin.y <= 0.);
                 if let Ok(delta) = Beat::from_grid(
-                    grid.raw_beat(pos.y) - grid.raw_beat(origin.y),
+                    app.note_grid_raw_beat(*grid, pos.y, side)
+                        - app.note_grid_raw_beat(*grid, origin.y, side),
                     grid.division,
                 ) {
                     *beats = delta.max(Beat::ZERO.checked_sub(*earliest).unwrap_or(Beat::ZERO));
                 }
                 if *note_surface {
                     let step = 1350. / (grid.lanes.max(2) - 1) as f64;
-                    let raw = ((pos.x - origin.x) / grid.rect.width()) as f64 * 1350.;
+                    let raw = grid.x_delta(pos.x - origin.x);
                     let delta = if grid.snap_x_enabled {
                         (raw / step).round() * step
                     } else {
                         raw
                     };
-                    *x = if grid.camera_x == 0. && x_range[0] >= -675. && x_range[1] <= 675. {
+                    *x = if grid.placement.is_none()
+                        && grid.camera_x == 0.
+                        && x_range[0] >= -675.
+                        && x_range[1] <= 675.
+                    {
                         delta.clamp(-675. - x_range[0], 675. - x_range[1])
                     } else {
                         delta
@@ -104,19 +110,19 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
                 if app.timeline.navigation_axis.is_none() {
                     if delta.y.abs() > 8. && delta.y.abs() >= delta.x.abs() * 0.6 {
                         app.timeline.navigation_axis = Some(false);
-                    } else if matches!(
-                        intent,
-                        Intent::Select(..)
-                            | Intent::PickNoiseNote(_)
-                            | Intent::SelectEvent(..)
-                            | Intent::SelectStory(..)
-                            | Intent::Place(..)
-                            | Intent::Pan
-                            | Intent::SelectShader(..)
-                    ) && (!matches!(
-                        intent,
-                        Intent::SelectEvent(..) | Intent::SelectStory(..)
-                    ) || app.multi_active(true))
+                    } else if grid.placement.is_none()
+                        && matches!(
+                            intent,
+                            Intent::Select(..)
+                                | Intent::PickNoiseNote(_)
+                                | Intent::SelectEvent(..)
+                                | Intent::SelectStory(..)
+                                | Intent::Place(..)
+                                | Intent::Pan
+                                | Intent::SelectShader(..)
+                        )
+                        && (!matches!(intent, Intent::SelectEvent(..) | Intent::SelectStory(..))
+                            || app.multi_active(true))
                         && (!app.options.lock_horizontal
                             || panel_scroll
                             || matches!(intent, Intent::SelectShader(..)))
@@ -153,13 +159,21 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             }
         }
         Gesture::Create {
-            start, end, grid, ..
+            start,
+            end,
+            grid,
+            above,
+            ..
         } => {
-            *end = grid.beat(pos.y).max(
-                start
-                    .checked_add(Beat::new(0, 1, grid.division).unwrap())
-                    .unwrap_or(*start),
-            );
+            let beat = app.note_grid_beat(*grid, pos.y, *above);
+            let next_tick = start
+                .checked_add(Beat::new(0, 1, grid.division).unwrap())
+                .unwrap_or(*start);
+            *end = if above.is_some() && beat < *start {
+                beat
+            } else {
+                beat.max(next_tick)
+            };
         }
         Gesture::Move {
             original,
@@ -172,9 +186,11 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             *moved |= pos.distance(*origin) > SLOP;
             if *moved {
                 *current = original.clone();
-                current.x = grid
-                    .snap_x(original.x + ((pos.x - origin.x) / grid.rect.width()) as f64 * 1350.);
-                if let Ok(delta) = grid.beat(pos.y).checked_sub(grid.beat(origin.y))
+                current.x = grid.snap_x(original.x + grid.x_delta(pos.x - origin.x));
+                let side = Some(original.above == 1);
+                if let Ok(delta) = app
+                    .note_grid_beat(*grid, pos.y, side)
+                    .checked_sub(app.note_grid_beat(*grid, origin.y, side))
                     && let Ok(start) = original.start_time.checked_add(delta)
                 {
                     let start = start.max(Beat::ZERO);
@@ -199,13 +215,13 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             *moved |= pos.distance(*origin) > SLOP;
             if *moved {
                 let tick = Beat::new(0, 1, grid.division).unwrap();
+                let beat = app.note_grid_beat(*grid, pos.y, Some(current.above == 1));
                 if *start_handle {
-                    current.start_time = grid
-                        .beat(pos.y)
+                    current.start_time = beat
                         .min(current.end_time.checked_sub(tick).unwrap_or(Beat::ZERO))
                         .max(Beat::ZERO);
                 } else {
-                    current.end_time = grid.beat(pos.y).max(
+                    current.end_time = beat.max(
                         current
                             .start_time
                             .checked_add(tick)

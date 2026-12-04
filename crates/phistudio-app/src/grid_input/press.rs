@@ -5,7 +5,7 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
     app.timeline.navigation_axis = None;
     app.timeline.input.panel_navigation = false;
     app.timeline.input.panel_offset = app.multi_line.offsets[usize::from(app.multi_line.events)];
-    if app.noise_note_picker_active() {
+    if grid.placement.is_none() && app.noise_note_picker_active() {
         let intent = if pos.x < grid.rect.left() {
             Intent::Seek
         } else {
@@ -35,19 +35,22 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         app.timeline.drag = Some(gesture);
         return;
     }
-    if (grid.rect.contains(pos) || grid.event_rect.contains(pos))
+    if grid.placement.is_none()
+        && (grid.rect.contains(pos) || grid.event_rect.contains(pos))
         && app.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields
     {
         app.timeline.drag = crate::noise_ui::grid::begin_dual(app, grid, pos, additive);
         return;
     }
-    if (grid.rect.contains(pos) || grid.event_rect.contains(pos))
+    if grid.placement.is_none()
+        && (grid.rect.contains(pos) || grid.event_rect.contains(pos))
         && app.advanced.right_mode == crate::advanced_ui::RightMode::Shaders
     {
         app.timeline.drag = crate::shader_ui::grid::begin_dual(app, grid, pos);
         return;
     }
-    if app.advanced.right_mode.dedicated() && pos.x >= grid.rect.left() {
+    if grid.placement.is_none() && app.advanced.right_mode.dedicated() && pos.x >= grid.rect.left()
+    {
         // The divider is a navigation control, never an underlying note surface.
         app.timeline.drag = None;
         return;
@@ -124,7 +127,8 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         match app.timeline.tool {
             Tool::BoxSelect | Tool::Erase => pending(Intent::Pan),
             Tool::Place(NoteKind::Hold) => {
-                let start = grid.beat(pos.y);
+                let above = grid.placement.map(|_| pos.y <= 0.);
+                let start = app.note_grid_beat(grid, pos.y, above);
                 Gesture::Create {
                     start,
                     end: start
@@ -132,6 +136,7 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
                         .unwrap_or(start),
                     x: grid.note_x(pos.x),
                     kind: NoteKind::Hold,
+                    above,
                     grid,
                 }
             }
@@ -152,10 +157,15 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
                     {
                         selection_move(app, grid, pos, true)
                     } else if app.selected == Some(id) {
-                        let start =
-                            pos.distance(pos2(grid.x(note.x), grid.y(note.start_time.as_f64())));
-                        let end =
-                            pos.distance(pos2(grid.x(note.x), grid.y(note.end_time.as_f64())));
+                        let above = note.above == 1;
+                        let start = pos.distance(pos2(
+                            grid.x(note.x),
+                            app.note_grid_y(grid, note.start_time.as_f64(), above),
+                        ));
+                        let end = pos.distance(pos2(
+                            grid.x(note.x),
+                            app.note_grid_y(grid, note.end_time.as_f64(), above),
+                        ));
                         if note.kind == NoteKind::Hold && start.min(end) <= 14. {
                             Gesture::Resize {
                                 id,

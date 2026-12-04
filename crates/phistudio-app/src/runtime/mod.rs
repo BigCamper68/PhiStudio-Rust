@@ -484,6 +484,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
                 preview.target_viewport(),
             );
         }
+        app.update_direct_placement(&mut preview);
         app.inspect_plugin_preview(&mut preview);
         if app.advanced.monitor || app.advanced.line_filter == 1 {
             app.advanced.line_states = preview.line_states();

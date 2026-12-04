@@ -61,6 +61,8 @@ impl Workbench {
         };
         let beat = if original_time {
             Ok(clipboard.first)
+        } else if let Some(beat) = self.direct_paste_beat() {
+            Ok(beat)
         } else {
             Beat::from_grid(self.transport.beat, self.timeline.division)
         };

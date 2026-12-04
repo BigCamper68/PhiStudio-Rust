@@ -45,6 +45,9 @@ impl Default for NoteCreationDefaults {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoteCreationPolicy {
     Regular,
+    DirectPlacement {
+        above: bool,
+    },
     /// Audio generators expose their own explicit style controls.
     Audio,
     /// Text owns placement, size, timing, side and stationary fake-note behavior.
@@ -115,8 +118,16 @@ impl NoteCreationDefaults {
             .map(|s| s.reference.as_str())
     }
     pub fn apply_style(&self, note: &mut Note, policy: NoteCreationPolicy) {
-        if policy == NoteCreationPolicy::Regular {
-            note.above = self.above;
+        let regular = matches!(
+            policy,
+            NoteCreationPolicy::Regular | NoteCreationPolicy::DirectPlacement { .. }
+        );
+        if regular {
+            note.above = if let NoteCreationPolicy::DirectPlacement { above } = policy {
+                u8::from(above)
+            } else {
+                self.above
+            };
             note.is_fake = self.is_fake;
             note.size = self.size;
             note.speed = self.speed;
@@ -128,10 +139,10 @@ impl NoteCreationDefaults {
         } else if policy == NoteCreationPolicy::Audio {
             note.visible_time = self.visible_time;
         }
-        if policy == NoteCreationPolicy::Regular || note.judge_area.is_none() {
+        if regular || note.judge_area.is_none() {
             note.judge_area = self.judge_area;
         }
-        if policy == NoteCreationPolicy::Regular || note.tint_hit_effects.is_none() {
+        if regular || note.tint_hit_effects.is_none() {
             note.tint_hit_effects = self.tint_hit_effects;
         }
     }

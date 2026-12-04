@@ -5,6 +5,8 @@ use super::*;
 pub(crate) struct NoteBatch<'a> {
     painter: &'a egui::Painter,
     mesh: egui::Mesh,
+    clip: Rect,
+    project: Option<&'a dyn Fn(egui::Pos2) -> egui::Pos2>,
 }
 
 impl<'a> NoteBatch<'a> {
@@ -12,12 +14,45 @@ impl<'a> NoteBatch<'a> {
         Self {
             painter,
             mesh: egui::Mesh::default(),
+            clip: painter.clip_rect(),
+            project: None,
+        }
+    }
+    pub(crate) fn projected(
+        painter: &'a egui::Painter,
+        clip: Rect,
+        project: &'a dyn Fn(egui::Pos2) -> egui::Pos2,
+    ) -> Self {
+        Self {
+            painter,
+            mesh: egui::Mesh::default(),
+            clip,
+            project: Some(project),
         }
     }
     pub(crate) fn flush(&mut self) {
         if !self.mesh.is_empty() {
             self.painter.add(std::mem::take(&mut self.mesh));
         }
+    }
+    pub(crate) fn fill_preview(&mut self, rect: Rect, color: Color32) {
+        if !rect.intersects(self.clip) {
+            return;
+        }
+        self.flush();
+        let points = [
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+        ];
+        self.painter.add(Shape::convex_polygon(
+            points
+                .map(|p| self.project.map_or(p, |project| project(p)))
+                .to_vec(),
+            color,
+            Stroke::NONE,
+        ));
     }
     fn image(
         &mut self,
@@ -26,7 +61,7 @@ impl<'a> NoteBatch<'a> {
         uv: [f32; 4],
         tint: Color32,
     ) {
-        if !rect.intersects(self.painter.clip_rect()) {
+        if !rect.intersects(self.clip) {
             return;
         }
         let id = egui::TextureId::User(texture.id);
@@ -39,7 +74,13 @@ impl<'a> NoteBatch<'a> {
             pos2(x0 + uv[0] * (x1 - x0), y0 + uv[1] * (y1 - y0)),
             pos2(x0 + uv[2] * (x1 - x0), y0 + uv[3] * (y1 - y0)),
         );
+        let first = self.mesh.vertices.len();
         self.mesh.add_rect_with_uv(rect, uv, tint);
+        if let Some(project) = self.project {
+            for vertex in &mut self.mesh.vertices[first..] {
+                vertex.pos = project(vertex.pos);
+            }
+        }
     }
 }
 
@@ -208,22 +249,40 @@ pub(super) fn draw_texture(
     skin: &phistudio_prpr::SkinStyle,
     ghost: bool,
 ) -> Rect {
-    let x = grid.x(note.x);
-    let y = grid.y(note.start_time.as_f64());
-    let width = grid.note_width * skin.width_scale;
+    draw_texture_at(
+        batch,
+        pos2(grid.x(note.x), grid.y(note.start_time.as_f64())),
+        grid.y(note.end_time.as_f64()),
+        grid.note_width,
+        note.kind,
+        skin,
+        ghost,
+    )
+}
+
+pub(crate) fn draw_texture_at(
+    batch: &mut NoteBatch<'_>,
+    head: egui::Pos2,
+    end: f32,
+    note_width: f32,
+    kind: NoteKind,
+    skin: &phistudio_prpr::SkinStyle,
+    ghost: bool,
+) -> Rect {
+    let (x, y) = (head.x, head.y);
+    let width = note_width * skin.width_scale;
     let tint = if ghost {
         Color32::from_white_alpha(145)
     } else {
         Color32::WHITE
     };
     let mut bounds = Rect::NOTHING;
-    let clip = batch.painter.clip_rect();
+    let clip = batch.clip;
     let mut image = |texture: phistudio_prpr::SkinTexture, rect: Rect, uv: [f32; 4]| {
         bounds = bounds.union(rect);
         batch.image(texture, rect, uv, tint);
     };
-    if note.kind == NoteKind::Hold {
-        let end = grid.y(note.end_time.as_f64());
+    if kind == NoteKind::Hold {
         let body_rect = Rect::from_min_max(pos2(x - width / 2., end), pos2(x + width / 2., y));
         if let Some(texture) = skin.body_texture {
             let period = width * texture.size[1] / texture.size[0];
@@ -265,7 +324,7 @@ pub(super) fn draw_texture(
         cap(skin.tail, end, true);
         cap(skin.head, y, false);
     } else {
-        let texture = match note.kind {
+        let texture = match kind {
             NoteKind::Tap => skin.tap,
             NoteKind::Flick => skin.flick,
             NoteKind::Drag => skin.drag,

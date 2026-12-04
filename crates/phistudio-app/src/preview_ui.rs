@@ -12,6 +12,7 @@ pub(crate) struct PreviewState {
     pub size: [u32; 2],
     pub fullscreen: bool,
     pub in_workspace: bool,
+    pub(crate) placement: crate::direct_placement::State,
     pub floating: bool,
     pub exit_bounds: [f32; 4],
     touches: BTreeMap<u64, egui::Pos2>,
@@ -28,6 +29,7 @@ impl Default for PreviewState {
             size: [1280, 720],
             fullscreen: false,
             in_workspace: false,
+            placement: Default::default(),
             floating: false,
             exit_bounds: [0., 0., 0.09, 0.15],
             touches: Default::default(),
@@ -71,6 +73,7 @@ impl Workbench {
     }
 
     fn open_expanded_preview(&mut self, fullscreen: bool) {
+        self.close_direct_placement();
         self.cancel_plugin_input();
         self.preview.cancel_gesture();
         self.preview.fullscreen = fullscreen;
@@ -157,6 +160,7 @@ impl Workbench {
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
         if self.preview.in_workspace {
+            self.direct_placement_controls(ui);
             if ui.button(tr("Exit to editor")).clicked() {
                 self.close_expanded_preview();
             }
@@ -252,6 +256,7 @@ impl Workbench {
         }
     }
     pub(crate) fn close_expanded_preview(&mut self) {
+        self.close_direct_placement();
         self.cancel_plugin_input();
         self.cancel_noise_preview_editor();
         self.noise.sample_target = None;
@@ -307,13 +312,25 @@ impl Workbench {
         self.plugin_editor_action_window(ctx);
     }
 
-    pub(crate) fn workspace_preview(&mut self, ui: &mut egui::Ui, accepts_input: bool) {
+    pub(crate) fn workspace_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        accepts_input: bool,
+        canceled: bool,
+    ) {
         if !accepts_input || self.modal_open() {
             self.preview.cancel_gesture();
         }
         ui.painter()
             .rect_filled(ui.max_rect(), 0., egui::Color32::BLACK);
-        self.expanded_preview(ui, accepts_input);
+        if self.preview.placement.enabled {
+            self.timeline.area = Rect::NOTHING;
+            let rect = self.preview_rect_in(ui.max_rect());
+            self.paint_preview(ui, rect);
+            self.direct_placement_view(ui, rect, accepts_input, canceled);
+        } else {
+            self.expanded_preview(ui, accepts_input);
+        }
     }
 
     fn expanded_preview(&mut self, ui: &mut egui::Ui, accepts_input: bool) {

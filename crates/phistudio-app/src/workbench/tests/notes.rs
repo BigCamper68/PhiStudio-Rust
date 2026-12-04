@@ -8,6 +8,7 @@ fn canceling_a_creation_gesture_leaves_the_chart_unchanged() {
         end: Beat::ONE,
         x: 0.,
         kind: NoteKind::Hold,
+        above: None,
         grid: crate::grid_input::geometry(
             egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(600., 300.)),
             &app,

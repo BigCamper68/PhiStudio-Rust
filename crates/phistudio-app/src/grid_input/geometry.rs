@@ -12,6 +12,7 @@ pub struct Grid {
     pub scroll_speed: f32,
     pub note_width: f32,
     pub camera_x: f64,
+    pub placement: Option<f32>,
 }
 
 impl Grid {
@@ -25,12 +26,19 @@ impl Grid {
         self.rect.union(self.event_rect)
     }
     pub fn baseline(self) -> f32 {
-        self.rect.bottom() - 24.
+        if self.placement.is_some() {
+            0.
+        } else {
+            self.rect.bottom() - 24.
+        }
     }
     pub fn y(self, beat: f64) -> f32 {
         self.baseline() - ((beat - self.beat) as f32) * self.zoom
     }
     pub fn x(self, x: f64) -> f32 {
+        if let Some(scale) = self.placement {
+            return x as f32 * scale;
+        }
         self.rect.center().x + (x - self.camera_x) as f32 / 1350. * self.rect.width()
     }
     pub fn raw_beat(self, y: f32) -> f64 {
@@ -47,8 +55,16 @@ impl Grid {
         -675. + ((x + 675.) / step).round() * step
     }
     pub fn note_x(self, x: f32) -> f64 {
-        self.snap_x(
-            self.camera_x + (x - self.rect.center().x) as f64 / self.rect.width() as f64 * 1350.,
+        self.snap_x(self.placement.map_or_else(
+            || self.camera_x + self.x_delta(x - self.rect.center().x),
+            |scale| f64::from(x / scale),
+        ))
+    }
+
+    pub fn x_delta(self, pixels: f32) -> f64 {
+        self.placement.map_or_else(
+            || f64::from(pixels) / f64::from(self.rect.width()) * 1350.,
+            |scale| f64::from(pixels / scale),
         )
     }
     pub fn note_rect(self, note: &Note) -> Rect {
@@ -89,5 +105,6 @@ pub fn geometry(area: Rect, app: &Workbench) -> Grid {
         scroll_speed: app.options.scroll_speed,
         note_width: app.options.grid_note_width,
         camera_x: app.timeline.camera_x,
+        placement: None,
     }
 }

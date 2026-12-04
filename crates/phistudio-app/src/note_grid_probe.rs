@@ -70,6 +70,7 @@ fn grid(ctx: &egui::Context, compact: bool, beat: f64) -> Grid {
         scroll_speed: 1.,
         note_width: 46.,
         camera_x: 0.,
+        placement: None,
     }
     .with_screen(ctx.screen_rect())
 }

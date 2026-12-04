@@ -86,6 +86,7 @@ mod tests {
                         scroll_speed: 1.,
                         note_width: 46.,
                         camera_x: 0.,
+                        placement: None,
                         lanes: 11,
                     };
                     // The top label is four points below the event's end edge.

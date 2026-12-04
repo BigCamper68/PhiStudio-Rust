@@ -32,6 +32,7 @@ impl Workbench {
             scroll_speed: self.options.scroll_speed,
             note_width: self.options.grid_note_width,
             camera_x: (clock.x_min + clock.x_max) / 2.,
+            placement: None,
         });
         let region = Region {
             rect,

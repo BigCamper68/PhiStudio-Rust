@@ -174,6 +174,7 @@ fn markers_follow_piecewise_bpm_and_signed_audio_offset_without_touching_the_cha
         scroll_speed: 1.,
         note_width: 46.,
         camera_x: 0.,
+        placement: None,
     };
     let options = phistudio_core::AudioGuideOptions {
         waveform: false,

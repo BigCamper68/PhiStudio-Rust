@@ -157,6 +157,18 @@ impl Workbench {
         end: Beat,
         x: f64,
     ) {
+        self.place_note_on_side(line, kind, start, end, x, None);
+    }
+
+    pub(crate) fn place_note_on_side(
+        &mut self,
+        line: usize,
+        kind: NoteKind,
+        start: Beat,
+        end: Beat,
+        x: f64,
+        above: Option<bool>,
+    ) {
         let note = Note {
             kind,
             start_time: start,
@@ -168,7 +180,9 @@ impl Workbench {
             Ok(edit) => {
                 self.create_notes(Action::Tool {
                     edit,
-                    policy: NoteCreationPolicy::Regular,
+                    policy: above.map_or(NoteCreationPolicy::Regular, |above| {
+                        NoteCreationPolicy::DirectPlacement { above }
+                    }),
                     placement: Some(kind),
                 });
             }
