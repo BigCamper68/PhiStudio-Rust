@@ -65,6 +65,9 @@ impl Workbench {
                             if ui.button(crate::i18n::tr("Grid")).clicked() {
                                 self.windows.grid = !self.windows.grid;
                             }
+                            if ui.button(crate::i18n::tr("Edit")).clicked() {
+                                self.windows.edit = !self.windows.edit;
+                            }
                             if noise {
                                 self.noise_toolbar(ui);
                                 return;
@@ -72,9 +75,6 @@ impl Workbench {
                             if shaders {
                                 self.shader_toolbar(ui);
                                 return;
-                            }
-                            if ui.button(crate::i18n::tr("Edit")).clicked() {
-                                self.windows.edit = !self.windows.edit;
                             }
                             if ui.button(crate::i18n::tr("Tools")).clicked() {
                                 self.tools.show = !self.tools.show;

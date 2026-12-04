@@ -146,18 +146,30 @@ pub(super) fn delete_group(app: &mut Workbench, ids: BTreeSet<Item>) {
 }
 pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -> bool {
     use egui::Key;
+    let keys = app.shaders.animation_track().is_some();
     if key == Key::V {
-        if app.shaders.selection_clipboard.len() < 2 {
+        if app.shaders.selection_clipboard.len() < 2
+            || app
+                .shaders
+                .selection_clipboard
+                .iter()
+                .any(|(name, _)| name.is_some() != keys)
+        {
             return false;
         }
-    } else if app.shaders.selection.len() < 2 {
+    } else if app.shaders.selection.len() < 2
+        || app
+            .shaders
+            .selection
+            .iter()
+            .any(|id| id.parameter.is_some() != keys)
+    {
         return false;
     }
     if !app.flush_shader_draft() {
         return true;
     }
     app.refresh_shaders();
-    let keys = app.shaders.animation_track().is_some();
     let values = items(app, keys)
         .filter(|(id, _)| app.shaders.selection.contains(id))
         .collect::<Vec<_>>();
@@ -178,9 +190,6 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
         return false;
     }
     let clipboard = app.shaders.selection_clipboard.clone();
-    if clipboard.iter().any(|(name, _)| name.is_some() != keys) {
-        return true;
-    }
     if keys {
         let Some(index) = app.shaders.selected else {
             return true;

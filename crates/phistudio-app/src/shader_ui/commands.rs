@@ -155,38 +155,113 @@ impl Workbench {
         self.windows.sidebar = true;
     }
 
-    #[cfg(test)]
     pub(super) fn add_shader(&mut self) {
         if !self.flush_shader_draft() {
             return;
         }
         self.refresh_shaders();
-        let time = self
-            .editor
-            .document()
-            .tempo()
-            .seconds_at(self.transport.beat);
-        let beat = self
-            .shaders
-            .tempo
-            .as_ref()
-            .map_or(self.transport.beat, |t| t.beat_at(time));
-        let start = Beat::from_grid(beat, self.timeline.division).unwrap_or(Beat::ZERO);
-        let mut effect = ShaderEffect::new(
-            start,
-            start
-                .checked_add(Beat::new(4, 0, 1).unwrap())
-                .unwrap_or(Beat::ONE),
-        );
-        effect.shader = PRESETS[self.shaders.preset].into();
-        let index = self.shaders.effects.len();
-        if self.shader_command(ShaderAction::Insert {
-            index,
-            effect: json!(effect),
-        }) {
-            self.shaders.selected = Some(index);
-            self.refresh_shaders();
+        if self.shaders.error.is_some() {
+            return;
         }
+        let track = self.shaders.animation_track().map(str::to_owned);
+        let duration = if track.is_some() {
+            Beat::new(0, 1, self.timeline.division)
+        } else {
+            Beat::new(4, 0, 1)
+        };
+        let range = Beat::from_grid(self.grid_beat(), self.timeline.division)
+            .and_then(|start| start.checked_add(duration?).map(|end| (start, end)));
+        let (start, end) = match range {
+            Ok(range) => range,
+            Err(error) => {
+                self.error = Some(error.to_string());
+                return;
+            }
+        };
+        if let Some(name) = track {
+            if let Some(index) = self.shaders.selected
+                && let Some(keyframe) = self.new_shader_keyframe(&name, start, end)
+                && self.commit_shader_keyframe(index, &name, None, keyframe)
+            {
+                self.windows.scroll_to_properties = true;
+            }
+            return;
+        }
+        let index = self.shaders.effects.len();
+        let effect = self.new_shader_effect(start, end, index as f64);
+        if self.shader_command(ShaderAction::Insert { index, effect }) {
+            self.shaders.selected = Some(index);
+            self.shaders.page = ShaderPage::Effect;
+            self.refresh_shaders();
+            if self.timeline.area.is_positive() {
+                let grid = crate::grid_input::geometry(self.timeline.area, self);
+                let col = layout::column(self, grid, false, index as f64);
+                if col.left() < grid.rect.left() || col.right() > grid.rect.right() {
+                    self.shaders.offsets[0] = layout::centered_offset(grid, index as f64);
+                }
+            }
+            self.windows.scroll_to_properties = true;
+        }
+    }
+
+    pub(super) fn new_shader_effect(&self, start: Beat, end: Beat, lane: f64) -> Value {
+        let mut raw = json!(ShaderEffect::new(start, end));
+        raw["shader"] = json!(PRESETS[self.shaders.preset]);
+        layout::place(&mut raw, lane);
+        raw
+    }
+
+    pub(super) fn new_shader_keyframe(&self, name: &str, start: Beat, end: Beat) -> Option<Value> {
+        let parameter = self.shaders.parameters.iter().find(|p| p.name == name)?;
+        let value = self
+            .shaders
+            .draft
+            .as_ref()
+            .and_then(|d| d.raw["vars"].get(name))
+            .filter(|v| uniform_type(v).is_some())
+            .unwrap_or(&parameter.default);
+        Some(json!({"startTime":start,"endTime":end,"start":value,"end":value,"easingType":1}))
+    }
+
+    pub(super) fn commit_shader_keyframe(
+        &mut self,
+        effect_index: usize,
+        name: &str,
+        replace: Option<usize>,
+        keyframe: Value,
+    ) -> bool {
+        let mut effect = self.shaders.source["effects"][effect_index].clone();
+        let value = &mut effect["vars"][name];
+        let index = if let Some(index) = replace {
+            let Some(row) = value.as_array_mut().and_then(|rows| rows.get_mut(index)) else {
+                return false;
+            };
+            *row = keyframe;
+            index
+        } else if let Some(rows) = value
+            .as_array_mut()
+            .filter(|rows| rows.first().is_some_and(Value::is_object))
+        {
+            let index = rows.len();
+            rows.push(keyframe);
+            index
+        } else {
+            *value = json!([keyframe]);
+            0
+        };
+        if !self.shader_command(ShaderAction::Update {
+            index: effect_index,
+            effect,
+        }) {
+            return false;
+        }
+        self.refresh_shaders();
+        self.shaders.animation = self
+            .shaders
+            .draft
+            .as_ref()
+            .and_then(|draft| animation_draft(&draft.raw, name, index));
+        true
     }
 
     pub(super) fn shader_delete(&mut self) {

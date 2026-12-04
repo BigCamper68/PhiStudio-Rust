@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0} 必須是陣列",
   "Snap field X to grid": "將區域 X 吸附至網格",
   "Add field at cursor": "在游標處新增區域",
+  "Add shader at cursor": "在游標處新增著色器",
   "Edit field in Preview": "在 Preview 中編輯區域",
   "Field preview grid": "區域 Preview 網格",
   "Drag handles to edit; swipe elsewhere to scrub time": "拖動控制點編輯；在其他位置滑動以調整時間",

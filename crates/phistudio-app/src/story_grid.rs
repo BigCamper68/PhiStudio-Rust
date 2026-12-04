@@ -322,14 +322,19 @@ pub fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                 font,
                 tint(kind),
             );
-        for (index, mut event) in app
+        let events = app
             .editor
             .document()
             .story_events(app.line, kind)
-            .unwrap_or_default()
-            .into_iter()
-            .enumerate()
-        {
+            .unwrap_or_default();
+        let created = match &app.timeline.drag {
+            Some(Gesture::Story(d)) if d.id.is_none() && d.line == app.line && d.kind == kind => {
+                Some(&d.event)
+            }
+            _ => None,
+        };
+        let range = value_range(events.iter().chain(created));
+        for (index, mut event) in events.into_iter().enumerate() {
             let id = StoryId {
                 line: app.line,
                 kind,
@@ -353,14 +358,11 @@ pub fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                     .unwrap_or(event.start_time);
                 event.end_time = event.end_time.checked_add(delta).unwrap_or(event.end_time);
             }
-            block(&p, grid, kind, &event, selected.contains(&id));
+            block(&p, grid, kind, &event, selected.contains(&id), range);
         }
-    }
-    if let Some(Gesture::Story(d)) = &app.timeline.drag
-        && d.id.is_none()
-        && d.line == app.line
-    {
-        block(&p, grid, d.kind, &d.event, true);
+        if let Some(event) = created {
+            block(&p, grid, kind, event, true, range);
+        }
     }
 }
 fn text(v: &serde_json::Value) -> String {
@@ -370,9 +372,27 @@ fn text(v: &serde_json::Value) -> String {
         .take(40)
         .collect()
 }
-fn block(p: &egui::Painter, grid: Grid, kind: StoryKind, event: &StoryEvent, selected: bool) {
+fn value_range<'a>(events: impl Iterator<Item = &'a StoryEvent>) -> Option<[f64; 2]> {
+    let mut values = events
+        .flat_map(|event| [&event.start, &event.end])
+        .filter_map(serde_json::Value::as_f64)
+        .filter(|value| value.is_finite());
+    let first = values.next()?;
+    Some(values.fold([first, first], |[min, max], v| [min.min(v), max.max(v)]))
+}
+fn block(
+    p: &egui::Painter,
+    grid: Grid,
+    kind: StoryKind,
+    event: &StoryEvent,
+    selected: bool,
+    range: Option<[f64; 2]>,
+) {
     let r = rect(grid, kind, event);
-    paint_block(p, grid.rect, r, event, selected, tint(kind), true);
+    let color = tint(kind);
+    paint_block(p, grid.rect, r, event, selected, color, |p| {
+        paint_curve(p, r, event, color, range);
+    });
 }
 pub(crate) fn paint_block(
     p: &egui::Painter,
@@ -381,12 +401,12 @@ pub(crate) fn paint_block(
     event: &StoryEvent,
     selected: bool,
     color: Color32,
-    show_curve: bool,
+    curve: impl FnOnce(&egui::Painter),
 ) {
     if !r.intersects(clip) {
         return;
     }
-    paint_block_shape(p, clip, r, event, selected, color, show_curve);
+    paint_block_shape(p, clip, r, selected, color, curve);
     let q = p.with_clip_rect(r.intersect(clip));
     for (y, align, label) in [
         (r.bottom() - 3., Align2::LEFT_BOTTOM, text(&event.start)),
@@ -406,10 +426,9 @@ pub(crate) fn paint_block_shape(
     p: &egui::Painter,
     clip: Rect,
     r: Rect,
-    event: &StoryEvent,
     selected: bool,
     color: Color32,
-    show_curve: bool,
+    curve: impl FnOnce(&egui::Painter),
 ) {
     if !r.intersects(clip) {
         return;
@@ -427,39 +446,59 @@ pub(crate) fn paint_block_shape(
             color.gamma_multiply(0.8),
         ),
     );
-    if show_curve {
-        let curve = phistudio_prpr::EventCurve::new(
-            EventType::MoveX,
-            &LineEvent {
-                easing_type: event.easing_type,
-                easing_left: event.easing_left,
-                easing_right: event.easing_right,
-                bezier: event.bezier,
-                bezier_points: event.bezier_points,
-                ..Default::default()
-            },
-        );
-        let points = (0..=48)
-            .map(|i| {
-                let t = i as f32 / 48.;
-                let x = if event.start == event.end {
-                    0.5
-                } else {
-                    curve.sample(t).clamp(-0.1, 1.1)
-                };
-                pos2(
-                    r.left() + r.width() * (0.1 + x * 0.8),
-                    r.bottom() - t * r.height(),
-                )
-            })
-            .collect();
-        p.add(Shape::line(points, Stroke::new(1_f32, color)));
-    }
+    curve(p);
     if selected {
         for y in [r.top(), r.bottom()] {
             p.circle_filled(pos2(r.center().x, y), 3., color);
         }
     }
+}
+pub(crate) fn paint_curve(
+    p: &egui::Painter,
+    r: Rect,
+    event: &StoryEvent,
+    color: Color32,
+    range: Option<[f64; 2]>,
+) {
+    p.add(Shape::line(
+        curve_points(r, event, range),
+        Stroke::new(1_f32, color),
+    ));
+}
+fn curve_points(r: Rect, event: &StoryEvent, range: Option<[f64; 2]>) -> Vec<Pos2> {
+    let values = event.start.as_f64().zip(event.end.as_f64());
+    let range = range.filter(|_| values.is_some());
+    let (start, end) = values.filter(|_| range.is_some()).unwrap_or((0., 1.));
+    let curve = phistudio_prpr::EventCurve::new(
+        EventType::MoveX,
+        &LineEvent {
+            start,
+            end,
+            easing_type: event.easing_type,
+            easing_left: event.easing_left,
+            easing_right: event.easing_right,
+            bezier: event.bezier,
+            bezier_points: event.bezier_points,
+            custom_easing: event.custom_easing.clone().filter(|_| range.is_some()),
+            ..Default::default()
+        },
+    );
+    (0..=48)
+        .filter_map(|i| {
+            let t = i as f32 / 48.;
+            let x = match range {
+                Some([min, max]) if min < max => (curve.value(t) - min) / (max - min),
+                None if event.start != event.end => f64::from(curve.sample(t)),
+                _ => 0.5,
+            };
+            x.is_finite().then(|| {
+                pos2(
+                    r.left() + r.width() * (0.1 + x.clamp(-0.1, 1.1) as f32 * 0.8),
+                    egui::lerp(r.bottom()..=r.top(), t),
+                )
+            })
+        })
+        .collect()
 }
 pub fn active(app: &Workbench) -> bool {
     app.advanced.right_mode == RightMode::Storyboard
@@ -486,5 +525,43 @@ mod header_tests {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod curve_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn adjacent_storyboard_curves_share_the_value_axis() {
+        let lower = StoryEvent {
+            start: json!(1.),
+            end: json!(1.5),
+            easing_type: 5,
+            ..Default::default()
+        };
+        let upper = StoryEvent {
+            start: json!(1.5),
+            end: json!(1.),
+            easing_type: 4,
+            ..Default::default()
+        };
+        let constant = StoryEvent {
+            start: json!(1.5),
+            end: json!(1.5),
+            ..Default::default()
+        };
+        let range = value_range([&lower, &upper, &constant].into_iter());
+        let lower_rect = Rect::from_min_max(pos2(0., 100.), pos2(100., 200.));
+        let upper_rect = lower_rect.translate(vec2(0., -100.));
+        let lower = curve_points(lower_rect, &lower, range);
+        let upper = curve_points(upper_rect, &upper, range);
+        let constant = curve_points(upper_rect, &constant, range);
+        assert_eq!(lower.last(), upper.first());
+        assert_eq!(lower[0].x, upper.last().unwrap().x);
+        assert!(lower[0].x < lower[24].x && lower[24].x < lower[48].x);
+        assert!(upper[0].x > upper[24].x && upper[24].x > upper[48].x);
+        assert!(constant.iter().all(|point| point.x == upper[0].x));
     }
 }

@@ -141,24 +141,6 @@ impl Workbench {
         {
             self.add_noise();
         }
-        if ui.button(crate::i18n::tr("Duplicate")).clicked() {
-            self.noise_key(egui::Key::D, egui::Modifiers::COMMAND);
-        }
-        if ui.button(crate::i18n::tr("Copy")).clicked() {
-            self.noise_key(egui::Key::C, egui::Modifiers::COMMAND);
-        }
-        if ui
-            .add_enabled(
-                self.noise.clipboard.is_some(),
-                egui::Button::new(crate::i18n::tr("Paste")),
-            )
-            .clicked()
-        {
-            self.paste_noise(true);
-        }
-        if ui.button(crate::i18n::tr("Delete")).clicked() {
-            self.delete_noise();
-        }
         if !self.noise.animation
             && self
                 .noise
@@ -180,5 +162,22 @@ impl Workbench {
                 self.noise_actions("Edit Noise Field options", vec![Action::Options(options)]);
             }
         }
+    }
+
+    pub(crate) fn noise_edit_availability(&mut self) -> (bool, bool) {
+        self.refresh_noise();
+        let animating = self.noise.animation;
+        let selected = !self.noise.selection.is_empty()
+            || if animating {
+                self.noise.key_selected.is_some()
+            } else {
+                self.noise.selected.is_some()
+            };
+        let paste = self.noise.clipboard.as_ref().is_some_and(|clip| {
+            clip.track == animating.then_some(self.noise.track)
+                && (!animating || clip.format == self.noise_format())
+                && (!animating || self.noise.selected.is_some())
+        });
+        (selected, paste)
     }
 }

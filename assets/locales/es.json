@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0} debe ser una matriz",
   "Snap field X to grid": "Ajustar X del campo a la cuadrícula",
   "Add field at cursor": "Añadir campo en el cursor",
+  "Add shader at cursor": "Añadir shader en el cursor",
   "Edit field in Preview": "Editar campo en Preview",
   "Field preview grid": "Cuadrícula de Preview del campo",
   "Drag handles to edit; swipe elsewhere to scrub time": "Arrastra los controles para editar; desliza fuera para recorrer el tiempo",

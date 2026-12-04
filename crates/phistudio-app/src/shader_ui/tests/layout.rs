@@ -1,6 +1,99 @@
 use super::*;
 
 #[test]
+fn shader_column_guides_border_the_effect_and_parameter_lanes() {
+    let mut app = app();
+    app.add_shader();
+    let ctx = egui::Context::default();
+    let size = vec2(1194., 834.);
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let grid = crate::grid_input::geometry(app.timeline.area, &app);
+    let out = frame(&mut app, &ctx, size, vec![]);
+    let has_guide = |x: f32, rect: Rect| {
+        out.shapes.iter().any(|s| {
+            matches!(&s.1, egui::Shape::LineSegment { points, stroke }
+                if *stroke == egui::Stroke::new(1_f32, border())
+                && points[0].y == rect.top()
+                && points[1].y == rect.bottom()
+                && points.iter().all(|p| (p.x - x).abs() < 0.1))
+        })
+    };
+    let effect = surface::column(&app, grid, false, 0.);
+    let uniform = surface::column(&app, grid.events(), true, 0.);
+    for (column, rect) in [(effect, grid.rect), (uniform, grid.event_rect)] {
+        assert!(has_guide(column.left(), rect));
+        assert!(has_guide(column.right(), rect));
+        assert!(!has_guide(column.center().x, rect));
+    }
+    assert!((text_position(&out, "X 1").x - effect.center().x).abs() < 2.);
+}
+
+#[test]
+fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let size = vec2(1194., 834.);
+    assert!(app.shader_command(ShaderAction::Tempo(json!(60.))));
+    app.transport.beat = 5.;
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let out = frame(&mut app, &ctx, size, vec![]);
+    click(
+        &mut app,
+        &ctx,
+        size,
+        text_position(&out, "Add shader at cursor"),
+    );
+    let effect = &app.shaders.effects[0];
+    assert_eq!(effect.start, Beat::new(2, 1, 2).unwrap());
+    assert_eq!(effect.end, Beat::new(6, 1, 2).unwrap());
+
+    app.shader_navigate(ShaderPage::Animation, Some("power".into()));
+    let out = frame(&mut app, &ctx, size, vec![]);
+    click(
+        &mut app,
+        &ctx,
+        size,
+        text_position(&out, "Add key at cursor"),
+    );
+    let key = &app.shaders.effects[0].vars["power"][0];
+    assert_eq!(key["startTime"], json!([2, 1, 2]));
+    assert_eq!(key["endTime"], json!([2, 3, 4]));
+    assert_eq!(app.shaders.animation.as_ref().unwrap().index, 0);
+
+    for mode in [RightMode::Shaders, RightMode::NoiseFields] {
+        app.advanced.right_mode = mode;
+        if mode == RightMode::NoiseFields {
+            app.add_noise();
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        let toolbar = egui::containers::panel::PanelState::load(&ctx, egui::Id::new("tools"))
+            .unwrap()
+            .rect;
+        assert!(!out.shapes.iter().any(|s| matches!(&s.1,
+            egui::Shape::Text(t) if toolbar.contains(t.pos)
+                && ["Duplicate", "Copy", "Paste", "Delete"].contains(&t.galley.job.text.as_str())
+        )));
+        let before = app.editor.document().as_json().clone();
+        click(&mut app, &ctx, size, text_position(&out, "Edit"));
+        assert!(app.windows.edit);
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        click(&mut app, &ctx, size, text_position(&out, "Delete · Del"));
+        assert_ne!(app.editor.document().as_json(), &before);
+        app.history_step(false);
+        assert_eq!(app.editor.document().as_json(), &before);
+        app.back();
+        assert!(!app.windows.edit);
+    }
+}
+
+#[test]
 fn paired_shader_grids_reflow_with_the_inspector() {
     let mut app = app();
     app.add_shader();

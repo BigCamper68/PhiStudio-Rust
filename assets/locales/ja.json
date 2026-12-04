@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0} には配列が必要です",
   "Snap field X to grid": "フィールドのXをグリッドにスナップ",
   "Add field at cursor": "カーソル位置にフィールドを追加",
+  "Add shader at cursor": "カーソル位置にシェーダーを追加",
   "Edit field in Preview": "Previewでフィールドを編集",
   "Field preview grid": "フィールドPreviewのグリッド",
   "Drag handles to edit; swipe elsewhere to scrub time": "ハンドルで編集、他の場所をスワイプして時間を移動",

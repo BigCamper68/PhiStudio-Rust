@@ -292,7 +292,7 @@ fn paint_surface(app: &Workbench, painter: &egui::Painter, grid: Grid, view: Vie
             end: if view.keys { json!("") } else { end.clone() },
             ..Default::default()
         };
-        crate::story_grid::paint_block(&p, grid.rect, rect, &event, selected, c, false);
+        crate::story_grid::paint_block(&p, grid.rect, rect, &event, selected, c, |_| {});
         if view.keys {
             curves(app, &p, grid, rect, raw, span.next.map(|n| values[n]), view);
             crate::event_grid::paint_interval_labels(

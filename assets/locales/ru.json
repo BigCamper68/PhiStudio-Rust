@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0} должно быть массивом",
   "Snap field X to grid": "Привязывать X поля к сетке",
   "Add field at cursor": "Добавить поле на курсоре",
+  "Add shader at cursor": "Добавить шейдер на курсоре",
   "Edit field in Preview": "Изменить поле в Preview",
   "Field preview grid": "Сетка в Preview поля",
   "Drag handles to edit; swipe elsewhere to scrub time": "Маркеры меняют поле; свайп рядом перематывает чарт",

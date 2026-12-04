@@ -22,6 +22,9 @@ pub(super) fn width(app: &Workbench, grid: Grid, keys: bool) -> f32 {
         EFFECT_WIDTH
     }
 }
+pub(super) fn centered_offset(grid: Grid, lane: f64) -> f64 {
+    lane + 0.5 - f64::from(grid.rect.width()) / f64::from(EFFECT_WIDTH) / 2.
+}
 pub(super) fn column(app: &Workbench, grid: Grid, keys: bool, lane: f64) -> Rect {
     let w = width(app, grid, keys);
     let x =
@@ -99,7 +102,7 @@ impl Workbench {
             return;
         }
         let lane = lane(&self.shaders.source["effects"][index], index);
-        self.shaders.offsets[0] = lane + 0.5 - f64::from(grid.rect.width() / EFFECT_WIDTH) / 2.;
+        self.shaders.offsets[0] = centered_offset(grid, lane);
         self.shaders.offsets[1] = 0.;
         self.set_grid_beat((self.shaders.effects[index].start.as_f64() - 1.).max(0.));
         self.transport.playing = false;

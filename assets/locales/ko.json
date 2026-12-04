@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0}은 배열이어야 합니다",
   "Snap field X to grid": "필드 X를 격자에 맞추기",
   "Add field at cursor": "커서 위치에 필드 추가",
+  "Add shader at cursor": "커서 위치에 셰이더 추가",
   "Edit field in Preview": "Preview에서 필드 편집",
   "Field preview grid": "필드 Preview 격자",
   "Drag handles to edit; swipe elsewhere to scrub time": "핸들을 드래그해 편집하고 다른 곳을 밀어 시간을 이동하세요",

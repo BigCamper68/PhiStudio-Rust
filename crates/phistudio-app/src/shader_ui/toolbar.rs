@@ -60,34 +60,19 @@ impl Workbench {
         self.refresh_shaders();
         let valid = self.shaders.error.is_none();
         ui.add_enabled_ui(valid, |ui| {
-            let selected = self.shaders.selected.is_some()
-                && (self.shaders.animation_track().is_none()
-                    || self.shaders.animation.is_some()
-                    || !self.shaders.selection.is_empty());
-            for (label, key) in [("Duplicate", egui::Key::D), ("Copy", egui::Key::C)] {
-                if ui
-                    .add_enabled(selected, egui::Button::new(crate::i18n::tr(label)))
-                    .clicked()
-                {
-                    self.shader_key(key, egui::Modifiers::COMMAND);
-                }
-            }
-            let paste = if self.shaders.animation_track().is_some() {
-                self.shaders.keyframe_clipboard.is_some()
-            } else {
-                self.shaders.clipboard.is_some()
-            } || !self.shaders.selection_clipboard.is_empty();
+            let keys = self.shaders.animation_track().is_some();
             if ui
-                .add_enabled(paste, egui::Button::new(crate::i18n::tr("Paste")))
+                .add_enabled(
+                    !keys || self.shaders.selected.is_some(),
+                    egui::Button::new(crate::i18n::tr(if keys {
+                        "Add key at cursor"
+                    } else {
+                        "Add shader at cursor"
+                    })),
+                )
                 .clicked()
             {
-                self.shader_key(egui::Key::V, egui::Modifiers::COMMAND);
-            }
-            if ui
-                .add_enabled(selected, egui::Button::new(crate::i18n::tr("Delete")))
-                .clicked()
-            {
-                self.shader_key(egui::Key::Delete, egui::Modifiers::NONE);
+                self.add_shader();
             }
             if ui.button(crate::i18n::tr("Import GLSL")).clicked() {
                 self.open_media_picker(MediaKind::Shader);
@@ -108,5 +93,39 @@ impl Workbench {
                 self.windows.sidebar = !self.windows.sidebar;
             }
         });
+    }
+
+    pub(crate) fn shader_edit_availability(&mut self) -> (bool, bool) {
+        self.refresh_shaders();
+        if self.shaders.error.is_some() {
+            return (false, false);
+        }
+        let keys = self.shaders.animation_track().is_some();
+        let selected = self
+            .shaders
+            .selection
+            .iter()
+            .any(|id| id.parameter.is_some() == keys)
+            || if keys {
+                self.shaders.animation.is_some()
+            } else {
+                self.shaders.selected.is_some()
+            };
+        let group = self.shaders.selection_clipboard.len() >= 2
+            && self
+                .shaders
+                .selection_clipboard
+                .iter()
+                .all(|(name, _)| name.is_some() == keys);
+        let paste = group
+            || if keys {
+                self.shaders.keyframe_clipboard.is_some()
+            } else {
+                self.shaders.clipboard.is_some()
+            };
+        (
+            selected,
+            paste && (!keys || self.shaders.selected.is_some()),
+        )
     }
 }

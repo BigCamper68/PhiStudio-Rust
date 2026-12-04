@@ -2016,6 +2016,7 @@
   "{0} must be an array": "{0} must be an array",
   "Snap field X to grid": "Snap field X to grid",
   "Add field at cursor": "Add field at cursor",
+  "Add shader at cursor": "Add shader at cursor",
   "Edit field in Preview": "Edit field in Preview",
   "Field preview grid": "Field preview grid",
   "Drag handles to edit; swipe elsewhere to scrub time": "Drag handles to edit; swipe elsewhere to scrub time",

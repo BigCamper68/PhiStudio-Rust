@@ -34,6 +34,10 @@ impl Workbench {
     }
 
     pub(super) fn edit_actions(&mut self, ui: &mut egui::Ui) {
+        if self.advanced.right_mode.dedicated() {
+            self.timeline_edit_actions(ui);
+            return;
+        }
         let selected = !self.selection().is_empty() || !self.story_selection().is_empty();
         let paste = self.tools.clipboard.is_some();
         for (label, action, enabled) in [
@@ -85,6 +89,55 @@ impl Workbench {
         ui.separator();
         if ui.button(crate::i18n::tr("Tools…")).clicked() {
             self.tools.show = true;
+        }
+    }
+
+    fn timeline_edit_actions(&mut self, ui: &mut egui::Ui) {
+        use egui::{Key, Modifiers};
+
+        let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
+        let (selected, paste) = if noise {
+            self.noise_edit_availability()
+        } else {
+            self.shader_edit_availability()
+        };
+        let paste_label = if noise {
+            "Paste at cursor · Ctrl+V"
+        } else {
+            "Paste"
+        };
+        for (label, key, enabled) in [
+            ("Cut · Ctrl+X", Key::X, selected),
+            ("Copy · Ctrl+C", Key::C, selected),
+            (paste_label, Key::V, paste),
+            ("Duplicate · Ctrl+D", Key::D, selected),
+            ("Delete · Del", Key::Delete, selected),
+        ] {
+            if ui
+                .add_enabled(enabled, egui::Button::new(crate::i18n::tr(label)))
+                .clicked()
+            {
+                let modifiers = if key == Key::Delete {
+                    Modifiers::NONE
+                } else {
+                    Modifiers::COMMAND
+                };
+                self.default_tool_key(key, modifiers);
+            }
+        }
+        ui.separator();
+        if ui
+            .add_enabled(
+                selected,
+                egui::Button::new(crate::i18n::tr("Clear selection")),
+            )
+            .clicked()
+        {
+            if noise {
+                self.select_noise(None, false);
+            } else {
+                crate::shader_ui::grid::select(self, None);
+            }
         }
     }
 

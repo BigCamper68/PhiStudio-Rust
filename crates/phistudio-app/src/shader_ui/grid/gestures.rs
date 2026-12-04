@@ -128,21 +128,9 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
     let end = start.checked_add(tick).unwrap_or(start);
     let raw = if creating {
         if let Some((name, _)) = &keyframe {
-            let parameter = app.shaders.parameters.iter().find(|p| p.name == *name)?;
-            let value = app
-                .shaders
-                .draft
-                .as_ref()
-                .and_then(|d| d.raw["vars"].get(name))
-                .filter(|v| uniform_type(v).is_some())
-                .cloned()
-                .unwrap_or(parameter.default.clone());
-            json!({"startTime":start,"endTime":end,"start":value,"end":value,"easingType":1})
+            app.new_shader_keyframe(name, start, end)?
         } else {
-            let mut raw = json!(ShaderEffect::new(start, end));
-            raw["shader"] = json!(PRESETS[app.shaders.preset]);
-            layout::place(&mut raw, layout::at(app, grid, false, pos));
-            raw
+            app.new_shader_effect(start, end, layout::at(app, grid, false, pos))
         }
     } else if let Some((name, index)) = &keyframe {
         app.shaders.draft.as_ref()?.raw["vars"][name][*index].clone()
@@ -359,30 +347,12 @@ pub(crate) fn finish(app: &mut Workbench, gesture: ShaderGesture) {
                 return;
             }
             if let Some((name, index)) = d.keyframe {
-                let mut effect = app.shaders.source["effects"][d.effect].clone();
-                if let Some(rows) = effect["vars"][&name]
-                    .as_array_mut()
-                    .filter(|rows| rows.first().is_some_and(Value::is_object))
-                {
-                    if d.creating {
-                        rows.push(d.current);
-                    } else {
-                        rows[index] = d.current;
-                    }
-                } else if d.creating {
-                    effect["vars"][&name] = json!([d.current]);
-                }
-                if app.shader_command(ShaderAction::Update {
-                    index: d.effect,
-                    effect,
-                }) {
-                    app.refresh_shaders();
-                    app.shaders.animation = app
-                        .shaders
-                        .draft
-                        .as_ref()
-                        .and_then(|draft| animation_draft(&draft.raw, &name, index));
-                }
+                app.commit_shader_keyframe(
+                    d.effect,
+                    &name,
+                    (!d.creating).then_some(index),
+                    d.current,
+                );
             } else {
                 let mut current = d.current;
                 if !d.creating && d.interval.handle.is_none() {

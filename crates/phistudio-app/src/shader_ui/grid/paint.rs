@@ -14,7 +14,7 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
         if keys {
             for (index, parameter) in app.shaders.parameters.iter().enumerate() {
                 let col = layout::column(app, surface, true, index as f64);
-                heading(painter, surface, col, &parameter.name);
+                heading(painter, surface, col, &parameter.name, index == 0);
             }
             for parameter in &app.shaders.parameters {
                 paint_rows(app, &p, surface, Some(&parameter.name));
@@ -41,7 +41,7 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
             for n in 0..count {
                 let i = first + n as f64;
                 let col = layout::column(app, surface, false, i);
-                heading(painter, surface, col, &format!("X {:.0}", i + 1.));
+                heading(painter, surface, col, &format!("X {:.0}", i + 1.), n == 0);
             }
             paint_rows(app, &p, surface, None);
             if let Some(error) = &app.shaders.error {
@@ -56,10 +56,16 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
         }
     }
 }
-fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str) {
+fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool) {
     let q = p.with_clip_rect(grid.rect.intersect(p.clip_rect()));
+    if first {
+        q.line_segment(
+            [col.left_top(), col.left_bottom()],
+            Stroke::new(1_f32, border()),
+        );
+    }
     q.line_segment(
-        [col.center_top(), col.center_bottom()],
+        [col.right_top(), col.right_bottom()],
         Stroke::new(1_f32, border()),
     );
     let header = Rect::from_min_max(pos2(col.left(), col.top() - 20.), col.right_top());
@@ -119,7 +125,11 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
             event.easing_left = raw["easingLeft"].as_f64().unwrap_or(0.);
             event.easing_right = raw["easingRight"].as_f64().unwrap_or(1.);
         }
-        crate::story_grid::paint_block_shape(p, grid.rect, r, &event, selected, accent(), keys);
+        crate::story_grid::paint_block_shape(p, grid.rect, r, selected, accent(), |p| {
+            if keys {
+                crate::story_grid::paint_curve(p, r, &event, accent(), None);
+            }
+        });
         let q = p.with_clip_rect(r.intersect(grid.rect));
         if keys {
             crate::event_grid::paint_interval_labels(
