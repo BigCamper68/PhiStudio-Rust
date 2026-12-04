@@ -1,5 +1,18 @@
 //! Optional sound timing keeps the original Judge/effects and original SFX player.
 use crate::Preview;
+use phistudio_core::EditorOptions;
+use prpr::core::NoteKind;
+
+pub(crate) fn hitsound_delay(options: &EditorOptions, kind: &NoteKind) -> f64 {
+    let index = match kind {
+        NoteKind::Click => 0,
+        NoteKind::Hold { .. } => 1,
+        NoteKind::Flick => 2,
+        NoteKind::Drag => 3,
+    };
+    f64::from(options.hitsound_delays_ms()[index]) / 1000.
+}
+
 #[derive(Default)]
 pub(crate) struct SoundSchedule {
     pub due: Vec<(f64, usize, usize)>,
@@ -8,7 +21,7 @@ pub(crate) struct SoundSchedule {
 }
 impl Preview {
     pub(crate) fn rebuild_sound_schedule(&mut self) {
-        if self.editor_options.hitsound_delay_ms == 0. && self.editor_options.drag_delay_ms == 0. {
+        if self.editor_options.hitsound_delays_ms() == [0.; 4] {
             self.sound_schedule = SoundSchedule {
                 ready: true,
                 ..Default::default()
@@ -21,12 +34,7 @@ impl Preview {
                 if n.fake {
                     continue;
                 }
-                let delay = if matches!(n.kind, prpr::core::NoteKind::Drag) {
-                    self.editor_options.drag_delay_ms
-                } else {
-                    self.editor_options.hitsound_delay_ms
-                };
-                due.push((n.time + f64::from(delay) / 1000., l, i));
+                due.push((n.time + hitsound_delay(&self.editor_options, &n.kind), l, i));
             }
         }
         due.sort_by(|a, b| a.0.total_cmp(&b.0));

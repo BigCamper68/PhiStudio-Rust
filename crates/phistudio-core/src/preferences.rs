@@ -135,6 +135,40 @@ pub struct EditorOptions {
     pub auto_copy_selection: bool,
     pub hitsound_delay_ms: f32,
     pub drag_delay_ms: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold_delay_ms: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flick_delay_ms: Option<f32>,
+}
+impl EditorOptions {
+    /// Tap, Hold, Flick and Drag, in note-code order.
+    pub fn hitsound_delays_ms(&self) -> [f32; 4] {
+        [
+            self.hitsound_delay_ms,
+            self.hold_delay_ms.unwrap_or(self.hitsound_delay_ms),
+            self.flick_delay_ms.unwrap_or(self.hitsound_delay_ms),
+            self.drag_delay_ms,
+        ]
+    }
+
+    pub fn set_hitsound_delays_ms(&mut self, [tap, hold, flick, drag]: [f32; 4]) {
+        self.hitsound_delay_ms = tap;
+        self.hold_delay_ms = Some(hold);
+        self.flick_delay_ms = Some(flick);
+        self.drag_delay_ms = drag;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_hitsound_delays_migrate_and_new_values_round_trip_independently() {
+    let mut options: EditorOptions =
+        serde_json::from_str(r#"{"hitsound_delay_ms":25,"drag_delay_ms":-10}"#).unwrap();
+    assert_eq!(options.hitsound_delays_ms(), [25., 25., 25., -10.]);
+    options.set_hitsound_delays_ms([1., -2., 3., -4.]);
+    let reopened: EditorOptions =
+        serde_json::from_value(serde_json::to_value(options).unwrap()).unwrap();
+    assert_eq!(reopened.hitsound_delays_ms(), [1., -2., 3., -4.]);
 }
 impl Default for EditorOptions {
     fn default() -> Self {
@@ -186,6 +220,8 @@ impl Default for EditorOptions {
             auto_copy_selection: false,
             hitsound_delay_ms: 0.,
             drag_delay_ms: 0.,
+            hold_delay_ms: None,
+            flick_delay_ms: None,
         }
     }
 }
@@ -271,6 +307,8 @@ impl EditorOptions {
         self.shortcuts.retain(|k, v| k.len() <= 64 && v.len() <= 64);
         self.hitsound_delay_ms = bounded(self.hitsound_delay_ms, -200., 200., 0.);
         self.drag_delay_ms = bounded(self.drag_delay_ms, -200., 200., 0.);
+        self.hold_delay_ms = self.hold_delay_ms.map(|v| bounded(v, -200., 200., 0.));
+        self.flick_delay_ms = self.flick_delay_ms.map(|v| bounded(v, -200., 200., 0.));
         self.preview_note_scale = bounded(self.preview_note_scale, 0.8, 1.2, 1.);
         self.preview_grid_brightness = bounded(self.preview_grid_brightness, 0., 1., 0.5);
         self.preview_dim = self

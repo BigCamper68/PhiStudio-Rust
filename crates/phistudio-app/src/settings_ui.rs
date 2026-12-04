@@ -649,14 +649,19 @@ impl Workbench {
                     }),
             );
         }
-        ui.add(
-            egui::Slider::new(&mut self.options.hitsound_delay_ms, -200. ..=200.)
-                .text(crate::i18n::tr("Tap / Flick delay (ms)")),
-        );
-        ui.add(
-            egui::Slider::new(&mut self.options.drag_delay_ms, -200. ..=200.)
-                .text(crate::i18n::tr("Drag delay (ms)")),
-        );
+        let current = self.options.hitsound_delays_ms();
+        let mut delays = current;
+        for (delay, label) in delays.iter_mut().zip([
+            "Tap delay (ms)",
+            "Hold delay (ms)",
+            "Flick delay (ms)",
+            "Drag delay (ms)",
+        ]) {
+            ui.add(egui::Slider::new(delay, -200. ..=200.).text(crate::i18n::tr(label)));
+        }
+        if delays != current {
+            self.options.set_hitsound_delays_ms(delays);
+        }
     }
 
     fn settings_editor(&mut self, ui: &mut egui::Ui) {

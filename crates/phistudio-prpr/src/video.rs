@@ -49,13 +49,8 @@ impl Preview {
                     .get(name)
                     .ok_or_else(|| anyhow::anyhow!("Missing video hitsound: {name}"))?,
             };
-            let delay = if matches!(n.kind, prpr::core::NoteKind::Drag) {
-                self.editor_options.drag_delay_ms
-            } else {
-                self.editor_options.hitsound_delay_ms
-            };
             cues.push(Cue {
-                time: n.time + f64::from(delay) / 1000.,
+                time: n.time + crate::editor_audio::hitsound_delay(&self.editor_options, &n.kind),
                 clip: clip.clone(),
             });
         }

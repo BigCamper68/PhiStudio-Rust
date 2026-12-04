@@ -4,9 +4,9 @@ use phistudio_core::NoteKind;
 
 #[derive(Default)]
 pub(super) struct Audio {
-    heads: [Vec<f64>; 3],
-    cursor: [usize; 3],
-    clock: Option<(f64, [f32; 2])>,
+    heads: [Vec<f64>; 4],
+    cursor: [usize; 4],
+    clock: Option<(f64, [f32; 4])>,
 }
 impl Audio {
     pub fn new(plan: &AudioNotePreview, tempo: &phistudio_core::TempoMap) -> Self {
@@ -16,9 +16,10 @@ impl Audio {
                 continue;
             }
             let kind = match item.note.kind {
-                NoteKind::Tap | NoteKind::Hold => 0,
-                NoteKind::Flick => 1,
-                NoteKind::Drag => 2,
+                NoteKind::Tap => 0,
+                NoteKind::Hold => 1,
+                NoteKind::Flick => 2,
+                NoteKind::Drag => 3,
             };
             audio.heads[kind].push(tempo.seconds_at(item.note.start_time.as_f64()));
         }
@@ -32,7 +33,7 @@ impl Audio {
         seconds: f64,
         playing: bool,
         seek: bool,
-        delays: [f32; 2],
+        delays: [f32; 4],
         mut play: impl FnMut(NoteKind) -> anyhow::Result<()>,
     ) -> anyhow::Result<usize> {
         if !seconds.is_finite() {
@@ -45,11 +46,16 @@ impl Audio {
         let initial = self.clock.is_none() && !seek;
         self.clock = Some((seconds, delays));
         let mut played = 0;
-        for (i, kind) in [NoteKind::Tap, NoteKind::Flick, NoteKind::Drag]
-            .into_iter()
-            .enumerate()
+        for (i, kind) in [
+            NoteKind::Tap,
+            NoteKind::Hold,
+            NoteKind::Flick,
+            NoteKind::Drag,
+        ]
+        .into_iter()
+        .enumerate()
         {
-            let at = seconds - f64::from(delays[usize::from(i == 2)]) / 1000.;
+            let at = seconds - f64::from(delays[i]) / 1000.;
             if reset {
                 self.cursor[i] =
                     self.heads[i].partition_point(|t| if initial { *t < at } else { *t <= at });
@@ -100,7 +106,7 @@ impl Workbench {
             seconds,
             playing,
             seek,
-            [self.options.hitsound_delay_ms, self.options.drag_delay_ms],
+            self.options.hitsound_delays_ms(),
             play,
         )
     }
@@ -112,7 +118,7 @@ mod tests {
     #[test]
     fn staged_heads_play_once_follow_delays_and_skip_pause_seek_and_old_notes() {
         let mut audio = Audio {
-            heads: [vec![0., 1., 2.], vec![0.5], vec![0.5]],
+            heads: [vec![0., 1., 2.], vec![0.5], vec![0.5], vec![0.5]],
             ..Default::default()
         };
         let mut heard = Vec::new();
@@ -124,23 +130,31 @@ mod tests {
                 })
                 .unwrap()
         };
-        assert_eq!(step(&mut audio, 0., false, false, [0., 100.]), 0);
-        assert_eq!(step(&mut audio, 0., true, false, [0., 100.]), 1);
-        assert_eq!(step(&mut audio, 0., true, false, [0., 100.]), 0);
-        assert_eq!(step(&mut audio, 0.5, true, false, [0., 100.]), 1);
-        assert_eq!(step(&mut audio, 0.61, true, false, [0., 100.]), 1);
-        assert_eq!(step(&mut audio, 1.5, false, false, [0., 100.]), 0);
-        assert_eq!(step(&mut audio, 1.5, true, false, [0., 100.]), 0);
-        assert_eq!(step(&mut audio, 0.25, true, true, [0., 100.]), 0);
-        assert_eq!(step(&mut audio, 0.61, true, false, [0., 100.]), 2);
-        assert_eq!(step(&mut audio, 1.5, true, false, [500., 100.]), 0);
-        assert_eq!(step(&mut audio, 2.5, true, false, [500., 100.]), 1);
+        assert_eq!(step(&mut audio, 0., false, false, [0., 200., 0., 100.]), 0);
+        assert_eq!(step(&mut audio, 0., true, false, [0., 200., 0., 100.]), 1);
+        assert_eq!(step(&mut audio, 0., true, false, [0., 200., 0., 100.]), 0);
+        assert_eq!(step(&mut audio, 0.5, true, false, [0., 200., 0., 100.]), 1);
+        assert_eq!(step(&mut audio, 0.61, true, false, [0., 200., 0., 100.]), 1);
+        assert_eq!(step(&mut audio, 0.71, true, false, [0., 200., 0., 100.]), 1);
+        assert_eq!(step(&mut audio, 1.5, false, false, [0., 200., 0., 100.]), 0);
+        assert_eq!(step(&mut audio, 1.5, true, false, [0., 200., 0., 100.]), 0);
+        assert_eq!(step(&mut audio, 0.25, true, true, [0., 200., 0., 100.]), 0);
+        assert_eq!(step(&mut audio, 0.61, true, false, [0., 200., 0., 100.]), 2);
+        assert_eq!(
+            step(&mut audio, 1.5, true, false, [500., 200., 0., 100.]),
+            0
+        );
+        assert_eq!(
+            step(&mut audio, 2.5, true, false, [500., 200., 0., 100.]),
+            1
+        );
         assert_eq!(
             heard,
             [
                 NoteKind::Tap,
                 NoteKind::Flick,
                 NoteKind::Drag,
+                NoteKind::Hold,
                 NoteKind::Flick,
                 NoteKind::Drag,
                 NoteKind::Tap

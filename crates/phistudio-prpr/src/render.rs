@@ -45,9 +45,8 @@ impl Preview {
         self.resource.config.particle = self.editor_options.preview_particles
             && (self.transport.playing() || self.offline_step.is_some())
             && !seeking;
-        let delay_sounds = self.playtest.is_none()
-            && (self.editor_options.hitsound_delay_ms != 0.
-                || self.editor_options.drag_delay_ms != 0.);
+        let delay_sounds =
+            self.playtest.is_none() && self.editor_options.hitsound_delays_ms() != [0.; 4];
         let sound_volume = self.resource.config.volume_sfx;
         if delay_sounds {
             self.resource.config.volume_sfx = 0.;

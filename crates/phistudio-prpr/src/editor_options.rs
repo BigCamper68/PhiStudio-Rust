@@ -40,8 +40,7 @@ impl Preview {
             self.clear_particles = true;
         }
         let rebuild = !self.sound_schedule.ready
-            || self.editor_options.hitsound_delay_ms != options.hitsound_delay_ms
-            || self.editor_options.drag_delay_ms != options.drag_delay_ms;
+            || self.editor_options.hitsound_delays_ms() != options.hitsound_delays_ms();
         self.editor_options = options;
         self.configure_effects();
         if rebuild {
