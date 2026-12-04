@@ -222,7 +222,7 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
             painter.circle_filled(plane.screen(handle), 6., accent());
         }
     }
-    draw_beat_labels(&painter, labels);
+    draw_beat_labels(&painter, plane, labels);
 }
 
 struct BeatLabel {
@@ -275,12 +275,11 @@ fn beat_lines(
         }
         previous = y;
         let upper = points(-y);
-        line(painter, plane, upper, true);
-        if y < 0.01 {
-            continue;
-        }
         let lower = points(y);
-        line(painter, plane, lower, true);
+        line(painter, plane, upper, true);
+        if y >= 0.01 {
+            line(painter, plane, lower, true);
+        }
         if app.options.beat_labels {
             labels.push(BeatLabel {
                 beat,
@@ -291,8 +290,16 @@ fn beat_lines(
     labels
 }
 
-fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
-    labels.sort_by_key(|label| std::cmp::Reverse(label.beat.trailing_zeros()));
+fn draw_beat_labels(painter: &Painter, plane: Plane, mut labels: Vec<BeatLabel>) {
+    // Keep the next beat visible until it reaches the judgment line. Beyond
+    // it, keep prioritizing whole beats when the grid is dense.
+    let next = labels.first().map(|label| label.beat);
+    labels.sort_by_key(|label| {
+        (
+            next != Some(label.beat),
+            std::cmp::Reverse(label.beat.trailing_zeros()),
+        )
+    });
     let clip = painter.clip_rect();
     let mut occupied = Vec::<Rect>::new();
     for label in labels {
@@ -309,12 +316,10 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
         if size.x > clip.width() || size.y > clip.height() {
             continue;
         }
-        let boxes =
+        let mut boxes =
             segments.map(|segment| segment.map(|segment| beat_label_rect(segment, clip, size)));
-        if let [Some(above), Some(below)] = boxes
-            && above.intersect(clip).intersects(below.intersect(clip))
-        {
-            continue;
+        if let ([Some(above), Some(below)], Some(segment)) = (boxes, segments[1]) {
+            boxes[1] = Some(separate_mirrored_label(plane, above, below, segment[1]));
         }
         // Thin out a whole beat together so one side cannot disappear first
         // because its label is crowded while the other one is still visible.
@@ -333,6 +338,19 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
             painter.galley(rect.min, galley.clone());
         }
     }
+}
+
+fn separate_mirrored_label(plane: Plane, above: Rect, below: Rect, end: Pos2) -> Rect {
+    let delta = below.center() - above.center();
+    let size = below.size();
+    let normal_span = size.dot(vec2(plane.down.x.abs(), plane.down.y.abs()));
+    let tangent_span = size.dot(vec2(plane.along.x.abs(), plane.along.y.abs()));
+    // Start separating the pair before the text overlaps. Both centers stay
+    // on their own strokes and remain readable even at the hit beat.
+    let spread = (2. - delta.dot(plane.down).abs() / normal_span.max(f32::EPSILON)).clamp(0., 1.);
+    let needed = (tangent_span + 2. - delta.dot(plane.along)).max(0.) * spread;
+    let available = (end - below.center()).dot(plane.along).max(0.);
+    below.translate(plane.along * needed.min(available))
 }
 
 fn beat_label_rect([start, end]: [Pos2; 2], clip: Rect, size: Vec2) -> Rect {

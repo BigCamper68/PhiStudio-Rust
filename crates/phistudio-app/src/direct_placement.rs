@@ -362,9 +362,12 @@ impl Workbench {
             Some(false) => y,
             None => y.abs(),
         };
+        if distance <= 0. {
+            return grid.beat;
+        }
         let tempo = self.editor.document().tempo();
         let current = flow.distance(tempo.seconds_at(grid.beat));
-        tempo.beat_at(flow.seconds(current + f64::from(distance.max(0.) / plane.distance_scale)))
+        tempo.beat_at(flow.seconds(current + f64::from(distance / plane.distance_scale)))
     }
 
     pub(crate) fn note_grid_beat(&self, grid: Grid, y: f32, above: Option<bool>) -> Beat {

@@ -290,7 +290,6 @@ fn dense_beat_labels_are_inside_preview_and_independent_of_minor_grid() {
     for (index, (beat, bounds)) in ticks.iter().enumerate() {
         assert!(rect.expand(0.001).contains(bounds.center()));
         let stroke = scene.app.note_grid_y(grid, beat.parse().unwrap(), false);
-        assert!(stroke > 0.);
         assert!((plane.local(bounds.center()).y.abs() - stroke).abs() < 0.001);
         assert!(
             ticks[..index]
@@ -343,25 +342,37 @@ fn mirrored_beat_labels_appear_and_leave_at_the_viewport_edges() {
 }
 
 #[test]
-fn approaching_beat_labels_move_on_their_own_strokes_and_vanish_together() {
+fn approaching_beat_labels_remain_on_their_strokes_until_the_note_disappears() {
+    let hit = Beat::new(12, 0, 1).unwrap();
     for rotation in [0., 28., 90., -90.] {
         let mut scene = Workspace::new();
         scene.line.rotation = rotation;
         scene.open();
+        scene.app.execute(phistudio_core::Command::AddNote {
+            line: 0,
+            note: phistudio_core::Note {
+                start_time: hit,
+                end_time: hit,
+                ..Default::default()
+            },
+        });
         scene.app.options.beat_labels = true;
         let rect = scene.app.preview.rect;
         let plane = Plane::new(scene.line, rect);
-        for (beats_until_hit, expected) in
-            [(1.75, 2), (0.9, 2), (0.35, 2), (0.1, 0), (0., 0), (-0.1, 0)]
-        {
-            scene.app.transport.beat = 12. - beats_until_hit;
-            let labels: Vec<_> = beat_labels(rect, scene.frame(vec![]))
+        for beats_until_hit in [1.75, 0.9, 0.35, 0.1, 0.001, 0., -0.001] {
+            scene.app.transport.beat = hit.as_f64() - beats_until_hit;
+            let frame = scene.frame(vec![]);
+            let note_visible = frame.shapes.iter().any(|shape| {
+                shape.0 == rect && matches!(&shape.1, egui::Shape::Path(path) if path.fill == crate::theme::tap())
+            });
+            assert_eq!(note_visible, beats_until_hit >= 0.);
+            let labels: Vec<_> = beat_labels(rect, frame)
                 .into_iter()
                 .filter_map(|(beat, bounds)| (beat == "12").then_some(bounds))
                 .collect();
             assert_eq!(
                 labels.len(),
-                expected,
+                if note_visible { 2 } else { 0 },
                 "rotation {rotation}, {beats_until_hit} beats until hit"
             );
             if let [above, below] = labels.as_slice() {
@@ -370,6 +381,7 @@ fn approaching_beat_labels_move_on_their_own_strokes_and_vanish_together() {
                     .note_grid_y(plane.grid(&scene.app, rect), 12., false);
                 assert!((plane.local(above.center()).y + stroke).abs() < 0.001);
                 assert!((plane.local(below.center()).y - stroke).abs() < 0.001);
+                assert!(!above.intersects(*below));
             }
         }
     }
