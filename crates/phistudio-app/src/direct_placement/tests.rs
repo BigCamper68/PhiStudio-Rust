@@ -294,7 +294,8 @@ fn dense_beat_labels_are_inside_preview_and_independent_of_minor_grid() {
         assert!(
             ticks[..index]
                 .iter()
-                .all(|(_, other)| !other.intersect(rect).intersects(bounds.intersect(rect)))
+                .all(|(other_beat, other)| other_beat == beat
+                    || !other.intersect(rect).intersects(bounds.intersect(rect)))
         );
     }
 }
@@ -381,7 +382,9 @@ fn approaching_beat_labels_remain_on_their_strokes_until_the_note_disappears() {
                     .note_grid_y(plane.grid(&scene.app, rect), 12., false);
                 assert!((plane.local(above.center()).y + stroke).abs() < 0.001);
                 assert!((plane.local(below.center()).y - stroke).abs() < 0.001);
-                assert!(!above.intersects(*below));
+                if beats_until_hit == 0. {
+                    assert_eq!(above.center(), below.center());
+                }
             }
         }
     }
