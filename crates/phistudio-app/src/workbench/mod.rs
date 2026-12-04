@@ -257,17 +257,18 @@ impl Workbench {
         }
         self.capture_shortcut(ctx);
         self.color_window(ctx);
+        if self.preview.expanded()
+            && canceled
+            && !ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Touch { .. }))
+            })
+        {
+            self.preview.cancel_gesture();
+            self.transport.playing = false;
+        }
         if self.preview.fullscreen {
-            if canceled
-                && !ctx.input(|i| {
-                    i.events
-                        .iter()
-                        .any(|e| matches!(e, egui::Event::Touch { .. }))
-                })
-            {
-                self.preview.cancel_gesture();
-                self.transport.playing = false;
-            }
             self.fullscreen_preview(ctx);
             return;
         }
@@ -296,8 +297,13 @@ impl Workbench {
             && !self.modal_open()
             && !self.speed_curve.open
         {
-            self.tool_shortcuts(ctx);
+            if self.preview.in_workspace {
+                self.expanded_preview_shortcuts(ctx);
+            } else {
+                self.tool_shortcuts(ctx);
+            }
         }
+        let workspace_was_open = self.preview.in_workspace;
         // Windows are registered before the grid so an opening window also owns
         // its input on the first frame; painting still follows egui layer order.
         self.dialogs(ctx);
@@ -307,7 +313,11 @@ impl Workbench {
         egui::CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
-                self.plugin_timeline(ui, canceled, resizing_sidebar);
+                if self.preview.in_workspace {
+                    self.workspace_preview(ui, workspace_was_open && !resizing_sidebar);
+                } else {
+                    self.plugin_timeline(ui, canceled, resizing_sidebar);
+                }
             });
     }
 }

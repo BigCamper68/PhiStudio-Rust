@@ -1,6 +1,144 @@
 use super::*;
 
 #[test]
+fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
+    use crate::advanced_ui::RightMode;
+
+    for (mode, size, behind_grid) in [
+        (RightMode::Events, Vec2::new(873., 393.), false),
+        (RightMode::Shaders, Vec2::new(393., 873.), false),
+        (RightMode::NoiseFields, Vec2::new(873., 393.), false),
+        (RightMode::Events, Vec2::new(873., 393.), true),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let mut router = crate::touch::TouchRouter::default();
+        let mut app = Workbench::new(
+            ChartDocument::empty("Workspace Preview", 120.).unwrap(),
+            None,
+        );
+        app.advanced.right_mode = mode;
+        app.options.preview_behind_grid = behind_grid;
+        app.preview.texture = Some(egui::TextureId::User(42));
+        app.transport.playing = true;
+        let original = app.editor.document().as_json().clone();
+        let draw = |app: &mut Workbench, events, canceled| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, canceled),
+            )
+        };
+        let mut tap = |app: &mut Workbench, pos| {
+            for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+                let time = ctx.input(|i| i.time) + 0.02;
+                let (events, canceled) = router.event_with_context(&ctx, phase, 1, pos, time);
+                draw(app, events, canceled);
+            }
+        };
+        let labeled = |out: &egui::FullOutput, label| {
+            out.shapes
+                .iter()
+                .find_map(|shape| match &shape.1 {
+                    egui::Shape::Text(text) if text.galley.job.text == label => {
+                        let center = text.pos + text.galley.size() * 0.5;
+                        shape.0.contains(center).then_some(center)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing visible {label} control"))
+        };
+        for _ in 0..3 {
+            draw(&mut app, vec![], false);
+        }
+        let grid = app.timeline.area;
+        let output = draw(&mut app, vec![], false);
+        tap(&mut app, labeled(&output, "▣"));
+        assert!(app.options.preview_in_workspace);
+        let previous_preview = app.preview.rect.center();
+        let launch = if behind_grid {
+            labeled(&draw(&mut app, vec![], false), "Open Preview in workspace")
+        } else {
+            previous_preview
+        };
+        tap(&mut app, launch);
+        let output = draw(&mut app, vec![], false);
+        assert!(app.preview.in_workspace);
+        assert!(!app.preview.fullscreen);
+        assert!(!app.timeline.area.is_positive());
+        assert!(grid.contains(app.preview.rect.center()));
+        assert!(
+            app.preview.rect.right()
+                < if behind_grid {
+                    launch.x
+                } else {
+                    previous_preview.x
+                }
+        );
+        let images = output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(&shape.1, egui::Shape::Mesh(mesh) if mesh.texture_id == egui::TextureId::User(42)))
+            .count();
+        assert_eq!(images, 1, "Only the workspace Preview image should remain");
+        let exit = labeled(&output, "Exit to editor");
+        tap(&mut app, exit);
+        draw(&mut app, vec![], false);
+        assert!(!app.preview.expanded());
+        assert!(app.timeline.area.is_positive());
+        assert_eq!(app.preview.rect.center(), previous_preview);
+        assert!(app.advanced.right_mode == mode);
+        assert!(app.transport.playing);
+        assert_eq!(app.editor.document().as_json(), &original);
+    }
+}
+
+#[test]
+fn workspace_preview_reuses_navigation_and_keeps_grid_shortcuts_inactive() {
+    let size = Vec2::new(873., 393.);
+    let ctx = egui::Context::default();
+    let mut app = group_app();
+    app.select(Some(phistudio_core::NoteId { line: 0, index: 0 }));
+    app.preview.in_workspace = true;
+    app.options.preview_in_workspace = true;
+    app.transport.playing = true;
+    app.transport.beat = 8.;
+    let original = app.editor.document().as_json().clone();
+    frame(&mut app, &ctx, size, vec![], false);
+    let start = app.preview.rect.center();
+    let end = start + egui::vec2(0., 55.);
+    frame(&mut app, &ctx, size, vec![pointer(start, true)], false);
+    assert!(app.is_scrubbing());
+    frame(&mut app, &ctx, size, vec![pointer(end, false)], false);
+    assert!(!app.is_scrubbing());
+    assert!(app.transport.beat > 8.);
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        shortcut(egui::Key::Delete, egui::Modifiers::NONE),
+        false,
+    );
+    assert_eq!(app.editor.document().as_json(), &original);
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        shortcut(egui::Key::Escape, egui::Modifiers::NONE),
+        false,
+    );
+    assert!(!app.preview.expanded());
+    assert!(app.transport.playing);
+    app.preview.in_workspace = true;
+    app.back();
+    assert!(!app.preview.expanded());
+    assert!(app.options.preview_in_workspace);
+}
+
+#[test]
 fn preview_tap_enters_fullscreen_and_static_pause_target_returns_without_stopping_playback() {
     for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
         let mut app = Workbench::new(ChartDocument::empty("Fullscreen", 120.).unwrap(), None);

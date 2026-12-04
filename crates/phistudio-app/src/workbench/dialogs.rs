@@ -64,7 +64,11 @@ impl Workbench {
         if !self.show_projects {
             self.creation_defaults_window(ctx);
         }
-        if !self.show_projects && self.preview.floating && !self.options.preview_behind_grid {
+        if !self.show_projects
+            && self.preview.floating
+            && !self.preview.in_workspace
+            && !self.options.preview_behind_grid
+        {
             let mut open = true;
             crate::i18n::window("Preview")
                 .open(&mut open)

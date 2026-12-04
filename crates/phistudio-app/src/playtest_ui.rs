@@ -52,7 +52,9 @@ impl Workbench {
         self.playtest.command = Some(PlayCommand::Start(
             self.editor.document().tempo().seconds_at(start_beat),
         ));
-        self.preview.fullscreen = false;
+        if self.preview.expanded() {
+            self.close_expanded_preview();
+        }
         self.transport.beat = start_beat;
         self.transport.playing = false;
         self.timeline.cancel_gesture();

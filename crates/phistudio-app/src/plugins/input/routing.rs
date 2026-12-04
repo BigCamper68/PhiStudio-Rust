@@ -307,7 +307,7 @@ impl Workbench {
                 self.plugins.input.navigation = true;
                 return false;
             }
-            if kind == InputSurfaceKind::Preview && self.preview.fullscreen {
+            if kind == InputSurfaceKind::Preview && self.preview.expanded() {
                 self.preview.drag = Some(crate::preview_ui::PreviewDrag {
                     origin,
                     last: origin,

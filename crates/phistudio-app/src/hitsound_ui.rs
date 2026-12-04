@@ -51,17 +51,18 @@ impl Workbench {
         state.lines.as_deref()
     }
 
-    pub(crate) fn hitsound_menu(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn hitsound_menu(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
         self.hitsound_audition.session(self.session);
         let color = if self.hitsound_audition.scope == Scope::All {
             crate::theme::muted()
         } else {
             crate::theme::accent()
         };
-        let padding = ui.spacing().button_padding;
-        ui.spacing_mut().button_padding.y = 0.;
-        let response = ui.button(egui::RichText::new("♪").size(12.).color(color));
-        ui.spacing_mut().button_padding = padding;
+        let response = ui.add(
+            egui::Button::new(egui::RichText::new("♪").size(12.).color(color))
+                .small()
+                .min_size(size),
+        );
         let popup = ui.make_persistent_id("hitsound-audition-popup");
         if response.clicked() {
             ui.memory_mut(|m| m.toggle_popup(popup));

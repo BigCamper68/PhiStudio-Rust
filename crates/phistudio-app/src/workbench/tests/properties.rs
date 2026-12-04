@@ -82,7 +82,7 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
             false,
         );
         assert!(app.preview.fullscreen);
-        app.close_fullscreen_preview();
+        app.close_expanded_preview();
         app.options.preview_behind_grid = false;
         app.preview.floating = false;
         frame(&mut app, &ctx, size, vec![], false);

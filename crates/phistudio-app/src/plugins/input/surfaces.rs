@@ -82,6 +82,8 @@ impl Workbench {
                 id: None,
                 instance: if self.preview.fullscreen {
                     "preview-fullscreen"
+                } else if self.preview.in_workspace {
+                    "preview-workspace"
                 } else {
                     "preview-inline"
                 }

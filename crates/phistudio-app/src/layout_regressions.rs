@@ -159,7 +159,13 @@ fn sidebar_preview_fills_width_and_the_add_line_button_remains_centered_and_visi
                 }
                 let pane = panel(&ctx);
                 scroll(&ctx, pane, 0.);
-                draw(&mut app, &ctx, size, vec![]);
+                let output = draw(&mut app, &ctx, size, vec![]);
+                let preview_buttons = ["▣", "↗", "♪"].map(|label| button(&output, label));
+                for rect in preview_buttons {
+                    assert!((rect.size() - vec2(30., 18.)).length() < 0.5);
+                    assert!((rect.center().y - preview_buttons[0].center().y).abs() < 0.5);
+                    assert!(pane.contains_rect(rect));
+                }
                 let gutter = ctx.style().spacing.scroll_bar_width
                     + ctx.style().spacing.scroll_bar_inner_margin
                     + ctx.style().spacing.scroll_bar_outer_margin;

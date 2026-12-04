@@ -545,7 +545,7 @@ impl Workbench {
         let Ok(location) = self.editor.document().source_location(&reveal.path) else {
             return;
         };
-        self.close_fullscreen_preview();
+        self.close_expanded_preview();
         self.transport.playing = false;
         self.windows.sidebar = true;
         match location {

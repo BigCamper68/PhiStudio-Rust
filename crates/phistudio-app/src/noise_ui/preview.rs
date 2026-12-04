@@ -245,9 +245,9 @@ impl Workbench {
         );
         if done && self.flush_noise_draft() {
             self.noise.preview_original = None;
-            self.close_fullscreen_preview();
+            self.close_expanded_preview();
         } else if cancel {
-            self.close_fullscreen_preview();
+            self.close_expanded_preview();
         }
     }
     pub(super) fn noise_preview_toolbar(

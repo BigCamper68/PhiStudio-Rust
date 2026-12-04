@@ -178,7 +178,7 @@ impl Workbench {
         if done {
             self.apply_noise_sample();
         } else if cancel {
-            self.close_fullscreen_preview();
+            self.close_expanded_preview();
         }
     }
     pub(crate) fn apply_noise_sample(&mut self) -> bool {
@@ -186,7 +186,7 @@ impl Workbench {
             return false;
         }
         self.noise.sample_original = None;
-        self.close_fullscreen_preview();
+        self.close_expanded_preview();
         true
     }
 }

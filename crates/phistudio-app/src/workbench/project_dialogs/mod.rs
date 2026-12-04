@@ -149,6 +149,9 @@ impl Workbench {
         if !self.flush_shader_draft() {
             return;
         }
+        if self.preview.expanded() {
+            self.close_expanded_preview();
+        }
         self.transport.playing = false;
         self.transport.scrubbing = false;
         self.timeline.input.cancel();

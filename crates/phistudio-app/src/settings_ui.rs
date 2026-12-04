@@ -478,7 +478,7 @@ impl Workbench {
 
     fn settings_preview_layout(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.options.preview_behind_grid, crate::i18n::tr("Preview behind grids"))
-            .on_hover_text(crate::i18n::tr("Show the chart behind the note and event grids. Replace the sidebar preview with a fullscreen button."));
+            .on_hover_text(crate::i18n::tr("Show the chart behind the note and event grids. Replace the sidebar preview with a launch button."));
         ui.label(crate::i18n::tr("Grid preview brightness"));
         ui.add_enabled(
             self.options.preview_behind_grid,

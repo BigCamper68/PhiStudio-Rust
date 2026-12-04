@@ -3,11 +3,15 @@ use crate::touch::pinch_pair;
 use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
 use std::collections::BTreeMap;
+
+const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(30., 18.);
+
 pub(crate) struct PreviewState {
     pub rect: Rect,
     pub texture: Option<egui::TextureId>,
     pub size: [u32; 2],
     pub fullscreen: bool,
+    pub in_workspace: bool,
     pub floating: bool,
     pub exit_bounds: [f32; 4],
     touches: BTreeMap<u64, egui::Pos2>,
@@ -23,6 +27,7 @@ impl Default for PreviewState {
             texture: None,
             size: [1280, 720],
             fullscreen: false,
+            in_workspace: false,
             floating: false,
             exit_bounds: [0., 0., 0.09, 0.15],
             touches: Default::default(),
@@ -34,6 +39,10 @@ impl Default for PreviewState {
     }
 }
 impl PreviewState {
+    pub fn expanded(&self) -> bool {
+        self.fullscreen || self.in_workspace
+    }
+
     pub fn cancel_gesture(&mut self) {
         self.drag = None;
         self.touches.clear();
@@ -58,12 +67,28 @@ pub(crate) struct PreviewDrag {
 }
 impl Workbench {
     pub(crate) fn open_fullscreen_preview(&mut self) {
+        self.open_expanded_preview(true);
+    }
+
+    fn open_expanded_preview(&mut self, fullscreen: bool) {
         self.cancel_plugin_input();
         self.preview.cancel_gesture();
-        self.preview.fullscreen = true;
+        self.preview.fullscreen = fullscreen;
+        self.preview.in_workspace = !fullscreen;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
     }
+
+    fn preview_rect_in(&self, area: Rect) -> Rect {
+        let aspect = self.preview_aspect();
+        let size = if area.width() / area.height() > aspect {
+            vec2(area.height() * aspect, area.height())
+        } else {
+            vec2(area.width(), area.width() / aspect)
+        };
+        Rect::from_center_size(area.center(), size)
+    }
+
     pub(crate) fn paint_grid_preview(&mut self, painter: &egui::Painter, area: Rect) {
         if !area.is_positive() {
             self.preview.rect = Rect::NOTHING;
@@ -73,13 +98,7 @@ impl Workbench {
             return;
         }
         if let Some(texture) = self.preview.texture {
-            let aspect = self.preview_aspect();
-            let size = if area.width() / area.height() > aspect {
-                vec2(area.height() * aspect, area.height())
-            } else {
-                vec2(area.width(), area.width() / aspect)
-            };
-            let rect = Rect::from_center_size(area.center(), size);
+            let rect = self.preview_rect_in(area);
             painter.with_clip_rect(area).image(
                 texture,
                 rect,
@@ -136,36 +155,80 @@ impl Workbench {
         self.plugin_preview_overlay(ui.painter(), rect, "preview");
     }
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
-        if self.options.preview_behind_grid {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::i18n::tr("Fullscreen Preview ↗")).clicked() {
-                    self.open_fullscreen_preview();
-                }
-                self.hitsound_menu(ui);
-            });
+        use crate::i18n::tr;
+        if self.preview.in_workspace {
+            if ui.button(tr("Exit to editor")).clicked() {
+                self.close_expanded_preview();
+            }
             ui.separator();
-        } else if !self.preview.floating {
-            let height = ui.spacing().interact_size.y;
-            ui.spacing_mut().interact_size.y = 18.;
-            ui.horizontal(|ui| {
-                ui.small(egui::RichText::new(crate::i18n::tr("PREVIEW")).color(muted()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.hitsound_menu(ui);
-                    if ui
-                        .small_button("↗")
-                        .on_hover_text(crate::i18n::tr("Open in a floating window"))
-                        .clicked()
-                    {
-                        self.preview.floating = true;
-                    }
-                });
-            });
-            ui.spacing_mut().interact_size.y = height;
-            self.preview_panel_contents(ui, true);
-            ui.separator();
-        } else {
-            self.hitsound_menu(ui);
+            return;
         }
+
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                self.hitsound_menu(ui, SIDEBAR_PREVIEW_BUTTON_SIZE);
+                if !self.options.preview_behind_grid
+                    && !self.preview.floating
+                    && ui
+                        .add(
+                            egui::Button::new("↗")
+                                .small()
+                                .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
+                        )
+                        .on_hover_text(tr("Open in a floating window"))
+                        .clicked()
+                {
+                    self.preview.floating = true;
+                }
+                let in_workspace = self.options.preview_in_workspace;
+                let toggle = egui::Button::new(egui::RichText::new("▣").color(if in_workspace {
+                    accent()
+                } else {
+                    text()
+                }))
+                .small()
+                .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE);
+                if ui
+                    .add(toggle)
+                    .on_hover_text(tr(if in_workspace {
+                        "Open Preview fullscreen"
+                    } else {
+                        "Open Preview in workspace"
+                    }))
+                    .clicked()
+                {
+                    self.options.preview_in_workspace = !in_workspace;
+                }
+                let title = ui.painter().layout_no_wrap(
+                    tr("PREVIEW"),
+                    egui::TextStyle::Small.resolve(ui.style()),
+                    muted(),
+                );
+                if title.size().x <= ui.available_width() {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.label(title);
+                    });
+                }
+            },
+        );
+
+        if self.options.preview_behind_grid {
+            if ui
+                .button(tr(if self.options.preview_in_workspace {
+                    "Open Preview in workspace"
+                } else {
+                    "Fullscreen Preview ↗"
+                }))
+                .clicked()
+            {
+                self.open_expanded_preview(!self.options.preview_in_workspace);
+            }
+        } else if !self.preview.floating {
+            self.preview_panel_contents(ui, true);
+        }
+        ui.separator();
     }
     pub(crate) fn preview_panel_impl(&mut self, ui: &mut egui::Ui) {
         self.preview_panel_contents(ui, false);
@@ -185,15 +248,16 @@ impl Workbench {
             .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
         let plugin_input = self.plugin_preview_input(ui, rect, Rect::NOTHING).is_some();
         if response.clicked() && !self.modal_open() && !plugin_input {
-            self.open_fullscreen_preview();
+            self.open_expanded_preview(!self.options.preview_in_workspace);
         }
     }
-    pub(crate) fn close_fullscreen_preview(&mut self) {
+    pub(crate) fn close_expanded_preview(&mut self) {
         self.cancel_plugin_input();
         self.cancel_noise_preview_editor();
         self.noise.sample_target = None;
         self.preview.cancel_gesture();
         self.preview.fullscreen = false;
+        self.preview.in_workspace = false;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;
     }
@@ -222,43 +286,75 @@ impl Workbench {
         );
         Rect::from_center_size(center, size)
     }
-    pub(crate) fn fullscreen_preview(&mut self, ctx: &egui::Context) {
-        self.timeline.area = Rect::NOTHING;
+    pub(crate) fn expanded_preview_shortcuts(&mut self, ctx: &egui::Context) {
         ctx.input_mut(|i| {
             if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 && !self.cancel_plugin_editor_action()
             {
-                self.close_fullscreen_preview();
+                self.close_expanded_preview();
             }
             if !self.modal_open() && i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
                 self.request_editor_playback(!self.transport.playing, false);
             }
         });
+    }
+
+    pub(crate) fn fullscreen_preview(&mut self, ctx: &egui::Context) {
+        self.expanded_preview_shortcuts(ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(egui::Color32::BLACK))
-            .show(ctx, |ui| {
-                let area = ui.max_rect();
-                let aspect = self.preview_aspect();
-                let size = if area.width() / area.height() > aspect {
-                    vec2(area.height() * aspect, area.height())
-                } else {
-                    vec2(area.width(), area.width() / aspect)
-                };
-                let rect = Rect::from_center_size(area.center(), size);
-                self.paint_preview(ui, rect);
-                let exit = self.fullscreen_exit_rect(rect);
-                ui.interact(exit, egui::Id::new("fullscreen-HUD-return"), Sense::hover());
-                if !self.modal_open() {
-                    self.noise_preview_editor(ui, rect);
-                    self.noise_sample_input(ui, rect);
-                    let events = ui.input(|i| i.events.clone());
-                    let routed = self.plugin_preview_input(ui, rect, exit);
-                    if self.preview.fullscreen {
-                        self.fullscreen_input(&events, routed.as_deref(), rect, exit);
-                    }
-                }
-            });
+            .show(ctx, |ui| self.expanded_preview(ui, true));
         self.plugin_editor_action_window(ctx);
+    }
+
+    pub(crate) fn workspace_preview(&mut self, ui: &mut egui::Ui, accepts_input: bool) {
+        if !accepts_input || self.modal_open() {
+            self.preview.cancel_gesture();
+        }
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0., egui::Color32::BLACK);
+        self.expanded_preview(ui, accepts_input);
+    }
+
+    fn expanded_preview(&mut self, ui: &mut egui::Ui, accepts_input: bool) {
+        self.timeline.area = Rect::NOTHING;
+        let area = ui.max_rect();
+        if !area.is_positive() {
+            self.preview.rect = Rect::NOTHING;
+            return;
+        }
+        let rect = self.preview_rect_in(area);
+        self.paint_preview(ui, rect);
+        let exit = self.fullscreen_exit_rect(rect);
+        ui.interact(exit, ui.id().with("preview-HUD-return"), Sense::hover());
+        if !accepts_input || self.modal_open() {
+            return;
+        }
+        self.noise_preview_editor(ui, rect);
+        self.noise_sample_input(ui, rect);
+        if !self.preview.expanded() {
+            return;
+        }
+        let mut events = ui.input(|i| i.events.clone());
+        if self.preview.in_workspace {
+            let inside =
+                |pos| rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id());
+            let hover = ui.input(|i| i.pointer.hover_pos());
+            events.retain(|event| match event {
+                egui::Event::Touch {
+                    phase: egui::TouchPhase::Start,
+                    pos,
+                    ..
+                }
+                | egui::Event::PointerButton {
+                    pressed: true, pos, ..
+                } => inside(*pos),
+                egui::Event::Scroll(_) => hover.is_some_and(inside),
+                _ => true,
+            });
+        }
+        let routed = self.plugin_preview_input(ui, rect, exit);
+        self.expanded_preview_input(&events, routed.as_deref(), rect, exit);
     }
     fn preview_move(&mut self, pos: egui::Pos2) {
         if self.noise_preview_move(pos) {
@@ -317,7 +413,7 @@ impl Workbench {
         {
             if d.exit {
                 if self.fullscreen_exit_rect(rect).contains(pos) {
-                    self.close_fullscreen_preview();
+                    self.close_expanded_preview();
                 }
             } else if rect.contains(pos) {
                 self.preview.pick = Some([
@@ -350,7 +446,7 @@ impl Workbench {
         }
     }
 
-    fn fullscreen_input(
+    fn expanded_preview_input(
         &mut self,
         events: &[egui::Event],
         routed: Option<&[egui::Event]>,
@@ -361,7 +457,7 @@ impl Workbench {
             .iter()
             .any(|e| matches!(e, egui::Event::Touch { .. }));
         for event in events {
-            if !self.preview.fullscreen {
+            if !self.preview.expanded() {
                 break;
             }
             // Count all fingers for navigation. A plugin may consume an
@@ -471,7 +567,7 @@ mod noise_edit_tests {
         target: crate::noise_ui::SampleTarget,
     ) -> Workbench {
         let mut app = editor(format);
-        app.close_fullscreen_preview();
+        app.close_expanded_preview();
         app.noise.animation = true;
         app.noise.track = track;
         app.add_noise();
@@ -606,7 +702,7 @@ mod noise_edit_tests {
         );
         assert!(app.transport.beat > beat);
         assert_eq!(point(&app), staged);
-        app.close_fullscreen_preview();
+        app.close_expanded_preview();
         assert!(app.noise.sample_target.is_none());
         assert!(app.flush_noise_draft());
         assert_eq!(app.editor.document().as_json(), &source);
@@ -622,7 +718,7 @@ mod noise_edit_tests {
     }
     fn input(app: &mut Workbench, events: &[egui::Event]) {
         let rect = app.preview.rect;
-        app.fullscreen_input(events, None, rect, app.fullscreen_exit_rect(rect));
+        app.expanded_preview_input(events, None, rect, app.fullscreen_exit_rect(rect));
     }
     #[test]
     fn field_handles_stage_both_dialects_and_commit_as_one_undo() {
@@ -650,7 +746,7 @@ mod noise_edit_tests {
             assert!(app.preview.pick.is_none());
             assert!(app.flush_noise_draft());
             app.noise.preview_original = None;
-            app.close_fullscreen_preview();
+            app.close_expanded_preview();
             assert!(app.editor.undo());
             assert_eq!(app.editor.document().as_json(), &source);
         }
@@ -689,7 +785,7 @@ mod noise_edit_tests {
                     < 1e-9
             );
         }
-        app.close_fullscreen_preview();
+        app.close_expanded_preview();
         assert!(app.noise_preview_override().is_none());
         assert!(app.flush_noise_draft());
         assert_eq!(noise::fields(app.editor.document()).unwrap()[0], original);

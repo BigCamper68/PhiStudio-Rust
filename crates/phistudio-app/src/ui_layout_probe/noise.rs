@@ -321,7 +321,7 @@ pub(super) async fn run(
     app.options.noise_preview_grid = false;
     paint(gui, app, preview, 330.)?;
     get_screen_data().export_png(out.join("fullscreen-field-no-grid.png").to_str().unwrap());
-    app.close_fullscreen_preview();
+    app.close_expanded_preview();
     app.options.noise_preview_grid = true;
 
     for (field, track, target, name) in [
@@ -359,7 +359,7 @@ pub(super) async fn run(
         }
         paint(gui, app, preview, 330.)?;
         get_screen_data().export_png(out.join(format!("{name}.png")).to_str().unwrap());
-        app.close_fullscreen_preview();
+        app.close_expanded_preview();
     }
 
     ensure!(
@@ -491,7 +491,7 @@ pub(super) async fn live(
                 preview.snapshot().bytes == outside.bytes,
                 "{format:?} field {index}: visible outside lifetime"
             );
-            app.close_fullscreen_preview();
+            app.close_expanded_preview();
             app.sync_noise_preview(preview, &mut None, true)?;
             preview.render(1., preview.target_viewport());
             ensure!(

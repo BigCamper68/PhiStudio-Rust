@@ -19,6 +19,10 @@ impl Workbench {
                     Frame::none().inner_margin(8.).show(ui, |ui| {
                         ui.style_mut().wrap = Some(true);
                         ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                        let in_workspace = self.preview.in_workspace;
+                        if in_workspace {
+                            self.sidebar_preview(ui);
+                        }
                         egui::ScrollArea::vertical()
                             .id_source("context-scroll")
                             .always_show_scroll(true)
@@ -26,7 +30,9 @@ impl Workbench {
                             .min_scrolled_height(0.)
                             .max_height(ui.available_height())
                             .touch_show_y(ui, |ui| {
-                                self.sidebar_preview(ui);
+                                if !in_workspace {
+                                    self.sidebar_preview(ui);
+                                }
                                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
                                 if !self.windows.floating_properties {
                                     self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);

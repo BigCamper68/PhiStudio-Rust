@@ -223,7 +223,7 @@ impl Workbench {
             return false;
         }
         if self.noise.sample_target.is_some() {
-            self.close_fullscreen_preview();
+            self.close_expanded_preview();
             return true;
         }
         if !self.flush_noise_draft() {

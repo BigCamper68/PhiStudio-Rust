@@ -39,7 +39,7 @@ impl Workbench {
 
     pub(crate) fn go_to_note(&mut self, id: NoteId) {
         if let Ok(note) = self.editor.document().note(id.line, id.index) {
-            self.close_fullscreen_preview();
+            self.close_expanded_preview();
             self.line = id.line;
             self.transport.beat = (note.start_time.as_f64() - 1.).max(0.);
             self.timeline.camera_x = if note.x.abs() <= 675. { 0. } else { note.x };

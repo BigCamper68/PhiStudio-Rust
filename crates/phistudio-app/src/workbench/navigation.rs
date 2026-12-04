@@ -140,8 +140,8 @@ impl Workbench {
         if self.playtest_back() {
             return;
         }
-        if self.preview.fullscreen {
-            self.close_fullscreen_preview();
+        if self.preview.expanded() {
+            self.close_expanded_preview();
             return;
         }
         if std::mem::take(&mut self.windows.problems) {

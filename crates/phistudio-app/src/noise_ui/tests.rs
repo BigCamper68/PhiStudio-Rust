@@ -369,7 +369,7 @@ fn visiting_next_anchor_properties_keeps_implicit_defaults_and_cancel_restores_g
     app.cancel_noise_bounds_drag();
     assert_eq!(app.noise.draft.as_ref().unwrap().raw, original);
     app.noise.sample_target = Some(SampleTarget::Position);
-    app.close_fullscreen_preview();
+    app.close_expanded_preview();
     assert!(app.noise.sample_target.is_none());
 }
 
