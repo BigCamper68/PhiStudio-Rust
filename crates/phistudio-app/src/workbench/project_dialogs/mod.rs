@@ -81,6 +81,10 @@ impl Workbench {
             }
             return;
         }
+        if matches!(kind, MediaKind::NoiseImage | MediaKind::NoiseFont) {
+            self.accept_noise_source(kind, file);
+            return;
+        }
         if let Some(draft) = &mut self.files.new_chart {
             match kind {
                 MediaKind::SoundPack
@@ -91,6 +95,8 @@ impl Workbench {
                 | MediaKind::LineTexture
                 | MediaKind::HitSound
                 | MediaKind::Stem
+                | MediaKind::NoiseImage
+                | MediaKind::NoiseFont
                 | MediaKind::Skin => {
                     unreachable!()
                 }

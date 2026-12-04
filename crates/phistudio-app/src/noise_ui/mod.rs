@@ -1,5 +1,6 @@
 //! Paired Noise Field and animation timelines share the project transport.
 mod commands;
+mod generator;
 pub(crate) mod grid;
 pub(crate) mod layout;
 mod navigation;
@@ -43,6 +44,7 @@ pub(crate) struct State {
     pub preview_original: Option<Value>,
     pub preview_handles: Vec<egui::Rect>,
     pub preview_toolbar: Option<egui::Rect>,
+    generator: generator::Generator,
 }
 impl Default for State {
     fn default() -> Self {
@@ -69,6 +71,7 @@ impl Default for State {
             preview_original: Default::default(),
             preview_handles: Default::default(),
             preview_toolbar: Default::default(),
+            generator: Default::default(),
         }
     }
 }

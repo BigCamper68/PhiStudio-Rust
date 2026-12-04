@@ -1,6 +1,7 @@
 //! Noise Field authoring retains each source dialect and its unknown JSON fields.
 mod authoring;
 mod easing;
+pub mod generation;
 pub mod native;
 mod next;
 pub use authoring::{new_key, new_key_interval, resize_field, shift_key};

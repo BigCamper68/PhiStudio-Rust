@@ -45,6 +45,57 @@ fn component(anim: &AnimFloat, index: Option<usize>) -> f64 {
     f64::from(anim.now() - anim.next.as_ref().map_or(0., |next| next.now()))
 }
 impl Preview {
+    /// Sample the judge line's world-space origin and rotation in RPE coordinates.
+    pub fn sample_line_trace(
+        &mut self,
+        source: usize,
+        times: &[f64],
+    ) -> Result<Vec<NoteTraceSample>> {
+        ensure!(
+            !times.is_empty() && times.len() <= 64 && times.iter().all(|t| t.is_finite()),
+            "Choose 1–64 finite tracing times"
+        );
+        let chain = parents(self, source)?;
+        let cost: usize = chain
+            .iter()
+            .map(|&index| object_weight(&self.chart.lines[index].object))
+            .sum();
+        ensure!(
+            cost.saturating_mul(times.len()) <= 65_536,
+            "Native tracing sample budget exceeded; request fewer times"
+        );
+        let saved: Vec<_> = chain
+            .iter()
+            .map(|&index| capture(&mut self.chart.lines[index].object))
+            .collect();
+        let mut out = Vec::with_capacity(times.len());
+        for &seconds in times {
+            for &index in &chain {
+                seek_object(&mut self.chart.lines[index].object, seconds);
+            }
+            let line = &self.chart.lines[source];
+            let p = line.fetch_pos(&self.resource, &self.chart.lines);
+            let aspect = f64::from(self.resource.aspect_ratio);
+            let [x, y] = [f64::from(p.x), f64::from(p.y) * aspect];
+            let flip = if self.resource.config.flip_x() {
+                -1.
+            } else {
+                1.
+            };
+            out.push(NoteTraceSample {
+                seconds,
+                position: [x * 675., y * 450.],
+                rotation: -f64::from(line.fetch_rot(&self.chart.lines)),
+                control_height: None,
+                screen_position: [x * flip * 0.5 + 0.5, 0.5 - y * 0.5],
+            });
+        }
+        for (index, object) in chain.into_iter().zip(saved) {
+            restore(&mut self.chart.lines[index].object, object);
+        }
+        Ok(out)
+    }
+
     pub fn note_trace_boundaries(
         &mut self,
         source: NoteId,

@@ -197,6 +197,70 @@ impl Plan {
         editor.execute_text_composition(self.values, self.spec.mode == Mode::Lines)
     }
 }
+pub(crate) fn outline_text(
+    text: &str,
+    font: &[u8],
+    height: f64,
+    flatness: f64,
+    line_spacing: f64,
+    tracking: f64,
+) -> Result<Vec<Vec<[f64; 2]>>, ChartError> {
+    if text.trim().is_empty() || text.chars().count() > 512 {
+        return Err(invalid("Use 1–512 visible text characters"));
+    }
+    let face = ttf_parser::Face::parse(font, 0)
+        .map_err(|_| invalid("Cannot read the text composition font"))?;
+    let scale = height / f64::from(face.units_per_em());
+    let mut paths = vec![];
+    let mut points = 0;
+    for (row, line) in text.lines().enumerate() {
+        let (mut x, y) = (0., -(row as f64) * height * line_spacing);
+        for ch in line.chars() {
+            if ch == '\t' {
+                x += height * 2.;
+                continue;
+            }
+            let glyph = face
+                .glyph_index(ch)
+                .ok_or_else(|| invalid(&format!("Font does not contain character {ch}")))?;
+            let mut builder = Outline {
+                paths: vec![],
+                current: vec![],
+                tolerance: flatness / scale,
+                points: 0,
+                overflow: false,
+            };
+            face.outline_glyph(glyph, &mut builder);
+            builder.finish();
+            if builder.overflow {
+                return Err(invalid(
+                    "Text outline exceeds 20,000 points; increase flatness",
+                ));
+            }
+            for contour in builder.paths {
+                points += contour.len();
+                if points > 20000 {
+                    return Err(invalid(
+                        "Text outline exceeds 20,000 points; increase flatness",
+                    ));
+                }
+                paths.push(
+                    contour
+                        .into_iter()
+                        .map(|p| [x + p[0] * scale, y + p[1] * scale])
+                        .collect::<Vec<_>>(),
+                );
+            }
+            x += f64::from(face.glyph_hor_advance(glyph).unwrap_or(face.units_per_em())) * scale
+                + tracking;
+        }
+    }
+    if paths.is_empty() {
+        return Err(invalid("Text has no drawable outlines"));
+    }
+    Ok(paths)
+}
+
 pub fn prepare(spec: Spec, font: &[u8], tempo: &crate::TempoMap) -> Result<Plan, ChartError> {
     if spec.text.chars().count() > 512
         || spec.text.trim().is_empty()
@@ -232,56 +296,14 @@ pub fn prepare(spec: Spec, font: &[u8], tempo: &crate::TempoMap) -> Result<Plan,
             "Use valid text, an ordered beat range and positive text dimensions",
         ));
     }
-    let face = ttf_parser::Face::parse(font, 0)
-        .map_err(|_| invalid("Cannot read the text composition font"))?;
-    let scale = spec.height / f64::from(face.units_per_em());
-    let mut paths = vec![];
-    let mut points = 0;
-    for (row, line) in spec.text.lines().enumerate() {
-        let (mut x, y) = (0., -(row as f64) * spec.height * spec.line_spacing);
-        for ch in line.chars() {
-            if ch == '\t' {
-                x += spec.height * 2.;
-                continue;
-            }
-            let glyph = face
-                .glyph_index(ch)
-                .ok_or_else(|| invalid(&format!("Font does not contain character {ch}")))?;
-            let mut builder = Outline {
-                paths: vec![],
-                current: vec![],
-                tolerance: spec.flatness / scale,
-                points: 0,
-                overflow: false,
-            };
-            face.outline_glyph(glyph, &mut builder);
-            builder.finish();
-            if builder.overflow {
-                return Err(invalid(
-                    "Text outline exceeds 20,000 points; increase flatness",
-                ));
-            }
-            for contour in builder.paths {
-                points += contour.len();
-                if points > 20000 {
-                    return Err(invalid(
-                        "Text outline exceeds 20,000 points; increase flatness",
-                    ));
-                }
-                paths.push(
-                    contour
-                        .into_iter()
-                        .map(|p| [x + p[0] * scale, y + p[1] * scale])
-                        .collect::<Vec<_>>(),
-                );
-            }
-            x += f64::from(face.glyph_hor_advance(glyph).unwrap_or(face.units_per_em())) * scale
-                + spec.tracking;
-        }
-    }
-    if paths.is_empty() {
-        return Err(invalid("Text has no drawable outlines"));
-    }
+    let mut paths = outline_text(
+        &spec.text,
+        font,
+        spec.height,
+        spec.flatness,
+        spec.line_spacing,
+        spec.tracking,
+    )?;
     let lo = [
         paths
             .iter()

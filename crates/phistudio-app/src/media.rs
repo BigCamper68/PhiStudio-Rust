@@ -14,6 +14,8 @@ pub(crate) enum MediaKind {
     Skin,
     Audio,
     Stem,
+    NoiseImage,
+    NoiseFont,
     HitSound,
     Illustration,
 }
@@ -25,6 +27,7 @@ impl MediaKind {
             Self::Skin => "Checking skin…",
             Self::Audio => "Checking audio…",
             Self::Stem => "Checking audio…",
+            Self::NoiseImage | Self::NoiseFont => "Checking project resource…",
             Self::HitSound => "Checking hitsound…",
             Self::EditorSound(_) => "Checking editor sound…",
             Self::SoundPack => "Importing sound pack…",
@@ -40,6 +43,8 @@ impl MediaKind {
             Self::Skin => "Skin",
             Self::Audio => "Audio",
             Self::Stem => "Audio stem",
+            Self::NoiseImage => "Image / texture",
+            Self::NoiseFont => "Font",
             Self::HitSound => "Hitsound",
             Self::EditorSound(_) => "Editor sound",
             Self::SoundPack => "Sound pack",
@@ -56,6 +61,8 @@ impl MediaKind {
             Self::LineTexture => "line-texture",
             Self::Skin => "skin",
             Self::Audio | Self::Stem => "audio",
+            Self::NoiseImage => "line-texture",
+            Self::NoiseFont => "resource",
             Self::HitSound | Self::EditorSound(_) => "hitsound",
             Self::Illustration => "illustration",
         }
@@ -184,6 +191,17 @@ impl MediaFile {
                     != Some(phistudio_core::resources::ResourceKind::Audio)
                 {
                     return Err("Choose an audio file".into());
+                }
+            }
+            MediaKind::NoiseImage | MediaKind::NoiseFont => {
+                let expected = if kind == MediaKind::NoiseImage {
+                    phistudio_core::resources::ResourceKind::Image
+                } else {
+                    phistudio_core::resources::ResourceKind::Font
+                };
+                if phistudio_core::resources::ResourceKind::from_name(self.name()) != Some(expected)
+                {
+                    return Err("Choose a supported image or font file".into());
                 }
             }
             MediaKind::Illustration => {

@@ -126,6 +126,12 @@ impl Workbench {
     }
     pub(crate) fn noise_toolbar(&mut self, ui: &mut egui::Ui) {
         if ui
+            .button(crate::i18n::tr("Noise Field generators"))
+            .clicked()
+        {
+            self.open_noise_generator();
+        }
+        if ui
             .button(crate::i18n::tr(if self.noise.animation {
                 "Add key at cursor"
             } else {

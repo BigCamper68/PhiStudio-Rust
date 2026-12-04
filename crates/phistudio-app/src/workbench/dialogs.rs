@@ -58,6 +58,7 @@ impl Workbench {
         self.tools_window(ctx);
         self.audio_guide_window(ctx);
         self.audio_notes_window(ctx);
+        self.noise_generator_window(ctx);
         self.multi_line_window(ctx);
         self.settings_window(ctx);
         if !self.show_projects {

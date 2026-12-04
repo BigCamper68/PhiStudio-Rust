@@ -196,6 +196,9 @@ impl Workbench {
             self.audio_notes.close();
             return;
         }
+        if self.noise_generator_back() {
+            return;
+        }
         if self.tools.show {
             self.tools.show = false;
             return;
