@@ -1204,6 +1204,7 @@
   "Select notes, events or Storyboard events, then save a pattern.": "選擇音符、事件或演出事件，再儲存為範本。",
   "Select objects first": "請先選擇物件",
   "Select objects matching the chosen field": "選擇與指定欄位相符的物件",
+  "Select every Nth note": "每隔 N 個選一個音符",
   "Select range": "選擇範圍",
   "Select time range (beats)": "選擇時間範圍（拍）",
   "Selected": "已選擇",

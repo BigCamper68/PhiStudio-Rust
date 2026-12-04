@@ -228,8 +228,17 @@ impl Workbench {
                     && e.end_time >= start
                     && self.tools.filter_track.is_none_or(|v| v == id.kind)
             });
+            let old = if self.tools.additive {
+                self.selection()
+            } else {
+                Selection::default()
+            };
+            selected.thin_notes(
+                self.editor.document(),
+                self.tools.note_selection_step,
+                &old.notes,
+            );
             if self.tools.additive {
-                let old = self.selection();
                 selected.notes.extend(old.notes);
                 selected.events.extend(old.events);
             }

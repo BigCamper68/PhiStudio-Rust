@@ -90,8 +90,17 @@ pub(super) fn finish(app: &mut Workbench) {
                 app.tools.scope = crate::toolkit::Scope::Both;
             }
             let mut selection = box_selection(app, grid, origin, current);
+            let old = if additive {
+                app.selection()
+            } else {
+                Selection::default()
+            };
+            selection.thin_notes(
+                app.editor.document(),
+                app.tools.note_selection_step,
+                &old.notes,
+            );
             if additive {
-                let old = app.selection();
                 selection.notes.extend(old.notes);
                 selection.events.extend(old.events);
             }

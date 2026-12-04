@@ -204,6 +204,38 @@ fn box_add_and_erase_gestures_are_bounded_and_one_history_action() {
 }
 
 #[test]
+fn interval_box_selection_keeps_existing_notes_without_counting_them() {
+    let mut app = group_app();
+    app.set_tool(Tool::BoxSelect);
+    app.tools.note_selection_step = 2;
+    let grid = crate::grid_input::geometry(
+        egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(900., 600.)),
+        &app,
+    );
+    let first = egui::pos2(grid.x(-270.) - 30., grid.y(2.) - 15.);
+    let last = egui::pos2(grid.x(135.) + 30., grid.y(1.) + 15.);
+    let before = app.editor.document().as_json().clone();
+    let undo = app.editor.undo_label().map(str::to_owned);
+    for (additive, count) in [(false, 1), (true, 2)] {
+        app.tools.additive = additive;
+        group_input(
+            &mut app,
+            grid,
+            vec![
+                seek_pointer_button(first, true),
+                egui::Event::PointerMoved(last),
+                seek_pointer_button(last, false),
+            ],
+            false,
+        );
+        assert_eq!(app.selection().notes.len(), count);
+        assert_eq!(app.selection().notes[0], NoteId { line: 0, index: 0 });
+    }
+    assert_eq!(app.editor.document().as_json(), &before);
+    assert_eq!(app.editor.undo_label(), undo.as_deref());
+}
+
+#[test]
 fn dragging_a_selected_group_preserves_spacing_and_cancel_discards_the_whole_draft() {
     for cancel in [false, true] {
         let mut app = group_app();

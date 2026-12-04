@@ -1204,6 +1204,7 @@
   "Select notes, events or Storyboard events, then save a pattern.": "ノーツ・イベント・演出イベントを選んで、パターンとして保存してください。",
   "Select objects first": "先にオブジェクトを選択してください",
   "Select objects matching the chosen field": "指定した項目に対応するオブジェクトを選択",
+  "Select every Nth note": "N 個おきにノーツを選択",
   "Select range": "範囲を選択",
   "Select time range (beats)": "時間範囲を選択（拍）",
   "Selected": "選択済み",

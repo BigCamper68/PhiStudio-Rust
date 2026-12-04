@@ -7,6 +7,28 @@ pub struct Selection {
 }
 
 impl Selection {
+    /// Keep the first candidate and every `step`-th candidate thereafter, across lines.
+    pub fn thin_notes(&mut self, doc: &ChartDocument, step: usize, already_selected: &[NoteId]) {
+        if step <= 1 {
+            return;
+        }
+        let excluded: std::collections::BTreeSet<_> = already_selected.iter().copied().collect();
+        self.notes.sort_unstable();
+        self.notes.dedup();
+        let mut timed: Vec<_> = self
+            .notes
+            .iter()
+            .filter(|id| !excluded.contains(id))
+            .filter_map(|&id| {
+                doc.note(id.line, id.index)
+                    .ok()
+                    .map(|note| (note.start_time, id))
+            })
+            .collect();
+        timed.sort_unstable();
+        self.notes = timed.into_iter().step_by(step).map(|(_, id)| id).collect();
+    }
+
     pub fn len(&self) -> usize {
         self.notes.len() + self.events.len()
     }

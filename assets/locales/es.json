@@ -1204,6 +1204,7 @@
   "Select notes, events or Storyboard events, then save a pattern.": "Seleccione notas, eventos o eventos del guion gráfico y guarde un patrón.",
   "Select objects first": "Primero seleccione objetos",
   "Select objects matching the chosen field": "Seleccionar objetos que coincidan con el campo elegido",
+  "Select every Nth note": "Seleccionar una nota de cada N",
   "Select range": "Seleccionar rango",
   "Select time range (beats)": "Seleccionar rango de tiempo (pulsos)",
   "Selected": "Seleccionado",

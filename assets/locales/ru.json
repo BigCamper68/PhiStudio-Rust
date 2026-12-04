@@ -1204,6 +1204,7 @@
   "Select notes, events or Storyboard events, then save a pattern.": "Выделите ноты, события или сториборд, затем сохраните шаблон.",
   "Select objects first": "Сначала выделите объекты",
   "Select objects matching the chosen field": "Выбрать объекты, подходящие для указанного поля",
+  "Select every Nth note": "Выбирать каждую N-ю ноту",
   "Select range": "Выделить диапазон",
   "Select time range (beats)": "Временной диапазон (доли)",
   "Selected": "Выбрано",

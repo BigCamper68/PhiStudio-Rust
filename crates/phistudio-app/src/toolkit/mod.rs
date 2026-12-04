@@ -65,6 +65,7 @@ pub(crate) struct ToolsState {
     pub show: bool,
     #[serde(skip)]
     pub additive: bool,
+    pub note_selection_step: usize,
     pub scope: Scope,
     pub scale_anchor: crate::selection_scaling::Anchor,
     pub(crate) page: Page,
@@ -117,6 +118,7 @@ impl Default for ToolsState {
             clipboard: None,
             show: false,
             additive: false,
+            note_selection_step: 1,
             scope: Scope::Notes,
             scale_anchor: Default::default(),
             page: Page::Selection,
