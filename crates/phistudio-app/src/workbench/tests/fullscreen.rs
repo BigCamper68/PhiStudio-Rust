@@ -56,6 +56,24 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         }
         let grid = app.timeline.area;
         let output = draw(&mut app, vec![], false);
+        let icon_color = |output: &egui::FullOutput| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.1 {
+                    egui::Shape::Text(text) if text.galley.job.text == "▣" => {
+                        Some(text.galley.job.sections[0].format.color)
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert!(app.options.preview_in_workspace);
+        assert_eq!(icon_color(&output), egui::Color32::WHITE);
+        tap(&mut app, labeled(&output, "▣"));
+        assert!(!app.options.preview_in_workspace);
+        let output = draw(&mut app, vec![], false);
+        assert_eq!(icon_color(&output), egui::Color32::GRAY);
         tap(&mut app, labeled(&output, "▣"));
         assert!(app.options.preview_in_workspace);
         let previous_preview = app.preview.rect.center();
@@ -142,6 +160,7 @@ fn workspace_preview_reuses_navigation_and_keeps_grid_shortcuts_inactive() {
 fn preview_tap_enters_fullscreen_and_static_pause_target_returns_without_stopping_playback() {
     for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
         let mut app = Workbench::new(ChartDocument::empty("Fullscreen", 120.).unwrap(), None);
+        app.options.preview_in_workspace = false;
         let ctx = egui::Context::default();
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);

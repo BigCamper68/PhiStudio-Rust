@@ -22,10 +22,9 @@ fn note_hits_one(app: &mut Workbench, grid: Grid, pos: Pos2) -> Vec<(NoteId, Not
             if grid.placement.is_some() && (pos.y <= 0.) != above {
                 return None;
             }
-            (((pos.x - grid.x(note.x)) / 26_f32.max(grid.note_width / 2.)).powi(2)
-                + ((pos.y - y) / 26.).powi(2)
-                <= 1.)
-                .then(|| {
+            let radius = (26_f32.max(grid.note_width / 2.) * note_width_scale(note)).max(10.);
+            (((pos.x - grid.x(note.x)) / radius).powi(2) + ((pos.y - y) / 26.).powi(2) <= 1.).then(
+                || {
                     (
                         NoteId {
                             line: app.line,
@@ -33,7 +32,8 @@ fn note_hits_one(app: &mut Workbench, grid: Grid, pos: Pos2) -> Vec<(NoteId, Not
                         },
                         note.clone(),
                     )
-                })
+                },
+            )
         })
         .collect()
 }
@@ -221,7 +221,8 @@ fn box_single(app: &mut Workbench, grid: Grid, origin: Pos2, current: Pos2) -> S
                 } else {
                     y
                 };
-                Rect::from_two_pos(pos2(x, y), pos2(x, end)).expand2(vec2(grid.note_width / 2., 6.))
+                Rect::from_two_pos(pos2(x, y), pos2(x, end))
+                    .expand2(vec2(grid.note_width / 2. * note_width_scale(note), 6.))
             } else {
                 grid.note_rect(note)
             };

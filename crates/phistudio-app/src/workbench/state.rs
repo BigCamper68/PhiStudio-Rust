@@ -21,7 +21,7 @@ impl Default for TimelineState {
             tool: Tool::Select,
             lanes: 11,
             division: 4,
-            zoom: 96.,
+            zoom: crate::grid_input::DEFAULT_ZOOM,
             split: 0.54,
             camera_x: 0.,
             navigation_axis: None,

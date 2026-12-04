@@ -1,4 +1,5 @@
 use super::*;
+use crate::grid_input::note_width_scale;
 
 /// Append consecutive images to one mesh without reordering notes or overlays.
 /// This also avoids allocating a separate shape/vertex/index buffer per sprite.
@@ -109,11 +110,12 @@ pub(super) fn paint_bounds(
     let Some(skin) = skin else {
         return grid.note_rect(note).expand(24.);
     };
-    let width = grid.note_width * skin.width_scale;
+    let base_width = grid.note_width * skin.width_scale;
+    let width = base_width * note_width_scale(note);
     let x = grid.x(note.x);
     let y = grid.y(note.start_time.as_f64());
     let rect = if note.kind == NoteKind::Hold {
-        let height = width * skin.hold.size[1] / skin.hold.size[0];
+        let height = base_width * skin.hold.size[1] / skin.hold.size[0];
         Rect::from_min_max(
             pos2(
                 x - width / 2.,
@@ -128,7 +130,7 @@ pub(super) fn paint_bounds(
             NoteKind::Drag => skin.drag,
             NoteKind::Hold => unreachable!(),
         };
-        Rect::from_center_size(pos2(x, y), vec2(width, width * t.size[1] / t.size[0]))
+        Rect::from_center_size(pos2(x, y), vec2(width, base_width * t.size[1] / t.size[0]))
     };
     // Selection stroke/handles, fake marker and below-line dot remain visible at edges.
     rect.union(Rect::from_center_size(pos2(x + 30., y), vec2(8., 8.)))
@@ -165,14 +167,15 @@ pub(crate) fn draw_note(
     } else {
         batch.flush();
         let painter = batch.painter;
+        let width_scale = note_width_scale(note);
         if note.kind == NoteKind::Hold {
             let body = Rect::from_min_max(
-                pos2(x - 9., grid.y(note.end_time.as_f64())),
-                pos2(x + 9., y),
+                pos2(x - 9. * width_scale, grid.y(note.end_time.as_f64())),
+                pos2(x + 9. * width_scale, y),
             );
             painter.rect_filled(body, 4., color.gamma_multiply(0.55));
             painter.rect_filled(
-                Rect::from_center_size(pos2(x, body.top()), vec2(40., 9.)),
+                Rect::from_center_size(pos2(x, body.top()), vec2(40. * width_scale, 9.)),
                 3.,
                 fill,
             );
@@ -180,35 +183,42 @@ pub(crate) fn draw_note(
         if note.kind == NoteKind::Drag {
             painter.add(Shape::convex_polygon(
                 vec![
-                    pos2(x - 23., y),
+                    pos2(x - 23. * width_scale, y),
                     pos2(x, y - 8.),
-                    pos2(x + 23., y),
+                    pos2(x + 23. * width_scale, y),
                     pos2(x, y + 8.),
                 ],
                 fill,
                 Stroke::NONE,
             ));
         } else {
-            painter.rect_filled(Rect::from_center_size(pos2(x, y), vec2(38., 9.)), 3., fill);
+            painter.rect_filled(
+                Rect::from_center_size(pos2(x, y), vec2(38. * width_scale, 9.)),
+                3.,
+                fill,
+            );
         }
         if note.kind == NoteKind::Flick {
             painter.line_segment(
-                [pos2(x - 7., y - 12.), pos2(x, y - 18.)],
+                [pos2(x - 7. * width_scale, y - 12.), pos2(x, y - 18.)],
                 Stroke::new(2_f32, color),
             );
             painter.line_segment(
-                [pos2(x, y - 18.), pos2(x + 7., y - 12.)],
+                [pos2(x, y - 18.), pos2(x + 7. * width_scale, y - 12.)],
                 Stroke::new(2_f32, color),
             );
         }
         match note.kind {
             NoteKind::Hold => Rect::from_min_max(
-                pos2(x - 20., grid.y(note.end_time.as_f64()) - 4.5),
-                pos2(x + 20., y + 4.5),
+                pos2(x - 20. * width_scale, grid.y(note.end_time.as_f64()) - 4.5),
+                pos2(x + 20. * width_scale, y + 4.5),
             ),
-            NoteKind::Drag => Rect::from_center_size(pos2(x, y), vec2(46., 16.)),
-            NoteKind::Flick => Rect::from_min_max(pos2(x - 19., y - 18.), pos2(x + 19., y + 4.5)),
-            NoteKind::Tap => Rect::from_center_size(pos2(x, y), vec2(38., 9.)),
+            NoteKind::Drag => Rect::from_center_size(pos2(x, y), vec2(46. * width_scale, 16.)),
+            NoteKind::Flick => Rect::from_min_max(
+                pos2(x - 19. * width_scale, y - 18.),
+                pos2(x + 19. * width_scale, y + 4.5),
+            ),
+            NoteKind::Tap => Rect::from_center_size(pos2(x, y), vec2(38. * width_scale, 9.)),
         }
     };
     if !selected && note.is_fake == 0 && note.above == 1 {
@@ -254,7 +264,7 @@ pub(super) fn draw_texture(
         pos2(grid.x(note.x), grid.y(note.start_time.as_f64())),
         grid.y(note.end_time.as_f64()),
         grid.note_width,
-        note.kind,
+        note,
         skin,
         ghost,
     )
@@ -265,12 +275,13 @@ pub(crate) fn draw_texture_at(
     head: egui::Pos2,
     end: f32,
     note_width: f32,
-    kind: NoteKind,
+    note: &Note,
     skin: &phistudio_prpr::SkinStyle,
     ghost: bool,
 ) -> Rect {
     let (x, y) = (head.x, head.y);
-    let width = note_width * skin.width_scale;
+    let base_width = note_width * skin.width_scale;
+    let width = base_width * note_width_scale(note);
     let tint = if ghost {
         Color32::from_white_alpha(145)
     } else {
@@ -282,10 +293,10 @@ pub(crate) fn draw_texture_at(
         bounds = bounds.union(rect);
         batch.image(texture, rect, uv, tint);
     };
-    if kind == NoteKind::Hold {
+    if note.kind == NoteKind::Hold {
         let body_rect = Rect::from_min_max(pos2(x - width / 2., end), pos2(x + width / 2., y));
         if let Some(texture) = skin.body_texture {
-            let period = width * texture.size[1] / texture.size[0];
+            let period = base_width * texture.size[1] / texture.size[0];
             if let Some(atlas) = skin.body_atlas
                 && let Some(tiles) = repeat_span(body_rect, clip, period)
             {
@@ -313,7 +324,7 @@ pub(crate) fn draw_texture_at(
             image(skin.hold, body_rect, skin.body);
         }
         let mut cap = |uv: [f32; 4], at: f32, tail: bool| {
-            let height = width * skin.hold.size[1] / skin.hold.size[0] * (uv[3] - uv[1]);
+            let height = base_width * skin.hold.size[1] / skin.hold.size[0] * (uv[3] - uv[1]);
             let rect = if tail {
                 Rect::from_min_size(pos2(x - width / 2., at - height), vec2(width, height))
             } else {
@@ -324,7 +335,7 @@ pub(crate) fn draw_texture_at(
         cap(skin.tail, end, true);
         cap(skin.head, y, false);
     } else {
-        let texture = match kind {
+        let texture = match note.kind {
             NoteKind::Tap => skin.tap,
             NoteKind::Flick => skin.flick,
             NoteKind::Drag => skin.drag,
@@ -334,7 +345,7 @@ pub(crate) fn draw_texture_at(
             texture,
             Rect::from_center_size(
                 pos2(x, y),
-                vec2(width, width * texture.size[1] / texture.size[0]),
+                vec2(width, base_width * texture.size[1] / texture.size[0]),
             ),
             [0., 0., 1., 1.],
         );

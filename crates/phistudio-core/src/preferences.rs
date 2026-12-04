@@ -190,7 +190,7 @@ impl Default for EditorOptions {
             preview_shaders: true,
             lightweight_noise_fields: false,
             preview_behind_grid: false,
-            preview_in_workspace: false,
+            preview_in_workspace: true,
             preview_grid_brightness: 0.5,
             playtest_countdown: 3,
             playtest_from_cursor: false,

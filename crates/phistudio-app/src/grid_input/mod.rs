@@ -2,6 +2,7 @@
 //! UI pointer deltas are not a gesture origin. A swipe in a placement tool pans;
 //! only a tap places a simple note. This follows Java PhiStudio's router.
 mod geometry;
+pub(crate) use geometry::note_width_scale;
 pub use geometry::{Grid, geometry};
 mod routing;
 pub use routing::handle;
@@ -24,6 +25,7 @@ use selection::{add, box_selection, erase_at, pick, pick_for_drag, selection_mov
 use std::collections::BTreeMap;
 
 const SLOP: f32 = 8.;
+pub(crate) const DEFAULT_ZOOM: f32 = 96.;
 
 pub(crate) fn pinch_zoom(initial_zoom: f32, distance: f32, initial_distance: f32) -> f32 {
     (initial_zoom * distance / initial_distance).clamp(24., 280.)

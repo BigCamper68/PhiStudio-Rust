@@ -34,6 +34,62 @@ fn grid() -> Grid {
         placement: None,
     }
 }
+
+#[test]
+fn note_size_changes_texture_width_without_changing_height_or_hold_tiling() {
+    let ctx = egui::Context::default();
+    let mut skin = style();
+    skin.body_texture = Some(skin.hold);
+    let grid = grid();
+    let output = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(grid.rect),
+            ..Default::default()
+        },
+        |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            for kind in [
+                NoteKind::Tap,
+                NoteKind::Hold,
+                NoteKind::Flick,
+                NoteKind::Drag,
+            ] {
+                let mut note = Note {
+                    kind,
+                    start_time: phistudio_core::Beat::from_grid(1., 1).unwrap(),
+                    end_time: phistudio_core::Beat::from_grid(2., 1).unwrap(),
+                    ..Note::default()
+                };
+                let mut batch = NoteBatch::new(&painter);
+                let normal = notes::draw_texture(&mut batch, &grid, &note, &skin, false);
+                batch.flush();
+                for size in [0.2, 3.] {
+                    note.size = size;
+                    let bounds = notes::draw_texture(&mut batch, &grid, &note, &skin, false);
+                    assert!((bounds.width() - normal.width() * size as f32).abs() < 0.0001);
+                    assert_eq!(
+                        [bounds.top(), bounds.bottom()],
+                        [normal.top(), normal.bottom()]
+                    );
+                    batch.flush();
+                }
+            }
+        },
+    );
+    assert_eq!(output.shapes.len(), 12);
+    for shapes in output.shapes.chunks_exact(3) {
+        let uvs = |shape: &Shape| match shape {
+            Shape::Mesh(mesh) => mesh
+                .vertices
+                .iter()
+                .map(|vertex| vertex.uv)
+                .collect::<Vec<_>>(),
+            _ => panic!("Expected a note mesh"),
+        };
+        assert_eq!(uvs(&shapes[0].1), uvs(&shapes[1].1));
+        assert_eq!(uvs(&shapes[0].1), uvs(&shapes[2].1));
+    }
+}
 #[test]
 fn dense_mixed_notes_form_one_ordered_mesh_and_split_safely_for_mobile() {
     let ctx = egui::Context::default();

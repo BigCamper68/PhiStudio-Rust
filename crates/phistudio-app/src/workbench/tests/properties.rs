@@ -14,6 +14,7 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
         let ctx = egui::Context::default();
         let original = app.editor.document().as_json().clone();
         app.options.preview_behind_grid = true;
+        app.options.preview_in_workspace = false;
         app.options.preview_grid_brightness = brightness;
         app.preview.floating = true;
         for _ in 0..3 {

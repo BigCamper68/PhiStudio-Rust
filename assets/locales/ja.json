@@ -927,6 +927,8 @@
   "Direct note placement": "ノーツの直接配置",
   "Choose a judge line": "判定線を選択",
   "Choose a judge line in Preview": "プレビューで判定線を選択",
+  "Matching lines ({0})": "該当する判定ライン（{0}）",
+  "Scroll to see more lines": "スクロールして他のラインを表示",
   "Open Preview fullscreen": "プレビューを全画面で開く",
   "Open Preview in workspace": "プレビューを作業スペースで開く",
   "Open in a floating window": "別ウィンドウで開く",

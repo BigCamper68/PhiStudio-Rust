@@ -927,6 +927,8 @@
   "Direct note placement": "Прямая расстановка нот",
   "Choose a judge line": "Выбрать судейскую линию",
   "Choose a judge line in Preview": "Выберите судейскую линию в Preview",
+  "Matching lines ({0})": "Найденные линии ({0})",
+  "Scroll to see more lines": "Прокрутите список, чтобы увидеть остальные линии",
   "Open Preview fullscreen": "Открывать превью на весь экран",
   "Open Preview in workspace": "Открывать превью в рабочей области",
   "Open in a floating window": "Открыть в отдельном окне",

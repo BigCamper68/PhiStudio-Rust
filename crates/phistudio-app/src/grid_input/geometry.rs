@@ -1,5 +1,9 @@
 use super::*;
 
+pub(crate) fn note_width_scale(note: &Note) -> f32 {
+    (note.size.abs() as f32).min(f32::MAX / 1024.)
+}
+
 #[derive(Clone, Copy)]
 pub struct Grid {
     pub rect: Rect,
@@ -74,15 +78,11 @@ impl Grid {
         } else {
             start
         };
+        let x = self.x(note.x);
+        let half_width = self.note_width * 19. / 46. * note_width_scale(note);
         Rect::from_min_max(
-            pos2(
-                self.x(note.x) - self.note_width * 19. / 46.,
-                start.min(end) - 6.,
-            ),
-            pos2(
-                self.x(note.x) + self.note_width * 19. / 46.,
-                start.max(end) + 6.,
-            ),
+            pos2(x - half_width, start.min(end) - 6.),
+            pos2(x + half_width, start.max(end) + 6.),
         )
     }
 }

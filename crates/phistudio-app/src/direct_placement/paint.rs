@@ -4,7 +4,7 @@ use crate::{
     theme::{accent, drag, flick, hold, tap},
     timeline::{NoteBatch, draw_texture_at, gesture_note},
 };
-use egui::{Align2, Color32, FontId, Painter, Shape, Stroke};
+use egui::{Color32, FontId, Painter, Shape, Stroke};
 use phistudio_core::{Note, NoteCreationPolicy, NoteId, NoteKind};
 
 pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Grid) {
@@ -27,34 +27,7 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
             );
         }
     }
-    let division = f64::from(app.timeline.division.max(1));
-    let mut previous = f32::NEG_INFINITY;
-    for tick in ((first * division).ceil() as i64..=(last * division).floor() as i64).take(8192) {
-        let beat = tick as f64 / division;
-        let y = app.note_grid_y(grid, beat, false);
-        let major = tick.rem_euclid(division as i64) == 0;
-        if y - previous < 5. || !major && !app.options.minor_grid {
-            continue;
-        }
-        for y in [-y, y] {
-            let points = [pos2(bounds.left(), y), pos2(bounds.right(), y)];
-            line(&painter, plane, points, major);
-            if major
-                && app.options.beat_labels
-                && let Some(point) =
-                    inset_start(points.map(|p| plane.screen(p)), painter.clip_rect())
-            {
-                painter.text(
-                    point,
-                    Align2::LEFT_CENTER,
-                    format!("{beat:.0}"),
-                    FontId::monospace(10.),
-                    Color32::from_white_alpha(160),
-                );
-            }
-        }
-        previous = y;
-    }
+    let labels = beat_lines(app, &painter, plane, grid, first, last);
     painter.line_segment(
         [
             plane.screen(pos2(bounds.left(), 0.)),
@@ -249,6 +222,99 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
             painter.circle_filled(plane.screen(handle), 6., accent());
         }
     }
+    draw_beat_labels(&painter, labels);
+}
+
+fn beat_lines(
+    app: &Workbench,
+    painter: &Painter,
+    plane: Plane,
+    grid: Grid,
+    first: f64,
+    last: f64,
+) -> Vec<(i64, [Pos2; 2])> {
+    let points = |y| [pos2(grid.rect.left(), y), pos2(grid.rect.right(), y)];
+    let beat_y = |beat| app.note_grid_y(grid, beat, false);
+    let division = i64::from(app.timeline.division.max(1));
+    let first_tick = (first * division as f64).ceil() as i64;
+    let last_tick = (last * division as f64).floor() as i64;
+    if app.options.minor_grid && last_tick.saturating_sub(first_tick) <= 8192 {
+        let mut previous = f32::NEG_INFINITY;
+        for tick in first_tick..=last_tick {
+            if tick.rem_euclid(division) == 0 {
+                continue;
+            }
+            let beat = tick as f64 / division as f64;
+            let y = beat_y(beat);
+            if y - previous >= 5. && y - beat_y(beat.floor()) >= 5. && beat_y(beat.ceil()) - y >= 5.
+            {
+                for y in [-y, y] {
+                    line(painter, plane, points(y), false);
+                }
+                previous = y;
+            }
+        }
+    }
+    let first = first.ceil().max(0.) as i64;
+    let last = last.floor() as i64;
+    let stride = ((last.saturating_sub(first).max(0) as u64 / 4096) + 1).next_power_of_two() as i64;
+    let first = first.saturating_add((-first).rem_euclid(stride));
+    let mut labels = Vec::new();
+    let mut previous = f32::NEG_INFINITY;
+    for beat in std::iter::successors(Some(first), |beat| beat.checked_add(stride))
+        .take_while(|&beat| beat <= last)
+    {
+        let y = beat_y(beat as f64);
+        for offset in [-y, y].into_iter().take(if y < 0.01 { 1 } else { 2 }) {
+            let segment = points(offset);
+            if y - previous >= 1.5 {
+                line(painter, plane, segment, true);
+            }
+            if app.options.beat_labels {
+                labels.push((beat, segment.map(|p| plane.screen(p))));
+            }
+        }
+        if y - previous >= 1.5 {
+            previous = y;
+        }
+    }
+    labels
+}
+
+fn draw_beat_labels(painter: &Painter, mut labels: Vec<(i64, [Pos2; 2])>) {
+    // Keep the same whole beats as the grid scrolls. A subdivision or the
+    // duplicate on the other side of the line can never cover a number.
+    labels.sort_by_key(|(beat, _)| std::cmp::Reverse(beat.trailing_zeros()));
+    let mut clip = painter.clip_rect().shrink(6.);
+    let height = clip.height();
+    // Keep the edge labels clear of the Preview HUD and chart credits.
+    clip.min.y += height * 0.09;
+    clip.max.y -= height * 0.04;
+    let mut occupied: Vec<Rect> = Vec::new();
+    for (beat, segment) in labels {
+        let Some(anchor) = inset_start(segment, clip) else {
+            continue;
+        };
+        let galley = painter.layout_no_wrap(
+            beat.to_string(),
+            FontId::monospace(10.),
+            Color32::from_white_alpha(192),
+        );
+        let size = galley.size();
+        if size.x > clip.width() || size.y > clip.height() {
+            continue;
+        }
+        let pos = pos2(
+            anchor.x.clamp(clip.left(), clip.right() - size.x),
+            (anchor.y - size.y / 2.).clamp(clip.top(), clip.bottom() - size.y),
+        );
+        let bounds = Rect::from_min_size(pos, size).expand(2.);
+        if occupied.iter().all(|other| !other.intersects(bounds)) {
+            occupied.push(bounds);
+            painter.rect_filled(bounds.shrink(1.), 2., Color32::from_black_alpha(160));
+            painter.galley(pos, galley);
+        }
+    }
 }
 
 fn styled_note(
@@ -287,10 +353,18 @@ fn sprite(
     } else {
         head
     };
-    let width = grid.note_width * (note.size.abs() as f32).clamp(0.1, 16.);
     if let Some(skin) = skin {
-        return draw_texture_at(batch, pos2(x, head), end, width, note.kind, skin, ghost);
+        return draw_texture_at(
+            batch,
+            pos2(x, head),
+            end,
+            grid.note_width,
+            note,
+            skin,
+            ghost,
+        );
     }
+    let width = grid.note_width * grid_input::note_width_scale(note);
     let color = match note.kind {
         NoteKind::Tap => tap(),
         NoteKind::Hold => hold(),
@@ -339,7 +413,6 @@ fn line(painter: &Painter, plane: Plane, points: [Pos2; 2], major: bool) {
 }
 
 fn inset_start([start, end]: [Pos2; 2], clip: Rect) -> Option<Pos2> {
-    let clip = clip.shrink(8.);
     let delta = end - start;
     let mut first = 0_f32;
     let mut last = 1_f32;

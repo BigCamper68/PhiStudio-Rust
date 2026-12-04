@@ -188,9 +188,9 @@ impl Workbench {
                 }
                 let in_workspace = self.options.preview_in_workspace;
                 let toggle = egui::Button::new(egui::RichText::new("▣").color(if in_workspace {
-                    accent()
+                    egui::Color32::WHITE
                 } else {
-                    text()
+                    egui::Color32::GRAY
                 }))
                 .small()
                 .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE);
@@ -325,9 +325,22 @@ impl Workbench {
             .rect_filled(ui.max_rect(), 0., egui::Color32::BLACK);
         if self.preview.placement.enabled {
             self.timeline.area = Rect::NOTHING;
-            let rect = self.preview_rect_in(ui.max_rect());
+            let area = ui.max_rect();
+            if !area.is_positive() {
+                self.preview.rect = Rect::NOTHING;
+                return;
+            }
+            let rect = self.preview_rect_in(area);
             self.paint_preview(ui, rect);
-            self.direct_placement_view(ui, rect, accepts_input, canceled);
+            if self.preview.placement.choosing_line() {
+                if accepts_input && !self.modal_open() && self.render_error.is_none() {
+                    let mut events = ui.input(|i| i.events.clone());
+                    retain_workspace_preview_events(ui, rect, &mut events);
+                    self.expanded_preview_input(&events, None, rect, Rect::NOTHING);
+                }
+            } else {
+                self.direct_placement_view(ui, rect, accepts_input, canceled);
+            }
         } else {
             self.expanded_preview(ui, accepts_input);
         }
@@ -354,27 +367,13 @@ impl Workbench {
         }
         let mut events = ui.input(|i| i.events.clone());
         if self.preview.in_workspace {
-            let inside =
-                |pos| rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id());
-            let hover = ui.input(|i| i.pointer.hover_pos());
-            events.retain(|event| match event {
-                egui::Event::Touch {
-                    phase: egui::TouchPhase::Start,
-                    pos,
-                    ..
-                }
-                | egui::Event::PointerButton {
-                    pressed: true, pos, ..
-                } => inside(*pos),
-                egui::Event::Scroll(_) => hover.is_some_and(inside),
-                _ => true,
-            });
+            retain_workspace_preview_events(ui, rect, &mut events);
         }
         let routed = self.plugin_preview_input(ui, rect, exit);
         self.expanded_preview_input(&events, routed.as_deref(), rect, exit);
     }
     fn preview_move(&mut self, pos: egui::Pos2) {
-        if self.noise_preview_move(pos) {
+        if !self.preview.placement.choosing_line() && self.noise_preview_move(pos) {
             return;
         }
         if let Some(d) = &mut self.preview.drag {
@@ -399,7 +398,7 @@ impl Workbench {
         }
     }
     fn preview_press(&mut self, pos: egui::Pos2, rect: Rect, exit: Rect) {
-        if self.noise_preview_press(pos) {
+        if !self.preview.placement.choosing_line() && self.noise_preview_press(pos) {
             return;
         }
         if rect.contains(pos) {
@@ -414,6 +413,12 @@ impl Workbench {
     }
     fn preview_release(&mut self, pos: egui::Pos2, rect: Rect) {
         self.preview_move(pos);
+        if self.preview.placement.choosing_line() {
+            if self.preview.drag.take().is_some_and(|drag| !drag.moved) && rect.contains(pos) {
+                self.pick_direct_placement_line(pos, rect);
+            }
+            return;
+        }
         if self.noise.sample_target.is_some() {
             self.noise_sample_release(pos);
             self.noise_preview_end_gesture();
@@ -442,8 +447,8 @@ impl Workbench {
     }
     fn start_preview_pinch(&mut self) {
         self.preview.pinch = if self.preview.touches.len() == 2
-            && self.noise.preview_original.is_none()
-            && self.noise.sample_target.is_none()
+            && (self.preview.placement.choosing_line()
+                || self.noise.preview_original.is_none() && self.noise.sample_target.is_none())
             && let Some((_, distance)) = pinch_pair(&self.preview.touches)
         {
             Some(PreviewPinch {
@@ -473,8 +478,10 @@ impl Workbench {
         let touch_frame = events
             .iter()
             .any(|e| matches!(e, egui::Event::Touch { .. }));
+        let choosing_line = self.preview.placement.choosing_line();
         for event in events {
-            if !self.preview.expanded() {
+            if !self.preview.expanded() || choosing_line && !self.preview.placement.choosing_line()
+            {
                 break;
             }
             // Count all fingers for navigation. A plugin may consume an
@@ -545,10 +552,35 @@ impl Workbench {
                         + (delta.y * self.options.scroll_speed / self.timeline.zoom) as f64)
                         .max(0.);
                 }
+                egui::Event::Zoom(factor)
+                    if native
+                        && !self.preview.owns_multitouch()
+                        && factor.is_finite()
+                        && factor > 0. =>
+                {
+                    self.timeline.zoom = pinch_zoom(self.timeline.zoom, factor, 1.);
+                }
                 _ => {}
             }
         }
     }
+}
+
+fn retain_workspace_preview_events(ui: &egui::Ui, rect: Rect, events: &mut Vec<egui::Event>) {
+    let inside = |pos| rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id());
+    let hover = ui.input(|i| i.pointer.hover_pos());
+    events.retain(|event| match event {
+        egui::Event::Touch {
+            phase: egui::TouchPhase::Start,
+            pos,
+            ..
+        }
+        | egui::Event::PointerButton {
+            pressed: true, pos, ..
+        } => inside(*pos),
+        egui::Event::Scroll(_) | egui::Event::Zoom(_) => hover.is_some_and(inside),
+        _ => true,
+    });
 }
 
 #[cfg(test)]

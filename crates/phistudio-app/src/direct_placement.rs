@@ -20,6 +20,7 @@ pub(crate) struct State {
     previous_mode: RightMode,
     choosing: bool,
     choices: Vec<PlacementLine>,
+    reset_choices_scroll: bool,
     lines: Vec<PlacementLine>,
     clock: Option<((u64, u64, usize), PlacementFlow)>,
     plane: Option<Plane>,
@@ -39,6 +40,10 @@ struct Plane {
 impl State {
     pub(crate) fn editing(&self) -> bool {
         self.enabled && !self.choosing
+    }
+
+    pub(crate) fn choosing_line(&self) -> bool {
+        self.enabled && self.choosing
     }
 }
 
@@ -133,20 +138,53 @@ impl Workbench {
         }
         let choices = &self.preview.placement.choices;
         if choices.len() > 1 {
-            let mut selected = None;
-            egui::ScrollArea::vertical()
+            ui.label(
+                egui::RichText::new(crate::i18n::format(
+                    "Matching lines ({0})",
+                    &[choices.len().to_string()],
+                ))
+                .strong(),
+            );
+            let max_height = (ui.available_height() * 0.4).clamp(48., 140.);
+            let row_height = ui.spacing().interact_size.y;
+            let scroll_needed = choices.len() as f32 * (row_height + ui.spacing().item_spacing.y)
+                - ui.spacing().item_spacing.y
+                > max_height;
+            let mut scroll = egui::ScrollArea::vertical()
                 .id_source("placement-line-choices")
-                .max_height((ui.available_height() * 0.4).min(160.))
-                .touch_show_y(ui, |ui| {
-                    for line in choices {
-                        if ui
-                            .button(format!("L{} · {:.0}%", line.id, line.alpha * 100.))
-                            .clicked()
-                        {
-                            selected = Some(line.id);
+                .max_height(max_height)
+                .min_scrolled_height(0.)
+                .always_show_scroll(scroll_needed);
+            if std::mem::take(&mut self.preview.placement.reset_choices_scroll) {
+                scroll = scroll.vertical_scroll_offset(0.);
+            }
+            let mut selected = None;
+            let result = egui::Frame::none()
+                .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
+                .inner_margin(egui::Margin::same(4.))
+                .show(ui, |ui| {
+                    scroll.touch_show_y(ui, |ui| {
+                        for line in choices {
+                            if ui
+                                .add_sized(
+                                    [ui.available_width(), row_height],
+                                    egui::Button::new(format!(
+                                        "L{} · {:.0}%",
+                                        line.id,
+                                        line.alpha * 100.
+                                    )),
+                                )
+                                .clicked()
+                            {
+                                selected = Some(line.id);
+                            }
                         }
-                    }
-                });
+                    })
+                })
+                .inner;
+            if result.content_size.y > result.inner_rect.height() + 0.5 {
+                ui.small(tr("Scroll to see more lines"));
+            }
             if let Some(id) = selected {
                 self.select_placement_line(id);
             }
@@ -185,6 +223,7 @@ impl Workbench {
     }
 
     fn select_placement_line(&mut self, line: usize) {
+        self.preview.cancel_gesture();
         self.timeline.cancel_gesture();
         self.line = line;
         self.select(None);
@@ -196,6 +235,27 @@ impl Workbench {
         self.preview.placement.echo_sources.clear();
         self.preview.placement.echoes.clear();
         self.transport.playing = false;
+    }
+
+    pub(crate) fn pick_direct_placement_line(&mut self, point: Pos2, rect: Rect) {
+        let mut hits: Vec<_> = self
+            .preview
+            .placement
+            .lines
+            .iter()
+            .copied()
+            .filter(|&line| {
+                let local = Plane::new(line, rect).local(point);
+                local.x.abs() <= (line.half_width * rect.width()).max(14.) && local.y.abs() <= 14.
+            })
+            .collect();
+        hits.sort_by(|a, b| b.alpha.total_cmp(&a.alpha).then(a.id.cmp(&b.id)));
+        if let [line] = hits.as_slice() {
+            self.select_placement_line(line.id);
+        } else {
+            self.preview.placement.choices = hits;
+            self.preview.placement.reset_choices_scroll = true;
+        }
     }
 
     pub(crate) fn update_direct_placement(&mut self, preview: &mut Preview) {
@@ -232,40 +292,6 @@ impl Workbench {
     ) {
         if !rect.is_positive() || self.render_error.is_some() {
             self.timeline.cancel_gesture();
-            return;
-        }
-        if self.preview.placement.choosing {
-            let response = ui.interact(
-                rect,
-                ui.id().with("choose-placement-line"),
-                egui::Sense::click(),
-            );
-            let clicked = response
-                .interact_pointer_pos()
-                .filter(|_| response.clicked());
-            if input
-                && !canceled
-                && !self.modal_open()
-                && let Some(point) = clicked
-            {
-                let mut hits: Vec<_> = self
-                    .preview
-                    .placement
-                    .lines
-                    .iter()
-                    .filter(|&&line| {
-                        let local = Plane::new(line, rect).local(point);
-                        local.x.abs() <= (line.half_width * rect.width()).max(14.)
-                            && local.y.abs() <= 14.
-                    })
-                    .collect();
-                hits.sort_by(|a, b| b.alpha.total_cmp(&a.alpha).then(a.id.cmp(&b.id)));
-                if let [line] = hits.as_slice() {
-                    self.select_placement_line(line.id);
-                } else {
-                    self.preview.placement.choices = hits.into_iter().copied().collect();
-                }
-            }
             return;
         }
         if !input || self.modal_open() {
@@ -342,7 +368,8 @@ impl Workbench {
         };
         let tempo = self.editor.document().tempo();
         let current = flow.distance(tempo.seconds_at(grid.beat));
-        tempo.beat_at(flow.seconds(current + f64::from(distance.max(0.) / plane.distance_scale)))
+        let scale = plane.distance_scale * (grid.zoom / grid_input::DEFAULT_ZOOM);
+        tempo.beat_at(flow.seconds(current + f64::from(distance.max(0.) / scale)))
     }
 
     pub(crate) fn note_grid_beat(&self, grid: Grid, y: f32, above: Option<bool>) -> Beat {
@@ -365,7 +392,8 @@ impl Workbench {
         let tempo = self.editor.document().tempo();
         let distance =
             flow.distance(tempo.seconds_at(beat)) - flow.distance(tempo.seconds_at(grid.beat));
-        distance.max(0.) as f32 * plane.distance_scale * if above { -1. } else { 1. }
+        let scale = plane.distance_scale * (grid.zoom / grid_input::DEFAULT_ZOOM);
+        distance.max(0.) as f32 * scale * if above { -1. } else { 1. }
     }
 
     pub(crate) fn direct_paste_beat(&self) -> Option<Beat> {

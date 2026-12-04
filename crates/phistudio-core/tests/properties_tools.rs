@@ -265,9 +265,12 @@ fn settings_upgrade_defaults_and_clamps_native_note_scale() {
     let old: EditorPreferences =
         serde_json::from_value(json!({"version":1,"music_volume":0.3})).unwrap();
     assert_eq!(old.options.preview_note_scale, 1.);
-    assert!(!old.options.preview_in_workspace);
+    assert!(old.options.preview_in_workspace);
     assert!(old.options.mark_active_line_id);
     assert!(old.options.highlight_current_line);
+    let fullscreen: EditorOptions =
+        serde_json::from_value(json!({"preview_in_workspace":false})).unwrap();
+    assert!(!fullscreen.preview_in_workspace);
     let mut options = EditorOptions {
         preview_note_scale: 2.,
         preview_dim: Some(-1.),

@@ -8,7 +8,9 @@ use phistudio_core::{ChartDocument, NoteKind};
 struct Workspace {
     app: Workbench,
     context: Context,
+    router: crate::touch::TouchRouter,
     line: PlacementLine,
+    overlaps: Vec<PlacementLine>,
 }
 
 impl Workspace {
@@ -22,6 +24,7 @@ impl Workspace {
         Self {
             app,
             context,
+            router: Default::default(),
             line: PlacementLine {
                 id: 0,
                 center: [0.5, 0.5],
@@ -30,34 +33,42 @@ impl Workspace {
                 half_width: 1.5,
                 alpha: 1.,
             },
+            overlaps: Vec::new(),
         }
     }
 
-    fn frame(&mut self, events: Vec<Event>) {
+    fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
+        self.draw(events, false)
+    }
+
+    fn draw(&mut self, events: Vec<Event>, canceled: bool) -> egui::FullOutput {
         let app = &mut self.app;
         if app.preview.placement.enabled {
             app.preview.placement.lines = vec![self.line];
+            app.preview
+                .placement
+                .lines
+                .extend_from_slice(&self.overlaps);
             app.preview.placement.clock = Some((
                 (app.session, app.editor.revision(), app.line),
                 PlacementFlow::default(),
             ));
         }
-        let _ = self.context.run(
+        self.context.run(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 550.))),
                 events,
                 ..Default::default()
             },
-            |ctx| app.ui(ctx, false),
-        );
+            |ctx| app.ui(ctx, canceled),
+        )
     }
 
     fn point(&self, x: f64, beat: f64, above: bool) -> Pos2 {
         let rect = self.app.preview.rect;
         let plane = Plane::new(self.line, rect);
-        let seconds = self.app.editor.document().tempo().seconds_at(beat);
-        let y = seconds as f32 * (120. / 450.) * plane.distance_scale;
-        plane.screen(pos2(x as f32 * plane.x_scale, if above { -y } else { y }))
+        let grid = plane.grid(&self.app, rect);
+        plane.screen(pos2(grid.x(x), self.app.note_grid_y(grid, beat, above)))
     }
 
     fn gesture(&mut self, start: Pos2, end: Pos2) {
@@ -73,15 +84,39 @@ impl Workspace {
     }
 
     fn open(&mut self) {
+        self.choose_line();
+        let point = self.app.preview.rect.center();
+        self.gesture(point, point);
+        assert!(self.app.preview.placement.editing());
+    }
+
+    fn choose_line(&mut self) {
         self.app.open_direct_placement();
         assert!(!self.app.preview.placement.enabled);
         self.app.preview.in_workspace = true;
         self.app.advanced.right_mode = RightMode::Shaders;
         self.app.open_direct_placement();
         self.frame(vec![]);
-        let point = self.app.preview.rect.center();
-        self.gesture(point, point);
-        assert!(!self.app.preview.placement.choosing);
+        assert!(self.app.preview.placement.choosing_line());
+    }
+
+    fn touch(&mut self, id: u64, phase: TouchPhase, point: Pos2) {
+        let time = self.context.input(|input| input.time) + 0.02;
+        let (events, canceled) =
+            self.router
+                .event_with_context(&self.context, phase, id, point, time);
+        self.draw(events, canceled);
+    }
+
+    fn pinch(&mut self, center: Pos2) {
+        let left = center - vec2(20., 0.);
+        let right = center + vec2(20., 0.);
+        let outer = center + vec2(60., 0.);
+        self.touch(1, TouchPhase::Start, left);
+        self.touch(2, TouchPhase::Start, right);
+        self.touch(2, TouchPhase::Move, outer);
+        self.touch(1, TouchPhase::End, left);
+        self.touch(2, TouchPhase::End, outer);
     }
 }
 
@@ -174,4 +209,147 @@ fn canceled_touch_discards_hold_in_workspace() {
     assert_eq!(scene.app.editor.document().note_count(), 0);
     scene.gesture(start, end);
     assert_eq!(scene.app.editor.document().note_count(), 1);
+}
+
+#[test]
+fn chooser_scrubs_and_both_placement_modes_pinch_without_picking_or_placing() {
+    let mut scene = Workspace::new();
+    scene.choose_line();
+    let center = scene.app.preview.rect.center();
+    let lower = center + vec2(0., 64.);
+    scene.touch(1, TouchPhase::Start, center);
+    scene.touch(1, TouchPhase::Move, lower);
+    assert!(scene.app.transport.beat > 0.);
+    scene.touch(1, TouchPhase::End, center);
+    assert!(scene.app.transport.beat.abs() < 1e-5);
+    assert!(scene.app.preview.placement.choosing_line());
+
+    let before = scene.app.timeline.zoom;
+    scene.pinch(center);
+    assert!((scene.app.timeline.zoom - before * 2.).abs() < 0.01);
+    assert!(scene.app.preview.placement.choosing_line());
+    assert!(!scene.app.is_scrubbing());
+
+    scene.app.timeline.zoom = before;
+    scene.touch(1, TouchPhase::Start, center);
+    scene.touch(1, TouchPhase::End, center);
+    assert!(scene.app.preview.placement.editing());
+    scene.frame(vec![]);
+    let projected = scene.point(0., 2., true);
+    scene.app.timeline.tool = Tool::Place(NoteKind::Hold);
+    scene.pinch(projected);
+    assert!((scene.app.timeline.zoom - before * 2.).abs() < 0.01);
+    assert!(
+        (scene.point(0., 2., true).distance(center) - 2. * projected.distance(center)).abs() < 0.01
+    );
+    assert!(!scene.app.is_scrubbing());
+    assert_eq!(scene.app.editor.document().note_count(), 0);
+}
+
+#[test]
+fn dense_beat_labels_are_inside_preview_and_independent_of_minor_grid() {
+    let mut scene = Workspace::new();
+    scene.open();
+    scene.app.timeline.zoom = 24.;
+    scene.app.timeline.division = 16;
+    scene.app.options.beat_labels = true;
+    let rect = scene.app.preview.rect;
+    let labels = |output: egui::FullOutput| {
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.1 {
+                egui::Shape::Text(text)
+                    if shape.0 == rect && text.galley.job.text.parse::<i64>().is_ok() =>
+                {
+                    Some((
+                        text.galley.job.text.clone(),
+                        Rect::from_min_size(text.pos, text.galley.size()),
+                    ))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    scene.app.options.minor_grid = true;
+    let ticks = labels(scene.frame(vec![]));
+    scene.app.options.minor_grid = false;
+    assert_eq!(ticks, labels(scene.frame(vec![])));
+    assert!(ticks.len() > 5);
+    assert_eq!(ticks.iter().filter(|(beat, _)| beat == "0").count(), 1);
+    for (index, (_, bounds)) in ticks.iter().enumerate() {
+        assert!(rect.contains_rect(*bounds));
+        assert!(
+            ticks[..index]
+                .iter()
+                .all(|(_, other)| !other.intersects(*bounds))
+        );
+    }
+}
+
+#[test]
+fn overlapping_chooser_identifies_scrollable_results_and_scrolls_by_touch() {
+    let mut scene = Workspace::new();
+    scene.choose_line();
+    scene
+        .overlaps
+        .extend((1..16).map(|id| PlacementLine { id, ..scene.line }));
+    let center = scene.app.preview.rect.center();
+    scene.gesture(center, center);
+    let visible_labels = |output: egui::FullOutput| {
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.1 {
+                egui::Shape::Text(text) => {
+                    let center = text.pos + text.galley.size() * 0.5;
+                    shape
+                        .0
+                        .contains(center)
+                        .then(|| (text.galley.job.text.clone(), center))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let labels = visible_labels(scene.frame(vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "Matching lines (16)")
+    );
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "Scroll to see more lines")
+    );
+    assert!(labels.iter().any(|(label, _)| label == "Exit to editor"));
+    let last_visible_line = |labels: &[(String, Pos2)]| {
+        labels
+            .iter()
+            .filter_map(|(label, point)| {
+                let (line, _) = label.strip_prefix('L')?.split_once(" · ")?;
+                Some((line.parse::<usize>().ok()?, *point))
+            })
+            .max_by_key(|(id, _)| *id)
+            .unwrap()
+    };
+    let (last_before, _) = last_visible_line(&labels);
+    let (_, point) = labels
+        .iter()
+        .find(|(label, _)| label == "L0 · 100%")
+        .unwrap();
+    let zone =
+        crate::scroll::at(&scene.context, *point).expect("Line choices should own touch scrolling");
+    let point = zone.rect.center();
+    let finish = point - vec2(0., 72.);
+    scene.touch(1, TouchPhase::Start, point);
+    scene.touch(1, TouchPhase::Move, finish);
+    scene.touch(1, TouchPhase::End, finish);
+    let scroll = egui::scroll_area::State::load(&scene.context, zone.id).unwrap();
+    assert!(scroll.offset.y >= 70., "Offset was {}", scroll.offset.y);
+    let after = visible_labels(scene.frame(vec![]));
+    assert_eq!(scene.app.preview.placement.choices.len(), 16);
+    assert!(!after.iter().any(|(label, _)| label == "L0 · 100%"));
+    assert!(last_visible_line(&after).0 > last_before);
 }

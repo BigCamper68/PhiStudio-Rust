@@ -927,6 +927,8 @@
   "Direct note placement": "直接放置音符",
   "Choose a judge line": "選擇判定線",
   "Choose a judge line in Preview": "在預覽中選擇判定線",
+  "Matching lines ({0})": "符合的判定線（{0}）",
+  "Scroll to see more lines": "捲動查看更多判定線",
   "Open Preview fullscreen": "全螢幕開啟預覽",
   "Open Preview in workspace": "在工作區開啟預覽",
   "Open in a floating window": "在浮動視窗中開啟",

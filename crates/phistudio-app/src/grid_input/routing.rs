@@ -54,6 +54,7 @@ pub fn handle(
                         {
                             app.timeline.drag = None;
                             app.timeline.input.cycle = None;
+                            app.timeline.input.pointer_active = false;
                             app.timeline.input.pinch = Some(Pinch {
                                 grid,
                                 center,
@@ -70,15 +71,11 @@ pub fn handle(
                     if let (Some(pinch), Some((center, distance))) = (
                         &app.timeline.input.pinch,
                         pinch_pair(&app.timeline.input.touches),
-                    ) && grid.placement.is_none()
-                    {
-                        app.timeline.zoom = pinch_zoom(pinch.grid.zoom, distance, pinch.distance);
-                        let anchor = pinch.grid.raw_beat(pinch.center.y);
-                        app.set_grid_beat(
-                            (anchor
-                                - ((pinch.grid.baseline() - center.y) / app.timeline.zoom) as f64)
-                                .max(0.),
-                        );
+                    ) {
+                        let zoom = pinch_zoom(pinch.grid.zoom, distance, pinch.distance);
+                        let origin = pinch.grid;
+                        let anchor_y = pinch.center.y;
+                        zoom_grid(app, origin, zoom, anchor_y, center.y);
                     }
                 }
                 TouchPhase::End | TouchPhase::Cancel => {
@@ -124,19 +121,14 @@ pub fn handle(
                 }
             }
             Event::PointerMoved(pos) if !suppress_pointer && !canceled => update(app, pos),
-            Event::Zoom(factor)
-                if grid.placement.is_none() && factor.is_finite() && factor > 0. =>
-            {
+            Event::Zoom(factor) if factor.is_finite() && factor > 0. && !suppress_pointer => {
                 if let Some(pos) = app
                     .timeline
                     .hover
                     .filter(|p| area.contains(*p) && eligible(*p))
                 {
-                    let anchor = grid.raw_beat(pos.y);
-                    app.timeline.zoom = (app.timeline.zoom * factor).clamp(24., 280.);
-                    app.set_grid_beat(
-                        (anchor - ((grid.baseline() - pos.y) / app.timeline.zoom) as f64).max(0.),
-                    );
+                    let zoom = pinch_zoom(app.timeline.zoom, factor, 1.);
+                    zoom_grid(app, grid, zoom, pos.y, pos.y);
                     app.timeline.drag = None;
                     app.timeline.input.cycle = None;
                     app.timeline.input.pointer_active = false;
@@ -188,5 +180,14 @@ pub fn handle(
             }
             _ => {}
         }
+    }
+}
+
+fn zoom_grid(app: &mut Workbench, grid: Grid, zoom: f32, anchor_y: f32, current_y: f32) {
+    app.timeline.zoom = zoom;
+    // The projected judgment line is the zoom anchor in Preview.
+    if grid.placement.is_none() {
+        let anchor = grid.raw_beat(anchor_y);
+        app.set_grid_beat((anchor - ((grid.baseline() - current_y) / zoom) as f64).max(0.));
     }
 }
