@@ -5,6 +5,20 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
     app.timeline.navigation_axis = None;
     app.timeline.input.panel_navigation = false;
     app.timeline.input.panel_offset = app.multi_line.offsets[usize::from(app.multi_line.events)];
+    if app.noise_note_picker_active() {
+        let intent = if pos.x < grid.rect.left() {
+            Intent::Seek
+        } else {
+            pick(app, grid, pos).map_or(Intent::Pan, |(id, _)| Intent::PickNoiseNote(id))
+        };
+        app.timeline.drag = Some(Gesture::Tap {
+            origin: pos,
+            grid,
+            intent,
+            moved: false,
+        });
+        return;
+    }
     if grid.rect.contains(pos) {
         app.tools.scope = crate::toolkit::Scope::Notes;
     } else if grid.event_rect.contains(pos) {

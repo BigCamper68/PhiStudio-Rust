@@ -80,15 +80,18 @@ and uses the same touch scrolling and dropdown controls as the other editors.
 
 ## Generators
 
-Open **Noise Field generators** from the Noise Fields toolbar. **Text** and
-**Image** turn a silhouette into ordinary rectangular Next fields. Set the
+Open **Noise Field generators** from the Noise Fields toolbar. The **Pattern**
+group offers **Text** and **Image**, which turn a silhouette into ordinary
+rectangular Next fields. Set the
 resolution, placement, reveal order and timing, then prepare a preview. Image
 input offers a luminance threshold and light or dark foreground. Text uses a
 bundled font or a local OTF/TTF. The merge option joins rectangular runs while
 retaining holes. A plan can contain up to 1024 fields.
 
-**Track judge line** and **Track note** capture native world poses in the chosen
-beat range. Use samples per beat to control precision. Tracking a Hold follows
+In **Tracking**, choose **Track judge line** and pick a line from the list, or
+choose **Track note** and use **Use selected note** to pick a note in the Events
+note grid. A tap picks the note and returns to the generator. Use samples per
+beat to control precision. Tracking a Hold follows
 its head, and **Follow rotation** adds an editable rotation track. The preview
 can scrub or play the planned fields before inserting them. Generate inserts
 all fields as one Undo action. Later edits to the source object can be captured

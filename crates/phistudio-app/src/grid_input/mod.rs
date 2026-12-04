@@ -90,6 +90,7 @@ impl IntervalDrag {
 pub enum Intent {
     Place(NoteKind),
     Select(Option<NoteId>, bool),
+    PickNoiseNote(NoteId),
     SelectEvent(Option<EventId>, bool),
     SelectStory(Option<crate::advanced_ui::StoryId>, bool),
     SelectShader(Option<usize>),

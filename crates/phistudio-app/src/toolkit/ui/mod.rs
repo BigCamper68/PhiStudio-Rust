@@ -6,7 +6,7 @@ use super::*;
 use crate::scroll::{TouchCombo as _, TouchScroll as _};
 use std::fmt::Debug;
 
-fn choice<T: Copy + PartialEq + Debug>(
+pub(crate) fn choice<T: Copy + PartialEq + Debug>(
     ui: &mut egui::Ui,
     id: &str,
     value: &mut T,

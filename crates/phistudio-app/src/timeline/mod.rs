@@ -15,6 +15,20 @@ pub(crate) use notes::{NoteBatch, draw_note};
 use phistudio_core::{Note, NoteId, NoteKind};
 
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
+    if app.noise_note_picker_active() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::i18n::tr("Tap a note in the grid"));
+            if ui
+                .add_enabled(
+                    !app.modal_open(),
+                    egui::Button::new(crate::i18n::tr("Cancel")),
+                )
+                .clicked()
+            {
+                app.finish_noise_note_pick(None);
+            }
+        });
+    }
     if app.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
         app.refresh_shaders();
         if app.shader_source_view(ui) {
@@ -133,7 +147,9 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         ui.spacing_mut().interact_size.y = 24.;
         navigation_row(ui, "events-navigation-scroll", |ui| {
             use crate::advanced_ui::RightMode;
-            app.workspace_selector(ui);
+            if !app.noise_note_picker_active() {
+                app.workspace_selector(ui);
+            }
             if app.advanced.right_mode == RightMode::Events {
                 app.event_layer_picker(ui);
             }

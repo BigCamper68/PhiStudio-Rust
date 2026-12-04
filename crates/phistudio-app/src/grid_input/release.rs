@@ -161,6 +161,9 @@ pub(super) fn finish(app: &mut Workbench) {
             intent,
             moved: false,
         }) => match intent {
+            Intent::PickNoiseNote(id) => {
+                app.finish_noise_note_pick(Some(id));
+            }
             Intent::SelectEvent(id, additive) => app.toggle_event(id, additive),
             Intent::SelectShader(id) => crate::shader_ui::grid::select(app, id),
             Intent::SelectStory(id, additive) => {

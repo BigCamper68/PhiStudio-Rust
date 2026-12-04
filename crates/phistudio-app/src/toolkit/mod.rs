@@ -16,6 +16,7 @@ use phistudio_core::{
 use std::sync::Arc;
 
 mod ui;
+pub(crate) use ui::choice;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 pub(crate) enum Page {

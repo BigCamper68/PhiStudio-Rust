@@ -107,6 +107,7 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
                     } else if matches!(
                         intent,
                         Intent::Select(..)
+                            | Intent::PickNoiseNote(_)
                             | Intent::SelectEvent(..)
                             | Intent::SelectStory(..)
                             | Intent::Place(..)

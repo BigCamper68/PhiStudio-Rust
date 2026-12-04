@@ -12,7 +12,12 @@ pub fn handle(
     eligible: impl Fn(Pos2) -> bool,
     canceled: bool,
 ) {
-    let adapted = app.plugin_grid_input(events, grid, area, &eligible, canceled);
+    let picking_note = app.noise_note_picker_active();
+    let adapted = if picking_note {
+        None
+    } else {
+        app.plugin_grid_input(events, grid, area, &eligible, canceled)
+    };
     let events = adapted.as_deref().unwrap_or(events);
     app.multi_line.base = Some(grid);
     if canceled {
@@ -112,6 +117,9 @@ pub fn handle(
                 } else if app.timeline.drag.is_some() || app.timeline.input.pointer_active {
                     update(app, pos);
                     finish(app);
+                    if picking_note && !app.noise_note_picker_active() {
+                        break;
+                    }
                 }
             }
             Event::PointerMoved(pos) if !suppress_pointer && !canceled => update(app, pos),
