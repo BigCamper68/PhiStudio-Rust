@@ -52,10 +52,32 @@ pub fn expand(
     expand_except(root, tempo, recipes, canceled, |_, _, _| false)
 }
 
+pub(crate) fn expand_portable(
+    root: &mut Value,
+    tempo: &TempoMap,
+    bake_speed_bezier: bool,
+    canceled: impl Fn() -> bool,
+) -> Result<(), ChartError> {
+    expand_project(root, tempo, true, bake_speed_bezier, canceled, |_, _, _| {
+        false
+    })
+}
+
 pub(crate) fn expand_except(
     root: &mut Value,
     tempo: &TempoMap,
     recipes: bool,
+    canceled: impl Fn() -> bool,
+    keep: impl FnMut(TrackOwner, usize, &Value) -> bool,
+) -> Result<(), ChartError> {
+    expand_project(root, tempo, recipes, false, canceled, keep)
+}
+
+fn expand_project(
+    root: &mut Value,
+    tempo: &TempoMap,
+    recipes: bool,
+    bake_speed_bezier: bool,
     canceled: impl Fn() -> bool,
     mut keep: impl FnMut(TrackOwner, usize, &Value) -> bool,
 ) -> Result<(), ChartError> {
@@ -72,6 +94,7 @@ pub(crate) fn expand_except(
                         projection.expand_filtered_track(
                             track,
                             kind,
+                            bake_speed_bezier && kind == EventType::Speed,
                             |index, raw| keep(TrackOwner::Line(kind), index, raw),
                             |raw, next| super::bake::bake_bound(raw, kind, tempo, next, &canceled),
                         )?;
@@ -85,6 +108,7 @@ pub(crate) fn expand_except(
                     projection.expand_filtered_track(
                         track,
                         ("story", kind),
+                        false,
                         |index, raw| keep(TrackOwner::Story(kind), index, raw),
                         |raw, next| super::typed::story(raw, kind, tempo, next, &canceled),
                     )?;
@@ -117,17 +141,25 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
         owner: impl Serialize + Copy,
         compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
     ) -> Result<(), ChartError> {
-        self.expand_filtered_track(track, owner, |_, _| false, compile)
+        self.expand_filtered_track(track, owner, false, |_, _| false, compile)
     }
 
     fn expand_filtered_track(
         &mut self,
         track: &mut Vec<Value>,
         owner: impl Serialize + Copy,
+        bake_speed_bezier: bool,
         mut keep: impl FnMut(usize, &Value) -> bool,
         compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
     ) -> Result<(), ChartError> {
-        if !track.iter().any(bound) {
+        let native_bezier = |raw: &Value| {
+            bake_speed_bezier
+                && !bound(raw)
+                && raw["easingType"].as_i64().is_some_and(|id| id > 1)
+                && raw["bezier"].as_u64().is_some_and(|flag| flag != 0)
+                && raw["startTime"] != raw["endTime"]
+        };
+        if !track.iter().any(|raw| bound(raw) || native_bezier(raw)) {
             return Ok(());
         }
         let starts = StartIndex::new(track, None)?;
@@ -136,7 +168,8 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
             if (self.canceled)() {
                 return Err(invalid("Custom easing preparation canceled"));
             }
-            if !bound(&raw) || keep(index, &raw) {
+            let portable_bezier = native_bezier(&raw);
+            if (!bound(&raw) && !portable_bezier) || keep(index, &raw) {
                 track.push(raw);
                 continue;
             }
@@ -146,7 +179,16 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
                 .transpose()?
                 .unwrap_or(Beat::ONE);
             let next = starts.at_or_after(end, index..index + 1);
-            let mut pieces = compile(&raw, next)?;
+            let curve;
+            let mut pieces = if portable_bezier {
+                curve = Curve::from_bezier(<[f64; 4]>::deserialize(&raw["bezierPoints"])?)?;
+                let mut source = raw.clone();
+                source[CURVE_KEY] = serde_json::to_value(Binding::new(curve.clone()))?;
+                compile(&source, next)?
+            } else {
+                curve = Binding::deserialize(&raw[CURVE_KEY])?.curve;
+                compile(&raw, next)?
+            };
             self.total += pieces.len();
             if self.total > 200_000 {
                 return Err(invalid(
@@ -154,11 +196,9 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
                 ));
             }
             if self.recipes {
-                let binding = Binding::deserialize(&raw[CURVE_KEY])?;
-                let curve = binding.curve;
                 let signature = signature(owner, &curve, &raw, self.clock, &pieces)?;
                 let recipe = Recipe {
-                    version: 1,
+                    version: if portable_bezier { 2 } else { 1 },
                     curve,
                     source: raw,
                     count: pieces.len(),
@@ -228,7 +268,7 @@ pub(crate) fn restore_track(
                 .checked_add(count as usize)
                 .filter(|n| *n <= original.len())?;
             let recipe = Recipe::deserialize(raw).ok()?;
-            if recipe.version != 1 || recipe.curve.validate().is_err() {
+            if !matches!(recipe.version, 1 | 2) || recipe.curve.validate().is_err() {
                 return None;
             }
             if signature(
@@ -244,7 +284,7 @@ pub(crate) fn restore_track(
                 return None;
             }
             let mut source = recipe.source;
-            if source.get(CURVE_KEY).is_none() {
+            if recipe.version == 1 && source.get(CURVE_KEY).is_none() {
                 source[CURVE_KEY] = serde_json::to_value(Binding::new(recipe.curve)).ok()?;
             }
             validate_source(&source).ok()?;

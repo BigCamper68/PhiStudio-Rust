@@ -97,6 +97,19 @@ fn invalid(message: &str) -> ChartError {
     ChartError::Invalid(message.into())
 }
 impl Curve {
+    pub fn from_bezier([x1, y1, x2, y2]: [f64; 4]) -> Result<Self, ChartError> {
+        let mut start = Node::new(0., 0., Mode::Corner);
+        let mut end = Node::new(1., 1., Mode::Corner);
+        start.outgoing = Some([x1, y1]);
+        end.incoming = Some([x2, y2]);
+        let curve = Self {
+            nodes: vec![start, end],
+            ..Self::default()
+        };
+        curve.validate()?;
+        Ok(curve)
+    }
+
     pub fn validate(&self) -> Result<(), ChartError> {
         if self.version != 1
             || !(2..=MAX_NODES).contains(&self.nodes.len())

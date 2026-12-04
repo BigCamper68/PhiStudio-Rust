@@ -199,7 +199,7 @@ pub fn prepare_project_export_with_plugin_data_checked(
         serde_yaml::to_value(options.background_dim(document)).unwrap(),
     );
     for (key, value) in [
-        ("useRpe170Speed", options.use_rpe_170_speed),
+        ("useRpe170Speed", options.rpe_speed_enabled(document)),
         ("noteUniformScale", options.note_uniform_scale),
         ("holdPartialCover", options.hold_partial_cover),
         ("forceAspectRatio", options.force_aspect_ratio),
@@ -234,9 +234,12 @@ pub fn prepare_project_export_with_plugin_data_checked(
     let (mut noise_chart, noise_resources) =
         crate::noise_fields::export::prepare(document, &files)?;
     crate::normalize_rpe_fields(&mut noise_chart);
-    crate::custom_easing::projection::expand(&mut noise_chart, document.tempo(), true, || {
-        !active()
-    })?;
+    crate::custom_easing::projection::expand_portable(
+        &mut noise_chart,
+        document.tempo(),
+        options.modern_speed(document),
+        || !active(),
+    )?;
     let chart_bytes = serde_json::to_vec_pretty(&noise_chart)?;
     check()?;
     if chart_bytes.len() > ChartDocument::MAX_JSON_BYTES {

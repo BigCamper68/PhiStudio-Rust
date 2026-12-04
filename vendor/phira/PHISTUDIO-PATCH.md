@@ -16,6 +16,11 @@ All block geometry and finger state live in `phistudio-prpr`, outside the vendor
 decoding a filename. Both callers propagate decoding failures and retain the
 existing root-folder handling for valid archives.
 
+`patches/speed-bezier.patch` builds the tween for a Bézier Speed Event directly
+before the native height integration. Upstream populates the shared Bézier
+cache from visual tracks and omits speed, so a speed-only control pair would
+otherwise fail lookup. Other speed modes and visual-tween caching are unchanged.
+
 `UPSTREAM.json` retains the original revision and hashes. The source verifier
-reverses both patches in a temporary directory, then checks the restored files
+reverses the patches in a temporary directory, then checks the restored files
 against their upstream SHA-256 and Git blobs.

@@ -53,20 +53,7 @@ impl NativeModel {
             json!({"startTime":[0,0,1],"endTime":end,"start":255,"end":255,"easingType":1});
         let mut height = Vec::new();
         for events in &source.layers {
-            let mut alpha = vec![sentinel.clone()];
-            // The upstream Bezier registry is populated by non-speed tracks.
-            // Register speed controls in this private, visually unused parser copy.
-            for event in events.iter().filter(|v| {
-                v["bezier"].as_u64().unwrap_or(0) != 0
-                    && v.get(phistudio_core::custom_easing::CURVE_KEY)
-                        .is_none_or(Value::is_null)
-            }) {
-                let mut definition = sentinel.clone();
-                definition["bezier"] = event["bezier"].clone();
-                definition["bezierPoints"] = event["bezierPoints"].clone();
-                alpha.push(definition);
-            }
-            line["eventLayers"] = json!([{"speedEvents":events,"alphaEvents":alpha}]);
+            line["eventLayers"] = json!([{"speedEvents":events,"alphaEvents":[sentinel]}]);
             root["judgeLineList"] = json!([line]);
             let mut fs = crate::assets::ChartAssets::new(None)?;
             let projected = ChartDocument::from_value(root.clone())?.render_json()?;

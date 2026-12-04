@@ -320,18 +320,6 @@ impl Snapshot {
             event.easing_right = 1.;
             event.bezier = 0;
             let mut authored = event.merge(source.id.kind, Some(&source.raw))?;
-            if source.id.kind == EventType::Speed {
-                let canonical = serde_json::to_value(&event)?;
-                for key in [
-                    "easingType",
-                    "easingLeft",
-                    "easingRight",
-                    "bezier",
-                    "bezierPoints",
-                ] {
-                    authored[key] = canonical[key].clone();
-                }
-            }
             authored.as_object_mut().unwrap().shift_remove(RECIPE_KEY);
             let pieces = super::bake::bake_bound(
                 &authored,

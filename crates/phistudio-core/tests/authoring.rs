@@ -87,7 +87,9 @@ fn event_value_edits_preserve_source_order_defaults_and_speed_metadata() {
     let mut ed = editor(&raw);
     let target = id(EventType::Speed, 0);
     let mut value = ed.document().event(target).unwrap();
-    assert_eq!(value.easing_type, 1);
+    assert_eq!(value.easing_type, 9);
+    assert_eq!(value.easing_left, 0.2);
+    assert_eq!(value.bezier_points, [0.2, 0.1, 0.8, 0.9]);
     value.end = 6.;
     ed.execute(Command::UpdateEvent {
         id: target,

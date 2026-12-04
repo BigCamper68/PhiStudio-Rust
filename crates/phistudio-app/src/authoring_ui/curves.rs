@@ -55,6 +55,49 @@ pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
     }
 }
 
+pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
+    if event.custom_easing.is_some() {
+        event_easing_fields(ui, event);
+        return;
+    }
+    let mut bezier = event.bezier != 0 && event.easing_type > 1;
+    if ui
+        .checkbox(&mut bezier, crate::i18n::tr("Bezier"))
+        .changed()
+    {
+        event.bezier = u8::from(bezier);
+        if bezier {
+            event.easing_type = event.easing_type.max(2);
+            if event.bezier_points == [0.; 4] {
+                event.bezier_points = [0.25, 0.1, 0.25, 1.];
+            }
+        } else {
+            event.easing_type = 1;
+        }
+    }
+    if !bezier {
+        if event.easing_type == 0 {
+            ui.small(crate::i18n::tr(
+                "Constant speed until the end of the event.",
+            ));
+        }
+        easing_fields_impl(ui, event);
+        return;
+    }
+    let labels = ["Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"];
+    let form = crate::form::Form::new(ui, &labels);
+    for (index, label) in labels.into_iter().enumerate() {
+        let range = if index % 2 == 0 { 0. ..=1. } else { -4. ..=4. };
+        form.field(ui, label, |ui| {
+            ui.add(
+                crate::numeric::Value::new(&mut event.bezier_points[index])
+                    .clamp_range(range)
+                    .speed(0.01),
+            );
+        });
+    }
+}
+
 fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent) {
     if let Some(binding) = &event.custom_easing {
         ui.strong(crate::i18n::tr("Custom easing"));

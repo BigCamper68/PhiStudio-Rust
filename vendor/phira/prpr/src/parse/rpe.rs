@@ -390,7 +390,14 @@ fn parse_speed_events(r: &mut BpmList, rpe: &[RPEEventLayer], bezier_map: &Bezie
                         push_kf(start_time, end_time, tween, factor);
                     }
                 } else {
-                    let (tween, factor) = speed_segment_tween(mode, start_speed, end_speed, event.tween(bezier_map));
+                    // Speed curves are not registered in the visual-track Bezier cache.
+                    let tween = if event.bezier != 0 {
+                        let [x1, y1, x2, y2] = event.bezier_points;
+                        Rc::new(BezierTween::new((x1, y1), (x2, y2)))
+                    } else {
+                        event.tween(bezier_map)
+                    };
+                    let (tween, factor) = speed_segment_tween(mode, start_speed, end_speed, tween);
                     push_kf(start_time, end_time, tween, factor);
                 }
             }

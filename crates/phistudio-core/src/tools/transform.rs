@@ -52,21 +52,6 @@ pub(super) fn mirror(item: &mut Object, center: f64) -> Result<(), ChartError> {
     Ok(())
 }
 
-pub(super) fn nonlinear_speed(item: &Object, event: &LineEvent) -> bool {
-    item.event.is_some_and(|(_, kind)| kind == EventType::Speed)
-        && event.start != event.end
-        && (item
-            .value
-            .get("easingType")
-            .and_then(Value::as_i64)
-            .is_some_and(|v| v > 1)
-            || item
-                .value
-                .get("bezier")
-                .and_then(Value::as_u64)
-                .is_some_and(|v| v != 0))
-}
-
 pub fn reversed_easing(event: &mut LineEvent) {
     if let Some(binding) = &mut event.custom_easing {
         binding.reverse([event.start, event.end]);
@@ -166,13 +151,6 @@ pub(crate) fn transform_bounds(
                 }
             }
             Transform::ReverseTime => {
-                if let Some((_, kind)) = item.event
-                    && nonlinear_speed(item, &LineEvent::read(kind, &item.value)?)
-                {
-                    return Err(invalid(
-                        "Reverse requires Linear speed intervals; imported speed curve metadata is preserved",
-                    ));
-                }
                 let end = item.extent_end()?;
                 item.with_times(
                     first.checked_add(last.checked_sub(end)?)?,
@@ -180,8 +158,13 @@ pub(crate) fn transform_bounds(
                 )?;
                 if let Some((_, kind)) = item.event {
                     let mut event = LineEvent::read(kind, &item.value)?;
-                    std::mem::swap(&mut event.start, &mut event.end);
-                    if kind != EventType::Speed || event.custom_easing.is_some() {
+                    if kind == EventType::Speed
+                        && event.easing_type == 0
+                        && event.custom_easing.is_none()
+                    {
+                        event.end = event.start;
+                    } else {
+                        std::mem::swap(&mut event.start, &mut event.end);
                         reversed_easing(&mut event);
                     }
                     item.value = event.merge(kind, Some(&item.value))?;
@@ -247,11 +230,6 @@ pub(crate) fn transform_bounds(
             }
             Transform::Easing(easing) if item.event.is_some() => {
                 let kind = item.event.unwrap().1;
-                if kind == EventType::Speed && easing != 1 {
-                    return Err(invalid(
-                        "Speed events use Linear easing; select other event tracks",
-                    ));
-                }
                 let mut event = LineEvent::read(kind, &item.value)?;
                 event.easing_type = easing;
                 event.custom_easing = None;
@@ -266,11 +244,6 @@ pub(crate) fn transform_bounds(
                 bezier,
             } if item.event.is_some() => {
                 let kind = item.event.unwrap().1;
-                if kind == EventType::Speed && (easing != 1 || bezier.is_some()) {
-                    return Err(invalid(
-                        "Speed events use Linear easing; select other event tracks",
-                    ));
-                }
                 let mut event = LineEvent::read(kind, &item.value)?;
                 event.custom_easing = None;
                 event.easing_type = easing;

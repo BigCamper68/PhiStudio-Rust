@@ -1,5 +1,21 @@
 # Graphical note speed curves
 
+## Speed events
+
+Select an event in the **Speed** track to edit its endpoint speeds, standard
+easing and easing bounds, native Bézier handles, or a Custom Easing curve.
+Standard and Bézier easing shape instantaneous speed. The distance graph below
+edits the accumulated distance for a particular note. Batch easing, transforms
+and subdivision use the same event data as the inspector.
+
+The Speed inspector's **Use RPE 1.7 speed playback** checkbox sets the
+compatibility mode for the whole chart and is undoable. Enabling it upgrades
+older chart versions to 170. PEZ export records the selected mode in info.yml
+for compatible players. Existing projects use their package settings until an
+editor override is set. Custom Easing and native Speed Béziers in modern mode
+use portable linear speed intervals in exported packages. On reimport, the
+editor restores the editable curve when the exported intervals still match.
+
 Select one note and open **Note properties → Note speed curve…**. The window
 shows chart beats horizontally and the note's distance from its judge line
 vertically. A dashed line marks judgment; a solid cursor follows playback.

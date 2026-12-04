@@ -48,13 +48,14 @@ impl EventCurve {
                 endpoints: [event.start, event.end],
             };
         }
-        let native = if kind == EventType::Speed {
-            StaticTween::get_rc(2)
+        let native = if kind == EventType::Speed && event.easing_type == 0 {
+            StaticTween::get_rc(0)
         } else {
             LegacyEasing::rpe(
                 event.easing_type,
                 [event.easing_left, event.easing_right],
-                (event.bezier != 0).then_some(event.bezier_points),
+                (event.bezier != 0 && (kind != EventType::Speed || event.easing_type > 1))
+                    .then_some(event.bezier_points),
             )
             .0
         };
@@ -118,12 +119,15 @@ pub fn slice_event(
         )?));
         return Ok(result);
     }
+    if kind == EventType::Speed && event.easing_type == 0 {
+        result.end = if right == 1. { event.end } else { event.start };
+        return Ok(result);
+    }
     let curve = EventCurve::new(kind, event);
     result.start = event.start + (event.end - event.start) * f64::from(curve.sample(left as f32));
     result.end = event.start + (event.end - event.start) * f64::from(curve.sample(right as f32));
-    if kind == EventType::Speed
-        || event.start == event.end
-        || (event.easing_type == 1 && event.bezier == 0)
+    if event.start == event.end
+        || (event.easing_type == 1 && (kind == EventType::Speed || event.bezier == 0))
     {
         return Ok(result);
     }
@@ -231,6 +235,96 @@ mod tests {
 #[cfg(test)]
 mod editing_tests {
     use super::*;
+    #[test]
+    fn edited_speed_easings_and_bezier_integrate_in_the_native_parser() {
+        use phistudio_core::{Beat, ChartDocument, Command, Editor, EventId};
+        use prpr::core::ChartExtra;
+        use serde_json::json;
+        for bezier in [false, true] {
+            let mut raw = ChartDocument::empty("Speed easing", 120.)
+                .unwrap()
+                .as_json()
+                .clone();
+            raw["judgeLineList"][0]["eventLayers"][0]["alphaEvents"][0]["endTime"] =
+                json!([8, 0, 1]);
+            raw["judgeLineList"][0]["eventLayers"][0]["speedEvents"] = json!([{
+                "startTime":[0,0,1],"endTime":[4,0,1],"start":2.,"end":10.,"retained":true
+            }]);
+            let mut editor = Editor::new(ChartDocument::from_value(raw).unwrap());
+            editor.set_modern_speed(true).unwrap();
+            let id = EventId {
+                line: 0,
+                layer: 0,
+                kind: EventType::Speed,
+                index: 0,
+            };
+            let mut event = editor.document().event(id).unwrap();
+            event.easing_type = if bezier { 1 } else { 5 };
+            event.easing_left = 0.1;
+            event.easing_right = 0.9;
+            event.bezier = u8::from(bezier);
+            event.bezier_points = [0.2, 0.05, 0.7, 0.9];
+            assert!(editor.execute(Command::UpdateEvent { id, event }).unwrap());
+            let written = &editor.document().as_json()["judgeLineList"][0]["eventLayers"][0]["speedEvents"]
+                [0];
+            assert_eq!(written["retained"], true);
+            assert_eq!(written["easingType"], if bezier { 2 } else { 5 });
+            let e = editor.document().event(id).unwrap();
+            assert_eq!(e.easing_left, 0.1);
+            assert_eq!(e.easing_right, 0.9);
+            let target = EventCurve::new(EventType::Speed, &e);
+            let mut fs = crate::assets::ChartAssets::new(None).unwrap();
+            let mut chart = pollster::block_on(prpr::parse::parse_rpe(
+                &editor.document().to_json().unwrap(),
+                &mut fs,
+                ChartExtra::default(),
+                true,
+            ))
+            .unwrap();
+            let height = &mut chart.lines[0].height;
+            height.set_time(1.0);
+            let observed_mid = height.now();
+            height.set_time(2.0);
+            let observed_end = height.now();
+            let integral = |x: f64| {
+                (0..4096)
+                    .map(|i| target.value(((f64::from(i) + 0.5) * x / 4096.) as f32))
+                    .sum::<f64>()
+                    * x
+                    / 4096.
+            };
+            assert!(
+                (f64::from(observed_mid / observed_end) - integral(0.5) / integral(1.)).abs()
+                    < 0.004
+            );
+            let pieces = phistudio_core::tools::subdivide_events(
+                editor.document(),
+                &phistudio_core::tools::Selection {
+                    notes: vec![],
+                    events: vec![id],
+                },
+                2,
+                None,
+                slice_event,
+            )
+            .unwrap();
+            pieces.apply(&mut editor).unwrap();
+            assert_eq!(
+                editor
+                    .document()
+                    .event_values(0, 0, EventType::Speed)
+                    .unwrap()
+                    .len(),
+                2
+            );
+            assert_eq!(
+                editor.document().event(id).unwrap().end_time,
+                Beat::new(2, 0, 1).unwrap()
+            );
+            assert!(editor.undo());
+            assert_eq!(editor.document().event(id).unwrap(), e);
+        }
+    }
     #[test]
     fn time_reverse_matches_original_prpr_curves_including_windows_and_bezier() {
         for easing in 1..=29 {

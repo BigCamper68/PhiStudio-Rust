@@ -29,8 +29,13 @@ impl Preview {
         let mut fs = assets::ChartAssets::new(asset_root)?;
         let (extra, shader_warning, shader_key) = effects::load(document, asset_root).await;
         let (source_json, curves) = compatibility::prepare_playback(document)?;
-        let mut chart =
-            prpr::parse::parse_rpe(&source_json, &mut fs, extra, options.use_rpe_170_speed).await?;
+        let mut chart = prpr::parse::parse_rpe(
+            &source_json,
+            &mut fs,
+            extra,
+            options.rpe_speed_enabled(document),
+        )
+        .await?;
         curves.install(&mut chart)?;
         compatibility::apply(document, &mut chart);
         let source_ids = picking::source_map(document, &chart);
@@ -119,7 +124,7 @@ impl Preview {
             &source,
             &mut fs,
             prpr::core::ChartExtra::default(),
-            options.use_rpe_170_speed,
+            options.rpe_speed_enabled(document),
         )
         .await?;
         curves.install(&mut chart)?;

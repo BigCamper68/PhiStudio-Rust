@@ -127,12 +127,32 @@ impl LineEvent {
             data.to_mut()["end"] = data["start"].clone();
         }
         if kind == EventType::Speed {
-            // Imported speed easing is renderer metadata, retained in the raw tree.
-            data.to_mut()["easingType"] = json!(1);
-            data.to_mut()["easingLeft"] = json!(0.);
-            data.to_mut()["easingRight"] = json!(1.);
-            data.to_mut()["bezier"] = json!(0);
-            data.to_mut()["bezierPoints"] = json!([0., 0., 0., 0.]);
+            // Older projects can carry opaque speed metadata. Keep it in the
+            // raw object until the corresponding control is explicitly edited.
+            if let Some(value) = data.get("easingType")
+                && !value.as_i64().is_some_and(|id| (0..=29).contains(&id))
+            {
+                data.to_mut()["easingType"] = json!(1);
+            }
+            for (key, default) in [("easingLeft", 0.), ("easingRight", 1.)] {
+                if data.get(key).is_some_and(|value| value.as_f64().is_none()) {
+                    data.to_mut()[key] = json!(default);
+                }
+            }
+            if data
+                .get("bezier")
+                .is_some_and(|value| value.as_u64().is_none_or(|id| id > 255))
+            {
+                data.to_mut()["bezier"] = json!(0);
+            }
+            if data.get("bezierPoints").is_some_and(|value| {
+                value.as_array().is_none_or(|points| {
+                    points.len() != 4 || points.iter().any(|point| !point.is_number())
+                })
+            }) {
+                data.to_mut()["bezier"] = json!(0);
+                data.to_mut()["bezierPoints"] = json!([0., 0., 0., 0.]);
+            }
         }
         Ok(Self::deserialize(data.as_ref())?)
     }
@@ -166,9 +186,9 @@ impl LineEvent {
             return fail("Event alpha must be between -255 and 255");
         }
         if !(1..=29).contains(&self.easing_type)
-            || (kind == EventType::Speed && self.easing_type != 1)
+            && !(kind == EventType::Speed && self.easing_type == 0)
         {
-            return fail("Event easing must be 1–29; speed editing uses Linear");
+            return fail("Event easing must be 1–29");
         }
         if self.easing_left < 0. || self.easing_right > 1. || self.easing_left > self.easing_right {
             return fail("Easing bounds must satisfy 0 ≤ left ≤ right ≤ 1");
@@ -181,6 +201,19 @@ impl LineEvent {
     pub(crate) fn merge(&self, kind: EventType, raw: Option<&Value>) -> Result<Value, ChartError> {
         let mut next = self.clone();
         let previous = raw.map(|v| Self::read(kind, v)).transpose()?;
+        // The native speed parser dispatches easing 0/1 before consulting
+        // Bezier. Use a standard nonlinear ID when authoring a Bezier.
+        if kind == EventType::Speed
+            && next.bezier != 0
+            && next.easing_type <= 1
+            && previous.as_ref().is_none_or(|old| {
+                old.bezier != next.bezier
+                    || old.bezier_points != next.bezier_points
+                    || old.easing_type != next.easing_type
+            })
+        {
+            next.easing_type = 2;
+        }
         if let Some(before) = &previous
             && next.custom_easing == before.custom_easing
             && let Some(binding) = &next.custom_easing
@@ -206,14 +239,6 @@ impl LineEvent {
                 .shift_remove(crate::custom_easing::CURVE_KEY);
         }
         for (key, value) in serde_json::to_value(&next)?.as_object().unwrap() {
-            if kind == EventType::Speed
-                && matches!(
-                    key.as_str(),
-                    "easingType" | "easingLeft" | "easingRight" | "bezier" | "bezierPoints"
-                )
-            {
-                continue;
-            }
             if before.as_ref().is_none_or(|p| p[key] != *value) {
                 result[key] = value.clone();
             }
@@ -291,11 +316,7 @@ impl ChartDocument {
             end_time: end,
             start: value,
             end: value,
-            easing_type: if kind == EventType::Speed {
-                1
-            } else {
-                previous.map_or(1, |v| v.easing_type)
-            },
+            easing_type: previous.map_or(1, |v| v.easing_type),
             ..Default::default()
         })
     }

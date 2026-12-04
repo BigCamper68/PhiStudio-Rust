@@ -14,6 +14,7 @@ assert manifest["revision"] == "0afd16621dd66557841a8cffe6813afff63335ec"
 patches = {
     "noise-touch-filter.patch": ["prpr/src/judge.rs"],
     "zip-entry-names.patch": ["prpr/src/ext.rs", "prpr/src/fs.rs"],
+    "speed-bezier.patch": ["prpr/src/parse/rpe.rs"],
 }
 upstream_bytes = {}
 with tempfile.TemporaryDirectory(prefix="phistudio-prpr-source-") as directory:
@@ -39,4 +40,4 @@ expected_workspace = original[:a] + 'members = ["prpr", "prpr-auto-offset", "prp
 expected_workspace = expected_workspace.replace('zip = { version = "8.3.0"', 'zip = { version = "9.0.5"')
 expected_workspace = expected_workspace.replace('lru = "0.16.3"', 'lru = "0.18.2"')
 assert (root / "Cargo.toml").read_text() == expected_workspace
-print(f'PASS: {len(manifest["files"])} verified upstream files with documented touch and ZIP patches; prpr {manifest["revision"]}')
+print(f'PASS: {len(manifest["files"])} verified upstream files with documented patches; prpr {manifest["revision"]}')

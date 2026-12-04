@@ -54,7 +54,9 @@ impl Workbench {
                 session: self.session,
                 revision: self.editor.revision(),
                 id,
-                modern: self.project_options.use_rpe_170_speed,
+                modern: self
+                    .project_options
+                    .rpe_speed_enabled(self.editor.document()),
             };
             let horizon = state
                 .native_clock

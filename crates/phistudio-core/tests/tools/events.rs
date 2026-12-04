@@ -83,10 +83,10 @@ fn bulk_bezier_and_easing_windows_preserve_extensions_and_undo_exactly() {
 }
 
 #[test]
-fn nonlinear_imported_speed_metadata_cannot_be_silently_reinterpreted_by_curve_tools() {
+fn speed_reversal_retains_the_imported_curve_and_undo_restores_its_source() {
     let mut root = fixture().document().as_json().clone();
     root["judgeLineList"][0]["eventLayers"][1]["speedEvents"] = json!([{"startTime":[0,0,1],"endTime":[2,0,1],"start":2,"end":8,"easingType":27,"bezier":1,"bezierPoints":[0.2,0.3,0.6,0.8]}]);
-    let editor = Editor::new(ChartDocument::from_value(root).unwrap());
+    let mut editor = Editor::new(ChartDocument::from_value(root.clone()).unwrap());
     let selected = Selection {
         notes: vec![],
         events: vec![EventId {
@@ -96,13 +96,18 @@ fn nonlinear_imported_speed_metadata_cannot_be_silently_reinterpreted_by_curve_t
             index: 0,
         }],
     };
-    assert!(tools::transform(editor.document(), &selected, Transform::ReverseTime).is_err());
-    assert!(
-        tools::subdivide_events(editor.document(), &selected, 2, None, |_, event, _, _| Ok(
-            event.clone()
-        ))
-        .is_err()
-    );
+    tools::transform(editor.document(), &selected, Transform::ReverseTime)
+        .unwrap()
+        .apply(&mut editor)
+        .unwrap();
+    let event = editor.document().event(selected.events[0]).unwrap();
+    assert_eq!([event.start, event.end], [8., 2.]);
+    assert_eq!(event.easing_type, 26);
+    assert_eq!(event.bezier, 1);
+    for (actual, expected) in event.bezier_points.into_iter().zip([0.4, 0.2, 0.8, 0.7]) {
+        assert!((actual - expected).abs() < 1e-12);
+    }
+    assert!(editor.undo());
     assert!(!editor.is_dirty());
-    assert_eq!(editor.revision(), 0);
+    assert_eq!(editor.document().as_json(), &root);
 }

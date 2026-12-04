@@ -20,11 +20,6 @@ pub fn subdivide_events(
             continue;
         };
         let original = LineEvent::read(kind, &item.value)?;
-        if nonlinear_speed(&item, &original) {
-            return Err(invalid(
-                "Subdivision requires Linear speed intervals; imported speed curve metadata is preserved",
-            ));
-        }
         let mut cuts = vec![original.start_time];
         if let Some(at) = at {
             if at > original.start_time && at < original.end_time {
@@ -107,16 +102,11 @@ pub fn join_events(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdi
     let key = (base.line, base.event);
     let kind = base.event.unwrap().1;
     let mut merged = LineEvent::read(kind, &base.value)?;
-    if nonlinear_speed(base, &merged) {
-        return Err(invalid(
-            "Join requires Linear speed intervals; imported speed curve metadata is preserved",
-        ));
-    }
     let linear = |e: &LineEvent| -> Result<bool, ChartError> {
         if let Some(binding) = &e.custom_easing {
             return binding.is_scalar_linear([e.start, e.end]);
         }
-        Ok(kind == EventType::Speed || e.start == e.end || (e.easing_type == 1 && e.bezier == 0))
+        Ok(e.start == e.end || (e.easing_type == 1 && (kind == EventType::Speed || e.bezier == 0)))
     };
     if !linear(&merged)? {
         return Err(invalid(

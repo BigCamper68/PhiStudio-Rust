@@ -9,6 +9,7 @@ impl Workbench {
             return;
         };
         let revision = self.editor.revision();
+        let modern_speed = self.project_options.modern_speed(self.editor.document());
         if self
             .events
             .draft
@@ -102,7 +103,9 @@ impl Workbench {
                         draft.event.end = draft.event.start;
                     }
                 }
-                if id.kind != EventType::Speed || draft.event.custom_easing.is_some() {
+                if id.kind == EventType::Speed {
+                    super::curves::speed_easing_fields(ui, &mut draft.event);
+                } else {
                     event_easing_fields(ui, &mut draft.event);
                 }
                 form.field(ui, "Link group", |ui| {
@@ -113,13 +116,16 @@ impl Workbench {
                 });
             });
         });
-        if id.kind == EventType::Speed && draft.event.custom_easing.is_none() {
-            ui.small(
-                RichText::new(crate::i18n::tr(
-                    "Speed edits use Linear. Imported easing metadata is preserved.",
-                ))
-                .color(muted()),
-            );
+        let mut speed_mode = modern_speed;
+        let change_speed_mode = id.kind == EventType::Speed
+            && ui
+                .checkbox(
+                    &mut speed_mode,
+                    crate::i18n::tr("Use RPE 1.7 speed playback"),
+                )
+                .changed();
+        if id.kind == EventType::Speed && !speed_mode {
+            ui.small(crate::i18n::tr("Enable RPE 1.7 speed playback for standard Speed curves. This setting applies to the whole chart."));
         }
         let curve_editor = ui.add_enabled(
             editable,
@@ -165,6 +171,21 @@ impl Workbench {
             }
         } else if delete {
             self.commit_authoring(Command::DeleteEvent(id));
+        } else if change_speed_mode {
+            let anchor = self.anchor();
+            match self.editor.set_modern_speed(speed_mode) {
+                Ok(changed) => {
+                    self.error = None;
+                    if changed {
+                        self.transport.playing = false;
+                        self.remember_anchor(anchor);
+                        if let Some(draft) = &mut self.events.draft {
+                            draft.revision = self.editor.revision();
+                        }
+                    }
+                }
+                Err(error) => self.error = Some(error.to_string()),
+            }
         } else if let Some(key) = curve_request {
             self.open_custom_easing(key);
         }

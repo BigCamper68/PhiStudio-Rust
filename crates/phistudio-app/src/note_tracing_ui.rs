@@ -157,7 +157,9 @@ impl Workbench {
             revision: self.editor.revision(),
             assets: self.asset_revision,
             aspect: self.preview_aspect().to_bits(),
-            modern: self.project_options.use_rpe_170_speed,
+            modern: self
+                .project_options
+                .rpe_speed_enabled(self.editor.document()),
             uniform_scale: self.project_options.note_uniform_scale,
             line_defaults: state
                 .destination

@@ -11,13 +11,11 @@ pub fn editable_easing(kind: EventType, event: &LineEvent) -> Result<Curve, Char
     if let Some(binding) = &event.custom_easing {
         return Ok(binding.curve.clone());
     }
-    if kind == EventType::Speed {
-        return Ok(Curve::default());
-    }
     editable_native_easing(
         event.easing_type,
         [event.easing_left, event.easing_right],
-        (event.bezier != 0).then_some(event.bezier_points),
+        (event.bezier != 0 && (kind != EventType::Speed || event.easing_type > 1))
+            .then_some(event.bezier_points),
     )
 }
 
@@ -29,29 +27,10 @@ pub fn editable_native_easing(
     if easing == 1 && bezier.is_none() {
         return Ok(Curve::default());
     }
-    if let Some([x1, y1, x2, y2]) = bezier {
-        let curve = Curve {
-            nodes: vec![
-                Node {
-                    x: 0.,
-                    y: 0.,
-                    mode: Mode::Corner,
-                    outgoing: Some([x1, y1]),
-                    incoming: None,
-                },
-                Node {
-                    x: 1.,
-                    y: 1.,
-                    mode: Mode::Corner,
-                    incoming: Some([x2, y2]),
-                    outgoing: None,
-                },
-            ],
-            ..Default::default()
-        };
-        if curve.validate().is_ok() {
-            return Ok(curve);
-        }
+    if let Some(points) = bezier
+        && let Ok(curve) = Curve::from_bezier(points)
+    {
+        return Ok(curve);
     }
     let native = crate::LegacyEasing::rpe(easing, window, bezier);
     let mut nodes = Vec::with_capacity(65);
