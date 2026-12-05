@@ -3510,7 +3510,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-app"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3538,7 +3538,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-audio"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "anyhow",
  "matrixmultiply",
@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-core"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "csv",
  "fs2",
@@ -3568,7 +3568,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-plugins"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-prpr"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3616,7 +3616,7 @@ dependencies = [
 
 [[package]]
 name = "phistudio-sdk"
-version = "1.32.0"
+version = "1.33.0"
 dependencies = [
  "base64 0.22.1",
  "semver",
