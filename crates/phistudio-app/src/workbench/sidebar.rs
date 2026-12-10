@@ -1,5 +1,45 @@
 use super::*;
+use crate::{creation_defaults_ui::Defaults, i18n::tr};
+
+fn action_row(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let label = tr(label);
+    let arrow = '›';
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let arrow_width = ui.fonts(|fonts| fonts.glyph_width(&font, arrow));
+    let width = ui.available_width();
+    let text_width =
+        width - 2. * ui.spacing().button_padding.x - ui.spacing().item_spacing.x - arrow_width;
+    let mut job = egui::text::LayoutJob::simple(
+        label.clone(),
+        font,
+        ui.visuals().text_color(),
+        text_width.max(0.),
+    );
+    job.wrap.max_rows = 1;
+    let galley = ui.fonts(|fonts| fonts.layout_job(job));
+    let elided = galley.rows[0].glyphs.len() < label.chars().count();
+    let response = ui.add(
+        egui::Button::new(galley)
+            .wrap(false)
+            .min_size(egui::vec2(width, ui.spacing().interact_size.y))
+            .shortcut_text(arrow.to_string()),
+    );
+    if elided {
+        response.on_hover_text(label)
+    } else {
+        response
+    }
+}
+
 impl Workbench {
+    fn sidebar_defaults(&mut self, ui: &mut egui::Ui) {
+        for kind in [Defaults::Notes, Defaults::Lines] {
+            if action_row(ui, kind.label()).clicked() {
+                self.windows.creation_defaults = Some(kind);
+            }
+        }
+    }
+
     pub(super) fn sidebar(&mut self, ctx: &egui::Context, canceled: bool) -> bool {
         self.line = self.line.min(self.editor.document().line_count() - 1);
         let resizing_sidebar = self.windows.sidebar && self.capture_sidebar_resize(ctx, canceled);
@@ -56,7 +96,7 @@ impl Workbench {
                                         }
                                         self.noise_properties(ui);
                                     }
-                                    self.creation_defaults_buttons(ui);
+                                    self.sidebar_defaults(ui);
                                     return;
                                 }
                                 if self.advanced.right_mode
@@ -76,7 +116,7 @@ impl Workbench {
                                         }
                                         self.shader_properties(ui);
                                     }
-                                    self.creation_defaults_buttons(ui);
+                                    self.sidebar_defaults(ui);
                                     return;
                                 }
                                 let groups =
@@ -258,24 +298,22 @@ impl Workbench {
                                     })
                                     .color(muted()),
                                 );
-                                ui.horizontal_wrapped(|ui| {
-                                    if ui.button(crate::i18n::tr("Line monitor")).clicked() {
-                                        self.advanced.monitor = true;
-                                    }
-                                    if ui.button(crate::i18n::tr("Groups")).clicked() {
-                                        self.open_groups();
-                                    }
-                                    if ui.button(crate::i18n::tr("Controls")).clicked() {
-                                        self.open_controls(phistudio_core::ControlKind::Position);
-                                    }
-                                    if ui.button(crate::i18n::tr("Line properties")).clicked() {
-                                        self.windows.line_properties = true;
-                                    }
-                                    if ui.button(crate::i18n::tr("BPM")).clicked() {
-                                        self.windows.bpm = true;
-                                    }
-                                });
-                                self.creation_defaults_buttons(ui);
+                                if action_row(ui, "Line properties").clicked() {
+                                    self.windows.line_properties = true;
+                                }
+                                if action_row(ui, "Line monitor").clicked() {
+                                    self.advanced.monitor = true;
+                                }
+                                if action_row(ui, "BPM").clicked() {
+                                    self.windows.bpm = true;
+                                }
+                                if action_row(ui, "Groups").clicked() {
+                                    self.open_groups();
+                                }
+                                if action_row(ui, "Controls").clicked() {
+                                    self.open_controls(phistudio_core::ControlKind::Position);
+                                }
+                                self.sidebar_defaults(ui);
                                 ui.separator();
                                 if !self.windows.floating_properties {
                                     if self.windows.scroll_to_properties {
