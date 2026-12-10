@@ -1,6 +1,6 @@
 //! Movie settings and a bounded offline producer/encoder pipeline.
 mod settings;
-use settings::{video_settings, video_summary};
+use settings::video_settings;
 mod files;
 use files::movie_name;
 mod dialog;

@@ -152,14 +152,10 @@ pub async fn run() -> Result<()> {
     gui.set_ui_scale(1.);
     for i in 0..4 {
         clear_background(BLACK);
-        gui.run(|ctx, _| {
-            crate::theme::apply(ctx, &app.options.theme);
-            app.video_window(ctx);
-        });
+        gui.run(|ctx, _| app.video_window(ctx));
         gui.draw();
         if i == 3 {
-            crate::ui_layout_probe::read_framebuffer()
-                .export_png(root.join("export-settings.png").to_str().unwrap());
+            get_screen_data().export_png(root.join("export-settings.png").to_str().unwrap());
         }
         next_frame().await;
     }
