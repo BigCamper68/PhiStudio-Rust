@@ -2,9 +2,15 @@
 """Run under private Xvfb after building --example video-export-probe.
 Requires ffmpeg/ffprobe in PATH. Compares the MP4 against actual prpr frame PNGs.
 """
-import argparse,json,os,re,subprocess
+import argparse,hashlib,json,os,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+asset_root = ROOT / 'assets/video/results'
+manifest = json.loads((asset_root / 'SOURCE.json').read_text())
+for name, record in manifest['files'].items():
+    data = (asset_root / name).read_bytes()
+    assert len(data) == record['bytes'], name
+    assert hashlib.sha256(data).hexdigest() == record['sha256'], name
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output',type=Path,default=ROOT/'artifacts/checks/video-export')
 args=parser.parse_args();out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
@@ -13,7 +19,7 @@ env=dict(os.environ,PHISTUDIO_TEST_MOVIE_FRAMES=str(frames))
 with (out/'probe.log').open('w') as log:
     subprocess.run([ROOT/'target/debug/examples/video-export-probe',out],cwd=ROOT,env=env,stdout=log,stderr=log,check=True,timeout=180)
 report=json.loads((out/'result.json').read_text())
-for name,count,audio in [('whole-song',113,True),('range-muted',30,False)]:
+for name,count,audio in [('whole-song',113,True),('range-muted',30,False),('presentation',78,True)]:
     source=out/(name+'.mp4')
     meta=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',source],text=True))
     (out/(name+'-streams.json')).write_text(json.dumps(meta,indent=2)+'\n')
@@ -24,12 +30,32 @@ for name,count,audio in [('whole-song',113,True),('range-muted',30,False)]:
     assert abs(float(meta['format']['duration'])-count/30)<0.001
     assert len(sound)==int(audio)
     if audio:assert sound[0]['codec_name']=='aac' and sound[0]['sample_rate']=='48000' and sound[0]['channels']==2
-    prefix='0.000000' if audio else '1.250000'
-    stats=out/(name+'-psnr.txt')
-    subprocess.run(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-framerate','30','-i',str(frames/(prefix+'-%06d.png')),'-i',source,'-filter_complex',f'[0:v]format=yuv420p[ref];[ref][1:v]psnr=stats_file={stats}', '-frames:v',str(count),'-f','null','-'],check=True)
-    scores=[float(v) for v in re.findall(r'psnr_avg:([\d.]+)',stats.read_text())]
-    assert len(scores)==count and min(scores)>32,(name,min(scores))
-    report[name]={'frames':count,'duration':meta['format']['duration'],'minimum_frame_psnr_db':min(scores),'audio':audio}
+    sections = [('0.000000' if name == 'whole-song' else '1.250000', 0, count)]
+    if name == 'presentation':
+        opening, chart, results = report['presentation_frames']
+        assert opening + chart + results == count
+        sections = [('opening', 0, opening), ('1.250000', opening, chart),
+                    ('results', opening + chart, results)]
+        for label in ('opening', 'results'):
+            stills = sorted(frames.glob(label + '-*.png'))
+            assert stills[0].read_bytes() != stills[-1].read_bytes(), label
+    scores = []
+    for prefix, first, length in sections:
+        stats = out / (name + '-' + prefix + '-psnr.txt')
+        filters = (
+            f'[0:v]format=yuv420p[ref];'
+            f'[1:v]trim=start_frame={first}:end_frame={first + length},setpts=PTS-STARTPTS[mp4];'
+            f'[ref][mp4]psnr=stats_file={stats}'
+        )
+        subprocess.run(['ffmpeg','-nostdin','-hide_banner','-loglevel','error',
+                        '-framerate','30','-i',str(frames/(prefix+'-%06d.png')),
+                        '-i',source,'-filter_complex',filters,
+                        '-frames:v',str(length),'-f','null','-'],check=True)
+        section_scores = [float(v) for v in re.findall(r'psnr_avg:([\d.]+|inf)',stats.read_text())]
+        assert len(section_scores) == length and min(section_scores) > 32, (name, prefix, section_scores)
+        scores.extend(section_scores)
+    report[name]={'frames':count,'duration':meta['format']['duration'],
+                  'minimum_frame_psnr_db':min(scores),'audio':audio}
 # Decode AAC, measuring actual PCM rather than merely trusting the stream header.
 audio=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-i',out/'whole-song.mp4','-map','0:a:0','-f','s16le','-acodec','pcm_s16le','pipe:1'])
 import array,math
@@ -37,5 +63,13 @@ samples=array.array('h',audio)
 rms=math.sqrt(sum((v/32768.)**2 for v in samples)/len(samples))
 assert rms>0.01,rms
 report['decoded_audio_rms']=rms
+results_pcm = subprocess.check_output(['ffmpeg','-nostdin','-v','error',
+    '-i',out/'presentation.mp4','-map','0:a:0','-f','s16le','-acodec','pcm_s16le','pipe:1'])
+results_pcm = array.array('h', results_pcm)
+opening, chart, results = report['presentation_frames']
+boundary = (opening + chart) * 48000 * 2 // 30
+# AAC windows can straddle the section boundary. The WAV unit test checks the exact sample.
+assert max(map(abs, results_pcm[:boundary - 8192])) < 16
+assert max(map(abs, results_pcm[boundary + 8192:])) > 1000
 (out/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report,indent=2))

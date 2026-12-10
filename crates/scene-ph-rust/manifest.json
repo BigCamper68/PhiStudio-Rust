@@ -1,0 +1,10 @@
+{
+  "PhiStudio/Video/DefaultAvatar": {
+    "file": "phistudio-video", "id": 1, "type": "Texture2D",
+    "name": "Default avatar", "filename_stem": "default-avatar"
+  },
+  "PhiStudio/Video/DefaultMusic": {
+    "file": "phistudio-video", "id": 2, "type": "AudioClip",
+    "name": "Default results music", "filename_stem": "default-result"
+  }
+}

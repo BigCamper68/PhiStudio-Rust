@@ -1,6 +1,10 @@
 use super::*;
 
-pub(super) fn video_settings(ui: &mut egui::Ui, state: &mut VideoState, song_end: Option<f64>) {
+pub(super) fn video_settings(
+    ui: &mut egui::Ui,
+    state: &mut VideoState,
+    song_end: Option<f64>,
+) -> Option<crate::media::MediaKind> {
     ui.horizontal(|ui| {
         ui.label(tr("Filename"));
         ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(ui.available_width()));
@@ -19,6 +23,7 @@ pub(super) fn video_settings(ui: &mut egui::Ui, state: &mut VideoState, song_end
         video_appearance(ui, s);
         video_audio(ui, s);
     }
+    let pick = super::presentation::controls(ui, &mut s.presentation);
     if let Ok(plan) = s.plan(song_end.unwrap_or(s.end)) {
         ui.separator();
         ui.label(fmt(
@@ -46,6 +51,7 @@ pub(super) fn video_settings(ui: &mut egui::Ui, state: &mut VideoState, song_end
             egui::TextEdit::singleline(&mut state.destination).desired_width(ui.available_width()),
         );
     }
+    pick
 }
 
 pub(super) fn video_picture(ui: &mut egui::Ui, s: &mut VideoSettings) {

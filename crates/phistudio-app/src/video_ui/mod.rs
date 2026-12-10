@@ -5,13 +5,15 @@ mod files;
 use files::movie_name;
 mod dialog;
 mod generation;
+mod presentation;
 use crate::{
     i18n::{format as fmt, tr},
     scroll::{TouchCombo as _, TouchScroll as _},
     workbench::Workbench,
 };
 use anyhow::{Context, Result};
-use phistudio_core::video::{VideoPlan, VideoSettings};
+use phistudio_core::video::{VideoFrame, VideoPlan, VideoSettings};
+pub(crate) use presentation::import_movie_media;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::path::Path;
 use std::{
@@ -49,6 +51,7 @@ impl MovieFile {
 #[derive(Default)]
 pub(crate) struct VideoState {
     pub open: bool,
+    pub media_root: Option<PathBuf>,
     pub start: bool,
     pub settings: VideoSettings,
     pub(crate) name: String,
@@ -60,6 +63,7 @@ pub(crate) struct VideoState {
 }
 pub(crate) struct MovieJob {
     renderer: MovieRenderer,
+    presentation: Option<phistudio_prpr::MoviePresentation>,
     plan: VideoPlan,
     warm: u64,
     next: u64,
@@ -113,7 +117,7 @@ impl MovieJob {
         let budget = Instant::now();
         while budget.elapsed().as_millis() < 8 {
             let warm_time = self.warm as f64 / f64::from(self.plan.fps);
-            if warm_time < self.plan.start {
+            if self.next >= self.plan.opening_frames && warm_time < self.plan.start {
                 let dt = self.last_time.map_or(0., |t| (warm_time - t) as f32);
                 self.renderer.movie_frame(warm_time, dt);
                 self.last_time = Some(warm_time);
@@ -135,15 +139,30 @@ impl MovieJob {
             let pixels = if let Some(pixels) = self.pending.take() {
                 pixels
             } else {
-                let time = self.plan.time(self.next);
-                let dt = self.last_time.map_or(0., |t| (time - t) as f32);
-                self.renderer.movie_frame(time, dt);
-                self.last_time = Some(time);
+                let frame = self.plan.frame(self.next);
+                match frame {
+                    VideoFrame::Gameplay(index) => {
+                        let time = self.plan.time(index);
+                        let dt = self.last_time.map_or(0., |t| (time - t) as f32);
+                        self.renderer.movie_frame(time, dt);
+                        self.last_time = Some(time);
+                    }
+                    VideoFrame::Opening(_) | VideoFrame::Results(_) => {
+                        let scene = self.presentation.as_ref().expect("planned movie scenes");
+                        if let Err(error) = self.renderer.movie_scene_frame(scene, frame) {
+                            return Some(Err(format!("{error:#}")));
+                        }
+                    }
+                }
                 let mut image = self.renderer.snapshot();
                 #[cfg(all(debug_assertions, not(any(target_os = "android", target_os = "ios"))))]
                 if let Some(root) = std::env::var_os("PHISTUDIO_TEST_MOVIE_FRAMES") {
-                    let path = std::path::PathBuf::from(root)
-                        .join(format!("{:.6}-{:06}.png", self.plan.start, self.next));
+                    let filename = match frame {
+                        VideoFrame::Gameplay(i) => format!("{:.6}-{i:06}.png", self.plan.start),
+                        VideoFrame::Opening(i) => format!("opening-{i:06}.png"),
+                        VideoFrame::Results(i) => format!("results-{i:06}.png"),
+                    };
+                    let path = std::path::PathBuf::from(root).join(filename);
                     image.export_png(path.to_str().unwrap());
                 }
                 flip_rows(

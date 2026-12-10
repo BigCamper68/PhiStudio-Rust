@@ -1,6 +1,12 @@
 //! A movie uses an integer frame clock, independently of UI frame rate.
 use crate::ChartError;
 
+mod presentation;
+pub use presentation::{
+    ChallengeColor, OPENING_SECONDS, OpeningSettings, PresentationSettings, RESULTS_SECONDS,
+    ResultsSettings,
+};
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct VideoSettings {
@@ -19,6 +25,7 @@ pub struct VideoSettings {
     pub hud: bool,
     pub particles: bool,
     pub shaders: bool,
+    pub presentation: PresentationSettings,
 }
 impl Default for VideoSettings {
     fn default() -> Self {
@@ -38,6 +45,7 @@ impl Default for VideoSettings {
             hud: true,
             particles: true,
             shaders: true,
+            presentation: PresentationSettings::default(),
         }
     }
 }
@@ -48,7 +56,16 @@ pub struct VideoPlan {
     pub fps: u32,
     pub frames: u64,
     pub start: f64,
+    pub opening_frames: u64,
+    pub results_frames: u64,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum VideoFrame {
+    Opening(u64),
+    Gameplay(u64),
+    Results(u64),
+}
+
 impl VideoSettings {
     pub fn plan(&self, song_end: f64) -> Result<VideoPlan, ChartError> {
         let invalid = |s: &str| ChartError::Invalid(s.into());
@@ -94,11 +111,27 @@ impl VideoSettings {
                 "Choose a video range between 0 and 7200 seconds, with end after start",
             ));
         }
+        let frames = |seconds: f64| (seconds * f64::from(self.fps)).ceil() as u64;
+        let section = |enabled: bool, seconds: f64, bounds: std::ops::RangeInclusive<f64>| {
+            if !enabled {
+                Ok(0)
+            } else if bounds.contains(&seconds) {
+                Ok(frames(seconds))
+            } else {
+                Err(invalid("Invalid opening or results duration"))
+            }
+        };
+        let opening = &self.presentation.opening;
+        let results = &self.presentation.results;
+        let opening_frames = section(opening.enabled, opening.seconds, OPENING_SECONDS)?;
+        let results_frames = section(results.enabled, results.seconds, RESULTS_SECONDS)?;
         Ok(VideoPlan {
             width: self.width,
             height: self.height,
             fps: self.fps,
-            frames: ((end + self.tail - start) * f64::from(self.fps)).ceil() as u64,
+            frames: opening_frames + frames(end + self.tail - start) + results_frames,
+            opening_frames,
+            results_frames,
             start,
         })
     }
@@ -106,6 +139,18 @@ impl VideoSettings {
 impl VideoPlan {
     pub fn time(&self, frame: u64) -> f64 {
         self.start + frame as f64 / f64::from(self.fps)
+    }
+    pub fn gameplay_frames(&self) -> u64 {
+        self.frames - self.opening_frames - self.results_frames
+    }
+    pub fn frame(&self, index: u64) -> VideoFrame {
+        if index < self.opening_frames {
+            VideoFrame::Opening(index)
+        } else if index < self.frames - self.results_frames {
+            VideoFrame::Gameplay(index - self.opening_frames)
+        } else {
+            VideoFrame::Results(index - (self.frames - self.results_frames))
+        }
     }
     pub fn duration(&self) -> f64 {
         self.frames as f64 / f64::from(self.fps)
@@ -118,6 +163,65 @@ impl VideoPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn presentation_phase_boundaries_are_independent_of_the_chart_clock() {
+        let mut settings = VideoSettings {
+            fps: 29,
+            whole_song: false,
+            start: 4.25,
+            end: 5.25,
+            tail: 0.1,
+            ..Default::default()
+        };
+        let chart = settings.plan(60.).unwrap();
+        settings.presentation.opening.enabled = true;
+        settings.presentation.opening.seconds = 0.5;
+        let intro = settings.plan(60.).unwrap();
+        assert_eq!(intro.frames, chart.frames + 15);
+        assert_eq!(intro.frame(14), VideoFrame::Opening(14));
+        assert_eq!(intro.frame(15), VideoFrame::Gameplay(0));
+
+        settings.presentation.results.enabled = true;
+        settings.presentation.results.seconds = 0.75;
+        let full = settings.plan(60.).unwrap();
+        assert_eq!(full.gameplay_frames(), chart.frames);
+        assert_eq!(full.frames, intro.frames + 22);
+        assert_eq!(
+            full.frame(intro.frames - 1),
+            VideoFrame::Gameplay(chart.frames - 1)
+        );
+        assert_eq!(full.frame(intro.frames), VideoFrame::Results(0));
+        assert_eq!(full.time(chart.frames - 1), chart.time(chart.frames - 1));
+
+        settings.presentation.opening.enabled = false;
+        let ending = settings.plan(60.).unwrap();
+        assert_eq!(ending.frame(0), VideoFrame::Gameplay(0));
+        assert_eq!(ending.frame(chart.frames), VideoFrame::Results(0));
+        assert_eq!(ending.audio_frames(), (ending.frames * 48_000).div_ceil(29));
+    }
+
+    #[test]
+    fn result_preferences_survive_a_round_trip_and_invalid_legacy_video_size() {
+        let mut preferences = crate::EditorPreferences::default();
+        preferences.video.width = 3;
+        let results = &mut preferences.video.presentation.results;
+        results.player_name = "Player".into();
+        results.avatar = Some("Avatar.png".into());
+        results.music = Some("Results.ogg".into());
+        results.rks = 12.34;
+        results.show_challenge = true;
+        results.challenge_color = ChallengeColor::Rainbow;
+        results.show_collection = true;
+        results.collection_subject = "Subject".into();
+        results.collection_content = "Content".into();
+        let expected = preferences.video.presentation.clone();
+        let preferences: crate::EditorPreferences =
+            serde_json::from_slice(&serde_json::to_vec(&preferences).unwrap()).unwrap();
+        assert_eq!(preferences.normalized().video.presentation, expected);
+        let legacy: VideoSettings = serde_json::from_str(r#"{"fps":30}"#).unwrap();
+        assert_eq!(legacy.presentation, PresentationSettings::default());
+    }
+
     #[test]
     fn song_boundary_and_custom_range_use_exact_frame_and_sample_counts() {
         let mut s = VideoSettings {

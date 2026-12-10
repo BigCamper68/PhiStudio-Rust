@@ -85,6 +85,18 @@ impl Workbench {
             self.accept_noise_source(kind, file);
             return;
         }
+        let results = &mut self.video.settings.presentation.results;
+        match kind {
+            MediaKind::MovieAvatar => {
+                results.avatar = Some(file.name().to_owned());
+                return;
+            }
+            MediaKind::MovieMusic => {
+                results.music = Some(file.name().to_owned());
+                return;
+            }
+            _ => {}
+        }
         if let Some(draft) = &mut self.files.new_chart {
             match kind {
                 MediaKind::SoundPack
@@ -97,7 +109,9 @@ impl Workbench {
                 | MediaKind::Stem
                 | MediaKind::NoiseImage
                 | MediaKind::NoiseFont
-                | MediaKind::Skin => {
+                | MediaKind::Skin
+                | MediaKind::MovieAvatar
+                | MediaKind::MovieMusic => {
                     unreachable!()
                 }
                 MediaKind::Audio => draft.audio = Some(file),

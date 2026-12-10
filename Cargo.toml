@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/phistudio-core", "crates/phistudio-prpr", "crates/phistudio-app", "crates/phistudio-audio", "crates/phistudio-sdk", "crates/phistudio-plugins"]
+members = ["crates/phistudio-core", "crates/phistudio-prpr", "crates/phistudio-app", "crates/phistudio-audio", "crates/phistudio-sdk", "crates/phistudio-plugins", "crates/scene-ph-rust"]
 exclude = ["vendor/egui-miniquad", "vendor/phira"]
 resolver = "2"
 

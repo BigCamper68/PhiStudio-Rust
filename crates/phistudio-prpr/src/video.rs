@@ -10,6 +10,11 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+mod presentation;
+pub use presentation::{MovieCredits, MoviePresentation, default_movie_media};
+
+const SAMPLE_RATE: u64 = 48_000;
+
 struct Cue {
     time: f64,
     clip: AudioClip,
@@ -110,6 +115,22 @@ impl Preview {
 impl MovieAudio {
     /// Stream PCM blocks to disk; memory does not grow with movie duration.
     pub fn write_wav(self, path: &Path, plan: VideoPlan, cancel: &AtomicBool) -> Result<()> {
+        self.write_wav_with_results(path, plan, cancel, None)
+    }
+
+    pub fn write_wav_with_results(
+        self,
+        path: &Path,
+        plan: VideoPlan,
+        cancel: &AtomicBool,
+        results_music: Option<&Path>,
+    ) -> Result<()> {
+        ensure!(!cancel.load(Ordering::Relaxed), "Video export canceled");
+        let results_music = results_music
+            .filter(|_| plan.results_frames > 0)
+            .map(crate::cover::read_audio_file)
+            .transpose()
+            .map_err(|error| anyhow::anyhow!("Could not load result music: {error:#}"))?;
         let bytes = plan
             .audio_frames()
             .checked_mul(4)
@@ -131,11 +152,31 @@ impl MovieAudio {
         out.write_all(&bytes.to_le_bytes())?;
         let mut active: Vec<&Cue> = Vec::new();
         let mut next = 0;
+        let gameplay_start = plan.opening_frames * SAMPLE_RATE;
+        let results_start = (plan.frames - plan.results_frames) * SAMPLE_RATE;
+        let fps = u64::from(plan.fps);
         for index in 0..plan.audio_frames() {
             if index.is_multiple_of(4096) {
                 ensure!(!cancel.load(Ordering::Relaxed), "Video export canceled");
             }
-            let time = plan.start + index as f64 / 48000.;
+            // Compare integer sample and video-frame clocks before rounding either boundary.
+            let ticks = index * fps;
+            if ticks < gameplay_start {
+                out.write_all(&[0; 4])?;
+                continue;
+            }
+            if ticks >= results_start {
+                let elapsed = (ticks - results_start) as f64 / (fps * SAMPLE_RATE) as f64;
+                let sample = if let Some(clip) = &results_music {
+                    clip.sample(elapsed.rem_euclid(clip.length()))
+                        .map_or([0.; 2], |frame| [frame.0, frame.1])
+                } else {
+                    results_theme(elapsed)
+                };
+                write_sample(&mut out, sample)?;
+                continue;
+            }
+            let time = plan.start + (ticks - gameplay_start) as f64 / (fps * SAMPLE_RATE) as f64;
             while next < self.cues.len() && self.cues[next].time <= time {
                 active.push(&self.cues[next]);
                 next += 1;
@@ -158,9 +199,7 @@ impl MovieAudio {
                     false
                 }
             });
-            for value in sample {
-                out.write_all(&((value.clamp(-1., 1.) * 32767.).round() as i16).to_le_bytes())?;
-            }
+            write_sample(&mut out, sample)?;
         }
         out.flush()?;
         out.get_ref().sync_all()?;
@@ -168,10 +207,87 @@ impl MovieAudio {
     }
 }
 
+fn write_sample(out: &mut impl Write, sample: [f32; 2]) -> Result<()> {
+    for value in sample {
+        out.write_all(&((value.clamp(-1., 1.) * 32767.).round() as i16).to_le_bytes())?;
+    }
+    Ok(())
+}
+
+// The built-in fallback is a short original stereo arpeggio.
+fn results_theme(seconds: f64) -> [f32; 2] {
+    const NOTES: [f64; 8] = [329.63, 493.88, 587.33, 392., 293.66, 440., 523.25, 369.99];
+    let time = seconds.rem_euclid(4.);
+    let step = (time * 2.) as usize;
+    let elapsed = time - step as f64 * 0.5;
+    let phase = elapsed * std::f64::consts::TAU * NOTES[step];
+    let envelope = (elapsed / 0.025).min(1.) * (1. - elapsed * 2.).powi(2);
+    let sample = (0.13 * envelope * (phase.sin() + 0.2 * (phase * 2.).sin())) as f32;
+    if step.is_multiple_of(2) {
+        [sample, sample * 0.76]
+    } else {
+        [sample * 0.76, sample]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use sasa::Frame;
+    #[test]
+    fn pcm_starts_and_ends_each_section_at_its_video_frame_boundary() {
+        let make_mix = |value| MovieAudio {
+            music: Some(AudioClip::from_raw(
+                vec![Frame(value, value); 48_000],
+                48_000,
+            )),
+            offset: 0.,
+            cues: Vec::new(),
+            music_level: 1.,
+            sound_level: 1.,
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let theme = directory.path().join("theme.wav");
+        let output = directory.path().join("video.wav");
+        let plan = VideoPlan {
+            width: 64,
+            height: 64,
+            fps: 29,
+            frames: 31,
+            start: 0.,
+            opening_frames: 3,
+            results_frames: 5,
+        };
+        let cancel = AtomicBool::new(false);
+        make_mix(-0.25)
+            .write_wav(
+                &theme,
+                VideoPlan {
+                    frames: 12,
+                    opening_frames: 0,
+                    results_frames: 0,
+                    ..plan
+                },
+                &cancel,
+            )
+            .unwrap();
+        make_mix(0.5)
+            .write_wav_with_results(&output, plan, &cancel, Some(&theme))
+            .unwrap();
+        let pcm = std::fs::read(output).unwrap();
+        let sample = |index: u64| {
+            let at = 44 + 4 * index as usize;
+            f64::from(i16::from_le_bytes([pcm[at], pcm[at + 1]])) / 32767.
+        };
+        let start = (plan.opening_frames * SAMPLE_RATE).div_ceil(29);
+        let results = ((plan.frames - plan.results_frames) * SAMPLE_RATE).div_ceil(29);
+        assert_eq!(sample(start - 1), 0.);
+        assert!((sample(start) - 0.5).abs() < 0.0001);
+        assert!((sample(results - 1) - 0.5).abs() < 0.0001);
+        assert!((sample(results) + 0.25).abs() < 0.0001);
+        assert_eq!(pcm.len(), 44 + 4 * plan.audio_frames() as usize);
+    }
+
     #[test]
     fn pcm_mix_respects_offsets_range_overlaps_levels_and_cancellation() {
         let clip = |l, r| AudioClip::from_raw(vec![Frame(l, r); 4800], 48000);
@@ -197,6 +313,8 @@ mod tests {
             fps: 100,
             frames: 1,
             start: 0.1,
+            opening_frames: 0,
+            results_frames: 0,
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("audio.wav");

@@ -23,17 +23,26 @@ impl FileManager {
         app.files.busy = true;
         app.error = None;
         app.status = kind.checking_message().into();
-        let sound_root = self.root.clone();
+        let storage_root = self.root.clone();
         std::thread::spawn(move || {
-            let result = if kind == MediaKind::SoundPack {
-                sound_library(sound_root).and_then(|root| {
+            let result = if matches!(kind, MediaKind::MovieAvatar | MediaKind::MovieMusic) {
+                Ok(WorkerResult::MovieMedia {
+                    kind,
+                    result: crate::video_ui::import_movie_media(
+                        storage_root.as_deref(),
+                        kind,
+                        file,
+                    ),
+                })
+            } else if kind == MediaKind::SoundPack {
+                sound_library(storage_root).and_then(|root| {
                     crate::editor_sounds::archive::import(file.path(), &root)
                         .map(WorkerResult::SoundPack)
                         .map_err(|e| format!("{e:#}"))
                 })
             } else {
                 if matches!(kind, MediaKind::EditorSound(_)) {
-                    import_editor_sound(sound_root, file)
+                    import_editor_sound(storage_root, file)
                 } else {
                     file.validate(kind)
                 }

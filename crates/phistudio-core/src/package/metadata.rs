@@ -82,7 +82,21 @@ pub fn load_project_options_with_assets(
                     relative(asset)?;
                 }
                 safe_inside(ancestor, &description.assets, true)?;
-                return Ok(stored.options.clone());
+                let mut options = stored.options.clone();
+                // Older descriptions did not copy presentation credits from their manifests.
+                if manifest::PRESENTATION_FIELDS
+                    .iter()
+                    .any(|key| !options.display.contains_key(*key))
+                    && safe_inside(ancestor, &stored.source, false).is_ok()
+                    && let Ok(fields) =
+                        manifest::presentation_fields(ancestor, &description.assets, &stored.source)
+                {
+                    for (key, value) in fields {
+                        options.authored.entry(key.clone()).or_default();
+                        options.display.entry(key).or_insert(value);
+                    }
+                }
+                return Ok(options);
             }
         }
     }

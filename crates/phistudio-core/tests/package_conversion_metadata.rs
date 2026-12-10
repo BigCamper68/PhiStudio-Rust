@@ -107,7 +107,7 @@ fn manifest_display_and_playback_settings_do_not_replace_authored_rpe_meta() {
     raw["META"]["futureMeta"] = json!({"untouched":true});
     raw["META"].as_object_mut().unwrap().remove("backgroundDim");
     let bytes = serde_json::to_vec(&raw).unwrap();
-    let info=b"  name: \"Manifest # title\" # comment\n  chart: chart.data\n  level: null\n  music: song.ogg\n  illustration: cover.png\n  backgroundDim: 0.1\n  offset: -0.0015\n  useRpe170Speed: true\n  noteUniformScale: true\n  aspectRatio: 1.5\n  id: 53239\n  intro: |-\n    charter: nested must not override\n";
+    let info=b"  name: \"Manifest # title\" # comment\n  chart: chart.data\n  level: null\n  music: song.ogg\n  illustration: cover.png\n  illustrator: Cover artist\n  backgroundDim: 0.1\n  offset: -0.0015\n  useRpe170Speed: true\n  noteUniformScale: true\n  aspectRatio: 1.5\n  id: 53239\n  intro: |-\n    charter: nested must not override\n";
     archive(
         &path,
         &[
@@ -127,6 +127,24 @@ fn manifest_display_and_playback_settings_do_not_replace_authored_rpe_meta() {
     assert_eq!(options.display_field(&document, "name"), "Manifest # title");
     assert_eq!(options.display_field(&document, "level"), "AT 17");
     assert_eq!(options.display_field(&document, "charter"), "TXT author");
+    assert_eq!(
+        options.display_field(&document, "illustrator"),
+        "Cover artist"
+    );
+    let description = project.workspace.join(".phistudio-workspace.json");
+    let mut legacy: serde_json::Value =
+        serde_json::from_slice(&fs::read(&description).unwrap()).unwrap();
+    let display = legacy["charts"][0]["options"]["display"]
+        .as_object_mut()
+        .unwrap();
+    display.remove("illustrator");
+    display.remove("difficulty");
+    fs::write(&description, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    let migrated = load_project_options(&choice.path).unwrap();
+    assert_eq!(
+        migrated.display_field(&document, "illustrator"),
+        "Cover artist"
+    );
     assert_eq!(options.music_offset_seconds(&document), 0.123);
     assert_eq!(options.background_dim(&document), 0.1_f32);
     assert!(options.use_rpe_170_speed && options.note_uniform_scale);

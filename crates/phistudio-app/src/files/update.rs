@@ -168,6 +168,14 @@ impl FileManager {
                             app.error = None;
                             app.accept_media(kind, file);
                         }
+                        Ok(WorkerResult::MovieMedia { kind, result }) => match result {
+                            Ok(file) => {
+                                app.status = "Media selected".into();
+                                app.video.error = None;
+                                app.accept_media(kind, file);
+                            }
+                            Err(error) => app.video.error = Some(error),
+                        },
                         Ok(WorkerResult::Deleted {
                             trash,
                             library,

@@ -29,6 +29,16 @@ pub fn load_texture_thumbnail(path: &Path) -> Result<CoverImage> {
         rgba: image.into_raw(),
     })
 }
+pub fn load_movie_avatar(path: &Path) -> Result<CoverImage> {
+    let image = decode_image(path)?
+        .resize(512, 512, FilterType::Triangle)
+        .into_rgba8();
+    Ok(CoverImage {
+        size: [image.width() as usize, image.height() as usize],
+        rgba: image.into_raw(),
+    })
+}
+
 fn decode_image(path: &Path) -> Result<image::DynamicImage> {
     let mut bytes = Vec::new();
     File::open(path)?
@@ -46,6 +56,10 @@ fn decode_image(path: &Path) -> Result<image::DynamicImage> {
 
 /// Validate a selected audio file through the same decoder as actual playback.
 pub fn audio_file_length(path: &Path) -> Result<f64> {
+    Ok(read_audio_file(path)?.length())
+}
+
+pub(crate) fn read_audio_file(path: &Path) -> Result<sasa::AudioClip> {
     let mut bytes = Vec::new();
     File::open(path)?
         .take(128 * 1024 * 1024 + 1)
@@ -60,7 +74,7 @@ pub fn audio_file_length(path: &Path) -> Result<f64> {
         duration.is_finite() && duration > 0.,
         "Audio must contain playable samples"
     );
-    Ok(duration)
+    Ok(clip)
 }
 
 #[cfg(test)]

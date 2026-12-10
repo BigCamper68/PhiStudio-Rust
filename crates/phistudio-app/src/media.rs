@@ -18,6 +18,8 @@ pub(crate) enum MediaKind {
     NoiseFont,
     HitSound,
     Illustration,
+    MovieAvatar,
+    MovieMusic,
 }
 impl MediaKind {
     pub fn checking_message(self) -> &'static str {
@@ -25,14 +27,14 @@ impl MediaKind {
             Self::Shader => "Checking GLSL shader…",
             Self::Resource | Self::LineTexture => "Checking project resource…",
             Self::Skin => "Checking skin…",
-            Self::Audio => "Checking audio…",
+            Self::Audio | Self::MovieMusic => "Checking audio…",
             Self::Stem => "Checking audio…",
             Self::NoiseImage | Self::NoiseFont => "Checking project resource…",
             Self::HitSound => "Checking hitsound…",
             Self::EditorSound(_) => "Checking editor sound…",
             Self::SoundPack => "Importing sound pack…",
             Self::CurveTemplates => "Importing curve templates…",
-            Self::Illustration => "Checking illustration…",
+            Self::Illustration | Self::MovieAvatar => "Checking illustration…",
         }
     }
     pub fn label(self) -> &'static str {
@@ -50,6 +52,8 @@ impl MediaKind {
             Self::SoundPack => "Sound pack",
             Self::CurveTemplates => "Curve templates",
             Self::Illustration => "Illustration",
+            Self::MovieAvatar => "Result avatar",
+            Self::MovieMusic => "Result music",
         }
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -60,11 +64,11 @@ impl MediaKind {
             Self::Resource => "resource",
             Self::LineTexture => "line-texture",
             Self::Skin => "skin",
-            Self::Audio | Self::Stem => "audio",
+            Self::Audio | Self::Stem | Self::MovieMusic => "audio",
             Self::NoiseImage => "line-texture",
             Self::NoiseFont => "resource",
             Self::HitSound | Self::EditorSound(_) => "hitsound",
-            Self::Illustration => "illustration",
+            Self::Illustration | Self::MovieAvatar => "illustration",
         }
     }
 }
@@ -182,7 +186,7 @@ impl MediaFile {
                     return Err("Use a hitsound no longer than 10 seconds".into());
                 }
             }
-            MediaKind::Audio => {
+            MediaKind::Audio | MediaKind::MovieMusic => {
                 phistudio_prpr::audio_file_length(self.path())
                     .map_err(|e| format!("Could not load audio: {e:#}"))?;
             }
@@ -203,6 +207,10 @@ impl MediaFile {
                 {
                     return Err("Choose a supported image or font file".into());
                 }
+            }
+            MediaKind::MovieAvatar => {
+                phistudio_prpr::load_movie_avatar(self.path())
+                    .map_err(|e| format!("Could not load result avatar: {e:#}"))?;
             }
             MediaKind::Illustration => {
                 phistudio_prpr::load_project_cover(self.path())

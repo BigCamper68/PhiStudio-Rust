@@ -191,6 +191,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     app.start_plugins(storage_root.clone());
     app.audio_guide.set_storage_root(storage_root.clone());
     app.updates.set_cache_root(storage_root.clone());
+    app.video.media_root = storage_root.clone();
     let mut files = files::FileManager::new(storage_root);
     app.preview.texture = Some(egui::TextureId::User(preview.texture_id()));
     app.skin = Some(preview.editor_skin());

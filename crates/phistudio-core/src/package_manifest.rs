@@ -1,7 +1,7 @@
 use super::{invalid, relative};
 use crate::{ChartDocument, ChartError, ProjectOptions};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -187,6 +187,30 @@ pub(super) fn read(base: &Path, files: &[PathBuf]) -> Result<Vec<Manifest>, Char
     result.sort_by(|a, b| b.format.cmp(&a.format).then_with(|| a.path.cmp(&b.path)));
     Ok(result)
 }
+pub(super) const PRESENTATION_FIELDS: [&str; 2] = ["illustrator", "difficulty"];
+
+pub(super) fn presentation_fields(
+    base: &Path,
+    common: &Path,
+    chart: &Path,
+) -> Result<BTreeMap<String, String>, ChartError> {
+    let mut files = BTreeSet::new();
+    for dir in [Some(common), chart.parent()].into_iter().flatten() {
+        for entry in fs::read_dir(base.join(dir))? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                files.insert(dir.join(entry.file_name()));
+            }
+        }
+    }
+    let manifests = read(base, &files.into_iter().collect::<Vec<_>>())?;
+    let active = relevant(&manifests, common, chart);
+    Ok(PRESENTATION_FIELDS
+        .into_iter()
+        .filter_map(|key| first(&active, key).map(|value| (key.to_owned(), value.to_owned())))
+        .collect())
+}
+
 pub(super) fn relevant<'a>(all: &'a [Manifest], common: &Path, chart: &Path) -> Vec<&'a Manifest> {
     let mut active: Vec<_> = all
         .iter()
@@ -379,7 +403,10 @@ pub(super) fn options(
         )?)?,
         ..ProjectOptions::default()
     };
-    for key in ["name", "composer", "charter", "level"] {
+    for key in ["name", "composer", "charter", "level"]
+        .into_iter()
+        .chain(PRESENTATION_FIELDS)
+    {
         let authored = meta[key]
             .as_str()
             .unwrap_or(if key == "name" { "Untitled" } else { "" })

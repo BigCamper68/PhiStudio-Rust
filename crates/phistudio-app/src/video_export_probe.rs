@@ -44,6 +44,7 @@ pub async fn run() -> Result<()> {
     let mut source: serde_json::Value = serde_json::from_str(include_str!(
         "../../../assets/charts/phistudio-demo.rpe.json"
     ))?;
+    source["META"]["illustrator"] = serde_json::json!("PhiStudio");
     source["META"]["offset"] = serde_json::json!(250);
     source["BPMList"] = serde_json::json!([{"bpm":60.,"startTime":[0,0,1]}]);
     let template = source["judgeLineList"][0]["notes"][0].clone();
@@ -162,42 +163,45 @@ pub async fn run() -> Result<()> {
     if std::env::var_os("PHISTUDIO_VIDEO_PROBE_UI_ONLY").is_some() {
         return Ok(());
     }
-    app.video.start = true;
+    let scenes_only = std::env::var_os("PHISTUDIO_VIDEO_PROBE_SCENES_ONLY").is_some();
     let start = Instant::now();
     let mut ticks = 0;
-    loop {
-        clear_background(BLACK);
-        gui.run(|ctx, _| app.video_window(ctx));
-        app.update_movie(Some(&source_preview)).await;
-        gui.draw();
-        ticks += 1;
-        ensure!(app.video.error.is_none(), "{:?}", app.video.error);
-        if app.video.completed.is_some() {
-            break;
+    if !scenes_only {
+        app.video.start = true;
+        loop {
+            clear_background(BLACK);
+            gui.run(|ctx, _| app.video_window(ctx));
+            app.update_movie(Some(&source_preview)).await;
+            gui.draw();
+            ticks += 1;
+            ensure!(app.video.error.is_none(), "{:?}", app.video.error);
+            if app.video.completed.is_some() {
+                break;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(120),
+                "Movie export timed out"
+            );
+            next_frame().await;
         }
+        let movie = app.video.completed.take().unwrap();
+        movie.save(&root.join("whole-song.mp4"))?;
+        drop(movie);
         ensure!(
-            start.elapsed() < Duration::from_secs(120),
-            "Movie export timed out"
+            app.editor.document().to_json()? == before
+                && app.editor.revision() == revision
+                && app.editor.is_dirty(),
+            "Export modified editor history"
         );
-        next_frame().await;
+        ensure!(
+            std::fs::read(&chart)? == original,
+            "Export modified original chart"
+        );
+        ensure!(
+            source_preview.snapshot().bytes == original_frame,
+            "Export overwrote the ordinary Preview framebuffer"
+        );
     }
-    let movie = app.video.completed.take().unwrap();
-    movie.save(&root.join("whole-song.mp4"))?;
-    drop(movie);
-    ensure!(
-        app.editor.document().to_json()? == before
-            && app.editor.revision() == revision
-            && app.editor.is_dirty(),
-        "Export modified editor history"
-    );
-    ensure!(
-        std::fs::read(&chart)? == original,
-        "Export modified original chart"
-    );
-    ensure!(
-        source_preview.snapshot().bytes == original_frame,
-        "Export overwrote the ordinary Preview framebuffer"
-    );
     // Custom range must restore state from the beginning, and can omit audio entirely.
     app.video.settings.whole_song = false;
     app.video.settings.start = 1.25;
@@ -206,6 +210,59 @@ pub async fn run() -> Result<()> {
     app.video.settings.audio = false;
     app.video.settings.hud = false;
     app.video.settings.particles = false;
+    if !scenes_only {
+        app.video.start = true;
+        loop {
+            app.update_movie(Some(&source_preview)).await;
+            ensure!(app.video.error.is_none(), "{:?}", app.video.error);
+            if app.video.completed.is_some() {
+                break;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(120),
+                "Range export timed out"
+            );
+            next_frame().await;
+        }
+        app.video
+            .completed
+            .take()
+            .unwrap()
+            .save(&root.join("range-muted.mp4"))?;
+    }
+    // Use the same chart range between both scenes, with the bundled avatar and custom music.
+    app.video.media_root = Some(root.clone());
+    let kind = crate::media::MediaKind::MovieMusic;
+    let media = crate::media::MediaFile::new(assets.join("music.wav"), "music.wav".into(), false);
+    let media = crate::video_ui::import_movie_media(Some(&root), kind, media)
+        .map_err(anyhow::Error::msg)?;
+    app.accept_media(kind, media);
+    app.video.settings.audio = true;
+    app.video.settings.music = 0.;
+    app.video.settings.hitsounds = 0.;
+    let presentation = &mut app.video.settings.presentation;
+    presentation.opening.enabled = true;
+    presentation.opening.seconds = 0.6;
+    presentation.opening.difficulty = "EX".into();
+    presentation.opening.level = "16".into();
+    presentation.results.enabled = true;
+    presentation.results.seconds = 1.;
+    presentation.results.player_name = "Probe Player".into();
+    presentation.results.rks = 12.34;
+    presentation.results.show_challenge = true;
+    presentation.results.challenge_number = 48;
+    presentation.results.challenge_color = phistudio_core::video::ChallengeColor::Rainbow;
+    presentation.results.score_caption = "Full accuracy".into();
+    presentation.results.show_collection = true;
+    presentation.results.collection_subject = "Workshop".into();
+    presentation.results.collection_content = "New artwork available".into();
+    let plan = app.video.settings.plan(3.65)?;
+    let presentation_frames = [
+        plan.opening_frames,
+        plan.gameplay_frames(),
+        plan.results_frames,
+    ];
+    let begin = Instant::now();
     app.video.start = true;
     loop {
         app.update_movie(Some(&source_preview)).await;
@@ -214,8 +271,8 @@ pub async fn run() -> Result<()> {
             break;
         }
         ensure!(
-            start.elapsed() < Duration::from_secs(120),
-            "Range export timed out"
+            begin.elapsed() < Duration::from_secs(120),
+            "Presentation export timed out"
         );
         next_frame().await;
     }
@@ -223,7 +280,19 @@ pub async fn run() -> Result<()> {
         .completed
         .take()
         .unwrap()
-        .save(&root.join("range-muted.mp4"))?;
+        .save(&root.join("presentation.mp4"))?;
+    if scenes_only {
+        std::fs::write(
+            root.join("result.json"),
+            serde_json::to_vec_pretty(
+                &serde_json::json!({ "presentation_frames": presentation_frames }),
+            )?,
+        )?;
+        return Ok(());
+    }
+    app.video.settings.presentation.opening.enabled = false;
+    app.video.settings.presentation.results.enabled = false;
+    app.video.settings.audio = false;
     // Cancel during production; the incomplete movie must never become savable.
     app.video.settings.end = 600.;
     app.video.start = true;
@@ -250,11 +319,11 @@ pub async fn run() -> Result<()> {
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(
-            &serde_json::json!({"passed":true,"ui_ticks":ticks,"elapsed_seconds":start.elapsed().as_secs_f64(),"whole_frames":113,"range_frames":30,"size":[640,360],"fps":30,"unsaved_preserved":true,"source_unchanged":true,"native_shaders":true,"selected_skin":true,"cached_music_and_background":true,"preview_preserved":true,"cancel_ms":cancel.elapsed().as_millis()}),
+            &serde_json::json!({"passed":true,"ui_ticks":ticks,"elapsed_seconds":start.elapsed().as_secs_f64(),"whole_frames":113,"range_frames":30,"presentation_frames":presentation_frames,"size":[640,360],"fps":30,"unsaved_preserved":true,"source_unchanged":true,"native_shaders":true,"selected_skin":true,"cached_music_and_background":true,"preview_preserved":true,"cancel_ms":cancel.elapsed().as_millis()}),
         )?,
     )?;
     println!(
-        "PASS: native movie producer, whole-song boundary, custom range, muted export, dirty history and cancellation"
+        "PASS: native movie producer, whole-song boundary, custom range, muted export, presentation and cancellation"
     );
     Ok(())
 }

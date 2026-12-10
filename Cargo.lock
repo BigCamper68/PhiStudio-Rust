@@ -3607,6 +3607,7 @@ dependencies = [
  "prpr",
  "prpr-l10n",
  "sasa",
+ "scene-ph-rust",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -4487,6 +4488,14 @@ dependencies = [
  "ringbuf",
  "symphonia",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "scene-ph-rust"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

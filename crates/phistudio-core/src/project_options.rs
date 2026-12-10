@@ -35,7 +35,9 @@ impl ProjectOptions {
             .get(key)
             .and_then(serde_json::Value::as_str)
             .unwrap_or(if key == "name" { "Untitled" } else { "" });
-        if document.as_json()["META"]["phiStudioMetadataEdited"].as_bool() == Some(true) {
+        if matches!(key, "name" | "composer" | "charter" | "level")
+            && document.as_json()["META"]["phiStudioMetadataEdited"].as_bool() == Some(true)
+        {
             return authored;
         }
         if self.authored.get(key).is_some_and(|v| v == authored) {

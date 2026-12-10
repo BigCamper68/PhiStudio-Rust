@@ -1,0 +1,13 @@
+{
+  "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",
+  "layout_solver": "BigCamper68/Scene-ph-rust@b13d44db16c43a46d16adc0614cc393c406fc4ab",
+  "input_sha256": {
+    "animation-bindings.json": "159c43714ff08e23d5520667e0bd7187ac527ed62c88f46eeb9df4f4058edcab",
+    "SongSelector-StartInfos.json": "812a0a6066c13826f0b76b0482e98b17f29110ed293478acbdf68434e425ce2a",
+    "LevelStart--sharedassets7.assets--280.json": "fb3537139a8a38dd4b784e689d9a52d176dd03a3002d214347a678bae9866cbe",
+    "StartInfoFadeOut--sharedassets7.assets--286.json": "7472402e4ea3df12b7fdffae641a478325e66e88767d376b7e38a8cc00592405",
+    "Loading--sharedassets5.assets--3.json": "27275ea5cad244efbc1d2f8092e5d5da1b5d7f446b2e92e5548d3488003963cf",
+    "LevelOver.json": "6bfff9bfe7ad5b46477433ba0f9bd43c64af3654264bf914d9d5d253c84ef263",
+    "LevelOvarAnimation--sharedassets13.assets--6.json": "cfe7fe990a020f70cf5ee7532c4f5fdaff513fa265abc4b3c43900aec2b51005"
+  }
+}

@@ -29,6 +29,14 @@ licenses remain applicable. This document does not relicense third-party work.
   `crates/phistudio-core/tests/fixtures/conversion/SOURCE.json`.
   The Java project's license is unchanged.
 
+- **Scene PH Rust**, by BigCamper68, supplies the scene layout solver, streamed
+  clip sampler, frame evaluator, asset resolver and CLI. Its original Rust code
+  comes from [BigCamper68/Scene-ph-rust](https://github.com/BigCamper68/Scene-ph-rust)
+  at commit `b13d44db16c43a46d16adc0614cc393c406fc4ab`. The
+  [MIT notice](licenses/Scene-PH-Rust-MIT.txt) and
+  [upstream scope notice](crates/scene-ph-rust/THIRD_PARTY_NOTICES.md) are retained.
+  PhiStudio provides its own export layouts, clip and asset manifest.
+
 ## UI, graphics and audio dependencies
 
 | Component | Source / version | License and retained notices |
@@ -105,6 +113,23 @@ under the application's GPL license or grant additional redistribution rights.
 No license grant for these assets is asserted by this document. No third-party
 music or illustration collection is bundled. User-imported charts and resources
 remain subject to their respective owners' terms.
+
+## MP4 scene data and sprites
+
+The MP4 renderer uses the supplied `SongSelector-StartInfos` and `LevelOver`
+scene data and their animation curves from **Phigros 4.1.0**, Android build 161,
+by **PigeonGames**. [The scene manifest](assets/video/scenes/SOURCE.json) pins
+the source files used by `tools/import-video-scenes.py`. The script retains
+the scene hierarchy, rectangle transforms, polygons, rendering styles, and
+animation clips relevant to the export renderer.
+
+The Introduction avatar, perfect-rank sprite, five Challenge Mode plates,
+collection-file icon, retry icon and continue icon come from the supplied
+export of the same build. [The sprite manifest](assets/video/results/SOURCE.json)
+records the original paths and SHA-256 hashes of the unchanged PNG files.
+
+These scene data and sprites retain their original ownership.
+PhiStudio's GPL license does not relicense these resources.
 
 ## Noise Fields
 

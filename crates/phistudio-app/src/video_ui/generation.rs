@@ -9,7 +9,7 @@ impl Workbench {
     }
 
     pub(crate) fn video_back(&mut self) -> bool {
-        if !self.video.open {
+        if !self.video.open || self.files.media.is_some() || self.files.busy {
             return false;
         }
         if let Some(job) = &self.video.job {
@@ -62,6 +62,24 @@ impl Workbench {
         self.video.error = None;
         self.video.message = None;
         let settings = self.video.settings.clone();
+        let avatar_path = self
+            .video
+            .results_media(crate::media::MediaKind::MovieAvatar)?;
+        let result_music = if settings.audio {
+            self.video
+                .results_media(crate::media::MediaKind::MovieMusic)?
+        } else {
+            None
+        };
+        let avatar = if let Some(path) = avatar_path {
+            Some(
+                tokio::task::spawn_blocking(move || phistudio_prpr::load_movie_avatar(&path))
+                    .await?
+                    .context("Could not load result avatar")?,
+            )
+        } else {
+            None
+        };
         let mut options = self.options.clone();
         options.mark_active_line_id = false;
         options.highlight_current_line = false;
@@ -98,6 +116,16 @@ impl Workbench {
         }
         renderer.set_editor_options(&options, usize::MAX)?;
         let plan = settings.plan(renderer.chart_duration())?;
+        let presentation = if plan.opening_frames > 0 || plan.results_frames > 0 {
+            Some(renderer.movie_presentation(
+                settings.presentation.clone(),
+                self.movie_credits(),
+                avatar,
+                plan,
+            )?)
+        } else {
+            None
+        };
         let audio = if settings.audio {
             Some(renderer.movie_audio(&settings)?)
         } else {
@@ -120,7 +148,7 @@ impl Workbench {
                 let path = directory.path().join("movie.mp4");
                 let wav = directory.path().join("audio.wav");
                 if let Some(audio) = audio {
-                    audio.write_wav(&wav, plan, &stop)?;
+                    audio.write_wav_with_results(&wav, plan, &stop, result_music.as_deref())?;
                 }
                 anyhow::ensure!(!stop.load(Ordering::Relaxed), "Video export canceled");
                 let mut encoder = crate::video_encoder::Encoder::new(
@@ -157,6 +185,7 @@ impl Workbench {
         });
         Ok(MovieJob {
             renderer,
+            presentation,
             plan,
             warm: 0,
             next: 0,

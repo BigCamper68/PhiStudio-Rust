@@ -20,7 +20,9 @@ pub use sound_gain::render_hitsound_gain;
 pub use speed_curve::{SpeedCurveProfile, fit_speed_curve, speed_curve_profile};
 mod playback;
 mod render;
-pub use cover::{CoverImage, audio_file_length, load_project_cover, load_texture_thumbnail};
+pub use cover::{
+    CoverImage, audio_file_length, load_movie_avatar, load_project_cover, load_texture_thumbnail,
+};
 pub use media::{MediaInspection, ResourceAudioClip, ResourceAudioFrame, inspect_media};
 mod anchors;
 mod assets;
@@ -55,7 +57,7 @@ pub use skin::{ARCHIVE_SHA256 as SKIN_ARCHIVE_SHA256, EditorSkin, SkinStyle, Ski
 mod grid_atlas;
 mod video;
 pub use grid_atlas::GridAtlas;
-pub use video::MovieAudio;
+pub use video::{MovieAudio, MovieCredits, MoviePresentation, default_movie_media};
 
 use anyhow::Result;
 use glyph_brush::ab_glyph::FontArc;

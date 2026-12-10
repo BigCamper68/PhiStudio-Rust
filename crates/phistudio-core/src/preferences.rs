@@ -523,8 +523,12 @@ impl EditorPreferences {
         self.timeline_split = bounded(self.timeline_split, 0.35, 0.7, 0.54);
         self.music_volume = bounded(self.music_volume, 0., 1., 1.);
         self.hitsound_volume = bounded(self.hitsound_volume, 0., 1., 1.);
+        self.video.presentation.normalize();
         if self.video.plan(60.).is_err() {
-            self.video = Default::default();
+            self.video = crate::video::VideoSettings {
+                presentation: self.video.presentation,
+                ..Default::default()
+            };
         }
         self.options = self.options.normalized();
         self

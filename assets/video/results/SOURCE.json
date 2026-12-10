@@ -1,0 +1,56 @@
+{
+  "source": "User-provided export from Phigros 4.1.0, Android build 161",
+  "author": "PigeonGames",
+  "files": {
+    "default-avatar.png": {
+      "source_file": "Profile/avatar.Introduction.png",
+      "sha256": "2081bc4ba335974397fff03d73678b95c926b9dd79532af64514a57cfd17f930",
+      "bytes": 16472
+    },
+    "perfect-rank.png": {
+      "source_file": "Sprite/phi15phi--sharedassets7.assets--460.png",
+      "sha256": "d8a3d2fe7700abaa1a550289d4562631ebbe43e9ffd7fc4dcc85db812c08186c",
+      "bytes": 9576
+    },
+    "challenge-green.png": {
+      "source_file": "Sprite/绿色--sharedassets0.assets--61.png",
+      "sha256": "7aecb56b103e19fa9087b02b7979cfed5e5d98813ea85921cc48b61414981ee8",
+      "bytes": 690
+    },
+    "challenge-blue.png": {
+      "source_file": "Sprite/蓝色--sharedassets0.assets--58.png",
+      "sha256": "0f21b2423539431db4f5d6fc71e8e42cb1edf7ac2631d1c54db6fefe7f1a3dc7",
+      "bytes": 726
+    },
+    "challenge-yellow.png": {
+      "source_file": "Sprite/金色--sharedassets0.assets--52.png",
+      "sha256": "de87ebddc427a512596e16c848767cbaa19ab887236b7a78442bc38be8ca9d6d",
+      "bytes": 1543
+    },
+    "challenge-red.png": {
+      "source_file": "Sprite/红色--sharedassets0.assets--60.png",
+      "sha256": "1cda5dbdba348528f0220891920efde2f9ba6ea1958324e52ca12b0fe5a06cad",
+      "bytes": 1605
+    },
+    "challenge-rainbow.png": {
+      "source_file": "Sprite/彩色--sharedassets0.assets--62.png",
+      "sha256": "66da6b2aded8447f72143812f7b14ba75d0a05ae095216ec884ee130370fba99",
+      "bytes": 2444
+    },
+    "collection-file.png": {
+      "source_file": "Sprite/collection-file--sharedassets13.assets--17.png",
+      "sha256": "d5e1aede32a6c3c3bce1fef09de8f48e69d31354ec00294d61baabb4919e84bf",
+      "bytes": 209
+    },
+    "retry.png": {
+      "source_file": "Sprite/retry--sharedassets9.assets--20.png",
+      "sha256": "3368fa1fbdf2d16ce31f2d64772686a43c22b5df21e098b7092162e3d372b0c1",
+      "bytes": 1048
+    },
+    "continue.png": {
+      "source_file": "Sprite/backInResault--sharedassets9.assets--26.png",
+      "sha256": "ca824ed1761d760f6fbe4291372cfcec23d543dcc89d730e74781a8b4f96b425",
+      "bytes": 496
+    }
+  }
+}

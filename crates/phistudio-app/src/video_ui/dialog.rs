@@ -45,7 +45,8 @@ impl Workbench {
                 ui.set_width(width);
                 if let Some(job) = &self.video.job {
                     let phase = job.phase.load(Ordering::Acquire);
-                    let warming = (job.warm as f64 / f64::from(job.plan.fps)) < job.plan.start;
+                    let warming = job.next >= job.plan.opening_frames
+                        && (job.warm as f64 / f64::from(job.plan.fps)) < job.plan.start;
                     let label = if job.cancel.load(Ordering::Relaxed) {
                         "Canceling export…"
                     } else if phase == 0 {
@@ -70,12 +71,24 @@ impl Workbench {
                         &[done.to_string(), job.plan.frames.to_string()],
                     ));
                 } else if self.video.completed.is_none() {
-                    egui::ScrollArea::vertical()
+                    let available = !self.files.modal_open();
+                    // Leave room for the export buttons and a validation error on short screens.
+                    let body_height = (ctx.screen_rect().height() - 232.).max(44.);
+                    let pick = egui::ScrollArea::vertical()
                         .id_source("mp4-settings-scroll")
-                        .max_height((ctx.screen_rect().height() - 190.).max(80.))
+                        .min_scrolled_height(0.)
+                        .max_height(body_height)
                         .touch_show(ui, |ui| {
-                            video_settings(ui, &mut self.video, self.transport.music_duration)
-                        });
+                            ui.add_enabled_ui(available, |ui| {
+                                video_settings(ui, &mut self.video, self.transport.music_duration)
+                            })
+                            .inner
+                        })
+                        .inner;
+                    if let Some(kind) = pick {
+                        self.video.error = None;
+                        self.open_media_picker(kind);
+                    }
                 }
                 if let Some(file) = &self.video.completed {
                     ui.label(&file.name);
@@ -151,12 +164,18 @@ impl Workbench {
                             self.video.open = false;
                         }
                     } else {
-                        if ui.button(tr("Export MP4")).clicked() {
+                        if ui
+                            .add_enabled(
+                                !self.files.modal_open(),
+                                egui::Button::new(tr("Export MP4")),
+                            )
+                            .clicked()
+                        {
                             self.video.start = true;
                             self.video.message = None;
                         }
                         if ui.button(tr("Cancel")).clicked() {
-                            self.video.open = false;
+                            self.video_back();
                         }
                     }
                 });

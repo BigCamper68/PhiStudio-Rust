@@ -118,7 +118,9 @@ impl Workbench {
         let show_context = self.windows.sidebar;
         let managed_storage = self.managed_storage;
         let timeline_split = self.timeline.split;
+        let video_media_root = self.video.media_root.take();
         *self = Self::new(document, file);
+        self.video.media_root = video_media_root;
         self.plugins = plugins;
         if self
             .file

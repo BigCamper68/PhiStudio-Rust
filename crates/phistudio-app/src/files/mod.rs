@@ -170,6 +170,10 @@ enum WorkerResult {
         kind: MediaKind,
         file: MediaFile,
     },
+    MovieMedia {
+        kind: MediaKind,
+        result: Result<MediaFile, String>,
+    },
     Deleted {
         trash: phistudio_core::TrashedProject,
         library: phistudio_core::ProjectLibrary,
