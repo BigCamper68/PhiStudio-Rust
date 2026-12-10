@@ -41,9 +41,66 @@ async fn run() -> Result<()> {
     let lightweight_out = out.join("lightweight");
     std::fs::create_dir_all(&lightweight_out)?;
     check_fields(&lightweight_out, true, None).await?;
+    check_hud_compositing().await?;
     if argument.as_deref() == Some("--benchmark") {
         benchmark(&out).await?;
         check_touch_trail(&out).await?;
+    }
+    Ok(())
+}
+
+async fn check_hud_compositing() -> Result<()> {
+    let base = ChartDocument::empty("Noise Field HUD", 120.)?;
+    let mut raw = base.as_json().clone();
+    raw["blockAreaList"] = json!([{
+        "bottomLeftPercentage":{"x":0.,"y":0.},
+        "topRightPercentage":{"x":1.,"y":1.},
+        "appearTime":0.,"enableTime":1.,"disableTime":4.,"disappearTime":5.
+    }]);
+    let fields = ChartDocument::from_value(raw)?;
+    let options = ProjectOptions::default();
+    let mut preview = Preview::new(&base, None, &options).await?;
+    let vp = preview.target_viewport();
+    let mut settings = EditorOptions {
+        preview_hud: false,
+        preview_particles: false,
+        mark_active_line_id: false,
+        highlight_current_line: false,
+        ..Default::default()
+    };
+    preview.set_editor_options(&settings, 0)?;
+    preview.render(3., vp);
+    let no_hud = preview.snapshot();
+    settings.preview_hud = true;
+    preview.set_editor_options(&settings, 0)?;
+    preview.render(3., vp);
+    let hud = preview.snapshot();
+    preview.replace_chart(&fields, None, &options).await?;
+    for lightweight in [false, true] {
+        settings.lightweight_noise_fields = lightweight;
+        preview.set_editor_options(&settings, 0)?;
+        preview.render(3., vp);
+        let rendered = preview.snapshot();
+        let (hud_pixels, _) = hud.bytes.as_chunks::<4>();
+        let (no_hud_pixels, _) = no_hud.bytes.as_chunks::<4>();
+        let (rendered_pixels, _) = rendered.bytes.as_chunks::<4>();
+        let changed = hud_pixels
+            .iter()
+            .zip(no_hud_pixels)
+            .zip(rendered_pixels)
+            .filter(|((hud, no_hud), rendered)| {
+                hud[..3].iter().all(|&c| c >= 250)
+                    && no_hud[..3].iter().all(|&c| c < 100)
+                    && hud[..3] != rendered[..3]
+            })
+            .count();
+        ensure!(
+            changed > 100,
+            "Noise Field skipped HUD pixels (lightweight={lightweight}, changed={changed})"
+        );
+        println!(
+            "PASS: Noise Field composited over {changed} bright HUD pixels (lightweight={lightweight})"
+        );
     }
     Ok(())
 }

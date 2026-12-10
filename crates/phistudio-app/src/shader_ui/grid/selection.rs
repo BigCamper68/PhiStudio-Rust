@@ -39,11 +39,7 @@ pub(super) fn box_hits(app: &Workbench, grid: Grid, keys: bool, area: Rect) -> B
 }
 pub(super) fn shifted(edit: &Edit, item: &Item, raw: &Value) -> Value {
     let mut value = raw.clone();
-    let keys = if item.parameter.is_some() {
-        ["startTime", "endTime"]
-    } else {
-        ["start", "end"]
-    };
+    let keys = super::super::commands::interval_fields(item.parameter.is_some());
     if let Ok(delta) = edit.interval.current[0].checked_sub(edit.interval.original[0]) {
         for key in keys {
             if let Ok(beat) = serde_json::from_value::<Beat>(raw[key].clone())
@@ -189,7 +185,29 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
     if !matches!(key, Key::V | Key::D) {
         return false;
     }
-    let clipboard = app.shaders.selection_clipboard.clone();
+    let mut clipboard = app.shaders.selection_clipboard.clone();
+    if key == Key::V {
+        use super::super::commands::{interval_fields, shift_interval};
+        let shifted = (|| {
+            let mut starts = Vec::with_capacity(clipboard.len());
+            for (_, raw) in &clipboard {
+                starts.push(serde_json::from_value::<Beat>(
+                    raw[interval_fields(keys)[0]].clone(),
+                )?);
+            }
+            if let Some(start) = starts.into_iter().min() {
+                let delta = app.shader_cursor()?.checked_sub(start)?;
+                for (_, raw) in &mut clipboard {
+                    shift_interval(raw, keys, delta)?;
+                }
+            }
+            Ok::<_, phistudio_core::ChartError>(())
+        })();
+        if let Err(error) = shifted {
+            app.error = Some(error.to_string());
+            return true;
+        }
+    }
     if keys {
         let Some(index) = app.shaders.selected else {
             return true;

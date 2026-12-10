@@ -1239,6 +1239,7 @@
   "Select objects first": "Primero seleccione objetos",
   "Select objects matching the chosen field": "Seleccionar objetos que coincidan con el campo elegido",
   "Select every Nth note": "Seleccionar una nota de cada N",
+  "Select every Nth event": "Seleccionar uno de cada N eventos",
   "Select range": "Seleccionar rango",
   "Select time range (beats)": "Seleccionar rango de tiempo (pulsos)",
   "Selected": "Seleccionado",

@@ -121,3 +121,88 @@ fn range_filters_can_select_a_small_region_of_a_chart_over_the_batch_limit() {
     assert_eq!(app.selection().notes.len(), 2);
     assert_eq!(app.selection().notes[0].index, 19999);
 }
+
+#[test]
+fn event_stride_uses_start_times_for_range_and_box_and_preserves_additive_selection() {
+    let mut raw = ChartDocument::empty("Event selection", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    raw["judgeLineList"][0]["eventLayers"][0]["moveXEvents"] = serde_json::json!([
+        {"startTime":[3,0,1],"endTime":[4,0,1],"start":0.,"end":10.},
+        {"startTime":[1,0,1],"endTime":[2,0,1],"start":0.,"end":10.},
+        {"startTime":[2,0,1],"endTime":[3,0,1],"start":0.,"end":10.}
+    ]);
+    let mut app = Workbench::new(ChartDocument::from_value(raw).unwrap(), None);
+    app.tools.scope = Scope::Events;
+    app.tools.filter_track = Some(EventType::MoveX);
+    app.tools.start = "1".into();
+    app.tools.end = "4".into();
+    app.tools.event_selection_step = 2;
+    let doc = app.editor.document().as_json().clone();
+    let grid = crate::grid_input::geometry(
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900., 650.)),
+        &app,
+    );
+    let first = egui::pos2(grid.event_rect.left() + 1., grid.y(0.75));
+    let last = egui::pos2(
+        crate::event_grid::event_rect(
+            grid.events(),
+            EventType::MoveX,
+            &app.editor
+                .document()
+                .events(0, 0, EventType::MoveX)
+                .unwrap()[0]
+                .1,
+        )
+        .right()
+            - 1.,
+        grid.y(4.25),
+    );
+    let pointer = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for boxed in [false, true] {
+        app.set_selection(Selection::default());
+        app.set_tool(Tool::BoxSelect);
+        for additive in [false, true] {
+            app.tools.additive = additive;
+            if boxed {
+                crate::grid_input::handle(
+                    &mut app,
+                    &[
+                        pointer(first, true),
+                        egui::Event::PointerMoved(last),
+                        pointer(last, false),
+                    ],
+                    grid,
+                    grid.full_rect(),
+                    |_| true,
+                    false,
+                );
+            } else {
+                app.select_range();
+            }
+            let mut beats: Vec<_> = app
+                .selection()
+                .events
+                .iter()
+                .map(|id| {
+                    app.editor
+                        .document()
+                        .event(*id)
+                        .unwrap()
+                        .start_time
+                        .as_f64() as u32
+                })
+                .collect();
+            beats.sort_unstable();
+            assert_eq!(beats, if additive { vec![1, 2, 3] } else { vec![1, 3] });
+        }
+    }
+    assert_eq!(app.editor.document().as_json(), &doc);
+    assert!(!app.editor.is_dirty());
+}

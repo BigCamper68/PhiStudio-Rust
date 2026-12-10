@@ -461,7 +461,7 @@ impl Workbench {
                 }
                 if let Some(trash) = &self.files.last_deleted {
                     ui.separator();
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label({
                             let __i18n_arg_0 = &(trash.name);
                             crate::i18n::format("Deleted: {0}", std::slice::from_ref(__i18n_arg_0))

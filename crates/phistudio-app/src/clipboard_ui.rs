@@ -169,7 +169,7 @@ impl Workbench {
                 &[objects.to_string(), lines.to_string()],
             ));
             paint_preview(ui, &preview);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut state.name)
                         .desired_width(170.)

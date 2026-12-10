@@ -58,14 +58,14 @@ impl Workbench {
             .show(ctx, |ui| {
                 ui.set_enabled(!self.files.busy && self.files.media.is_none());
                 ui.style_mut().wrap = Some(true);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(tr("Reload list")).clicked() {
                         self.line_tools.key = None;
                     }
                     ui.label(tr("Search"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.line_tools.query)
-                            .desired_width(ui.available_width().max(20.)),
+                            .desired_width(ui.available_size_before_wrap().x.max(100.)),
                     );
                 });
                 if let Some(error) = &self.line_tools.error {

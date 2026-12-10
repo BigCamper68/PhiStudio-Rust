@@ -67,7 +67,7 @@ impl Workbench {
         if let Some(inspection) = &self.workspace.inspection {
             ui.label(&inspection.details);
             if let Some(clip) = &inspection.audio {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(crate::i18n::tr("Play sound")).clicked() {
                         self.workspace.audition = Some(Some(clip.clone()));
                     }

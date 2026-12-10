@@ -96,6 +96,7 @@ impl Workbench {
                         copy["start"] = json!(start);
                         copy["end"] = json!(end);
                         self.shaders.clipboard = Some(copy);
+                        self.shaders.selection_clipboard.clear();
                     }
                     Err(error) => self.error = Some(error.to_string()),
                 }
@@ -103,7 +104,7 @@ impl Workbench {
             if ui
                 .add_enabled(
                     self.shaders.clipboard.is_some(),
-                    egui::Button::new(crate::i18n::tr("Paste")),
+                    egui::Button::new(crate::i18n::tr("Paste at cursor")),
                 )
                 .clicked()
             {
@@ -112,7 +113,7 @@ impl Workbench {
         });
         if paste {
             self.shaders.draft = Some(d);
-            self.paste_shader_effect();
+            self.paste_shader_effect_at_cursor();
             return;
         }
         ui.push_id("shader-effect-fields", |ui| {

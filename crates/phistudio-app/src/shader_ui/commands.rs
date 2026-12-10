@@ -1,12 +1,49 @@
 use super::*;
+use phistudio_core::ChartError;
+
+pub(super) fn interval_fields(keyframe: bool) -> [&'static str; 2] {
+    if keyframe {
+        ["startTime", "endTime"]
+    } else {
+        ["start", "end"]
+    }
+}
+
+pub(super) fn shift_interval(
+    raw: &mut Value,
+    keyframe: bool,
+    delta: Beat,
+) -> Result<(), ChartError> {
+    for field in interval_fields(keyframe) {
+        let time: Beat = serde_json::from_value(raw[field].clone())?;
+        raw[field] = json!(time.checked_add(delta)?);
+    }
+    if !keyframe {
+        shift_shader_keyframes(raw, delta)?;
+    }
+    Ok(())
+}
 
 impl Workbench {
-    pub(super) fn paste_shader_effect(&mut self) {
+    pub(super) fn shader_cursor(&self) -> Result<Beat, ChartError> {
+        Beat::from_grid(self.grid_beat(), self.timeline.division)
+    }
+
+    pub(super) fn paste_shader_effect_at_cursor(&mut self) {
         if !self.flush_shader_draft() {
             return;
         }
         self.refresh_shaders();
         if let Some(mut effect) = self.shaders.clipboard.clone() {
+            let shifted = (|| {
+                let start: Beat = serde_json::from_value(effect["start"].clone())?;
+                let delta = self.shader_cursor()?.checked_sub(start)?;
+                shift_interval(&mut effect, false, delta)
+            })();
+            if let Err(error) = shifted {
+                self.error = Some(error.to_string());
+                return;
+            }
             let index = self.shaders.effects.len();
             super::layout::place(&mut effect, index as f64);
             if self.shader_command(ShaderAction::Insert { index, effect }) {

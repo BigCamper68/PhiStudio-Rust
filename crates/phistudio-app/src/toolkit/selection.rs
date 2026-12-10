@@ -238,6 +238,11 @@ impl Workbench {
                 self.tools.note_selection_step,
                 &old.notes,
             );
+            selected.thin_events(
+                self.editor.document(),
+                self.tools.event_selection_step,
+                &old.events,
+            );
             if self.tools.additive {
                 selected.notes.extend(old.notes);
                 selected.events.extend(old.events);

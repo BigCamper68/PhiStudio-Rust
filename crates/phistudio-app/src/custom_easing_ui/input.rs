@@ -44,7 +44,7 @@ pub(super) fn handle(ui: &egui::Ui, state: &mut State, view: &View, response: &e
         };
         match phase {
             TouchPhase::Start
-                if view.rect.contains(*pos)
+                if view.rect.intersect(ui.clip_rect()).contains(*pos)
                     && ui.ctx().layer_id_at(*pos) == Some(ui.layer_id()) =>
             {
                 state.navigation.fingers.insert(id.0, *pos);

@@ -9,6 +9,7 @@ pub struct Zone {
     pub rect: Rect,
     pub max_offset: f32,
     pub axis: usize,
+    exclusion: Option<Rect>,
 }
 fn key() -> Id {
     Id::new("phistudio-scroll-zones")
@@ -21,11 +22,27 @@ pub fn at(ctx: &Context, pos: Pos2) -> Option<Zone> {
     ctx.data_mut(|d| d.get_temp::<Vec<Zone>>(key()))
         .unwrap_or_default()
         .into_iter()
-        .filter(|z| z.layer == layer && z.rect.contains(pos))
+        .filter(|z| {
+            z.layer == layer
+                && z.rect.contains(pos)
+                && z.exclusion.is_none_or(|rect| !rect.contains(pos))
+        })
         .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
 }
 pub fn exists(ctx: &Context, zone: Zone, anchor: Pos2) -> bool {
     at(ctx, anchor).is_some_and(|z| z.id == zone.id && z.layer == zone.layer)
+}
+/// Reserve part of a scroll viewport for a child that handles its own drags.
+pub(crate) fn exclude(ctx: &Context, id: Id, rect: Rect) {
+    ctx.data_mut(|d| {
+        if let Some(zone) = d
+            .get_temp_mut_or_default::<Vec<Zone>>(key())
+            .iter_mut()
+            .find(|zone| zone.id == id)
+        {
+            zone.exclusion = Some(rect);
+        }
+    });
 }
 /// Apply a finger delta to its captured viewport. Synthetic wheel events can
 /// escape into an ancestor when a nested list reaches its boundary.
@@ -128,6 +145,7 @@ fn register<R>(
             rect: output.inner_rect.intersect(ui.clip_rect()),
             max_offset: (output.content_size[axis] - output.inner_rect.size()[axis]).max(0.),
             axis,
+            exclusion: None,
         };
         ui.ctx()
             .data_mut(|d| d.get_temp_mut_or_default::<Vec<Zone>>(key()).push(zone));

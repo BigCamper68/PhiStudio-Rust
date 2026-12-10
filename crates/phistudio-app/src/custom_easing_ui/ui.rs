@@ -72,23 +72,39 @@ impl Workbench {
             }
         }
         let screen = ctx.screen_rect();
-        let compact = screen.height() < 480. || screen.width() < 320.;
         let title = if screen.width() < 320. {
             "Curve"
-        } else if compact {
+        } else if screen.height() < 480. {
             "Custom easing"
         } else {
             "Custom easing editor"
         };
-        crate::window::Window::new(tr(title), egui::Id::new("Custom easing editor"))
+        let max_width = (screen.width() - 24.).max(1.);
+        let max_height = (screen.height() - 52.).max(1.);
+        let window = crate::window::Window::new(tr(title), egui::Id::new("Custom easing editor"))
             .open(&mut open)
-            .default_pos([8., if compact { 0. } else { 32. }])
-            .default_width((screen.width() - 32.).clamp(180., 840.))
-            .default_height((screen.height() - 64.).clamp(140., 680.))
-            .min_width(180.)
+            .default_pos(screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }))
+            .default_width((screen.width() - 32.).clamp(1., 840.))
+            .default_height((screen.height() - 64.).clamp(1., 680.))
             .collapsible(false)
-            .resize(|r| r.max_size([(screen.width() - 24.).max(180.), (screen.height() - 52.).max(120.)]))
-            .show(ctx, |ui| {
+            .resize(|r| {
+                r.min_size([120_f32.min(max_width), 100_f32.min(max_height)])
+                    .max_size([max_width, max_height])
+            });
+        window.show(ctx, |ui| {
+            let plot_id = ui.id().with("visible-curve-plot");
+            let over_plot = ctx
+                .data_mut(|d| d.get_temp::<egui::Rect>(plot_id))
+                .is_some_and(|rect| !state.library_view && ui.rect_contains_pointer(rect));
+            let scroll = egui::ScrollArea::vertical()
+                .id_source("custom-easing-window-scroll")
+                .min_scrolled_width(0.)
+                .min_scrolled_height(0.)
+                .enable_scrolling(!over_plot);
+            let mut plot = None;
+            let output = scroll.touch_show(ui, |ui| {
+                let compact = screen.height() < 480. || ui.available_height() < 370.
+                    || ui.available_width() < 320.;
                 ui.style_mut().wrap = Some(true);
                 if compact { ui.spacing_mut().item_spacing.y = 3.; }
                 ui.set_enabled(!blocked);
@@ -112,13 +128,16 @@ impl Workbench {
                             details(ui, &mut state, (ui.available_height() - reserve).max(32.));
                         } else {
                             let height = (ui.available_height() - reserve).clamp(100., 510.);
-                            graph::canvas(ui, &mut state, height);
+                            plot = graph::canvas(ui, &mut state, height);
                         }
                     } else {
-                        let reserve = if ui.available_width() < 520. { 244. } else { 158. };
+                        let details_height = 112.;
+                        let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                        let control_rows = if ui.available_width() < 520. { 4. } else { 2. };
+                        let reserve = details_height + row * control_rows + ui.spacing().item_spacing.y;
                         let height = (ui.available_height() - reserve).clamp(110., 510.);
-                        graph::canvas(ui, &mut state, height);
-                        details(ui, &mut state, 112.);
+                        plot = graph::canvas(ui, &mut state, height);
+                        details(ui, &mut state, details_height);
                         ui.horizontal_wrapped(|ui| {
                             ui.toggle_value(&mut state.animate, tr("Preview"));
                             ui.add(egui::Slider::new(&mut state.preview, 0. ..=1.).show_value(false));
@@ -172,6 +191,10 @@ impl Workbench {
                     }
                 });
             });
+            let plot = plot.unwrap_or(egui::Rect::NOTHING);
+            ctx.data_mut(|d| d.insert_temp(plot_id, plot));
+            crate::scroll::exclude(ctx, output.id, plot);
+        });
         if !open || cancel {
             state.close();
         }
@@ -211,25 +234,26 @@ fn toolbar(ui: &mut egui::Ui, state: &mut State, compact: bool) {
             state.history(true);
         }
         if !compact {
-            point_actions(ui, state);
+            point_controls(ui, state);
         }
     });
 }
 fn point_actions(ui: &mut egui::Ui, state: &mut State) {
-    ui.horizontal_wrapped(|ui| {
-        let removable = state
-            .draft
-            .selected
-            .iter()
-            .any(|i| *i > 0 && *i + 1 < state.draft.curve.nodes.len());
-        if ui
-            .add_enabled(removable, egui::Button::new(tr("Delete point")))
-            .clicked()
-        {
-            state.delete();
-        }
-        ui.checkbox(&mut state.multiple, tr("Multiple selection"));
-    });
+    ui.horizontal_wrapped(|ui| point_controls(ui, state));
+}
+fn point_controls(ui: &mut egui::Ui, state: &mut State) {
+    let removable = state
+        .draft
+        .selected
+        .iter()
+        .any(|i| *i > 0 && *i + 1 < state.draft.curve.nodes.len());
+    if ui
+        .add_enabled(removable, egui::Button::new(tr("Delete point")))
+        .clicked()
+    {
+        state.delete();
+    }
+    ui.checkbox(&mut state.multiple, tr("Multiple selection"));
 }
 fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
     let before = state.draft.clone();
@@ -254,6 +278,7 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
     let mut failure = None;
     egui::ScrollArea::vertical()
         .id_source("custom-easing-point-details")
+        .min_scrolled_height(0.)
         .max_height(height)
         .touch_show(ui, |ui| {
             egui::ComboBox::from_id_source("custom-easing-mode")
@@ -317,17 +342,21 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
 fn coordinates(ui: &mut egui::Ui, position: &mut [f64; 2], enabled: bool) -> bool {
     let mut changed = false;
     for (name, value) in ["X", "Y"].into_iter().zip(position) {
-        ui.horizontal(|ui| {
-            ui.label(name);
-            changed |= ui
-                .add_enabled(
-                    enabled,
-                    crate::numeric::Value::new(value)
-                        .speed(0.002)
-                        .max_decimals(6),
-                )
-                .changed();
-        });
+        ui.allocate_ui_with_layout(
+            egui::vec2(73., ui.spacing().interact_size.y),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(name);
+                changed |= ui
+                    .add_enabled(
+                        enabled,
+                        crate::numeric::Value::new(value)
+                            .speed(0.002)
+                            .max_decimals(6),
+                    )
+                    .changed();
+            },
+        );
     }
     changed
 }

@@ -96,14 +96,14 @@ impl View {
     }
 }
 
-pub(super) fn canvas(ui: &mut egui::Ui, state: &mut State, height: f32) {
+pub(super) fn canvas(ui: &mut egui::Ui, state: &mut State, height: f32) -> Option<Rect> {
     let (outer, response) = ui.allocate_exact_size(
         vec2(ui.available_width().max(1.), height),
         egui::Sense::click_and_drag(),
     );
     let rect = Rect::from_min_max(outer.min + vec2(38., 12.), outer.max - vec2(12., 26.));
     if rect.width() < 20. || rect.height() < 20. {
-        return;
+        return None;
     }
     let mut view = View {
         rect,
@@ -253,4 +253,5 @@ pub(super) fn canvas(ui: &mut egui::Ui, state: &mut State, height: f32) {
             Stroke::new(1_f32, theme::text().linear_multiply(0.3)),
         );
     }
+    Some(rect.intersect(ui.clip_rect()))
 }

@@ -9,24 +9,16 @@ pub struct Selection {
 impl Selection {
     /// Keep the first candidate and every `step`-th candidate thereafter, across lines.
     pub fn thin_notes(&mut self, doc: &ChartDocument, step: usize, already_selected: &[NoteId]) {
-        if step <= 1 {
-            return;
-        }
-        let excluded: std::collections::BTreeSet<_> = already_selected.iter().copied().collect();
-        self.notes.sort_unstable();
-        self.notes.dedup();
-        let mut timed: Vec<_> = self
-            .notes
-            .iter()
-            .filter(|id| !excluded.contains(id))
-            .filter_map(|&id| {
-                doc.note(id.line, id.index)
-                    .ok()
-                    .map(|note| (note.start_time, id))
-            })
-            .collect();
-        timed.sort_unstable();
-        self.notes = timed.into_iter().step_by(step).map(|(_, id)| id).collect();
+        thin(&mut self.notes, step, already_selected, |id| {
+            doc.note(id.line, id.index).ok().map(|note| note.start_time)
+        });
+    }
+
+    /// Keep the first candidate and every `step`-th candidate in start-time order.
+    pub fn thin_events(&mut self, doc: &ChartDocument, step: usize, already_selected: &[EventId]) {
+        thin(&mut self.events, step, already_selected, |id| {
+            doc.event(id).ok().map(|event| event.start_time)
+        });
     }
 
     pub fn len(&self) -> usize {
@@ -87,4 +79,26 @@ impl Selection {
         }
         selected.checked(doc)
     }
+}
+
+fn thin<Id: Copy + Ord>(
+    ids: &mut Vec<Id>,
+    step: usize,
+    already_selected: &[Id],
+    start_time: impl Fn(Id) -> Option<Beat>,
+) {
+    if step <= 1 {
+        return;
+    }
+    let excluded: std::collections::BTreeSet<_> = already_selected.iter().copied().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut timed: Vec<_> = ids
+        .iter()
+        .copied()
+        .filter(|id| !excluded.contains(id))
+        .filter_map(|id| start_time(id).map(|start| (start, id)))
+        .collect();
+    timed.sort_unstable();
+    *ids = timed.into_iter().step_by(step).map(|(_, id)| id).collect();
 }

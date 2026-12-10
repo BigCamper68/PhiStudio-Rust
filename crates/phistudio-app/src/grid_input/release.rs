@@ -100,6 +100,11 @@ pub(super) fn finish(app: &mut Workbench) {
                 app.tools.note_selection_step,
                 &old.notes,
             );
+            selection.thin_events(
+                app.editor.document(),
+                app.tools.event_selection_step,
+                &old.events,
+            );
             if additive {
                 selection.notes.extend(old.notes);
                 selection.events.extend(old.events);

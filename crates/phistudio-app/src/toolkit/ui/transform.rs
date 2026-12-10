@@ -134,7 +134,7 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Destination line"));
             ui.add(
                 crate::numeric::Value::new(&mut self.tools.target_line)
@@ -143,7 +143,7 @@ impl Workbench {
             ui.label(crate::i18n::tr("Layer"));
             ui.add(crate::numeric::Value::new(&mut self.tools.target_layer).clamp_range(0..=3));
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (label, copy) in [
                 ("Move to line / layer", false),
                 ("Copy to line / layer", true),
@@ -160,7 +160,7 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Additional copies"));
             ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).clamp_range(1..=4096));
         });
@@ -229,7 +229,7 @@ impl Workbench {
         number(ui, "From / value", &mut self.tools.values[0]);
         number(ui, "To", &mut self.tools.values[1]);
         easing(ui, &mut self.tools.easing);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Sequence"));
             ui.add(egui::TextEdit::singleline(&mut self.tools.sequence).desired_width(220.));
         });
@@ -239,7 +239,7 @@ impl Workbench {
             &mut self.tools.multiply_sequence,
             crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
         });

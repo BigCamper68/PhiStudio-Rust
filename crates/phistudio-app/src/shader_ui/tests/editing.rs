@@ -1,6 +1,81 @@
 use super::*;
 
 #[test]
+fn edit_paste_moves_shader_intervals_and_uniform_keys_to_the_fx_cursor() {
+    let mut app = app();
+    assert!(app.shader_command(ShaderAction::Tempo(json!(60.))));
+    app.refresh_shaders();
+    app.set_grid_beat(2.);
+    app.add_shader();
+    app.shaders.draft.as_mut().unwrap().raw["vars"]["power"] = json!([
+        {"startTime":[3,0,1],"endTime":[4,0,1],"start":0.2,"end":0.8,"easingType":2,"custom":"keep"}
+    ]);
+    assert!(app.flush_shader_draft());
+    app.set_grid_beat(8.);
+    app.add_shader();
+    let original = app.editor.document().as_json().clone();
+
+    // Both the Edit button and Ctrl+V use the same FX grid cursor.
+    let ctx = egui::Context::default();
+    let size = vec2(900., 640.);
+    app.select_shader(0);
+    app.shader_key(egui::Key::C, egui::Modifiers::COMMAND);
+    app.set_grid_beat(12.5);
+    assert_eq!(app.transport.beat, 25.);
+    app.windows.edit = true;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let output = frame(&mut app, &ctx, size, vec![]);
+    click(
+        &mut app,
+        &ctx,
+        size,
+        text_position(&output, "Paste at cursor · Ctrl+V"),
+    );
+    let effect = &app.editor.document().as_json()[EXTRA_KEY]["effects"][2];
+    assert_eq!(effect["start"], json!([12, 1, 2]));
+    assert_eq!(effect["end"], json!([16, 1, 2]));
+    assert_eq!(effect["vars"]["power"][0]["startTime"], json!([13, 1, 2]));
+    assert_eq!(effect["vars"]["power"][0]["custom"], "keep");
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+
+    app.refresh_shaders();
+    app.shaders.selection = [grid::Item::new(None, 0), grid::Item::new(None, 1)].into();
+    app.shader_key(egui::Key::C, egui::Modifiers::COMMAND);
+    app.set_grid_beat(20.);
+    app.shader_key(egui::Key::V, egui::Modifiers::COMMAND);
+    let effects = &app.editor.document().as_json()[EXTRA_KEY]["effects"];
+    assert_eq!(effects[2]["start"], json!([20, 0, 1]));
+    assert_eq!(
+        effects[2]["vars"]["power"][0]["startTime"],
+        json!([21, 0, 1])
+    );
+    assert_eq!(effects[3]["start"], json!([26, 0, 1]));
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+
+    app.select_shader(0);
+    app.shaders.track = Some("power".into());
+    app.shaders.page = ShaderPage::Animation;
+    app.shaders.animation = app
+        .shaders
+        .draft
+        .as_ref()
+        .and_then(|d| animation_draft(&d.raw, "power", 0));
+    app.shader_key(egui::Key::C, egui::Modifiers::COMMAND);
+    app.set_grid_beat(5.);
+    app.shader_key(egui::Key::V, egui::Modifiers::COMMAND);
+    let key = &app.editor.document().as_json()[EXTRA_KEY]["effects"][0]["vars"]["power"][1];
+    assert_eq!(key["startTime"], json!([5, 0, 1]));
+    assert_eq!(key["endTime"], json!([6, 0, 1]));
+    assert_eq!(key["custom"], "keep");
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+}
+
+#[test]
 fn selection_and_inspection_do_not_materialize_override_or_dirty_history() {
     let root = tempfile::tempdir().unwrap();
     let extra = json!({"bpm":120,"effects":[{"shader":"grayscale","start":[0,0,4],"end":[4,0,7],"unknown":"retained"}]});

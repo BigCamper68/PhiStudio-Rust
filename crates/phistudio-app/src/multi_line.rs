@@ -532,7 +532,7 @@ impl Workbench {
         use crate::i18n::tr;
         let summaries = self.line_summaries();
         for summary in summaries.iter() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let mut checked = self.multi_line.lines.contains(&summary.index);
                 if ui
                     .allocate_ui_with_layout(

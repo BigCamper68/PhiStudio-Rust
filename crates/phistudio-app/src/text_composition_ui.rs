@@ -31,7 +31,7 @@ impl TextState {
     }
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::tr(label));
         ui.add(crate::numeric::Value::new(value).speed(0.1).max_decimals(3));
     });
@@ -62,7 +62,7 @@ impl Workbench {
         ));
         ui.label(crate::i18n::tr("Text"));
         ui.add(egui::TextEdit::multiline(&mut state.spec.text).desired_rows(2));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Name"));
             ui.text_edit_singleline(&mut state.spec.name);
         });
@@ -103,7 +103,7 @@ impl Workbench {
             ("Start beat", &mut state.start),
             ("End beat", &mut state.end),
         ] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(crate::i18n::tr(label));
                 ui.add(egui::TextEdit::singleline(value).desired_width(100.));
             });

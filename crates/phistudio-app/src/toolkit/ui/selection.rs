@@ -34,14 +34,22 @@ impl Workbench {
                 crate::i18n::tr("Add to selection"),
             );
         });
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::tr("Select every Nth note"));
-            ui.add(
-                crate::numeric::Value::new(&mut self.tools.note_selection_step)
-                    .speed(1.)
-                    .clamp_range(1..=20_000),
-            );
-        });
+        for (label, step) in [
+            ("Select every Nth note", &mut self.tools.note_selection_step),
+            (
+                "Select every Nth event",
+                &mut self.tools.event_selection_step,
+            ),
+        ] {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::i18n::tr(label));
+                ui.add(
+                    crate::numeric::Value::new(step)
+                        .speed(1.)
+                        .clamp_range(1..=20_000),
+                );
+            });
+        }
         ui.small(RichText::new(crate::i18n::tr("Drag Box across either grid. Add toggles individual objects; Shift/Ctrl also toggles on desktop. The beat ruler scrolls while Box is active.")).color(muted()));
         ui.separator();
         ui.label(RichText::new(crate::i18n::tr("Select by range")).strong());

@@ -1239,6 +1239,7 @@
   "Select objects first": "먼저 개체를 선택하세요",
   "Select objects matching the chosen field": "지정한 필드에 맞는 개체 선택",
   "Select every Nth note": "N개마다 노트 선택",
+  "Select every Nth event": "N개마다 이벤트 선택",
   "Select range": "범위 선택",
   "Select time range (beats)": "시간 범위 선택(박)",
   "Selected": "선택됨",

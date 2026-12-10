@@ -135,7 +135,7 @@ impl Workbench {
                     .text(tr("Sampling note motion…")),
                 );
             } else {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spinner();
                     ui.label(tr("Preparing tracing events…"));
                 });

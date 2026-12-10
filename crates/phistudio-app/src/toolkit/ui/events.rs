@@ -53,7 +53,7 @@ impl Workbench {
                 });
             self.apply_tool(edit);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Equal beat intervals"));
             ui.add(crate::numeric::Value::new(&mut self.tools.parts).clamp_range(2..=256));
         });

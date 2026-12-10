@@ -172,7 +172,7 @@ impl Workbench {
         ui.vertical(|ui|{
             ui.strong(crate::i18n::tr("Tool configurations"));
             ui.small(crate::i18n::tr("Loading parameters does not edit the chart. A matching name replaces the saved configuration."));
-            ui.horizontal(|ui|{ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(150.).hint_text(crate::i18n::tr("Name")));if ui.add_enabled(state.library.is_some(),egui::Button::new(crate::i18n::tr("Save parameters"))).clicked(){match self.parameter_snapshot(){Ok(v)=>state.send(Job::Save(state.name.clone(),v)),Err(e)=>self.error=Some(e.to_string())}}});
+            ui.horizontal_wrapped(|ui|{ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(150.).hint_text(crate::i18n::tr("Name")));if ui.add_enabled(state.library.is_some(),egui::Button::new(crate::i18n::tr("Save parameters"))).clicked(){match self.parameter_snapshot(){Ok(v)=>state.send(Job::Save(state.name.clone(),v)),Err(e)=>self.error=Some(e.to_string())}}});
             let entries=state.library.as_ref().map(|l|l.presets.clone()).unwrap_or_default();
             egui::ComboBox::from_id_source("saved-tool-configurations").width(230.).selected_text(entries.iter().find(|p|Some(p.id)==state.selected).map_or(crate::i18n::tr("Choose"),|p|p.name.clone())).touch_show_ui(ui,|ui|{for entry in &entries{if ui.selectable_label(state.selected==Some(entry.id),&entry.name).clicked(){state.selected=Some(entry.id);state.name=entry.name.clone();load=Some(entry.parameters.clone());}}});
             if let Some(id)=state.selected&&ui.button(crate::i18n::tr("Delete configuration")).clicked(){state.send(Job::Remove(id));state.selected=None;}

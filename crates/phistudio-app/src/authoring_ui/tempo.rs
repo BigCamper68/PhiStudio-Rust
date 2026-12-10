@@ -71,14 +71,14 @@ impl Workbench {
             return;
         };
         ui.separator();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Beat"));
             ui.add_enabled(
                 draft.index != Some(first),
                 egui::TextEdit::singleline(&mut draft.start).desired_width(155.),
             );
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("BPM"));
             ui.add(
                 crate::numeric::Value::new(&mut draft.bpm)

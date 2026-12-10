@@ -25,7 +25,7 @@ impl Workbench {
         match &self.updates.status {
             Status::Idle => {}
             Status::Checking => {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spinner();
                     ui.label(tr("Checking for updates…"));
                 });

@@ -35,7 +35,7 @@ impl Default for TrajectoryState {
     }
 }
 fn number(ui: &mut egui::Ui, key: &str, value: &mut f64) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::tr(key));
         ui.add(crate::numeric::Value::new(value).speed(0.5).max_decimals(4));
     });
@@ -99,7 +99,7 @@ impl Workbench {
             }
         }
         ui.strong(crate::i18n::tr("Motion generator"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Layer"));
             ui.add(crate::numeric::Value::new(&mut self.events.layer).clamp_range(0..=3));
         });
@@ -163,7 +163,7 @@ impl Workbench {
                 Err(error) => self.error = Some(error.to_string()),
             }
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Name"));
             ui.text_edit_singleline(&mut state.name);
         });
@@ -192,7 +192,7 @@ impl Workbench {
             ("End beat", &mut state.end),
             ("Step in beats", &mut state.step),
         ] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(crate::i18n::tr(key));
                 ui.add(egui::TextEdit::singleline(value).desired_width(110.));
             });
@@ -262,7 +262,7 @@ impl Workbench {
                 number(ui, "Phase (radians)", &mut state.spec.phase);
             }
             if state.spec.shape == Shape::RandomLoop {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(crate::i18n::tr("Random seed"));
                     ui.add(crate::numeric::Value::new(&mut state.spec.seed));
                 });

@@ -27,19 +27,19 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
         });
 }
 fn beat_field(ui: &mut egui::Ui, label: &str, value: &mut String) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::tr(label));
         ui.add(egui::TextEdit::singleline(value).desired_width(130.));
     });
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::tr(label));
         ui.add(crate::numeric::Value::new(value).speed(1.).max_decimals(5));
     });
 }
 fn easing(ui: &mut egui::Ui, value: &mut i32) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(crate::i18n::tr("Easing"));
         egui::ComboBox::from_id_source("tool-easing")
             .width(180.)
@@ -96,7 +96,7 @@ impl Workbench {
                     self.tools.nav_context = Some(story);
                 }
                 let selected = self.selection();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(crate::i18n::tr("Tool group"));
                     choice(
                         ui,

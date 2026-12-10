@@ -28,7 +28,7 @@ impl Workbench {
                 return;
             }
         }
-        let Some(keyframe) = self.shaders.keyframe_clipboard.clone() else {
+        let Some(mut keyframe) = self.shaders.keyframe_clipboard.clone() else {
             return;
         };
         let expected = self
@@ -42,6 +42,17 @@ impl Workbench {
         {
             self.error = Some("Paste a keyframe with the same parameter type".into());
             return;
+        }
+        if key == egui::Key::V {
+            let shifted = (|| {
+                let start: Beat = serde_json::from_value(keyframe["startTime"].clone())?;
+                let delta = self.shader_cursor()?.checked_sub(start)?;
+                super::commands::shift_interval(&mut keyframe, true, delta)
+            })();
+            if let Err(error) = shifted {
+                self.error = Some(error.to_string());
+                return;
+            }
         }
         let mut effect = self.shaders.source["effects"][effect_index].clone();
         let index = if let Some(rows) = effect["vars"][&name]
@@ -123,7 +134,7 @@ impl Workbench {
                         }
                     }
                 }
-                Key::V => self.paste_shader_effect(),
+                Key::V => self.paste_shader_effect_at_cursor(),
                 _ => return false,
             }
         } else if modifiers.matches(Modifiers::NONE) {

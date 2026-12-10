@@ -45,7 +45,7 @@ impl Workbench {
         if self.tools.note_kind == NoteKind::Hold {
             beat_field(ui, "Hold length", &mut self.tools.hold_length);
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
         });

@@ -101,15 +101,10 @@ impl Workbench {
         } else {
             self.shader_edit_availability()
         };
-        let paste_label = if noise {
-            "Paste at cursor · Ctrl+V"
-        } else {
-            "Paste"
-        };
         for (label, key, enabled) in [
             ("Cut · Ctrl+X", Key::X, selected),
             ("Copy · Ctrl+C", Key::C, selected),
-            (paste_label, Key::V, paste),
+            ("Paste at cursor · Ctrl+V", Key::V, paste),
             ("Duplicate · Ctrl+D", Key::D, selected),
             ("Delete · Del", Key::Delete, selected),
         ] {

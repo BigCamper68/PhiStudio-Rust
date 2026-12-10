@@ -173,11 +173,13 @@ impl Preview {
         if let Some(color) = old_color {
             self.chart.lines[active_line].color = color;
         }
-        if !self.resource.no_effect {
-            self.resource.camera.render_target =
-                Some(self.resource.chart_target.as_ref().unwrap().output());
-            set_camera(&self.resource.camera);
-        }
+        self.resource.camera.render_target = Some(
+            self.resource
+                .chart_target
+                .as_ref()
+                .map_or(self.target, |t| t.output()),
+        );
+        set_camera(&self.resource.camera);
         if let Some(session) = &mut self.playtest {
             session
                 .bad_notes
@@ -188,18 +190,6 @@ impl Preview {
         {
             self.resource.emitter.draw(dt);
         }
-        self.noise_fields.render(
-            &mut self.resource,
-            viewport,
-            self.editor_options.lightweight_noise_fields,
-        );
-        self.resource.camera.render_target = Some(
-            self.resource
-                .chart_target
-                .as_ref()
-                .map_or(self.target, |t| t.output()),
-        );
-        set_camera(&self.resource.camera);
         self.pause_bounds = hud::pause_bounds(&self.resource);
         if self.editor_options.preview_hud {
             ui.text_painter = &mut self.text;
@@ -211,6 +201,12 @@ impl Preview {
                 self.editor_options.combo_label,
             );
         }
+        // Noise Fields composite over the gameplay HUD before global shader passes.
+        self.noise_fields.render(
+            &mut self.resource,
+            viewport,
+            self.editor_options.lightweight_noise_fields,
+        );
         self.finish_effects(viewport);
         if show_line_guides && self.editor_options.mark_active_line_id {
             set_camera(&Camera2D {

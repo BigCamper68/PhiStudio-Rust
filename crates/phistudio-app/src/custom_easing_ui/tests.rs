@@ -62,6 +62,78 @@ fn editor() -> (Workbench, DraftKey) {
     (app, key)
 }
 
+#[test]
+fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
+    let (mut app, key) = editor();
+    app.open_custom_easing(key);
+    app.custom_easing.details = true;
+    let _locale = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let mut draw = |size, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::scroll::begin_frame(ctx);
+                app.custom_easing_window(ctx);
+            },
+        )
+    };
+    let rect = || crate::window::visible_rect(&ctx, egui::Id::new("Custom easing editor")).unwrap();
+    let wide = egui::vec2(920., 700.);
+    for _ in 0..4 {
+        draw(wide, vec![]);
+    }
+    let before = rect();
+    let origin = before.right_bottom() - egui::vec2(2., 2.);
+    let target = Pos2::new(before.left() + 284., origin.y);
+    draw(wide, vec![Event::PointerMoved(origin)]);
+    draw(wide, vec![button(origin, true)]);
+    draw(wide, vec![Event::PointerMoved(target)]);
+    draw(wide, vec![button(target, false)]);
+    assert!(rect().width() < before.width() * 0.6, "{:?}", rect());
+
+    for size in [wide, egui::vec2(420., 250.), egui::vec2(240., 190.)] {
+        for _ in 0..3 {
+            draw(size, vec![]);
+        }
+        let mut out = draw(size, vec![]);
+        let window = rect();
+        let viewport = egui::Rect::from_min_size(Pos2::ZERO, size);
+        assert!(
+            viewport.expand(1.).contains_rect(window),
+            "{window:?} > {size:?}"
+        );
+        for label in ["Delete point", "Multiple selection"] {
+            let caption = crate::i18n::tr(label);
+            let rows = loop {
+                if let Some(rows) = out.shapes.iter().find_map(|shape| match &shape.1 {
+                    egui::Shape::Text(text)
+                        if text.galley.job.text == caption
+                            && shape.0.contains(text.pos + text.galley.size() * 0.5) =>
+                    {
+                        Some(text.galley.rows.len())
+                    }
+                    _ => None,
+                }) {
+                    break rows;
+                }
+                let anchor = window.left_top() + egui::vec2(20., 55.);
+                let moved = crate::scroll::at(&ctx, anchor)
+                    .is_some_and(|zone| crate::scroll::move_by(&ctx, zone, -24.));
+                assert!(moved, "Cannot reach {caption} at {size:?}");
+                out = draw(size, vec![]);
+            };
+            assert!(rows <= 2, "{caption} fragmented at {size:?}");
+        }
+    }
+}
+
 fn batch_editor() -> (Workbench, phistudio_core::tools::Selection) {
     let doc = ChartDocument::empty("Batch curve UI", 120.).unwrap();
     let mut raw = doc.as_json().clone();

@@ -1239,6 +1239,7 @@
   "Select objects first": "请先选择对象",
   "Select objects matching the chosen field": "选择与指定字段匹配的对象",
   "Select every Nth note": "每隔 N 个选一个音符",
+  "Select every Nth event": "每隔 N 个选一个事件",
   "Select range": "选择范围",
   "Select time range (beats)": "选择时间范围（拍）",
   "Selected": "已选择",

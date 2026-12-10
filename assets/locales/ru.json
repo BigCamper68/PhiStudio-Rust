@@ -1239,6 +1239,7 @@
   "Select objects first": "Сначала выделите объекты",
   "Select objects matching the chosen field": "Выбрать объекты, подходящие для указанного поля",
   "Select every Nth note": "Выбирать каждую N-ю ноту",
+  "Select every Nth event": "Выбирать каждое N-е событие",
   "Select range": "Выделить диапазон",
   "Select time range (beats)": "Временной диапазон (доли)",
   "Selected": "Выбрано",

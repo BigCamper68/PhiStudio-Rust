@@ -265,7 +265,7 @@ impl Workbench {
                     ui.small(crate::i18n::tr(
                         "ZIP/PEZ packages include the chart, music and artwork.",
                     ));
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui.button(crate::i18n::tr("Import package")).clicked()
                             && !self.files.path_input.trim().is_empty()
                         {
