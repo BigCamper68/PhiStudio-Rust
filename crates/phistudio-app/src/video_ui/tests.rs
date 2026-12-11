@@ -85,10 +85,11 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 let expected = [
                     "Audio",
                     "Difficulty name",
+                    "Result music",
                     "Result avatar",
                     "Collection content",
                 ];
-                let mut reached = [false; 4];
+                let mut reached = [false; 5];
                 for _ in 0..60 {
                     crate::scroll::move_by(&ctx, zone, -36.);
                     let output = draw(vec![]);

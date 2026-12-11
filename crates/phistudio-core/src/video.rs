@@ -3,9 +3,11 @@ use crate::ChartError;
 
 mod presentation;
 pub use presentation::{
-    ChallengeColor, OPENING_SECONDS, OpeningSettings, PresentationSettings, RESULTS_SECONDS,
-    ResultsSettings,
+    ChallengeColor, OPENING_MIN_SECONDS, OpeningSettings, PresentationSettings,
+    RESULTS_MIN_SECONDS, ResultsMusic, ResultsSettings,
 };
+
+const AUDIO_SAMPLE_RATE: u64 = 48_000;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -112,10 +114,10 @@ impl VideoSettings {
             ));
         }
         let frames = |seconds: f64| (seconds * f64::from(self.fps)).ceil() as u64;
-        let section = |enabled: bool, seconds: f64, bounds: std::ops::RangeInclusive<f64>| {
+        let section = |enabled: bool, seconds: f64, minimum| {
             if !enabled {
                 Ok(0)
-            } else if bounds.contains(&seconds) {
+            } else if seconds.is_finite() && seconds >= minimum {
                 Ok(frames(seconds))
             } else {
                 Err(invalid("Invalid opening or results duration"))
@@ -123,13 +125,19 @@ impl VideoSettings {
         };
         let opening = &self.presentation.opening;
         let results = &self.presentation.results;
-        let opening_frames = section(opening.enabled, opening.seconds, OPENING_SECONDS)?;
-        let results_frames = section(results.enabled, results.seconds, RESULTS_SECONDS)?;
+        let opening_frames = section(opening.enabled, opening.seconds, OPENING_MIN_SECONDS)?;
+        let results_frames = section(results.enabled, results.seconds, RESULTS_MIN_SECONDS)?;
+        let frames = frames(end + self.tail - start)
+            .checked_add(opening_frames)
+            .and_then(|frames| frames.checked_add(results_frames))
+            // The audio clock multiplies the total frame count by the sample rate.
+            .filter(|frames| frames.checked_mul(AUDIO_SAMPLE_RATE).is_some())
+            .ok_or_else(|| invalid("Invalid opening or results duration"))?;
         Ok(VideoPlan {
             width: self.width,
             height: self.height,
             fps: self.fps,
-            frames: opening_frames + frames(end + self.tail - start) + results_frames,
+            frames,
             opening_frames,
             results_frames,
             start,
@@ -156,7 +164,7 @@ impl VideoPlan {
         self.frames as f64 / f64::from(self.fps)
     }
     pub fn audio_frames(&self) -> u64 {
-        (self.frames * 48_000).div_ceil(u64::from(self.fps))
+        (self.frames * AUDIO_SAMPLE_RATE).div_ceil(u64::from(self.fps))
     }
 }
 
@@ -175,17 +183,17 @@ mod tests {
         };
         let chart = settings.plan(60.).unwrap();
         settings.presentation.opening.enabled = true;
-        settings.presentation.opening.seconds = 0.5;
+        settings.presentation.opening.seconds = 1.05;
         let intro = settings.plan(60.).unwrap();
-        assert_eq!(intro.frames, chart.frames + 15);
-        assert_eq!(intro.frame(14), VideoFrame::Opening(14));
-        assert_eq!(intro.frame(15), VideoFrame::Gameplay(0));
+        assert_eq!(intro.frames, chart.frames + 31);
+        assert_eq!(intro.frame(30), VideoFrame::Opening(30));
+        assert_eq!(intro.frame(31), VideoFrame::Gameplay(0));
 
         settings.presentation.results.enabled = true;
-        settings.presentation.results.seconds = 0.75;
+        settings.presentation.results.seconds = 5.25;
         let full = settings.plan(60.).unwrap();
         assert_eq!(full.gameplay_frames(), chart.frames);
-        assert_eq!(full.frames, intro.frames + 22);
+        assert_eq!(full.frames, intro.frames + 153);
         assert_eq!(
             full.frame(intro.frames - 1),
             VideoFrame::Gameplay(chart.frames - 1)
@@ -201,12 +209,39 @@ mod tests {
     }
 
     #[test]
+    fn presentation_durations_have_minimums_and_accept_long_scenes() {
+        let mut settings = VideoSettings::default();
+        settings.presentation.opening.enabled = true;
+        settings.presentation.results.enabled = true;
+        settings.presentation.opening.seconds = 0.99;
+        settings.presentation.results.seconds = 5.;
+        assert!(settings.plan(10.).is_err());
+        settings.presentation.opening.seconds = 1.;
+        settings.presentation.results.seconds = 4.99;
+        assert!(settings.plan(10.).is_err());
+        settings.presentation.results.seconds = 5.;
+        let plan = settings.plan(10.).unwrap();
+        assert_eq!((plan.opening_frames, plan.results_frames), (60, 300));
+
+        settings.presentation.opening.seconds = 90.;
+        settings.presentation.results.seconds = 240.;
+        settings.presentation.normalize();
+        let plan = settings.plan(10.).unwrap();
+        assert_eq!((plan.opening_frames, plan.results_frames), (5400, 14400));
+        settings.presentation.results.seconds = f64::INFINITY;
+        assert!(settings.plan(10.).is_err());
+        settings.presentation.results.seconds = f64::MAX;
+        assert!(settings.plan(10.).is_err());
+    }
+
+    #[test]
     fn result_preferences_survive_a_round_trip_and_invalid_legacy_video_size() {
         let mut preferences = crate::EditorPreferences::default();
         preferences.video.width = 3;
         let results = &mut preferences.video.presentation.results;
         results.player_name = "Player".into();
         results.avatar = Some("Avatar.png".into());
+        results.music_track = ResultsMusic::At;
         results.rks = 12.34;
         results.show_challenge = true;
         results.challenge_color = ChallengeColor::Rainbow;
@@ -220,6 +255,14 @@ mod tests {
         assert_eq!(preferences.normalized().video.presentation, expected);
         let legacy: VideoSettings = serde_json::from_str(r#"{"fps":30}"#).unwrap();
         assert_eq!(legacy.presentation, PresentationSettings::default());
+        let mut legacy: VideoSettings = serde_json::from_str(
+            r#"{"presentation":{"opening":{"seconds":0.5},"results":{"seconds":1.0,"music":"Results.ogg"}}}"#,
+        )
+        .unwrap();
+        legacy.presentation.normalize();
+        assert_eq!(legacy.presentation.opening.seconds, 1.);
+        assert_eq!(legacy.presentation.results.seconds, 5.);
+        assert_eq!(legacy.presentation.results.music_track, ResultsMusic::Ez);
     }
 
     #[test]

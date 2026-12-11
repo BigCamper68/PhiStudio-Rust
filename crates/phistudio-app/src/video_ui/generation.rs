@@ -107,14 +107,16 @@ impl Workbench {
         }
         renderer.set_editor_options(&options, usize::MAX)?;
         let plan = settings.plan(renderer.chart_duration())?;
-        let credits =
-            (plan.opening_frames > 0 || plan.results_frames > 0).then(|| self.movie_credits());
-        let results_difficulty = credits.as_ref().map(|credits| credits.difficulty.clone());
-        let presentation = credits
-            .map(|credits| {
-                renderer.movie_presentation(settings.presentation.clone(), credits, avatar, plan)
-            })
-            .transpose()?;
+        let presentation = if plan.opening_frames > 0 || plan.results_frames > 0 {
+            Some(renderer.movie_presentation(
+                settings.presentation.clone(),
+                self.movie_credits(),
+                avatar,
+                plan,
+            )?)
+        } else {
+            None
+        };
         let audio = if settings.audio {
             Some(renderer.movie_audio(&settings)?)
         } else {
@@ -141,7 +143,7 @@ impl Workbench {
                         &wav,
                         plan,
                         &stop,
-                        results_difficulty.as_deref(),
+                        Some(settings.presentation.results.music_track),
                     )?;
                 }
                 anyhow::ensure!(!stop.load(Ordering::Relaxed), "Video export canceled");

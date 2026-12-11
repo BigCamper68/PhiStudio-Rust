@@ -2,7 +2,7 @@
 use crate::Preview;
 use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
-use phistudio_core::video::{VideoPlan, VideoSettings};
+use phistudio_core::video::{ResultsMusic, VideoPlan, VideoSettings};
 use sasa::AudioClip;
 use std::{
     io::{BufWriter, Write},
@@ -137,12 +137,12 @@ impl MovieAudio {
         path: &Path,
         plan: VideoPlan,
         cancel: &AtomicBool,
-        results_difficulty: Option<&str>,
+        music_track: Option<ResultsMusic>,
     ) -> Result<()> {
         ensure!(!cancel.load(Ordering::Relaxed), "Video export canceled");
-        let results_music = results_difficulty
+        let results_music = music_track
             .filter(|_| plan.results_frames > 0)
-            .map(|difficulty| AudioClip::new(results_track(difficulty).to_vec()))
+            .map(|track| AudioClip::new(results_track(track).to_vec()))
             .transpose()
             .context("Could not load result music")?;
         let bytes = plan
@@ -219,14 +219,12 @@ impl MovieAudio {
     }
 }
 
-fn results_track(difficulty: &str) -> &'static [u8] {
-    let code = difficulty.split_whitespace().next().unwrap_or_default();
-    match code.to_ascii_uppercase().as_str() {
-        "HD" => include_bytes!("../../../assets/video/audio/LevelOver1.wav"),
-        "IN" => include_bytes!("../../../assets/video/audio/LevelOver2.wav"),
-        "AT" => include_bytes!("../../../assets/video/audio/LevelOver3.wav"),
-        // EZ is also the default for charts with missing or custom difficulty names.
-        _ => include_bytes!("../../../assets/video/audio/LevelOver0.wav"),
+fn results_track(track: ResultsMusic) -> &'static [u8] {
+    match track {
+        ResultsMusic::Ez => include_bytes!("../../../assets/video/audio/LevelOver0.wav"),
+        ResultsMusic::Hd => include_bytes!("../../../assets/video/audio/LevelOver1.wav"),
+        ResultsMusic::In => include_bytes!("../../../assets/video/audio/LevelOver2.wav"),
+        ResultsMusic::At => include_bytes!("../../../assets/video/audio/LevelOver3.wav"),
     }
 }
 
@@ -266,7 +264,7 @@ mod tests {
         };
         let cancel = AtomicBool::new(false);
         make_mix(0.5)
-            .write_wav_with_results(&output, plan, &cancel, Some("AT"))
+            .write_wav_with_results(&output, plan, &cancel, Some(ResultsMusic::At))
             .unwrap();
         let pcm = std::fs::read(output).unwrap();
         let sample = |index: u64| {
@@ -295,22 +293,19 @@ mod tests {
     }
 
     #[test]
-    fn results_tracks_follow_difficulty_and_default_to_ez() {
+    fn results_music_matches_the_four_bundled_tracks_in_order() {
         let tracks: [&[u8]; 4] = [
             include_bytes!("../../../assets/video/audio/LevelOver0.wav"),
             include_bytes!("../../../assets/video/audio/LevelOver1.wav"),
             include_bytes!("../../../assets/video/audio/LevelOver2.wav"),
             include_bytes!("../../../assets/video/audio/LevelOver3.wav"),
         ];
-        for (difficulty, index) in [
-            ("EZ", 0),
-            ("  hd ", 1),
-            ("IN Lv.15", 2),
-            ("AT", 3),
-            ("", 0),
-            ("Expert", 0),
-        ] {
-            assert!(results_track(difficulty) == tracks[index], "{difficulty:?}");
+        assert_eq!(
+            ResultsMusic::ALL.map(ResultsMusic::label),
+            ["EZ", "HD", "IN", "AT"]
+        );
+        for (track, bytes) in ResultsMusic::ALL.into_iter().zip(tracks) {
+            assert!(results_track(track) == bytes, "{track:?}");
         }
     }
 

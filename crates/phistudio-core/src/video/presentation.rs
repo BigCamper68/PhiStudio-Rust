@@ -34,6 +34,7 @@ pub struct ResultsSettings {
     pub seconds: f64,
     pub player_name: String,
     pub avatar: Option<String>,
+    pub music_track: ResultsMusic,
     pub rks: f64,
     pub show_challenge: bool,
     pub challenge_number: u16,
@@ -51,6 +52,7 @@ impl Default for ResultsSettings {
             seconds: 8.,
             player_name: String::new(),
             avatar: None,
+            music_track: ResultsMusic::default(),
             rks: 0.,
             show_challenge: false,
             challenge_number: 0,
@@ -59,6 +61,29 @@ impl Default for ResultsSettings {
             show_collection: false,
             collection_subject: String::new(),
             collection_content: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum ResultsMusic {
+    #[default]
+    Ez,
+    Hd,
+    In,
+    At,
+}
+
+impl ResultsMusic {
+    pub const ALL: [Self; 4] = [Self::Ez, Self::Hd, Self::In, Self::At];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ez => "EZ",
+            Self::Hd => "HD",
+            Self::In => "IN",
+            Self::At => "AT",
         }
     }
 }
@@ -73,17 +98,28 @@ pub enum ChallengeColor {
     Rainbow,
 }
 
-pub const OPENING_SECONDS: std::ops::RangeInclusive<f64> = 0.25..=60.;
-pub const RESULTS_SECONDS: std::ops::RangeInclusive<f64> = 0.25..=120.;
+pub const OPENING_MIN_SECONDS: f64 = 1.;
+pub const RESULTS_MIN_SECONDS: f64 = 5.;
 
 impl PresentationSettings {
     pub(crate) fn normalize(&mut self) {
-        if !OPENING_SECONDS.contains(&self.opening.seconds) {
-            self.opening.seconds = OpeningSettings::default().seconds;
-        }
-        if !RESULTS_SECONDS.contains(&self.results.seconds) {
-            self.results.seconds = ResultsSettings::default().seconds;
-        }
+        let duration = |seconds: f64, minimum: f64, default| {
+            if seconds.is_finite() {
+                seconds.max(minimum)
+            } else {
+                default
+            }
+        };
+        self.opening.seconds = duration(
+            self.opening.seconds,
+            OPENING_MIN_SECONDS,
+            OpeningSettings::default().seconds,
+        );
+        self.results.seconds = duration(
+            self.results.seconds,
+            RESULTS_MIN_SECONDS,
+            ResultsSettings::default().seconds,
+        );
         self.results.rks = if self.results.rks.is_finite() {
             self.results.rks.clamp(0., 100.)
         } else {

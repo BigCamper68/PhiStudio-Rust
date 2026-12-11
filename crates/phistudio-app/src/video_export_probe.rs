@@ -2,6 +2,9 @@
 use crate::{gui::Gui, workbench::Workbench};
 use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
+use phistudio_core::video::{
+    ChallengeColor, OPENING_MIN_SECONDS, RESULTS_MIN_SECONDS, ResultsMusic,
+};
 use phistudio_core::{Beat, ChartDocument, ComboLabel, Command, Note};
 use std::{
     path::PathBuf,
@@ -243,7 +246,7 @@ pub async fn run() -> Result<()> {
             .unwrap()
             .save(&root.join("range-muted.mp4"))?;
     }
-    // Use the same chart range between both scenes, with the bundled avatar and IN music.
+    // Choose AT music for a chart labeled IN to exercise the explicit selection.
     let native_transitions =
         scenes_only && std::env::var_os("PHISTUDIO_VIDEO_PROBE_NATIVE_TRANSITIONS").is_some();
     if native_transitions {
@@ -254,14 +257,19 @@ pub async fn run() -> Result<()> {
     app.video.settings.hitsounds = 0.;
     let presentation = &mut app.video.settings.presentation;
     presentation.opening.enabled = true;
-    presentation.opening.seconds = if native_transitions { 6. } else { 0.6 };
+    presentation.opening.seconds = if native_transitions {
+        6.
+    } else {
+        OPENING_MIN_SECONDS
+    };
     presentation.results.enabled = true;
-    presentation.results.seconds = if native_transitions { 4. } else { 1. };
+    presentation.results.seconds = RESULTS_MIN_SECONDS;
+    presentation.results.music_track = ResultsMusic::At;
     presentation.results.player_name = "Probe Player".into();
     presentation.results.rks = 12.34;
     presentation.results.show_challenge = true;
     presentation.results.challenge_number = 48;
-    presentation.results.challenge_color = phistudio_core::video::ChallengeColor::Rainbow;
+    presentation.results.challenge_color = ChallengeColor::Rainbow;
     presentation.results.score_caption = "Full accuracy".into();
     presentation.results.show_collection = true;
     presentation.results.collection_subject = "Workshop".into();

@@ -20,7 +20,7 @@ env=dict(os.environ,PHISTUDIO_TEST_MOVIE_FRAMES=str(frames))
 with (out/'probe.log').open('w') as log:
     subprocess.run([ROOT/'target/debug/examples/video-export-probe',out],cwd=ROOT,env=env,stdout=log,stderr=log,check=True,timeout=180)
 report=json.loads((out/'result.json').read_text())
-for name,count,audio in [('whole-song',113,True),('range-muted',30,False),('presentation',78,True)]:
+for name,count,audio in [('whole-song',113,True),('range-muted',30,False),('presentation',210,True)]:
     source=out/(name+'.mp4')
     meta=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',source],text=True))
     (out/(name+'-streams.json')).write_text(json.dumps(meta,indent=2)+'\n')
@@ -34,6 +34,7 @@ for name,count,audio in [('whole-song',113,True),('range-muted',30,False),('pres
     sections = [('0.000000' if name == 'whole-song' else '1.250000', 0, count)]
     if name == 'presentation':
         opening, chart, results = report['presentation_frames']
+        assert (opening, chart, results) == (30, 30, 150)
         assert opening + chart + results == count
         sections = [('opening', 0, opening), ('1.250000', opening, chart),
                     ('results', opening + chart, results)]
@@ -72,7 +73,7 @@ boundary = (opening + chart) * 48000 * 2 // 30
 # AAC windows can straddle the section boundary. The WAV unit test checks the exact sample.
 assert max(map(abs, results_pcm[:boundary - 8192])) < 16
 reference_pcm = subprocess.check_output(['ffmpeg','-nostdin','-v','error',
-    '-i',ROOT/'assets/video/audio/LevelOver2.wav','-t','1','-ar','48000',
+    '-i',ROOT/'assets/video/audio/LevelOver3.wav','-t','1','-ar','48000',
     '-f','s16le','-acodec','pcm_s16le','pipe:1'])
 reference_pcm = array.array('h', reference_pcm)
 actual_pcm = results_pcm[boundary:boundary + len(reference_pcm)]
@@ -80,6 +81,6 @@ assert len(actual_pcm) == len(reference_pcm)
 energy = math.sqrt(sum(x * x for x in actual_pcm) * sum(y * y for y in reference_pcm))
 similarity = sum(x * y for x, y in zip(actual_pcm, reference_pcm)) / energy if energy else 0
 assert similarity > 0.95, similarity
-report['results_in_audio_similarity'] = similarity
+report['results_at_audio_similarity'] = similarity
 (out/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report,indent=2))

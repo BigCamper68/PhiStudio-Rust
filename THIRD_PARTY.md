@@ -141,7 +141,7 @@ includes the [full Apache-2.0 text](licenses/Miniquad-LICENSE-APACHE.txt).
 
 MP4 results use the four supplied `LevelOver` WAV files. The
 [audio manifest](assets/video/audio/SOURCE.json) records their original filenames,
-difficulty mapping and SHA-256 hashes. The files retain their original ownership.
+track labels and SHA-256 hashes. The files retain their original ownership.
 
 ## Noise Fields
 

@@ -3,7 +3,8 @@ use super::*;
 use crate::media::{MediaFile, MediaKind};
 use egui::RichText;
 use phistudio_core::video::{
-    ChallengeColor, OPENING_SECONDS, OpeningSettings, RESULTS_SECONDS, ResultsSettings,
+    ChallengeColor, OPENING_MIN_SECONDS, OpeningSettings, RESULTS_MIN_SECONDS, ResultsMusic,
+    ResultsSettings,
 };
 use std::path::Path;
 
@@ -15,7 +16,7 @@ pub(super) fn opening(ui: &mut egui::Ui, opening: &mut OpeningSettings) {
             &mut opening.enabled,
         );
         if opening.enabled {
-            duration(ui, &mut opening.seconds, OPENING_SECONDS);
+            duration(ui, &mut opening.seconds, OPENING_MIN_SECONDS);
             text(
                 ui,
                 "Difficulty name",
@@ -44,7 +45,18 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
         if !results.enabled {
             return false;
         }
-        duration(ui, &mut results.seconds, RESULTS_SECONDS);
+        duration(ui, &mut results.seconds, RESULTS_MIN_SECONDS);
+        let label = ui.label(tr("Result music"));
+        egui::ComboBox::from_id_source("mp4-results-music")
+            .width(ui.available_width())
+            .selected_text(results.music_track.label())
+            .touch_show_ui(ui, |ui| {
+                for track in ResultsMusic::ALL {
+                    ui.selectable_value(&mut results.music_track, track, track.label());
+                }
+            })
+            .response
+            .labelled_by(label.id);
         text(ui, "Player name", &mut results.player_name, "", 64);
         let pick_avatar = avatar(ui, &mut results.avatar);
         number(
@@ -118,12 +130,12 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
     })
 }
 
-fn duration(ui: &mut egui::Ui, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
+fn duration(ui: &mut egui::Ui, value: &mut f64, minimum: f64) {
     number(
         ui,
         "Display duration (seconds)",
         crate::numeric::Value::new(value)
-            .clamp_range(range)
+            .clamp_range(minimum..=f64::INFINITY)
             .speed(0.1)
             .max_decimals(2),
     );
