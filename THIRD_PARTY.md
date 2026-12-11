@@ -143,6 +143,17 @@ MP4 results use the four supplied `LevelOver` WAV files. The
 [audio manifest](assets/video/audio/SOURCE.json) records their original filenames,
 track labels and SHA-256 hashes. The files retain their original ownership.
 
+## Phigros gameplay HUD
+
+The optional Phigros HUD in Preview and MP4 export uses the `Level` scene's
+gameplay layout and original pause and progress sprites from **Phigros 4.1.0**,
+Android build 161, by **PigeonGames**. PhiStudio uses them with permission, as
+confirmed by the project maintainer. The Rust renderer shares the Source Han
+Sans & Saira Hybrid Regular face listed above. The
+[HUD manifest](assets/video/hud/SOURCE.json) records the source scene, runtime
+layout methods and hashes. The original HUD design and sprites retain their
+ownership and are separate from PhiStudio's GPL license.
+
 ## Noise Fields
 
 Noise Fields in `crates/phistudio-prpr/src/noise_fields` use shaders, material

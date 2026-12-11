@@ -1,9 +1,9 @@
 //! Offline compositing of chart data on the imported scene geometry.
 mod stage;
 
+use crate::scene_font::{HOT_FONT_ID, REGULAR_FONT_ID, scene_face};
 use crate::{CoverImage, Preview};
 use anyhow::Result;
-use glyph_brush::ab_glyph::Font;
 use macroquad::prelude::*;
 use phistudio_core::video::{ChallengeColor, PresentationSettings, VideoFrame, VideoPlan};
 use prpr::{
@@ -14,7 +14,6 @@ use stage::{Pose, Stage, Style};
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
-    sync::OnceLock,
 };
 
 const INK: Color = Color::new(0.033, 0.041, 0.064, 1.);
@@ -63,39 +62,10 @@ const COLLECTION_FILE: &[u8] =
     include_bytes!("../../../../assets/video/results/collection-file.png");
 const RETRY: &[u8] = include_bytes!("../../../../assets/video/results/retry.png");
 const CONTINUE: &[u8] = include_bytes!("../../../../assets/video/results/continue.png");
-const REGULAR_FONT: &[u8] = include_bytes!("../../../../assets/video/fonts/scene-regular.ttf");
-const HOT_FONT: &[u8] = include_bytes!("../../../../assets/video/fonts/scene-hot.ttf");
-const HOT_FONT_ID: u8 = 40;
-const REGULAR_FONT_ID: u8 = 50;
-
-struct SceneFace {
-    font: FontArc,
-    em_to_height: f32,
-}
-
-fn scene_face(id: u8) -> Result<&'static SceneFace> {
-    static REGULAR: OnceLock<Result<SceneFace, String>> = OnceLock::new();
-    static HOT: OnceLock<Result<SceneFace, String>> = OnceLock::new();
-    let (cache, bytes) = if id == HOT_FONT_ID {
-        (&HOT, HOT_FONT)
-    } else {
-        (&REGULAR, REGULAR_FONT)
-    };
-    cache
-        .get_or_init(|| {
-            let font = FontArc::try_from_slice(bytes).map_err(|error| error.to_string())?;
-            let em = font.units_per_em().ok_or("Missing font units per em")?;
-            let em_to_height = font.height_unscaled() / em;
-            Ok(SceneFace { font, em_to_height })
-        })
-        .as_ref()
-        .map_err(|error| anyhow::anyhow!("Could not load a Scene PH font: {error}"))
-}
-
 fn text_scale(style: Style, scale: f32) -> f32 {
-    // Unity sizes the em in canvas pixels. The glyph brush sizes the font height.
-    let face = scene_face(style.font_id).expect("scene font was loaded");
-    scale * face.em_to_height / 0.08
+    scene_face(style.font_id)
+        .expect("scene font was loaded")
+        .text_scale(scale)
 }
 
 fn challenge_sprite(color: ChallengeColor) -> &'static [u8] {
@@ -185,10 +155,7 @@ impl Preview {
         let fallback = FontArc::try_from_slice(crate::TEXT_FONT_BYTES).ok();
         let load_font = |id| {
             let face = scene_face(id)?;
-            Ok::<_, anyhow::Error>(RefCell::new(TextPainter::new(
-                face.font.clone(),
-                fallback.clone(),
-            )))
+            Ok::<_, anyhow::Error>(RefCell::new(face.painter(fallback.clone())))
         };
         let hot_font = opening
             .as_ref()

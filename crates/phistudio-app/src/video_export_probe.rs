@@ -5,7 +5,7 @@ use macroquad::prelude::*;
 use phistudio_core::video::{
     ChallengeColor, OPENING_MIN_SECONDS, RESULTS_MIN_SECONDS, ResultsMusic,
 };
-use phistudio_core::{Beat, ChartDocument, ComboLabel, Command, HudFont, Note};
+use phistudio_core::{Beat, ChartDocument, ComboLabel, Command, HudStyle, Note};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -144,7 +144,7 @@ pub async fn run() -> Result<()> {
         fps: 30,
         tail: 0.1,
         bitrate_mbps: 4,
-        hud_font: HudFont::Phira,
+        hud_style: HudStyle::Phigros,
         ..Default::default()
     };
     let ui_only = std::env::var_os("PHISTUDIO_VIDEO_PROBE_UI_ONLY").is_some();

@@ -3,16 +3,16 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     workbench::Workbench,
 };
-use phistudio_core::{ComboLabel, HudFont, PreviewAspect};
+use phistudio_core::{ComboLabel, HudStyle, PreviewAspect};
 
-pub(crate) fn hud_font_picker(ui: &mut egui::Ui, font: &mut HudFont) {
+pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label(tr("HUD font"));
-        egui::ComboBox::from_id_source("hud-font")
-            .selected_text(tr(font.label()))
+        let label = ui.label(tr("HUD style"));
+        egui::ComboBox::from_id_source("hud-style")
+            .selected_text(tr(style.label()))
             .touch_show_ui(ui, |ui| {
-                for choice in HudFont::ALL {
-                    ui.selectable_value(font, choice, tr(choice.label()));
+                for choice in HudStyle::ALL {
+                    ui.selectable_value(style, choice, tr(choice.label()));
                 }
             })
             .response
@@ -155,7 +155,7 @@ impl Category {
                         "Mark active line ID",
                         "Highlight current line preview",
                         "Show HUD",
-                        "HUD font",
+                        "HUD style",
                         "Combo label",
                         "Enable chart shaders",
                         "Lightweight Noise Fields",
@@ -547,16 +547,19 @@ impl Workbench {
             crate::i18n::tr("Highlight current line preview"),
         );
         ui.checkbox(&mut self.options.preview_hud, crate::i18n::tr("Show HUD"));
-        hud_font_picker(ui, &mut self.options.preview_hud_font);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Combo label"));
-            egui::ComboBox::from_id_source("combo-label")
-                .selected_text(self.options.combo_label.text())
-                .touch_show_ui(ui, |ui| {
-                    for label in ComboLabel::ALL {
-                        ui.selectable_value(&mut self.options.combo_label, label, label.text());
-                    }
-                });
+        hud_style_picker(ui, &mut self.options.preview_hud_style);
+        let phira = self.options.preview_hud_style == HudStyle::Phira;
+        ui.add_enabled_ui(phira, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Combo label"));
+                egui::ComboBox::from_id_source("combo-label")
+                    .selected_text(self.options.combo_label.text())
+                    .touch_show_ui(ui, |ui| {
+                        for label in ComboLabel::ALL {
+                            ui.selectable_value(&mut self.options.combo_label, label, label.text());
+                        }
+                    });
+            });
         });
         ui.checkbox(
             &mut self.options.preview_shaders,
@@ -572,9 +575,9 @@ impl Workbench {
             &mut self.options.preview_double_hint,
             crate::i18n::tr("Simultaneous note highlight"),
         );
-        ui.checkbox(
-            &mut self.options.preview_accuracy,
-            crate::i18n::tr("Show accuracy"),
+        ui.add_enabled(
+            phira,
+            egui::Checkbox::new(&mut self.options.preview_accuracy, tr("Show accuracy")),
         );
         let mut override_dim = self.options.preview_dim.is_some();
         if ui

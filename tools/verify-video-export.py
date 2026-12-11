@@ -5,7 +5,7 @@ Requires ffmpeg/ffprobe in PATH. Compares the MP4 against actual prpr frame PNGs
 import argparse,hashlib,json,os,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-for directory in ('results', 'fonts', 'audio'):
+for directory in ('results', 'fonts', 'audio', 'hud'):
     asset_root = ROOT / 'assets/video' / directory
     manifest = json.loads((asset_root / 'SOURCE.json').read_text())
     for name, record in manifest['files'].items():

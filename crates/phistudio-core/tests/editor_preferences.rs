@@ -119,23 +119,28 @@ fn notes_seek_limit_defaults_off_for_legacy_preferences_and_survives_saving() {
 }
 
 #[test]
-fn preview_and_export_hud_fonts_persist_independently() {
+fn preview_and_export_hud_styles_persist_independently() {
     let root = tempfile::tempdir().unwrap();
-    let mut preferences: EditorPreferences =
-        serde_json::from_str(r#"{"options":{"preview_hud":true},"video":{"hud":true}}"#).unwrap();
-    assert_eq!(preferences.options.preview_hud_font, HudFont::Phigros);
-    assert_eq!(preferences.video.hud_font, HudFont::Phigros);
-
-    for (preview, video) in [
-        (HudFont::Phira, HudFont::Phigros),
-        (HudFont::Phigros, HudFont::Phira),
+    for json in [
+        r#"{"options":{"preview_hud":true},"video":{"hud":true}}"#,
+        r#"{"options":{"preview_hud_font":"phigros"},"video":{"hud_font":"phigros"}}"#,
     ] {
-        preferences.options.preview_hud_font = preview;
-        preferences.video.hud_font = video;
+        let legacy: EditorPreferences = serde_json::from_str(json).unwrap();
+        assert_eq!(legacy.options.preview_hud_style, HudStyle::Phira);
+        assert_eq!(legacy.video.hud_style, HudStyle::Phira);
+    }
+
+    let mut preferences = EditorPreferences::default();
+    for (preview, video) in [
+        (HudStyle::Phira, HudStyle::Phigros),
+        (HudStyle::Phigros, HudStyle::Phira),
+    ] {
+        preferences.options.preview_hud_style = preview;
+        preferences.video.hud_style = video;
         save_editor_preferences(root.path(), &preferences).unwrap();
         let loaded = load_editor_preferences(root.path()).unwrap();
-        assert_eq!(loaded.options.preview_hud_font, preview);
-        assert_eq!(loaded.video.hud_font, video);
+        assert_eq!(loaded.options.preview_hud_style, preview);
+        assert_eq!(loaded.video.hud_style, video);
     }
 }
 

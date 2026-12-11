@@ -61,6 +61,7 @@ impl Preview {
             movie_disposed: false,
             movie_hud: None,
             hud_pose: Default::default(),
+            phigros_hud: None,
             audition_music: None,
             speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
             extension_effects: Default::default(),

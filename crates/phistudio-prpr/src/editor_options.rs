@@ -1,7 +1,7 @@
 //! Editor controls configure the original Phira resources and animations.
 use crate::Preview;
 use anyhow::Result;
-use phistudio_core::{EditorOptions, NoteKind};
+use phistudio_core::{EditorOptions, HudStyle, NoteKind};
 use prpr::core::{NOTE_WIDTH_RATIO_BASE, ParticleEmitter};
 impl Preview {
     pub fn set_editor_options(
@@ -40,6 +40,13 @@ impl Preview {
         }
         let rebuild = !self.sound_schedule.ready
             || self.editor_options.hitsound_delays_ms() != options.hitsound_delays_ms();
+        match options.preview_hud_style {
+            HudStyle::Phigros if self.phigros_hud.is_none() => {
+                self.phigros_hud = Some(crate::phigros_hud::PhigrosHud::new()?);
+            }
+            HudStyle::Phira => self.phigros_hud = None,
+            HudStyle::Phigros => {}
+        }
         self.editor_options = options;
         self.configure_effects();
         if rebuild {

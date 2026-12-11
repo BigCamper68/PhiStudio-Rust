@@ -1,0 +1,27 @@
+{
+  "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",
+  "author": "PigeonGames",
+  "layout_source_sha256": "01f256d33ae34264d5ea2d018f7dc7c652fc1900f1a1fd86740bc4d1148b5dc1",
+  "layout_behavior": [
+    "LevelUICont.Update",
+    "ProgressControl.Update",
+    "ScoreControl.Update"
+  ],
+  "files": {
+    "layout.json": {
+      "source_file": "data/Level.json",
+      "sha256": "07fe6f01838c3f05d1651ed3c457fc8f6a9af01625079160a239d2120b37360b",
+      "bytes": 1967
+    },
+    "pause.png": {
+      "source_file": "assets/Sprite/Pause--sharedassets12.assets--67.png",
+      "sha256": "d90cf3272c3034589eed2cebb7e626a37dbf1463df418f7f2c0b1d395f25439b",
+      "bytes": 160
+    },
+    "progress.png": {
+      "source_file": "assets/Sprite/Prograss bar打歌界面与暂停 素材_0--sharedassets12.assets--64.png",
+      "sha256": "5a9da99a9b216f3030c51b6771bc98f8c1b9757fe405afb47501b4fdcbfc977d",
+      "bytes": 207
+    }
+  }
+}

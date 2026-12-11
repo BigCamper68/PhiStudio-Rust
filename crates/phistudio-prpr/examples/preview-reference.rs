@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use glyph_brush::ab_glyph::FontArc;
 use macroquad::prelude::*;
-use phistudio_core::{ComboLabel, EditorOptions, HudFont, ProjectOptions, load_chart};
+use phistudio_core::{ComboLabel, EditorOptions, HudStyle, ProjectOptions, load_chart};
 use phistudio_prpr::Preview;
 use prpr::{
     config::{Config, Mods},
@@ -275,17 +275,35 @@ async fn verify() -> Result<()> {
                 );
                 labels.push(frame);
             }
-            let original_font_frame = preview.snapshot().bytes;
-            for font in [HudFont::Phira, HudFont::Phigros] {
-                settings.preview_hud_font = font;
-                preview.set_editor_options(&settings, 0)?;
-                preview.render(3.7, (0, 0, 1280, 720));
-                let same = preview.snapshot().bytes == original_font_frame;
-                ensure!(
-                    same == (font == HudFont::Phigros),
-                    "HUD font did not switch to {font:?}"
-                );
-            }
+            let phira_frame = preview.snapshot().bytes;
+            let phira_pause = preview.hud_pause_bounds();
+            settings.preview_hud_style = HudStyle::Phigros;
+            preview.set_editor_options(&settings, 0)?;
+            preview.render(3.7, (0, 0, 1280, 720));
+            let phigros_frame = preview.snapshot().bytes;
+            ensure!(phigros_frame != phira_frame, "Phigros HUD was not rendered");
+            ensure!(
+                phira_pause != preview.hud_pause_bounds(),
+                "Phigros pause control did not move to the new sprite"
+            );
+            settings.combo_label = ComboLabel::Autoplay;
+            settings.preview_accuracy = true;
+            preview.set_editor_options(&settings, 0)?;
+            preview.render(3.7, (0, 0, 1280, 720));
+            ensure!(
+                phigros_frame == preview.snapshot().bytes,
+                "Phira's score and combo preferences reached the Phigros layout"
+            );
+            settings.preview_hud_style = HudStyle::Phira;
+            settings.combo_label = ComboLabel::Record;
+            settings.preview_accuracy = false;
+            preview.set_editor_options(&settings, 0)?;
+            preview.render(3.7, (0, 0, 1280, 720));
+            ensure!(
+                preview.hud_pause_bounds() == phira_pause
+                    && preview.snapshot().bytes == phira_frame,
+                "Switching back did not restore the original Phira HUD"
+            );
         }
         // Editor options configure the native renderer; attachUI must never move
         // the invisible editor-return target.

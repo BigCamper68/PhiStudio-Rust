@@ -45,11 +45,13 @@ pub use extension_effects::{PreviewFilter, PreviewFilterFailure, PreviewFilterKe
 pub use picking::LineState;
 pub use skin::inspect_skin;
 mod hud;
+mod phigros_hud;
 mod picking;
 mod playtest;
 pub use playtest::PlaytestReport;
 mod resolution;
 mod resources;
+mod scene_font;
 mod skin;
 mod transport;
 pub use curve::{ControlCurve, EventCurve, LegacyEasing, slice_event};
@@ -87,6 +89,7 @@ pub struct Preview {
     movie_disposed: bool,
     movie_hud: Option<video::hud_motion::HudMotion>,
     hud_pose: video::hud_motion::HudPose,
+    phigros_hud: Option<phigros_hud::PhigrosHud>,
     audition_music: Option<usize>,
     note_audition: Option<note_audition::NoteAudition>,
     speed_curve_horizon: f64,

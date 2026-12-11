@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Project the supplied Scene PH extraction onto the MP4 renderer's inputs."""
+"""Project the supplied Scene PH extraction onto the HUD and MP4 renderer inputs."""
 import argparse
 import hashlib
 import json
+import shutil
 import zlib
 from pathlib import Path
 
@@ -103,12 +104,75 @@ for key, filename, scene_file, clips in (
         "records": records, "styles": styles, "animations": animations,
     }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
-# The gameplay renderer already owns the HUD layout. Only its animator curves are needed.
-read(args.scene_data / "Level.json")
+level = {row["id"]: row for row in read(args.scene_data / "Level.json") if row["file"] == "level12"}
 hud = extract_animations("Level.json", "level12", ((3, "LevelStart"), (3, "LevelOver")))
 (target / "hud.json").write_text(json.dumps({
     "animations": hud,
 }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+def xy(vector):
+    return [vector["x"], vector["y"]]
+
+
+def hud_slot(transform, graphic, edge_offset=None):
+    rect = level[transform]["data"]
+    style = level[graphic]["ui_fields"]
+    position = xy(rect["m_AnchoredPosition"])
+    if edge_offset is not None:
+        position[0] = edge_offset
+    result = {
+        "position": position,
+        "size": xy(rect["m_SizeDelta"]),
+        "pivot": xy(rect["m_Pivot"]),
+        "color": style["color"],
+    }
+    if "font_size" in style:
+        assert style["font"]["m_PathID"] == 50
+        result.update(font_size=style["font_size"], alignment=style["alignment"])
+        if style["best_fit"]:
+            result["min_size"] = style["min_size"]
+    return result
+
+
+hud_target = target.parent / "hud"
+hud_target.mkdir(exist_ok=True)
+# LevelUICont.Update positions the four corner objects relative to the edge of
+# the central 16:9 playfield. ProgressControl.Update translates the right pivot.
+# The world canvas uses scale .01 and the gameplay camera's orthographic size is 5.
+layout = {
+    "canvas_height": 1000.0,
+    "max_aspect": 16 / 9,
+    "pause": hud_slot(152, 217, 50.58879852294922),
+    "score": hud_slot(121, 164, -237.3887939453125),
+    "combo": hud_slot(127, 173),
+    "combo_text": hud_slot(140, 192),
+    "progress": hud_slot(137, 187),
+    # SongsName's rect starts at the lower-left of the identical SongNameCanvas.
+    "name": hud_slot(148, 181, 40.0),
+    "level": hud_slot(128, 175, -40.0),
+}
+(hud_target / "layout.json").write_text(json.dumps(layout, indent=2) + "\n", encoding="utf-8")
+hud_files = {"layout.json": "data/Level.json"}
+for name, original in (
+    ("pause.png", "Pause--sharedassets12.assets--67.png"),
+    ("progress.png", "Prograss bar打歌界面与暂停 素材_0--sharedassets12.assets--64.png"),
+):
+    shutil.copyfile(args.animation_clips.parent / "Sprite" / original, hud_target / name)
+    hud_files[name] = f"assets/Sprite/{original}"
+(hud_target / "SOURCE.json").write_text(json.dumps({
+    "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",
+    "author": "PigeonGames",
+    "layout_source_sha256": sources["Level.json"],
+    "layout_behavior": ["LevelUICont.Update", "ProgressControl.Update", "ScoreControl.Update"],
+    "files": {
+        name: {
+            "source_file": original,
+            "sha256": hashlib.sha256((hud_target / name).read_bytes()).hexdigest(),
+            "bytes": (hud_target / name).stat().st_size,
+        }
+        for name, original in hud_files.items()
+    },
+}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 (target / "SOURCE.json").write_text(json.dumps({
     "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",

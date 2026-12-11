@@ -87,15 +87,15 @@ impl ComboLabel {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum HudFont {
-    Phira,
+pub enum HudStyle {
+    Phigros,
     #[default]
     #[serde(other)]
-    Phigros,
+    Phira,
 }
 
-impl HudFont {
-    pub const ALL: [Self; 2] = [Self::Phigros, Self::Phira];
+impl HudStyle {
+    pub const ALL: [Self; 2] = [Self::Phira, Self::Phigros];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -135,7 +135,7 @@ pub struct EditorOptions {
     pub mark_active_line_id: bool,
     pub highlight_current_line: bool,
     pub preview_hud: bool,
-    pub preview_hud_font: HudFont,
+    pub preview_hud_style: HudStyle,
     pub combo_label: ComboLabel,
     pub preview_particles: bool,
     pub preview_accuracy: bool,
@@ -222,7 +222,7 @@ impl Default for EditorOptions {
             mark_active_line_id: true,
             highlight_current_line: true,
             preview_hud: true,
-            preview_hud_font: HudFont::default(),
+            preview_hud_style: HudStyle::default(),
             combo_label: ComboLabel::default(),
             preview_particles: true,
             preview_accuracy: false,
@@ -548,7 +548,7 @@ impl EditorPreferences {
         self.video.presentation.normalize();
         if self.video.plan(60.).is_err() {
             self.video = crate::video::VideoSettings {
-                hud_font: self.video.hud_font,
+                hud_style: self.video.hud_style,
                 presentation: self.video.presentation,
                 ..Default::default()
             };
