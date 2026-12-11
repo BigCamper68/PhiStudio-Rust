@@ -35,7 +35,9 @@ licenses remain applicable. This document does not relicense third-party work.
   at commit `b13d44db16c43a46d16adc0614cc393c406fc4ab`. The
   [MIT notice](licenses/Scene-PH-Rust-MIT.txt) and
   [upstream scope notice](crates/scene-ph-rust/THIRD_PARTY_NOTICES.md) are retained.
-  PhiStudio provides its own export layouts, clip and asset manifest.
+  The MP4 export uses scene layouts and animation curves from the supplied
+  Scene PH extraction. The input hashes are in
+  [assets/video/scenes/SOURCE.json](assets/video/scenes/SOURCE.json).
 
 ## UI, graphics and audio dependencies
 
@@ -117,11 +119,11 @@ remain subject to their respective owners' terms.
 ## MP4 scene data and sprites
 
 The MP4 renderer uses the supplied `SongSelector-StartInfos` and `LevelOver`
-scene data and their animation curves from **Phigros 4.1.0**, Android build 161,
-by **PigeonGames**. [The scene manifest](assets/video/scenes/SOURCE.json) pins
-the source files used by `tools/import-video-scenes.py`. The script retains
+scene data and the `Level` HUD transition clips from **Phigros 4.1.0**, Android
+build 161, by **PigeonGames**. The script `tools/import-video-scenes.py` retains
 the scene hierarchy, rectangle transforms, polygons, rendering styles, and
-animation clips relevant to the export renderer.
+animation clips used by the export renderer. The original source hashes are in
+[assets/video/scenes/SOURCE.json](assets/video/scenes/SOURCE.json).
 
 The Introduction avatar, perfect-rank sprite, five Challenge Mode plates,
 collection-file icon, retry icon and continue icon come from the supplied
@@ -130,6 +132,13 @@ records the original paths and SHA-256 hashes of the unchanged PNG files.
 
 These scene data and sprites retain their original ownership.
 PhiStudio's GPL license does not relicense these resources.
+
+The MP4 opening and results scenes use the **Source Han Sans & Saira Hybrid**
+Regular and Hot font files from the same extraction. The embedded font name
+tables attribute copyright © 2014 Adobe Systems Incorporated and declare
+Apache-2.0. The original filenames and hashes are in
+[assets/video/fonts/SOURCE.json](assets/video/fonts/SOURCE.json). The repository
+includes the [full Apache-2.0 text](licenses/Miniquad-LICENSE-APACHE.txt).
 
 ## Noise Fields
 

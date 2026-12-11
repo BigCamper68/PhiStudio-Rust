@@ -137,9 +137,4 @@ fn presentation_manifest_resolves_local_assets() {
         manifest::candidates(Path::new("assets"), avatar)[0],
         Path::new("assets/Texture2D/default-avatar.png")
     );
-    let music = manifest::resolve(&m, "PhiStudio/Video/DefaultMusic").unwrap();
-    assert_eq!(
-        manifest::candidates(Path::new("assets"), music)[0],
-        Path::new("assets/AudioClip/default-result.wav")
-    );
 }

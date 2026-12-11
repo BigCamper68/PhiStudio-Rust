@@ -5,12 +5,13 @@ Requires ffmpeg/ffprobe in PATH. Compares the MP4 against actual prpr frame PNGs
 import argparse,hashlib,json,os,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-asset_root = ROOT / 'assets/video/results'
-manifest = json.loads((asset_root / 'SOURCE.json').read_text())
-for name, record in manifest['files'].items():
-    data = (asset_root / name).read_bytes()
-    assert len(data) == record['bytes'], name
-    assert hashlib.sha256(data).hexdigest() == record['sha256'], name
+for directory in ('results', 'fonts'):
+    asset_root = ROOT / 'assets/video' / directory
+    manifest = json.loads((asset_root / 'SOURCE.json').read_text())
+    for name, record in manifest['files'].items():
+        data = (asset_root / name).read_bytes()
+        assert len(data) == record['bytes'], name
+        assert hashlib.sha256(data).hexdigest() == record['sha256'], name
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output',type=Path,default=ROOT/'artifacts/checks/video-export')
 args=parser.parse_args();out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)

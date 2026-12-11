@@ -3,14 +3,19 @@ mod stage;
 
 use crate::{CoverImage, Preview};
 use anyhow::Result;
+use glyph_brush::ab_glyph::Font;
 use macroquad::prelude::*;
 use phistudio_core::video::{ChallengeColor, PresentationSettings, VideoFrame, VideoPlan};
 use prpr::{
     ext::{SafeTexture, ScaleType},
-    ui::{IntoShading, Ui},
+    ui::{FontArc, IntoShading, TextPainter, Ui},
 };
 use stage::{Pose, Stage, Style};
-use std::path::{Path, PathBuf};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 const INK: Color = Color::new(0.033, 0.041, 0.064, 1.);
 
@@ -37,6 +42,8 @@ pub struct MoviePresentation {
     results: Option<ResultsScene>,
     artwork: SafeTexture,
     background: Option<SafeTexture>,
+    regular_font: RefCell<TextPainter>,
+    hot_font: Option<RefCell<TextPainter>>,
 }
 
 struct ResultsScene {
@@ -56,6 +63,40 @@ const COLLECTION_FILE: &[u8] =
     include_bytes!("../../../../assets/video/results/collection-file.png");
 const RETRY: &[u8] = include_bytes!("../../../../assets/video/results/retry.png");
 const CONTINUE: &[u8] = include_bytes!("../../../../assets/video/results/continue.png");
+const REGULAR_FONT: &[u8] = include_bytes!("../../../../assets/video/fonts/scene-regular.ttf");
+const HOT_FONT: &[u8] = include_bytes!("../../../../assets/video/fonts/scene-hot.ttf");
+const HOT_FONT_ID: u8 = 40;
+const REGULAR_FONT_ID: u8 = 50;
+
+struct SceneFace {
+    font: FontArc,
+    em_to_height: f32,
+}
+
+fn scene_face(id: u8) -> Result<&'static SceneFace> {
+    static REGULAR: OnceLock<Result<SceneFace, String>> = OnceLock::new();
+    static HOT: OnceLock<Result<SceneFace, String>> = OnceLock::new();
+    let (cache, bytes) = if id == HOT_FONT_ID {
+        (&HOT, HOT_FONT)
+    } else {
+        (&REGULAR, REGULAR_FONT)
+    };
+    cache
+        .get_or_init(|| {
+            let font = FontArc::try_from_slice(bytes).map_err(|error| error.to_string())?;
+            let em = font.units_per_em().ok_or("Missing font units per em")?;
+            let em_to_height = font.height_unscaled() / em;
+            Ok(SceneFace { font, em_to_height })
+        })
+        .as_ref()
+        .map_err(|error| anyhow::anyhow!("Could not load a Scene PH font: {error}"))
+}
+
+fn text_scale(style: Style, scale: f32) -> f32 {
+    // Unity sizes the em in canvas pixels. The glyph brush sizes the font height.
+    let face = scene_face(style.font_id).expect("scene font was loaded");
+    scale * face.em_to_height / 0.08
+}
 
 fn challenge_sprite(color: ChallengeColor) -> &'static [u8] {
     match color {
@@ -79,15 +120,11 @@ fn png(bytes: &[u8]) -> SafeTexture {
     Texture2D::from_file_with_format(bytes, Some(ImageFormat::Png)).into()
 }
 
-pub fn default_movie_media(root: &Path, avatar: bool) -> Option<PathBuf> {
+pub fn default_movie_avatar(root: &Path) -> Option<PathBuf> {
     use scene_ph_rust::manifest;
     let manifest = manifest::embedded().ok()?;
-    let key = if avatar {
-        "PhiStudio/Video/DefaultAvatar"
-    } else {
-        "PhiStudio/Video/DefaultMusic"
-    };
-    manifest::candidates(root, manifest::resolve(&manifest, key)?)
+    let asset = manifest::resolve(&manifest, "PhiStudio/Video/DefaultAvatar")?;
+    manifest::candidates(root, asset)
         .into_iter()
         .find(|path| path.is_file())
 }
@@ -145,6 +182,18 @@ impl Preview {
         } else {
             None
         };
+        let fallback = FontArc::try_from_slice(crate::TEXT_FONT_BYTES).ok();
+        let load_font = |id| {
+            let face = scene_face(id)?;
+            Ok::<_, anyhow::Error>(RefCell::new(TextPainter::new(
+                face.font.clone(),
+                fallback.clone(),
+            )))
+        };
+        let hot_font = opening
+            .as_ref()
+            .map(|_| load_font(HOT_FONT_ID))
+            .transpose()?;
         Ok(MoviePresentation {
             settings,
             credits,
@@ -152,6 +201,8 @@ impl Preview {
             results,
             artwork,
             background,
+            regular_font: load_font(REGULAR_FONT_ID)?,
+            hot_font,
         })
     }
 
@@ -169,7 +220,8 @@ impl Preview {
             VideoFrame::Gameplay(_) => return Ok(()),
         };
         let viewport = self.target_viewport();
-        let mut ui = Ui::new(&mut self.text, Some(viewport));
+        let mut font = scene.regular_font.borrow_mut();
+        let mut ui = Ui::new(&mut font, Some(viewport));
         stage.draw_pose(index, |pose| {
             set_camera(&Camera2D {
                 render_target: Some(self.target),
@@ -202,10 +254,15 @@ impl Preview {
 
 impl MoviePresentation {
     fn draw_opening(&self, ui: &mut Ui<'_>, pose: &Pose) {
+        panel(ui, pose, 67);
         cover(ui, pose, 157, *self.artwork);
         panel(ui, pose, 139);
-        label(ui, pose, 207, &self.credits.title);
-        label(ui, pose, 14, &self.credits.composer);
+        let mut hot_font = self.hot_font.as_ref().expect("opening font").borrow_mut();
+        for (node, value) in [(207, &self.credits.title), (14, &self.credits.composer)] {
+            let style = pose.style(node);
+            let painter = (style.font_id == HOT_FONT_ID).then_some(&mut *hot_font);
+            text(ui, value, pose.rect(node), style, pose.scale, painter);
+        }
 
         if !self.credits.level.is_empty() || !self.credits.difficulty.is_empty() {
             panel(ui, pose, 36);
@@ -240,8 +297,7 @@ impl MoviePresentation {
             ui.alpha(pose.fill_alpha(174), |ui| {
                 label(ui, pose, 174, &self.credits.loading)
             });
-            let mut fill = pose.rect(84);
-            fill.w *= pose.loading_fill.clamp(0., 1.);
+            let fill = pose.loading_rect();
             let opacity = pose.fill_alpha(84);
             if fill.w > 0. && opacity > 0. {
                 ui.fill_rect(
@@ -254,24 +310,24 @@ impl MoviePresentation {
                 // The movie target can have a different size from the editor window.
                 let (_, _, w, h) = prpr::ext::get_viewport();
                 let scale = w as f32 / 2.;
-                let clip = (
-                    ((fill.x + 1.) * scale).floor().max(0.) as i32,
-                    (fill.y * scale + h as f32 / 2.).floor().max(0.) as i32,
-                    (fill.w * scale).ceil() as i32,
-                    (fill.h * scale).ceil() as i32,
-                );
-                let gl = unsafe { get_internal_gl() }.quad_gl;
-                gl.scissor(Some(clip));
-                ui.alpha(pose.fill_alpha(63), |ui| {
-                    label(ui, pose, 63, &self.credits.loading)
-                });
-                unsafe { get_internal_gl() }.quad_gl.scissor(None);
+                let x = |v: f32| ((v + 1.) * scale).round().clamp(0., w as f32) as i32;
+                let y = |v: f32| (v * scale + h as f32 / 2.).round().clamp(0., h as f32) as i32;
+                let (left, top, right, bottom) =
+                    (x(fill.x), y(fill.y), x(fill.right()), y(fill.bottom()));
+                if left < right && top < bottom {
+                    unsafe { get_internal_gl() }.quad_gl.scissor(Some((
+                        left,
+                        top,
+                        right - left,
+                        bottom - top,
+                    )));
+                    ui.alpha(pose.fill_alpha(63), |ui| {
+                        label(ui, pose, 63, &self.credits.loading)
+                    });
+                    unsafe { get_internal_gl() }.quad_gl.scissor(None);
+                }
             }
         });
-        let shade = pose.fill_alpha(67);
-        if shade > 0. {
-            ui.fill_rect(pose.rect(67), Color::new(0., 0., 0., shade));
-        }
     }
 
     fn draw_results(&self, ui: &mut Ui<'_>, pose: &Pose, scene: &ResultsScene) {
@@ -294,7 +350,14 @@ impl MoviePresentation {
         if self.credits.level.is_empty() && self.credits.difficulty.is_empty() {
             title.w = pose.rect(52).right() - title.x;
         }
-        text(ui, &self.credits.title, title, pose.style(23), pose.scale);
+        text(
+            ui,
+            &self.credits.title,
+            title,
+            pose.style(23),
+            pose.scale,
+            None,
+        );
         let level = &self.credits.level;
         if !level.is_empty() {
             let display_level = if level.to_ascii_lowercase().starts_with("lv.") {
@@ -399,7 +462,7 @@ fn player_name(ui: &mut Ui<'_>, pose: &Pose, name: &str, avatar: Rect) {
     let panel_rect = pose.rect(92);
     let name_rect = pose.rect(94);
     let style = pose.style(94);
-    let font = style.font_size * pose.scale / 0.08;
+    let font = style.font_size * text_scale(style, pose.scale);
     let padding = panel_rect.w - name_rect.w;
     let slant = pose.points(92).next().map_or(0., |p| p.x - panel_rect.x);
     let content = ui.text(name).size(font).measure().w.min(name_rect.w);
@@ -426,6 +489,7 @@ fn player_name(ui: &mut Ui<'_>, pose: &Pose, name: &str, avatar: Rect) {
         ),
         style,
         pose.scale,
+        None,
     );
 }
 
@@ -472,24 +536,42 @@ fn sprite(ui: &mut Ui<'_>, texture: Texture2D, slot: Rect) {
 }
 
 fn label(ui: &mut Ui<'_>, pose: &Pose, node: i64, value: &str) {
-    text(ui, value, pose.rect(node), pose.style(node), pose.scale);
+    text(
+        ui,
+        value,
+        pose.rect(node),
+        pose.style(node),
+        pose.scale,
+        None,
+    );
 }
 
-fn text(ui: &mut Ui<'_>, value: &str, rect: Rect, style: Style, scale: f32) {
+fn text(
+    ui: &mut Ui<'_>,
+    value: &str,
+    rect: Rect,
+    style: Style,
+    scale: f32,
+    mut painter: Option<&mut TextPainter>,
+) {
     let value = value.trim();
     if value.is_empty() || rect.w <= 0. {
         return;
     }
-    let size = style.font_size * scale / 0.08;
+    let scale = text_scale(style, scale);
+    let size = style.font_size * scale;
     let x = f32::from(style.alignment % 3) / 2.;
     let y = f32::from(style.alignment / 3) / 2.;
     let mut text = ui.text(value).size(size);
-    let width = text.measure().w;
-    let fitted = size * (rect.w / width.max(rect.w)).max(0.45);
+    let fitted = style.best_fit_min_size.map_or(size, |min| {
+        let bounds = text.measure_with_font(painter.as_deref_mut());
+        let fit = (rect.w / bounds.w).min(rect.h / bounds.h).min(1.);
+        (size * fit).max(min * scale)
+    });
     text.size(fitted)
         .pos(rect.x + rect.w * x, rect.y + rect.h * y)
         .anchor(x, y)
         .max_width(rect.w)
         .color(style.color.into())
-        .draw();
+        .draw_with_font(painter);
 }

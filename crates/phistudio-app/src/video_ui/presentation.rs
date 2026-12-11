@@ -138,7 +138,16 @@ fn color_name(color: ChallengeColor) -> &'static str {
 fn media(ui: &mut egui::Ui, kind: MediaKind, name: &mut Option<String>) -> Option<MediaKind> {
     ui.push_id(kind.movie_slot(), |ui| {
         ui.label(tr(kind.label()));
-        ui.small(name.as_deref().map_or_else(|| tr("Default"), str::to_owned));
+        ui.small(name.as_deref().map_or_else(
+            || {
+                tr(if kind == MediaKind::MovieMusic {
+                    "None"
+                } else {
+                    "Default"
+                })
+            },
+            str::to_owned,
+        ));
         ui.horizontal_wrapped(|ui| {
             let choose = ui.button(tr("Choose file…")).clicked();
             if ui
@@ -220,13 +229,13 @@ impl VideoState {
                 .as_deref()
                 .context("Video media storage is unavailable")?;
             Ok(Some(kind.movie_path(root)))
+        } else if kind == MediaKind::MovieAvatar {
+            Ok(self
+                .media_root
+                .as_deref()
+                .and_then(|root| phistudio_prpr::default_movie_avatar(&root.join("video-assets"))))
         } else {
-            Ok(self.media_root.as_deref().and_then(|root| {
-                phistudio_prpr::default_movie_media(
-                    &root.join("video-assets"),
-                    kind == MediaKind::MovieAvatar,
-                )
-            }))
+            Ok(None)
         }
     }
 }

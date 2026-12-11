@@ -57,7 +57,7 @@ pub use skin::{ARCHIVE_SHA256 as SKIN_ARCHIVE_SHA256, EditorSkin, SkinStyle, Ski
 mod grid_atlas;
 mod video;
 pub use grid_atlas::GridAtlas;
-pub use video::{MovieAudio, MovieCredits, MoviePresentation, default_movie_media};
+pub use video::{MovieAudio, MovieCredits, MoviePresentation, default_movie_avatar};
 
 use anyhow::Result;
 use glyph_brush::ab_glyph::FontArc;
@@ -85,6 +85,8 @@ pub fn suspend_audio() {
 
 pub struct Preview {
     movie_disposed: bool,
+    movie_hud: Option<video::hud_motion::HudMotion>,
+    hud_pose: video::hud_motion::HudPose,
     audition_music: Option<usize>,
     note_audition: Option<note_audition::NoteAudition>,
     speed_curve_horizon: f64,

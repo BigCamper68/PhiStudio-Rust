@@ -10,8 +10,10 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
+pub(crate) mod hud_motion;
 mod presentation;
-pub use presentation::{MovieCredits, MoviePresentation, default_movie_media};
+use hud_motion::HudMotion;
+pub use presentation::{MovieCredits, MoviePresentation, default_movie_avatar};
 
 const SAMPLE_RATE: u64 = 48_000;
 
@@ -74,6 +76,11 @@ impl Preview {
             !self.movie_disposed,
             "Video renderer has already been disposed"
         );
+        self.movie_hud = (self.editor_options.preview_hud
+            && (plan.opening_frames > 0 || plan.results_frames > 0))
+            .then(HudMotion::new)
+            .transpose()?;
+        self.hud_pose = Default::default();
         let mut maximum = 0;
         unsafe {
             macroquad::miniquad::gl::glGetIntegerv(
@@ -102,6 +109,13 @@ impl Preview {
     pub fn movie_frame(&mut self, seconds: f64, step: f32) {
         self.offline_step = Some(step);
         self.render(seconds, self.target_viewport());
+    }
+    pub fn movie_gameplay_frame(&mut self, plan: VideoPlan, index: u64, step: f32) -> Result<()> {
+        if let Some(motion) = &self.movie_hud {
+            self.hud_pose = motion.pose(plan, index)?;
+        }
+        self.movie_frame(plan.time(index), step);
+        Ok(())
     }
     pub fn dispose_movie(&mut self) {
         if std::mem::replace(&mut self.movie_disposed, true) {
@@ -161,18 +175,16 @@ impl MovieAudio {
             }
             // Compare integer sample and video-frame clocks before rounding either boundary.
             let ticks = index * fps;
-            if ticks < gameplay_start {
+            if ticks < gameplay_start || (ticks >= results_start && results_music.is_none()) {
                 out.write_all(&[0; 4])?;
                 continue;
             }
             if ticks >= results_start {
                 let elapsed = (ticks - results_start) as f64 / (fps * SAMPLE_RATE) as f64;
-                let sample = if let Some(clip) = &results_music {
-                    clip.sample(elapsed.rem_euclid(clip.length()))
-                        .map_or([0.; 2], |frame| [frame.0, frame.1])
-                } else {
-                    results_theme(elapsed)
-                };
+                let sample = results_music
+                    .as_ref()
+                    .and_then(|clip| clip.sample(elapsed.rem_euclid(clip.length())))
+                    .map_or([0.; 2], |frame| [frame.0, frame.1]);
                 write_sample(&mut out, sample)?;
                 continue;
             }
@@ -212,22 +224,6 @@ fn write_sample(out: &mut impl Write, sample: [f32; 2]) -> Result<()> {
         out.write_all(&((value.clamp(-1., 1.) * 32767.).round() as i16).to_le_bytes())?;
     }
     Ok(())
-}
-
-// The built-in fallback is a short original stereo arpeggio.
-fn results_theme(seconds: f64) -> [f32; 2] {
-    const NOTES: [f64; 8] = [329.63, 493.88, 587.33, 392., 293.66, 440., 523.25, 369.99];
-    let time = seconds.rem_euclid(4.);
-    let step = (time * 2.) as usize;
-    let elapsed = time - step as f64 * 0.5;
-    let phase = elapsed * std::f64::consts::TAU * NOTES[step];
-    let envelope = (elapsed / 0.025).min(1.) * (1. - elapsed * 2.).powi(2);
-    let sample = (0.13 * envelope * (phase.sin() + 0.2 * (phase * 2.).sin())) as f32;
-    if step.is_multiple_of(2) {
-        [sample, sample * 0.76]
-    } else {
-        [sample * 0.76, sample]
-    }
 }
 
 #[cfg(test)]
@@ -286,6 +282,13 @@ mod tests {
         assert!((sample(results - 1) - 0.5).abs() < 0.0001);
         assert!((sample(results) + 0.25).abs() < 0.0001);
         assert_eq!(pcm.len(), 44 + 4 * plan.audio_frames() as usize);
+
+        let silent = directory.path().join("silent-results.wav");
+        make_mix(0.5).write_wav(&silent, plan, &cancel).unwrap();
+        let silent = std::fs::read(silent).unwrap();
+        let boundary = 44 + 4 * results as usize;
+        assert_ne!(&silent[boundary - 4..boundary], &[0; 4]);
+        assert!(silent[boundary..].iter().all(|&byte| byte == 0));
     }
 
     #[test]

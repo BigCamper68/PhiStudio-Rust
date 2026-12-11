@@ -22,6 +22,8 @@ struct Source {
 pub(super) struct Style {
     pub color: [f32; 4],
     pub font_size: f32,
+    pub font_id: u8,
+    pub best_fit_min_size: Option<f32>,
     pub alignment: u8,
 }
 
@@ -30,6 +32,8 @@ impl Default for Style {
         Self {
             color: [1.; 4],
             font_size: 32.,
+            font_id: 50,
+            best_fit_min_size: None,
             alignment: 3,
         }
     }
@@ -60,7 +64,8 @@ pub(super) struct Pose {
     file: &'static str,
     pub scale: f32,
     offset: f32,
-    pub loading_fill: f32,
+    loading_fill: f32,
+    loading_from_right: bool,
 }
 
 type SourceCache = OnceLock<std::result::Result<Source, String>>;
@@ -106,39 +111,35 @@ impl Stage {
             settled: None,
         };
         if !opening {
-            stage.settled = Some(stage.evaluate(first.metadata.stop_seconds, 0.)?);
+            stage.settled = Some(stage.evaluate(first.metadata.stop_seconds, 0., 0.)?);
         }
         Ok(stage)
     }
 
     pub fn draw_pose<T>(&self, index: u64, draw: impl FnOnce(&Pose) -> T) -> Result<T> {
-        let last = self.frames - 1;
         let elapsed = index as f64 / f64::from(self.fps);
-        let duration = last as f64 / f64::from(self.fps);
+        let duration = self.frames as f64 / f64::from(self.fps);
         let clip = &self.source.animations[0].metadata;
+        let time = elapsed + (clip.stop_seconds - duration).max(0.);
         if self.exit.is_some() {
-            // The source starts the exit after four seconds and reserves one second for it.
-            let position = if last == 0 {
-                4.
-            } else {
-                (index as f64 / self.frames as f64) * 5.
-            };
-            let pose = self.evaluate(position.min(4.), (position - 4.).max(0.))?;
+            let exit_start = clip.stop_seconds - self.source.animations[1].metadata.stop_seconds;
+            let exit_time = (time - exit_start - (duration - clip.stop_seconds).max(0.)).max(0.);
+            // Hold the opening pose before the exit, with the loading loop still running.
+            let pose = self.evaluate(time.min(exit_start) + exit_time, exit_time, time)?;
             return Ok(draw(&pose));
         }
-        let end = duration.min(clip.stop_seconds);
-        if elapsed >= end {
+        if time >= clip.stop_seconds {
             return Ok(draw(
                 self.settled
                     .as_ref()
                     .context("Missing final results pose")?,
             ));
         }
-        let pose = self.evaluate(elapsed / end * clip.stop_seconds, 0.)?;
+        let pose = self.evaluate(time, 0., 0.)?;
         Ok(draw(&pose))
     }
 
-    fn evaluate(&self, time: f64, exit_time: f64) -> Result<Pose> {
+    fn evaluate(&self, time: f64, exit_time: f64, loading_time: f64) -> Result<Pose> {
         let animation = &self.source.animations[0];
         let sample = self.motion.sample(time, false, Some(&animation.metadata))?;
         let frame = frame::evaluate(&self.source.records, CANVAS, &animation.animator, &sample)?;
@@ -160,10 +161,10 @@ impl Stage {
             0.
         };
         let mut loading_fill = 0.;
+        let mut loading_from_right = false;
         if let Some(loading) = &self.loading {
             let metadata = &self.source.animations[2].metadata;
-            let position = time % metadata.stop_seconds;
-            let sample = loading.sample(position, false, Some(metadata))?;
+            let sample = loading.sample(loading_time, true, Some(metadata))?;
             for channel in sample.channels {
                 let id = match channel.object_paths.first().map(String::as_str) {
                     Some("Canvas/Image") => 84,
@@ -173,6 +174,9 @@ impl Stage {
                 };
                 match (channel.property, channel.values.as_slice()) {
                     (Some("m_FillAmount"), [value]) if id == 84 => loading_fill = *value as f32,
+                    (Some("m_FillOrigin"), [value]) if id == 84 => {
+                        loading_from_right = *value >= 0.5
+                    }
                     (Some("m_Color.a"), [value]) => {
                         properties.insert((id, "m_Color.a".into()), *value as f32);
                     }
@@ -188,11 +192,22 @@ impl Stage {
             scale: self.scale,
             offset,
             loading_fill,
+            loading_from_right,
         })
     }
 }
 
 impl Pose {
+    pub fn loading_rect(&self) -> Rect {
+        let mut fill = self.rect(84);
+        let right = fill.right();
+        fill.w *= self.loading_fill.clamp(0., 1.);
+        if self.loading_from_right {
+            fill.x = right - fill.w;
+        }
+        fill
+    }
+
     fn node(&self, id: i64) -> &Node {
         self.frame
             .layout
@@ -261,20 +276,64 @@ mod tests {
     #[test]
     fn embedded_scenes_resolve_the_donor_coordinates_and_clips() {
         let opening = Stage::new(true, 1.125, 150, 30).unwrap();
-        let initial = opening.evaluate(0., 0.).unwrap();
-        let settled = opening.evaluate(4., 0.).unwrap();
-        let exit = opening.evaluate(4., 0.5).unwrap();
+        let initial = opening.evaluate(0., 0., 0.).unwrap();
+        let settled = opening.evaluate(4., 0., 4.).unwrap();
+        let exit = opening.evaluate(4.5, 0.5, 4.5).unwrap();
         assert!((settled.rect(157).x - (838.6 - 960.) / 960.).abs() < 0.001);
         assert!(initial.rect(33).x < settled.rect(33).x);
         assert_ne!(exit.rect(157).x, settled.rect(157).x);
         assert_eq!(settled.frame.applied_geometry_channels, 3);
 
         let results = Stage::new(false, 1.125, 105, 30).unwrap();
-        let initial = results.evaluate(0., 0.).unwrap();
+        let initial = results.evaluate(0., 0., 0.).unwrap();
         let settled = results.settled.as_ref().unwrap();
         assert_eq!(settled.frame.applied_geometry_channels, 12);
         assert_ne!(initial.rect(60).x, settled.rect(60).x);
         assert!((settled.rect(52).x - (103. - 960.) / 960.).abs() < 0.001);
         assert_eq!(settled.opacity(64), 1.);
+    }
+
+    #[test]
+    fn durations_crop_or_hold_scenes_at_native_speed() {
+        let opening = Stage::new(true, 1.125, 150, 30).unwrap();
+        let short = Stage::new(true, 1.125, 30, 30).unwrap();
+        let long = Stage::new(true, 1.125, 210, 30).unwrap();
+        let title = |stage: &Stage, index| stage.draw_pose(index, |pose| pose.rect(157)).unwrap();
+        let fill = |stage: &Stage, index| stage.draw_pose(index, Pose::loading_rect).unwrap();
+        for i in [0, 1, 15, 29] {
+            assert_eq!(title(&short, i), title(&opening, i + 120));
+            assert_eq!(fill(&short, i), fill(&opening, i + 120));
+            assert_eq!(title(&long, i + 180), title(&opening, i + 120));
+        }
+        assert_eq!(title(&long, 150), title(&opening, 120));
+        assert_ne!(fill(&long, 150), fill(&long, 151));
+
+        let results = Stage::new(false, 1.125, 105, 30).unwrap();
+        let short = Stage::new(false, 1.125, 30, 30).unwrap();
+        let long = Stage::new(false, 1.125, 180, 30).unwrap();
+        let score = |stage: &Stage, index| stage.draw_pose(index, |pose| pose.rect(60)).unwrap();
+        for i in [0, 1, 15, 29] {
+            assert_eq!(score(&short, i), score(&results, i + 75));
+            assert_eq!(score(&long, i), score(&results, i));
+        }
+        assert_eq!(score(&long, 105), score(&long, 179));
+    }
+
+    #[test]
+    fn loading_reverses_the_fill_origin_at_full_width() {
+        let opening = Stage::new(true, 1.125, 150, 30).unwrap();
+        let rising = opening.evaluate(1.4, 0., 0.25).unwrap();
+        let falling = opening.evaluate(1.4, 0., 0.75).unwrap();
+        assert_eq!(rising.loading_rect().x, rising.rect(84).x);
+        assert_eq!(falling.loading_rect().right(), falling.rect(84).right());
+        assert!(falling.loading_rect().x > falling.rect(84).x);
+        assert!(falling.loading_rect().w > 0.);
+        let points: Vec<_> = rising.points(67).collect();
+        assert_eq!(points.len(), 4);
+        assert!(
+            points
+                .iter()
+                .all(|point| point.x != rising.rect(67).x || point.y != rising.rect(67).y)
+        );
     }
 }

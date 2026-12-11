@@ -1,0 +1,15 @@
+{
+  "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",
+  "files": {
+    "scene-regular.ttf": {
+      "source_file": "Font/Source Han Sans & Saira Hybrid-Regular--sharedassets0.assets--50.ttf",
+      "sha256": "1355a75352b0adcafd385238f1c481a31ed41c96b7761beb5c0b7c9d602b31b3",
+      "bytes": 8693128
+    },
+    "scene-hot.ttf": {
+      "source_file": "Font/Source Han Sans & Saira Hybrid-Regular - Hot--sharedassets6.assets--40.ttf",
+      "sha256": "69ac1a6d5354ba7f736631be57e0698399253c2e0f8dfb5e552a001e6f25fca5",
+      "bytes": 8791944
+    }
+  }
+}

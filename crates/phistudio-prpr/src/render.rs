@@ -193,13 +193,20 @@ impl Preview {
         self.pause_bounds = hud::pause_bounds(&self.resource);
         if self.editor_options.preview_hud {
             ui.text_painter = &mut self.text;
-            hud::render(
-                &mut ui,
-                &self.chart,
-                &self.judge,
-                &self.resource,
-                self.editor_options.combo_label,
-            );
+            let transform = prpr::core::Matrix::new_nonuniform_scaling(&prpr::core::Vector::new(
+                1.,
+                self.hud_pose.scale_y,
+            ));
+            ui.with(transform, |ui| {
+                hud::render(
+                    ui,
+                    &self.chart,
+                    &self.judge,
+                    &self.resource,
+                    self.editor_options.combo_label,
+                    self.hud_pose.combo_alpha,
+                );
+            });
         }
         // Noise Fields composite over the gameplay HUD before global shader passes.
         self.noise_fields.render(

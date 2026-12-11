@@ -232,21 +232,28 @@ pub async fn run() -> Result<()> {
     }
     // Use the same chart range between both scenes, with the bundled avatar and custom music.
     app.video.media_root = Some(root.clone());
-    let kind = crate::media::MediaKind::MovieMusic;
-    let media = crate::media::MediaFile::new(assets.join("music.wav"), "music.wav".into(), false);
-    let media = crate::video_ui::import_movie_media(Some(&root), kind, media)
-        .map_err(anyhow::Error::msg)?;
-    app.accept_media(kind, media);
+    let native_transitions =
+        scenes_only && std::env::var_os("PHISTUDIO_VIDEO_PROBE_NATIVE_TRANSITIONS").is_some();
+    if native_transitions {
+        app.video.settings.hud = true;
+    } else {
+        let kind = crate::media::MediaKind::MovieMusic;
+        let media =
+            crate::media::MediaFile::new(assets.join("music.wav"), "music.wav".into(), false);
+        let media = crate::video_ui::import_movie_media(Some(&root), kind, media)
+            .map_err(anyhow::Error::msg)?;
+        app.accept_media(kind, media);
+    }
     app.video.settings.audio = true;
     app.video.settings.music = 0.;
     app.video.settings.hitsounds = 0.;
     let presentation = &mut app.video.settings.presentation;
     presentation.opening.enabled = true;
-    presentation.opening.seconds = 0.6;
+    presentation.opening.seconds = if native_transitions { 6. } else { 0.6 };
     presentation.opening.difficulty = "EX".into();
     presentation.opening.level = "16".into();
     presentation.results.enabled = true;
-    presentation.results.seconds = 1.;
+    presentation.results.seconds = if native_transitions { 4. } else { 1. };
     presentation.results.player_name = "Probe Player".into();
     presentation.results.rks = 12.34;
     presentation.results.show_challenge = true;

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import zlib
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +30,29 @@ clip_fields = (
     "m_PPtrCurves", "m_RotationCurves", "m_CompressedRotationCurves",
     "m_PositionCurves", "m_EulerCurves", "m_ScaleCurves", "m_Events",
 )
+
+def extract_animations(filename, scene_file, clips):
+    animations = []
+    for animator_id, name in clips:
+        animator = next(
+            row for row in bindings if row["scene_data"] == filename
+            and row["game_object"]["file"] == scene_file
+            and row["game_object"]["id"] == animator_id
+        )
+        metadata = next(c for c in animator["clips"] if c["name"] == name)
+        if name == "Loading":
+            for binding in metadata["bindings"]:
+                if (binding["object_paths"] == ["Canvas/Image"]
+                        and binding["attribute"] == zlib.crc32(b"m_FillOrigin")):
+                    binding["property"] = "m_FillOrigin"
+        path = args.animation_clips / f'{name}--{metadata["file"]}--{metadata["id"]}.json'
+        raw = read(path)
+        # Keep the original curve representation and the decoder's validation fields.
+        clip = {k: raw[k] for k in clip_fields if k in raw}
+        identity = {k: animator["game_object"][k] for k in ("id", "file")}
+        animations.append({"animator": identity, "metadata": metadata, "clip": clip})
+    return animations
+
 
 for key, filename, scene_file, clips in (
     ("opening", "SongSelector-StartInfos.json", "level7",
@@ -63,6 +87,10 @@ for key, filename, scene_file, clips in (
                 record = None
             if graphic.get("color"):
                 style = {k: graphic[k] for k in ("color", "font_size", "alignment") if k in graphic}
+                if "font_size" in style:
+                    style["font_id"] = graphic["font"]["m_PathID"]
+                    if graphic.get("best_fit"):
+                        style["best_fit_min_size"] = graphic["min_size"]
                 if object_id not in styles or "font_size" in style or graphic.get("polygon_points"):
                     styles[object_id] = style
         else:
@@ -70,24 +98,17 @@ for key, filename, scene_file, clips in (
         if record:
             records.append(record)
 
-    animations = []
-    for animator_id, name in clips:
-        animator = next(
-            row for row in bindings if row["scene_data"] == filename
-            and row["game_object"]["file"] == scene_file
-            and row["game_object"]["id"] == animator_id
-        )
-        metadata = next(c for c in animator["clips"] if c["name"] == name)
-        path = args.animation_clips / f'{name}--{metadata["file"]}--{metadata["id"]}.json'
-        raw = read(path)
-        # Keep the original curve representation and the decoder's validation fields.
-        clip = {k: raw[k] for k in clip_fields if k in raw}
-        identity = {k: animator["game_object"][k] for k in ("id", "file")}
-        animations.append({"animator": identity, "metadata": metadata, "clip": clip})
-
+    animations = extract_animations(filename, scene_file, clips)
     (target / f"{key}.json").write_text(json.dumps({
         "records": records, "styles": styles, "animations": animations,
     }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+# The gameplay renderer already owns the HUD layout. Only its animator curves are needed.
+read(args.scene_data / "Level.json")
+hud = extract_animations("Level.json", "level12", ((3, "LevelStart"), (3, "LevelOver")))
+(target / "hud.json").write_text(json.dumps({
+    "animations": hud,
+}, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 (target / "SOURCE.json").write_text(json.dumps({
     "source": "User-supplied Scene PH extraction from Phigros 4.1.0, Android build 161",

@@ -144,7 +144,10 @@ impl MovieJob {
                     VideoFrame::Gameplay(index) => {
                         let time = self.plan.time(index);
                         let dt = self.last_time.map_or(0., |t| (time - t) as f32);
-                        self.renderer.movie_frame(time, dt);
+                        if let Err(error) = self.renderer.movie_gameplay_frame(self.plan, index, dt)
+                        {
+                            return Some(Err(format!("{error:#}")));
+                        }
                         self.last_time = Some(time);
                     }
                     VideoFrame::Opening(_) | VideoFrame::Results(_) => {

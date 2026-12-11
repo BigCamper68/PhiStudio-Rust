@@ -10,7 +10,14 @@ use prpr::{
     ui::Ui,
 };
 
-pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource, label: ComboLabel) {
+pub(crate) fn render(
+    ui: &mut Ui,
+    chart: &Chart,
+    judge: &Judge,
+    res: &Resource,
+    label: ComboLabel,
+    combo_alpha: f32,
+) {
     let combo_label = if res.config.autoplay() {
         label
     } else {
@@ -124,7 +131,10 @@ pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource, 
                             .pos(0., combo_top)
                             .anchor(0.5, 0.)
                             .size(0.4)
-                            .color(c)
+                            .color(Color {
+                                a: c.a * combo_alpha,
+                                ..c
+                            })
                             .draw_using(&PGR_FONT);
                     },
                 );
@@ -155,7 +165,10 @@ pub(crate) fn render(ui: &mut Ui, chart: &Chart, judge: &Judge, res: &Resource, 
                         .pos(0., combo_top)
                         .anchor(0.5, 0.5)
                         .size(0.4)
-                        .color(c)
+                        .color(Color {
+                            a: c.a * combo_alpha,
+                            ..c
+                        })
                         .draw_using(&PGR_FONT);
                 });
             }

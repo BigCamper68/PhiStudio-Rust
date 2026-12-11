@@ -59,6 +59,8 @@ impl Preview {
         noise_fields.load(document).await?;
         let mut preview = Self {
             movie_disposed: false,
+            movie_hud: None,
+            hud_pose: Default::default(),
             audition_music: None,
             speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
             extension_effects: Default::default(),
