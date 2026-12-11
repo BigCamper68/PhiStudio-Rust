@@ -1,13 +1,13 @@
 //! Gameplay HUD from prpr GameScene::ui, revision 0afd166 (GPL-3.0-only).
-//! Draw geometry, fonts, sizes and attachUI calls are retained verbatim.
+//! The native draw geometry, sizes and attachUI behavior are retained.
 //! The editor supplies a steady playing state; its transport handles pause input.
 use macroquad::prelude::*;
 use phistudio_core::ComboLabel;
 use prpr::{
-    core::{Chart, PGR_FONT, Point, Resource, UIElement},
+    core::{Chart, Point, Resource, UIElement},
     ext::semi_white,
     judge::Judge,
-    ui::Ui,
+    ui::{TextPainter, Ui},
 };
 
 pub(crate) fn render(
@@ -17,6 +17,7 @@ pub(crate) fn render(
     res: &Resource,
     label: ComboLabel,
     combo_alpha: f32,
+    mut gameplay_font: Option<&mut TextPainter>,
 ) {
     let combo_label = if res.config.autoplay() {
         label
@@ -42,7 +43,9 @@ pub(crate) fn render(
 
         let legacy_aui = !res.info.use_attach_ui_fix.unwrap_or_default();
         let unit_h = if legacy_aui {
-            ui.text("0").measure_using(&PGR_FONT).h
+            ui.text("0")
+                .measure_with_font(gameplay_font.as_deref_mut())
+                .h
         } else {
             0.
         };
@@ -53,7 +56,11 @@ pub(crate) fn render(
         let score_right = 1. - margin;
         let score = format!("{:07}", judge.score());
         let scale_point = legacy_aui.then(|| {
-            let ct = ui.text(&score).size(0.8).measure_using(&PGR_FONT).center();
+            let ct = ui
+                .text(&score)
+                .size(0.8)
+                .measure_with_font(gameplay_font.as_deref_mut())
+                .center();
             (score_right - ct.x, score_top + ct.y)
         });
         chart.with_element(
@@ -68,14 +75,14 @@ pub(crate) fn render(
                     .anchor(1., 0.)
                     .size(0.8)
                     .color(c)
-                    .draw_using(&PGR_FONT);
+                    .draw_with_font(gameplay_font.as_deref_mut());
                 if res.config.show_acc {
                     ui.text(format!("{:05.2}%", judge.real_time_accuracy() * 100.))
                         .pos(1. - margin, score_top + h)
                         .anchor(1., 0.)
                         .size(0.4)
                         .color(Color { a: c.a * 0.7, ..c })
-                        .draw_using(&PGR_FONT);
+                        .draw_with_font(gameplay_font.as_deref_mut());
                 }
             },
         );
@@ -115,7 +122,7 @@ pub(crate) fn render(
                             .pos(0., combo_top)
                             .anchor(0.5, 0.)
                             .color(c)
-                            .draw_using(&PGR_FONT)
+                            .draw_with_font(gameplay_font.as_deref_mut())
                             .bottom()
                     },
                 );
@@ -135,7 +142,7 @@ pub(crate) fn render(
                                 a: c.a * combo_alpha,
                                 ..c
                             })
-                            .draw_using(&PGR_FONT);
+                            .draw_with_font(gameplay_font.as_deref_mut());
                     },
                 );
             } else {
@@ -154,7 +161,7 @@ pub(crate) fn render(
                             .anchor(0.5, 0.5)
                             .size(1.0)
                             .color(c)
-                            .draw_using(&PGR_FONT)
+                            .draw_with_font(gameplay_font.as_deref_mut())
                             .bottom()
                     },
                 );
@@ -169,12 +176,12 @@ pub(crate) fn render(
                             a: c.a * combo_alpha,
                             ..c
                         })
-                        .draw_using(&PGR_FONT);
+                        .draw_with_font(gameplay_font.as_deref_mut());
                 });
             }
         }
         // magic to make score visible, refer to phira/src/rate.rs#L219
-        ui.text("").draw_using(&PGR_FONT);
+        ui.text("").draw_with_font(gameplay_font);
         let lf = -1. + margin;
         let bt = -top - eps * 2.8 + (1. - p) * 0.4;
         let scale_point = legacy_aui.then(|| {

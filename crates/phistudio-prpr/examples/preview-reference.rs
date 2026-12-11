@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use glyph_brush::ab_glyph::FontArc;
 use macroquad::prelude::*;
-use phistudio_core::{ComboLabel, EditorOptions, ProjectOptions, load_chart};
+use phistudio_core::{ComboLabel, EditorOptions, HudFont, ProjectOptions, load_chart};
 use phistudio_prpr::Preview;
 use prpr::{
     config::{Config, Mods},
@@ -256,17 +256,15 @@ async fn verify() -> Result<()> {
         }
         if matches!(case, 0 | 5) && !shader_mode {
             let mut labels = Vec::new();
+            let mut settings = EditorOptions {
+                mark_active_line_id: false,
+                highlight_current_line: false,
+                preview_particles: false,
+                ..Default::default()
+            };
             for label in ComboLabel::ALL {
-                preview.set_editor_options(
-                    &EditorOptions {
-                        combo_label: label,
-                        mark_active_line_id: false,
-                        highlight_current_line: false,
-                        preview_particles: false,
-                        ..Default::default()
-                    },
-                    0,
-                )?;
+                settings.combo_label = label;
+                preview.set_editor_options(&settings, 0)?;
                 preview.render(3.7, (0, 0, 1280, 720));
                 ensure!(preview.playback_report()["combo"].as_u64().unwrap() >= 3);
                 let frame = preview.snapshot().bytes;
@@ -276,6 +274,17 @@ async fn verify() -> Result<()> {
                     label.text()
                 );
                 labels.push(frame);
+            }
+            let original_font_frame = preview.snapshot().bytes;
+            for font in [HudFont::Phira, HudFont::Phigros] {
+                settings.preview_hud_font = font;
+                preview.set_editor_options(&settings, 0)?;
+                preview.render(3.7, (0, 0, 1280, 720));
+                let same = preview.snapshot().bytes == original_font_frame;
+                ensure!(
+                    same == (font == HudFont::Phigros),
+                    "HUD font did not switch to {font:?}"
+                );
             }
         }
         // Editor options configure the native renderer; attachUI must never move

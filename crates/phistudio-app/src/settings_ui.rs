@@ -3,7 +3,22 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     workbench::Workbench,
 };
-use phistudio_core::{ComboLabel, PreviewAspect};
+use phistudio_core::{ComboLabel, HudFont, PreviewAspect};
+
+pub(crate) fn hud_font_picker(ui: &mut egui::Ui, font: &mut HudFont) {
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label(tr("HUD font"));
+        egui::ComboBox::from_id_source("hud-font")
+            .selected_text(tr(font.label()))
+            .touch_show_ui(ui, |ui| {
+                for choice in HudFont::ALL {
+                    ui.selectable_value(font, choice, tr(choice.label()));
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    });
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Category {
@@ -140,6 +155,7 @@ impl Category {
                         "Mark active line ID",
                         "Highlight current line preview",
                         "Show HUD",
+                        "HUD font",
                         "Combo label",
                         "Enable chart shaders",
                         "Lightweight Noise Fields",
@@ -531,6 +547,7 @@ impl Workbench {
             crate::i18n::tr("Highlight current line preview"),
         );
         ui.checkbox(&mut self.options.preview_hud, crate::i18n::tr("Show HUD"));
+        hud_font_picker(ui, &mut self.options.preview_hud_font);
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Combo label"));
             egui::ComboBox::from_id_source("combo-label")

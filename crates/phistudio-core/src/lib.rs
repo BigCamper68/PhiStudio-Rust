@@ -77,7 +77,7 @@ pub use package::{
 };
 pub use preferences::{
     AudioGuideOptions, ComboLabel, EditorOptions, EditorPreferences, GradientAnimation,
-    GradientAnimationMode, GradientFill, GradientStop, Language, MultiLinePreferences,
+    GradientAnimationMode, GradientFill, GradientStop, HudFont, Language, MultiLinePreferences,
     NumericDragOptions, PreviewAspect, StemSeparation, ThemeColors, ThemeGradient,
     load_editor_preferences, save_editor_preferences,
 };

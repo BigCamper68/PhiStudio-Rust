@@ -75,6 +75,7 @@ impl Workbench {
         options.mark_active_line_id = false;
         options.highlight_current_line = false;
         options.preview_hud = settings.hud;
+        options.preview_hud_font = settings.hud_font;
         options.preview_particles = settings.particles;
         options.preview_shaders = settings.shaders;
         let renderer = if let Some(source) = source {

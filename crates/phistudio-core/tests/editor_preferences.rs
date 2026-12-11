@@ -119,6 +119,27 @@ fn notes_seek_limit_defaults_off_for_legacy_preferences_and_survives_saving() {
 }
 
 #[test]
+fn preview_and_export_hud_fonts_persist_independently() {
+    let root = tempfile::tempdir().unwrap();
+    let mut preferences: EditorPreferences =
+        serde_json::from_str(r#"{"options":{"preview_hud":true},"video":{"hud":true}}"#).unwrap();
+    assert_eq!(preferences.options.preview_hud_font, HudFont::Phigros);
+    assert_eq!(preferences.video.hud_font, HudFont::Phigros);
+
+    for (preview, video) in [
+        (HudFont::Phira, HudFont::Phigros),
+        (HudFont::Phigros, HudFont::Phira),
+    ] {
+        preferences.options.preview_hud_font = preview;
+        preferences.video.hud_font = video;
+        save_editor_preferences(root.path(), &preferences).unwrap();
+        let loaded = load_editor_preferences(root.path()).unwrap();
+        assert_eq!(loaded.options.preview_hud_font, preview);
+        assert_eq!(loaded.video.hud_font, video);
+    }
+}
+
+#[test]
 fn numeric_swipe_defaults_apply_when_preferences_are_missing() {
     let expected = NumericDragOptions {
         enabled: true,

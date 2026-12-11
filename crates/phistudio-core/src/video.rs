@@ -1,5 +1,5 @@
 //! A movie uses an integer frame clock, independently of UI frame rate.
-use crate::ChartError;
+use crate::{ChartError, HudFont};
 
 mod presentation;
 pub use presentation::{
@@ -25,6 +25,7 @@ pub struct VideoSettings {
     pub music: f32,
     pub hitsounds: f32,
     pub hud: bool,
+    pub hud_font: HudFont,
     pub particles: bool,
     pub shaders: bool,
     pub presentation: PresentationSettings,
@@ -45,6 +46,7 @@ impl Default for VideoSettings {
             music: 1.,
             hitsounds: 0.8,
             hud: true,
+            hud_font: HudFont::default(),
             particles: true,
             shaders: true,
             presentation: PresentationSettings::default(),

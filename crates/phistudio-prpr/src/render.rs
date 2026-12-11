@@ -1,4 +1,5 @@
 use super::*;
+use phistudio_core::HudFont;
 
 impl Preview {
     /// `viewport` uses physical GL pixels, with its origin at the bottom left.
@@ -198,14 +199,21 @@ impl Preview {
                 self.hud_pose.scale_y,
             ));
             ui.with(transform, |ui| {
-                hud::render(
-                    ui,
-                    &self.chart,
-                    &self.judge,
-                    &self.resource,
-                    self.editor_options.combo_label,
-                    self.hud_pose.combo_alpha,
-                );
+                PGR_FONT.with_borrow_mut(|phigros| {
+                    let gameplay_font = match self.editor_options.preview_hud_font {
+                        HudFont::Phigros => phigros.as_mut(),
+                        HudFont::Phira => None,
+                    };
+                    hud::render(
+                        ui,
+                        &self.chart,
+                        &self.judge,
+                        &self.resource,
+                        self.editor_options.combo_label,
+                        self.hud_pose.combo_alpha,
+                        gameplay_font,
+                    );
+                });
             });
         }
         // Noise Fields composite over the gameplay HUD before global shader passes.

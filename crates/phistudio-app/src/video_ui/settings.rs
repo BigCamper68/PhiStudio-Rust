@@ -142,8 +142,9 @@ fn video_range(ui: &mut Ui, s: &mut VideoSettings) {
 fn video_appearance(ui: &mut Ui, s: &mut VideoSettings) {
     card(ui, |ui| {
         ui.strong(tr("Appearance"));
+        checkbox_row(ui, RichText::new(tr("HUD")), &mut s.hud);
+        crate::settings_ui::hud_font_picker(ui, &mut s.hud_font);
         for (label, value) in [
-            ("HUD", &mut s.hud),
             ("Hit effects", &mut s.particles),
             ("Chart shaders", &mut s.shaders),
         ] {

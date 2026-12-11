@@ -83,13 +83,14 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 let anchor = window.left_top() + vec2(window.width() / 2., 58.);
                 let zone = crate::scroll::at(&ctx, anchor).expect("scrollable export settings");
                 let expected = [
+                    "HUD font",
                     "Audio",
                     "Difficulty name",
                     "Result music",
                     "Result avatar",
                     "Collection content",
                 ];
-                let mut reached = [false; 5];
+                let mut reached = [false; 6];
                 for _ in 0..60 {
                     crate::scroll::move_by(&ctx, zone, -36.);
                     let output = draw(vec![]);
@@ -110,10 +111,12 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
             } else {
                 let video = position(&output, "Video").unwrap();
                 let appearance = position(&output, "Appearance").unwrap();
+                let hud_font = position(&output, "HUD font").unwrap();
                 let range = position(&output, "Time range").unwrap();
                 let audio = position(&output, "Audio").unwrap();
                 assert!((video.y - appearance.y).abs() < 1.);
                 assert!(appearance.x > video.x && audio.x > range.x);
+                assert!(hud_font.y > appearance.y && hud_font.y < audio.y);
             }
             for pressed in [true, false] {
                 draw(vec![
