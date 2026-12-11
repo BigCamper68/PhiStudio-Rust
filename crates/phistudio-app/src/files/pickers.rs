@@ -25,14 +25,10 @@ impl FileManager {
         app.status = kind.checking_message().into();
         let storage_root = self.root.clone();
         std::thread::spawn(move || {
-            let result = if matches!(kind, MediaKind::MovieAvatar | MediaKind::MovieMusic) {
+            let result = if kind == MediaKind::MovieAvatar {
                 Ok(WorkerResult::MovieMedia {
                     kind,
-                    result: crate::video_ui::import_movie_media(
-                        storage_root.as_deref(),
-                        kind,
-                        file,
-                    ),
+                    result: crate::video_ui::import_movie_avatar(storage_root.as_deref(), file),
                 })
             } else if kind == MediaKind::SoundPack {
                 sound_library(storage_root).and_then(|root| {

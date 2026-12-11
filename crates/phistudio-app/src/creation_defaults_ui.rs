@@ -8,7 +8,7 @@ pub(crate) enum Defaults {
 }
 
 impl Defaults {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Notes => "New note defaults",
             Self::Lines => "New line defaults",

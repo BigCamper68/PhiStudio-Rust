@@ -112,11 +112,10 @@ and original archive provenance; `info.yml` retains the pack attribution.
 
 These assets retain their original rights. Their inclusion does not place them
 under the application's GPL license or grant additional redistribution rights.
-No license grant for these assets is asserted by this document. No third-party
-music or illustration collection is bundled. User-imported charts and resources
-remain subject to their respective owners' terms.
+No license grant for these assets is asserted by this document. User-imported
+charts and resources remain subject to their respective owners' terms.
 
-## MP4 scene data and sprites
+## MP4 presentation assets
 
 The MP4 renderer uses the supplied `SongSelector-StartInfos` and `LevelOver`
 scene data and the `Level` HUD transition clips from **Phigros 4.1.0**, Android
@@ -139,6 +138,10 @@ tables attribute copyright © 2014 Adobe Systems Incorporated and declare
 Apache-2.0. The original filenames and hashes are in
 [assets/video/fonts/SOURCE.json](assets/video/fonts/SOURCE.json). The repository
 includes the [full Apache-2.0 text](licenses/Miniquad-LICENSE-APACHE.txt).
+
+MP4 results use the four supplied `LevelOver` WAV files. The
+[audio manifest](assets/video/audio/SOURCE.json) records their original filenames,
+difficulty mapping and SHA-256 hashes. The files retain their original ownership.
 
 ## Noise Fields
 

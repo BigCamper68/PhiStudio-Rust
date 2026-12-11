@@ -5,7 +5,7 @@ Requires ffmpeg/ffprobe in PATH. Compares the MP4 against actual prpr frame PNGs
 import argparse,hashlib,json,os,re,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-for directory in ('results', 'fonts'):
+for directory in ('results', 'fonts', 'audio'):
     asset_root = ROOT / 'assets/video' / directory
     manifest = json.loads((asset_root / 'SOURCE.json').read_text())
     for name, record in manifest['files'].items():
@@ -71,6 +71,15 @@ opening, chart, results = report['presentation_frames']
 boundary = (opening + chart) * 48000 * 2 // 30
 # AAC windows can straddle the section boundary. The WAV unit test checks the exact sample.
 assert max(map(abs, results_pcm[:boundary - 8192])) < 16
-assert max(map(abs, results_pcm[boundary + 8192:])) > 1000
+reference_pcm = subprocess.check_output(['ffmpeg','-nostdin','-v','error',
+    '-i',ROOT/'assets/video/audio/LevelOver2.wav','-t','1','-ar','48000',
+    '-f','s16le','-acodec','pcm_s16le','pipe:1'])
+reference_pcm = array.array('h', reference_pcm)
+actual_pcm = results_pcm[boundary:boundary + len(reference_pcm)]
+assert len(actual_pcm) == len(reference_pcm)
+energy = math.sqrt(sum(x * x for x in actual_pcm) * sum(y * y for y in reference_pcm))
+similarity = sum(x * y for x, y in zip(actual_pcm, reference_pcm)) / energy if energy else 0
+assert similarity > 0.95, similarity
+report['results_in_audio_similarity'] = similarity
 (out/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
 print(json.dumps(report,indent=2))

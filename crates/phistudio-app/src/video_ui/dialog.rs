@@ -34,13 +34,22 @@ impl Workbench {
         }
         let mut open = true;
         let busy = self.video.job.is_some();
-        let width = (ctx.screen_rect().width() - 48.).clamp(200., 760.);
+        let configuring = !busy && self.video.completed.is_none();
+        let screen = ctx.screen_rect();
+        let width = (screen.width() - 24.).clamp(1., 820.);
+        let content_height = (screen.height() - 58.).max(1.);
+        let compact_footer = width < 500.;
+        let chrome = if compact_footer { 144. } else { 110. };
+        let error_height = if self.video.error.is_some() { 69. } else { 0. };
+        let body_height = (screen.height() - chrome - error_height).max(28.);
         crate::i18n::window("Export MP4")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
             .default_width(width)
+            .default_height(content_height)
+            .resize(|resize| resize.max_size(egui::vec2(width, content_height)))
             .show(ctx, |ui| {
                 ui.set_width(width);
                 if let Some(job) = &self.video.job {
@@ -72,22 +81,18 @@ impl Workbench {
                     ));
                 } else if self.video.completed.is_none() {
                     let available = !self.files.modal_open();
-                    // Leave room for the export buttons and a validation error on short screens.
-                    let body_height = (ctx.screen_rect().height() - 232.).max(44.);
-                    let pick = egui::ScrollArea::vertical()
+                    let pick_avatar = egui::ScrollArea::vertical()
                         .id_source("mp4-settings-scroll")
                         .min_scrolled_height(0.)
                         .max_height(body_height)
                         .touch_show(ui, |ui| {
-                            ui.add_enabled_ui(available, |ui| {
-                                video_settings(ui, &mut self.video, self.transport.music_duration)
-                            })
-                            .inner
+                            ui.add_enabled_ui(available, |ui| video_settings(ui, &mut self.video))
+                                .inner
                         })
                         .inner;
-                    if let Some(kind) = pick {
+                    if pick_avatar {
                         self.video.error = None;
-                        self.open_media_picker(kind);
+                        self.open_media_picker(crate::media::MediaKind::MovieAvatar);
                     }
                 }
                 if let Some(file) = &self.video.completed {
@@ -109,12 +114,25 @@ impl Workbench {
                     };
                     egui::ScrollArea::vertical()
                         .id_source("mp4-error-scroll")
+                        .min_scrolled_height(0.)
                         .max_height(64.)
                         .touch_show(ui, |ui| {
                             ui.colored_label(crate::theme::flick(), text);
                         });
                 }
                 ui.separator();
+                if configuring {
+                    if compact_footer {
+                        video_summary(ui, &self.video.settings, self.transport.music_duration);
+                        self.video_settings_actions(ui);
+                    } else {
+                        ui.horizontal(|ui| {
+                            video_summary(ui, &self.video.settings, self.transport.music_duration);
+                            self.video_settings_actions(ui);
+                        });
+                    }
+                    return;
+                }
                 ui.horizontal(|ui| {
                     if busy {
                         if ui
@@ -163,25 +181,31 @@ impl Workbench {
                             self.video.completed = None;
                             self.video.open = false;
                         }
-                    } else {
-                        if ui
-                            .add_enabled(
-                                !self.files.modal_open(),
-                                egui::Button::new(tr("Export MP4")),
-                            )
-                            .clicked()
-                        {
-                            self.video.start = true;
-                            self.video.message = None;
-                        }
-                        if ui.button(tr("Cancel")).clicked() {
-                            self.video_back();
-                        }
                     }
                 });
             });
         if !open {
             self.video_back();
         }
+    }
+
+    fn video_settings_actions(&mut self, ui: &mut egui::Ui) {
+        let layout = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
+        let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, layout, |ui| {
+            if ui
+                .add_enabled(
+                    !self.files.modal_open(),
+                    egui::Button::new(tr("Export MP4")),
+                )
+                .clicked()
+            {
+                self.video.start = true;
+                self.video.message = None;
+            }
+            if ui.button(tr("Cancel")).clicked() {
+                self.video_back();
+            }
+        });
     }
 }

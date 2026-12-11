@@ -1,6 +1,6 @@
 //! Offline frames retain the original parser, Judge, particles, Paint and FX.
 use crate::Preview;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
 use phistudio_core::video::{VideoPlan, VideoSettings};
 use sasa::AudioClip;
@@ -137,14 +137,14 @@ impl MovieAudio {
         path: &Path,
         plan: VideoPlan,
         cancel: &AtomicBool,
-        results_music: Option<&Path>,
+        results_difficulty: Option<&str>,
     ) -> Result<()> {
         ensure!(!cancel.load(Ordering::Relaxed), "Video export canceled");
-        let results_music = results_music
+        let results_music = results_difficulty
             .filter(|_| plan.results_frames > 0)
-            .map(crate::cover::read_audio_file)
+            .map(|difficulty| AudioClip::new(results_track(difficulty).to_vec()))
             .transpose()
-            .map_err(|error| anyhow::anyhow!("Could not load result music: {error:#}"))?;
+            .context("Could not load result music")?;
         let bytes = plan
             .audio_frames()
             .checked_mul(4)
@@ -219,6 +219,17 @@ impl MovieAudio {
     }
 }
 
+fn results_track(difficulty: &str) -> &'static [u8] {
+    let code = difficulty.split_whitespace().next().unwrap_or_default();
+    match code.to_ascii_uppercase().as_str() {
+        "HD" => include_bytes!("../../../assets/video/audio/LevelOver1.wav"),
+        "IN" => include_bytes!("../../../assets/video/audio/LevelOver2.wav"),
+        "AT" => include_bytes!("../../../assets/video/audio/LevelOver3.wav"),
+        // EZ is also the default for charts with missing or custom difficulty names.
+        _ => include_bytes!("../../../assets/video/audio/LevelOver0.wav"),
+    }
+}
+
 fn write_sample(out: &mut impl Write, sample: [f32; 2]) -> Result<()> {
     for value in sample {
         out.write_all(&((value.clamp(-1., 1.) * 32767.).round() as i16).to_le_bytes())?;
@@ -243,7 +254,6 @@ mod tests {
             sound_level: 1.,
         };
         let directory = tempfile::tempdir().unwrap();
-        let theme = directory.path().join("theme.wav");
         let output = directory.path().join("video.wav");
         let plan = VideoPlan {
             width: 64,
@@ -255,20 +265,8 @@ mod tests {
             results_frames: 5,
         };
         let cancel = AtomicBool::new(false);
-        make_mix(-0.25)
-            .write_wav(
-                &theme,
-                VideoPlan {
-                    frames: 12,
-                    opening_frames: 0,
-                    results_frames: 0,
-                    ..plan
-                },
-                &cancel,
-            )
-            .unwrap();
         make_mix(0.5)
-            .write_wav_with_results(&output, plan, &cancel, Some(&theme))
+            .write_wav_with_results(&output, plan, &cancel, Some("AT"))
             .unwrap();
         let pcm = std::fs::read(output).unwrap();
         let sample = |index: u64| {
@@ -280,7 +278,12 @@ mod tests {
         assert_eq!(sample(start - 1), 0.);
         assert!((sample(start) - 0.5).abs() < 0.0001);
         assert!((sample(results - 1) - 0.5).abs() < 0.0001);
-        assert!((sample(results) + 0.25).abs() < 0.0001);
+        let elapsed = (results * 29 - (plan.frames - plan.results_frames) * SAMPLE_RATE) as f64
+            / (29 * SAMPLE_RATE) as f64;
+        let theme =
+            AudioClip::new(include_bytes!("../../../assets/video/audio/LevelOver3.wav").to_vec())
+                .unwrap();
+        assert!((sample(results) - f64::from(theme.sample(elapsed).unwrap().0)).abs() < 0.0001);
         assert_eq!(pcm.len(), 44 + 4 * plan.audio_frames() as usize);
 
         let silent = directory.path().join("silent-results.wav");
@@ -289,6 +292,26 @@ mod tests {
         let boundary = 44 + 4 * results as usize;
         assert_ne!(&silent[boundary - 4..boundary], &[0; 4]);
         assert!(silent[boundary..].iter().all(|&byte| byte == 0));
+    }
+
+    #[test]
+    fn results_tracks_follow_difficulty_and_default_to_ez() {
+        let tracks: [&[u8]; 4] = [
+            include_bytes!("../../../assets/video/audio/LevelOver0.wav"),
+            include_bytes!("../../../assets/video/audio/LevelOver1.wav"),
+            include_bytes!("../../../assets/video/audio/LevelOver2.wav"),
+            include_bytes!("../../../assets/video/audio/LevelOver3.wav"),
+        ];
+        for (difficulty, index) in [
+            ("EZ", 0),
+            ("  hd ", 1),
+            ("IN Lv.15", 2),
+            ("AT", 3),
+            ("", 0),
+            ("Expert", 0),
+        ] {
+            assert!(results_track(difficulty) == tracks[index], "{difficulty:?}");
+        }
     }
 
     #[test]

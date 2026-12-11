@@ -45,6 +45,7 @@ pub async fn run() -> Result<()> {
         "../../../assets/charts/phistudio-demo.rpe.json"
     ))?;
     source["META"]["illustrator"] = serde_json::json!("PhiStudio");
+    source["META"]["level"] = serde_json::json!("IN Lv.16");
     source["META"]["offset"] = serde_json::json!(250);
     source["BPMList"] = serde_json::json!([{"bpm":60.,"startTime":[0,0,1]}]);
     let template = source["judgeLineList"][0]["notes"][0].clone();
@@ -142,6 +143,14 @@ pub async fn run() -> Result<()> {
         bitrate_mbps: 4,
         ..Default::default()
     };
+    let ui_only = std::env::var_os("PHISTUDIO_VIDEO_PROBE_UI_ONLY").is_some();
+    if ui_only {
+        let presentation = &mut app.video.settings.presentation;
+        presentation.opening.enabled = true;
+        presentation.results.enabled = true;
+        presentation.results.show_challenge = true;
+        presentation.results.show_collection = true;
+    }
     let mut gui = Gui::new();
     if let Ok(language) = std::env::var("PHISTUDIO_VIDEO_PROBE_LANGUAGE") {
         app.options.language = phistudio_core::Language::ALL
@@ -153,14 +162,18 @@ pub async fn run() -> Result<()> {
     gui.set_ui_scale(1.);
     for i in 0..4 {
         clear_background(BLACK);
-        gui.run(|ctx, _| app.video_window(ctx));
+        gui.run(|ctx, _| {
+            crate::theme::apply(ctx, &app.options.theme);
+            app.video_window(ctx);
+        });
         gui.draw();
         if i == 3 {
-            get_screen_data().export_png(root.join("export-settings.png").to_str().unwrap());
+            crate::ui_layout_probe::read_framebuffer()
+                .export_png(root.join("export-settings.png").to_str().unwrap());
         }
         next_frame().await;
     }
-    if std::env::var_os("PHISTUDIO_VIDEO_PROBE_UI_ONLY").is_some() {
+    if ui_only {
         return Ok(());
     }
     let scenes_only = std::env::var_os("PHISTUDIO_VIDEO_PROBE_SCENES_ONLY").is_some();
@@ -230,19 +243,11 @@ pub async fn run() -> Result<()> {
             .unwrap()
             .save(&root.join("range-muted.mp4"))?;
     }
-    // Use the same chart range between both scenes, with the bundled avatar and custom music.
-    app.video.media_root = Some(root.clone());
+    // Use the same chart range between both scenes, with the bundled avatar and IN music.
     let native_transitions =
         scenes_only && std::env::var_os("PHISTUDIO_VIDEO_PROBE_NATIVE_TRANSITIONS").is_some();
     if native_transitions {
         app.video.settings.hud = true;
-    } else {
-        let kind = crate::media::MediaKind::MovieMusic;
-        let media =
-            crate::media::MediaFile::new(assets.join("music.wav"), "music.wav".into(), false);
-        let media = crate::video_ui::import_movie_media(Some(&root), kind, media)
-            .map_err(anyhow::Error::msg)?;
-        app.accept_media(kind, media);
     }
     app.video.settings.audio = true;
     app.video.settings.music = 0.;
@@ -250,8 +255,6 @@ pub async fn run() -> Result<()> {
     let presentation = &mut app.video.settings.presentation;
     presentation.opening.enabled = true;
     presentation.opening.seconds = if native_transitions { 6. } else { 0.6 };
-    presentation.opening.difficulty = "EX".into();
-    presentation.opening.level = "16".into();
     presentation.results.enabled = true;
     presentation.results.seconds = if native_transitions { 4. } else { 1. };
     presentation.results.player_name = "Probe Player".into();

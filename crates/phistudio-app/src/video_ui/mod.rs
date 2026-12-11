@@ -1,6 +1,6 @@
 //! Movie settings and a bounded offline producer/encoder pipeline.
 mod settings;
-use settings::video_settings;
+use settings::{video_settings, video_summary};
 mod files;
 use files::movie_name;
 mod dialog;
@@ -13,7 +13,7 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use phistudio_core::video::{VideoFrame, VideoPlan, VideoSettings};
-pub(crate) use presentation::import_movie_media;
+pub(crate) use presentation::import_movie_avatar;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::path::Path;
 use std::{

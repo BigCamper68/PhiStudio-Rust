@@ -1,0 +1,29 @@
+{
+  "source": "User-supplied results audio",
+  "files": {
+    "LevelOver0.wav": {
+      "source_file": "Downloads/LevelOver0.wav",
+      "difficulty": "EZ",
+      "sha256": "c9fc6388649d7ffa86f8163d3e973057ea07de3a71aad7e23a9783616451cb94",
+      "bytes": 4840808
+    },
+    "LevelOver1.wav": {
+      "source_file": "Downloads/LevelOver1.wav",
+      "difficulty": "HD",
+      "sha256": "e51f2485c419033bf0ecd83dbeef2c6e5c5ba5b1d076d8994420e7afc67c5306",
+      "bytes": 4840808
+    },
+    "LevelOver2.wav": {
+      "source_file": "Downloads/LevelOver2.wav",
+      "difficulty": "IN",
+      "sha256": "d4c786a95339453cdc71fd850a626a8bcb10de87ae0f444299886faa9df2a57c",
+      "bytes": 4840808
+    },
+    "LevelOver3.wav": {
+      "source_file": "Downloads/LevelOver3.wav",
+      "difficulty": "AT",
+      "sha256": "7611d97fbb09cf6b194856c476c094602fc697eb44e7e30dbcae13dcb6b469e2",
+      "bytes": 4840808
+    }
+  }
+}

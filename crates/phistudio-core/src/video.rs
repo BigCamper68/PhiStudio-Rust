@@ -207,7 +207,6 @@ mod tests {
         let results = &mut preferences.video.presentation.results;
         results.player_name = "Player".into();
         results.avatar = Some("Avatar.png".into());
-        results.music = Some("Results.ogg".into());
         results.rks = 12.34;
         results.show_challenge = true;
         results.challenge_color = ChallengeColor::Rainbow;
@@ -215,8 +214,9 @@ mod tests {
         results.collection_subject = "Subject".into();
         results.collection_content = "Content".into();
         let expected = preferences.video.presentation.clone();
-        let preferences: crate::EditorPreferences =
-            serde_json::from_slice(&serde_json::to_vec(&preferences).unwrap()).unwrap();
+        let mut saved = serde_json::to_value(&preferences).unwrap();
+        saved["video"]["presentation"]["results"]["music"] = serde_json::json!("Results.ogg");
+        let preferences: crate::EditorPreferences = serde_json::from_value(saved).unwrap();
         assert_eq!(preferences.normalized().video.presentation, expected);
         let legacy: VideoSettings = serde_json::from_str(r#"{"fps":30}"#).unwrap();
         assert_eq!(legacy.presentation, PresentationSettings::default());

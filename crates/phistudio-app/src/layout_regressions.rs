@@ -205,6 +205,77 @@ fn sidebar_preview_fills_width_and_the_add_line_button_remains_centered_and_visi
 }
 
 #[test]
+fn sidebar_actions_are_single_rows_and_open_separate_defaults_at_minimum_width() {
+    let size = vec2(400., 800.);
+    for language in Language::ALL {
+        let mut app = Workbench::new(ChartDocument::empty("Sidebar actions", 120.).unwrap(), None);
+        app.options.language = language;
+        let ctx = context();
+        let _scope = crate::i18n::Scope::enter(language);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let pane = panel(&ctx);
+        let labels = [
+            "Line properties",
+            "Line monitor",
+            "BPM",
+            "Groups",
+            "Controls",
+            "New note defaults",
+            "New line defaults",
+        ];
+        let mut previous = f32::NEG_INFINITY;
+        for key in labels {
+            let label = crate::i18n::tr(key);
+            let (clip, text) = texts(&output)
+                .find(|(clip, text)| {
+                    text.galley.job.text == label
+                        && pane.contains(text.pos)
+                        && clip.contains(text.pos + text.galley.size() * 0.5)
+                })
+                .unwrap_or_else(|| panic!("Missing {label} in {language:?}"));
+            assert_eq!(text.galley.rows.len(), 1, "{label}");
+            assert!(text.pos.y > previous);
+            assert!(clip.contains_rect(Rect::from_min_size(text.pos, text.galley.size())));
+            previous = text.pos.y;
+        }
+        for (label, kind) in [
+            (
+                "New note defaults",
+                crate::creation_defaults_ui::Defaults::Notes,
+            ),
+            (
+                "New line defaults",
+                crate::creation_defaults_ui::Defaults::Lines,
+            ),
+        ] {
+            let point = button(&output, &crate::i18n::tr(label)).center();
+            for pressed in [true, false] {
+                draw(
+                    &mut app,
+                    &ctx,
+                    size,
+                    vec![
+                        Event::PointerMoved(point),
+                        Event::PointerButton {
+                            pos: point,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            assert!(app.windows.creation_defaults == Some(kind));
+            app.windows.creation_defaults = None;
+            draw(&mut app, &ctx, size, vec![]);
+        }
+    }
+}
+
+#[test]
 fn projects_actions_separator_and_rows_share_both_edges_with_scrollbar_outside() {
     for language in Language::ALL {
         let mut app = Workbench::new(ChartDocument::empty("Projects", 120.).unwrap(), None);
