@@ -130,7 +130,6 @@ pub struct EditorOptions {
     pub seek_notes_only: bool,
     pub lock_horizontal: bool,
     pub shortcuts: std::collections::BTreeMap<String, String>,
-    pub preview_aspect: PreviewAspect,
     pub preview_note_scale: f32,
     pub mark_active_line_id: bool,
     pub highlight_current_line: bool,
@@ -140,7 +139,6 @@ pub struct EditorOptions {
     pub preview_particles: bool,
     pub preview_accuracy: bool,
     pub preview_double_hint: bool,
-    pub preview_dim: Option<f32>,
     pub snap_time: bool,
     pub snap_x: bool,
     pub noise_preview_grid: bool,
@@ -217,7 +215,6 @@ impl Default for EditorOptions {
             playtest_from_cursor: false,
             seek_notes_only: false,
             shortcuts: Default::default(),
-            preview_aspect: PreviewAspect::Project,
             preview_note_scale: 1.,
             mark_active_line_id: true,
             highlight_current_line: true,
@@ -227,7 +224,6 @@ impl Default for EditorOptions {
             preview_particles: true,
             preview_accuracy: false,
             preview_double_hint: true,
-            preview_dim: None,
             snap_time: true,
             snap_x: true,
             noise_preview_grid: true,
@@ -335,10 +331,6 @@ impl EditorOptions {
         self.flick_delay_ms = self.flick_delay_ms.map(|v| bounded(v, -200., 200., 0.));
         self.preview_note_scale = bounded(self.preview_note_scale, 0.8, 1.2, 1.);
         self.preview_grid_brightness = bounded(self.preview_grid_brightness, 0., 1., 0.5);
-        self.preview_dim = self
-            .preview_dim
-            .filter(|v| v.is_finite())
-            .map(|v| v.clamp(0., 1.));
         self.scroll_speed = bounded(self.scroll_speed, 0.25, 3., 1.);
         self.numeric_drag = self.numeric_drag.normalized();
         self.grid_note_width = bounded(self.grid_note_width, 24., 90., 46.);

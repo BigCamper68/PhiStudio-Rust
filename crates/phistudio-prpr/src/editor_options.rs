@@ -13,15 +13,6 @@ impl Preview {
         if self.editor_options.language != options.language {
             prpr_l10n::set_prefered_locale(Some(options.language.phira_locale().parse()?));
         }
-        let ratio = options.preview_aspect.ratio();
-        let force = ratio.is_some() || self.package_force_aspect;
-        if self.resource.config.aspect_ratio != ratio
-            || self.resource.info.force_aspect_ratio != force
-        {
-            self.resource.config.aspect_ratio = ratio;
-            self.resource.info.force_aspect_ratio = force;
-            self.resource.last_vp = (0, 0, 0, 0);
-        }
         if self.resource.config.note_scale != options.preview_note_scale {
             let emitter = ParticleEmitter::new(
                 &self.resource.res_pack,
@@ -34,7 +25,6 @@ impl Preview {
         }
         self.resource.config.show_acc = options.preview_accuracy;
         self.resource.config.double_hint = options.preview_double_hint;
-        self.resource.info.background_dim = options.preview_dim.unwrap_or(self.package_dim);
         if self.editor_options.preview_particles != options.preview_particles {
             self.clear_particles = true;
         }

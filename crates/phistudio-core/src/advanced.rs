@@ -13,6 +13,14 @@ pub struct ChartMetadata {
     pub composer: String,
     pub charter: String,
     pub offset_ms: f64,
+    #[serde(default)]
+    pub illustrator: Option<String>,
+    #[serde(default)]
+    pub background_dim: Option<f32>,
+    #[serde(default)]
+    pub aspect_ratio: Option<f32>,
+    #[serde(default)]
+    pub force_aspect_ratio: bool,
 }
 // RPE's native META offset is i32 milliseconds. Keep fractional editor values
 // precise, but never serialize whole milliseconds as JSON floating-point tokens.
@@ -31,6 +39,10 @@ impl ChartMetadata {
             composer: options.display_field(doc, "composer").into(),
             charter: options.display_field(doc, "charter").into(),
             offset_ms: doc.as_json()["META"]["offset"].as_f64().unwrap_or(0.),
+            illustrator: Some(options.display_field(doc, "illustrator").into()),
+            background_dim: Some(options.background_dim(doc)),
+            aspect_ratio: options.aspect_ratio(doc),
+            force_aspect_ratio: options.force_aspect_ratio(doc),
         }
     }
 }
@@ -349,12 +361,37 @@ pub(crate) fn metadata(
         || [&meta.name, &meta.level, &meta.composer, &meta.charter]
             .iter()
             .any(|s| s.len() > 4096)
+        || meta.illustrator.as_ref().is_some_and(|s| s.len() > 4096)
     {
         return Err(ChartError::Invalid(
             "Use a chart name, finite offset and metadata up to 4,096 bytes per field".into(),
         ));
     }
+    if meta
+        .background_dim
+        .is_some_and(|dim| !(0. ..=1.).contains(&dim))
+        || meta
+            .aspect_ratio
+            .is_some_and(|ratio| !ratio.is_finite() || ratio <= 0.)
+    {
+        return Err(ChartError::Invalid(
+            "Invalid background dim or aspect ratio".into(),
+        ));
+    }
     let mut fields = Vec::new();
+    let optional = [
+        (
+            "phiStudioIllustratorEdited",
+            meta.illustrator.as_ref().map(|_| json!(true)),
+        ),
+        ("illustrator", meta.illustrator.map(|name| json!(name))),
+        ("backgroundDim", meta.background_dim.map(|dim| json!(dim))),
+        ("aspectRatio", meta.aspect_ratio.map(|ratio| json!(ratio))),
+        (
+            "forceAspectRatio",
+            meta.aspect_ratio.map(|_| json!(meta.force_aspect_ratio)),
+        ),
+    ];
     for (key, value) in [
         ("name", json!(meta.name)),
         ("level", json!(meta.level)),
@@ -362,7 +399,13 @@ pub(crate) fn metadata(
         ("charter", json!(meta.charter)),
         ("offset", offset_value(meta.offset_ms)),
         ("phiStudioMetadataEdited", json!(true)),
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        optional
+            .into_iter()
+            .filter_map(|(key, value)| Some((key, value?))),
+    ) {
         let before = doc.root["META"].get(key).cloned();
         if before.as_ref() != Some(&value) {
             fields.push(FieldChange {

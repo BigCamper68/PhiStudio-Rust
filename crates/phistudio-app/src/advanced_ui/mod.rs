@@ -8,6 +8,7 @@ use crate::{
 };
 use phistudio_core::{Beat, ChartMetadata, Command, NoteId, StoryEvent, StoryKind};
 use std::collections::BTreeMap;
+pub(crate) use windows::chart_appearance;
 #[path = "../clone_ui.rs"]
 mod clone_ui;
 pub(crate) use clone_ui::CloneDraft;

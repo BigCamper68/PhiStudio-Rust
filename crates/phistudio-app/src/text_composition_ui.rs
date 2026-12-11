@@ -126,7 +126,11 @@ impl Workbench {
             state.spec.end = state.end.parse()?;
             Ok::<_, phistudio_core::ChartError>(())
         })();
-        state.spec.aspect = f64::from(self.project_options.aspect_ratio.unwrap_or(16. / 9.));
+        state.spec.aspect = f64::from(
+            self.project_options
+                .aspect_ratio(self.editor.document())
+                .unwrap_or(16. / 9.),
+        );
         let key = (self.editor.revision(), state.spec.clone());
         if ui
             .add_enabled(

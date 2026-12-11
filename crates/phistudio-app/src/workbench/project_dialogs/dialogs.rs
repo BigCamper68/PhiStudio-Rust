@@ -106,7 +106,15 @@ impl Workbench {
                                         ui.label(crate::i18n::tr("Charter"));
                                         ui.text_edit_singleline(&mut draft.charter);
                                         ui.end_row();
+                                        ui.label(crate::i18n::tr("Illustrator"));
+                                        ui.text_edit_singleline(&mut draft.illustrator);
+                                        ui.end_row();
                                     },
+                                );
+                                crate::advanced_ui::chart_appearance(
+                                    ui,
+                                    &mut draft.background_dim,
+                                    &mut draft.aspect_ratio,
                                 );
                             });
                             if let Some(error) = error {
@@ -132,6 +140,12 @@ impl Workbench {
                     value["META"]["level"] = draft.level.clone().into();
                     value["META"]["composer"] = draft.composer.clone().into();
                     value["META"]["charter"] = draft.charter.clone().into();
+                    value["META"]["illustrator"] = draft.illustrator.clone().into();
+                    value["META"]["backgroundDim"] = draft.background_dim.into();
+                    if let Some(ratio) = draft.aspect_ratio {
+                        value["META"]["aspectRatio"] = ratio.into();
+                        value["META"]["forceAspectRatio"] = true.into();
+                    }
                     ChartDocument::from_value(value)
                 });
                 match document {

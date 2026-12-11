@@ -116,14 +116,12 @@ impl Workbench {
         }
     }
     pub(crate) fn preview_aspect(&self) -> f32 {
+        let document = self.editor.document();
         let aspect = self
-            .options
-            .preview_aspect
-            .ratio()
-            .or(self.project_options.aspect_ratio)
+            .project_options
+            .aspect_ratio(document)
             .unwrap_or(16. / 9.);
-        if self.options.preview_aspect.ratio().is_none() && !self.project_options.force_aspect_ratio
-        {
+        if !self.project_options.force_aspect_ratio(document) {
             aspect.min(16. / 9.)
         } else {
             aspect

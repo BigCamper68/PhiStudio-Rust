@@ -85,8 +85,6 @@ impl Preview {
                 ..Default::default()
             },
             active_line: usize::MAX,
-            package_force_aspect: true,
-            package_dim: 0.6,
             pause_bounds: [0., 0., 0.09, 0.15],
             chart,
             judge,
@@ -157,22 +155,20 @@ impl Preview {
         root: Option<&Path>,
         options: &ProjectOptions,
     ) {
-        self.package_dim = options.background_dim(document);
-        self.package_force_aspect = options.force_aspect_ratio;
-        self.resource.info.background_dim =
-            self.editor_options.preview_dim.unwrap_or(self.package_dim);
+        self.resource.info.background_dim = options.background_dim(document);
         self.resource.info.note_uniform_scale = options.note_uniform_scale;
         self.resource.info.hold_partial_cover = options.hold_partial_cover;
-        self.resource.info.force_aspect_ratio = options.force_aspect_ratio;
+        self.resource.info.force_aspect_ratio = options.force_aspect_ratio(document);
         self.resource.info.use_attach_ui_fix = options.use_attach_ui_fix;
         self.resource.info.name = options.display_field(document, "name").into();
         self.resource.info.level = options.display_field(document, "level").into();
         self.resource.info.charter = options.display_field(document, "charter").into();
         self.resource.info.composer = options.display_field(document, "composer").into();
+        self.resource.info.illustrator = options.display_field(document, "illustrator").into();
         self.resource.info.music = options.music.clone().unwrap_or_default();
         self.resource.info.offset = options.manifest_offset_ms as f32 / 1000.;
         self.chart.settings.hold_partial_cover = options.hold_partial_cover;
-        self.resource.info.aspect_ratio = options.aspect_ratio.unwrap_or(16. / 9.);
+        self.resource.info.aspect_ratio = options.aspect_ratio(document).unwrap_or(16. / 9.);
         self.resource.camera.zoom.y = -self.resource.info.aspect_ratio;
         self.resource.last_vp = (0, 0, 0, 0);
         let path = options.illustration.clone().or_else(|| {

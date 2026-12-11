@@ -15,12 +15,36 @@ fn metadata_overrides_manifest_display_and_is_losslessly_reversible() {
     let mut o = ProjectOptions::default();
     o.authored.insert("name".into(), "Source".into());
     o.display.insert("name".into(), "Manifest".into());
+    o.authored.insert("illustrator".into(), "".into());
+    o.display
+        .insert("illustrator".into(), "Package artist".into());
+    o.background_dim = Some(0.5);
+    o.aspect_ratio = Some(16. / 9.);
     let mut meta = ChartMetadata::read(e.document(), &o);
     assert_eq!(meta.name, "Manifest");
+    assert_eq!(meta.illustrator.as_deref(), Some("Package artist"));
+    assert_eq!(meta.background_dim, Some(0.5));
+    assert_eq!(meta.aspect_ratio, Some(16. / 9.));
     meta.name = "Source".into();
     meta.offset_ms = -125.5;
+    meta.illustrator = Some("Chart artist".into());
+    meta.background_dim = Some(0.25);
+    meta.aspect_ratio = Some(4. / 3.);
+    meta.force_aspect_ratio = true;
     e.execute(Command::EditMetadata(meta)).unwrap();
     assert_eq!(o.display_field(e.document(), "name"), "Source");
+    assert_eq!(o.display_field(e.document(), "illustrator"), "Chart artist");
+    assert_eq!(o.background_dim(e.document()), 0.25);
+    assert_eq!(o.aspect_ratio(e.document()), Some(4. / 3.));
+    assert!(o.force_aspect_ratio(e.document()));
+    let exported = prepare_project_export(e.document(), &o, None, None).unwrap();
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(exported.path()).unwrap()).unwrap();
+    let manifest: serde_yaml::Value =
+        serde_yaml::from_reader(archive.by_name("info.yml").unwrap()).unwrap();
+    assert_eq!(manifest["illustrator"].as_str(), Some("Chart artist"));
+    assert_eq!(manifest["backgroundDim"].as_f64(), Some(0.25));
+    assert_eq!(manifest["aspectRatio"].as_f64().unwrap() as f32, 4. / 3.);
+    assert_eq!(manifest["forceAspectRatio"].as_bool(), Some(true));
     assert_eq!(e.document().offset_seconds(), -0.1255);
     assert_eq!(
         e.document().as_json()["META"]["unknown"],
@@ -28,6 +52,10 @@ fn metadata_overrides_manifest_display_and_is_losslessly_reversible() {
     );
     e.undo();
     assert_eq!(e.document().as_json(), &raw);
+    raw["META"]["phiStudioMetadataEdited"] = json!(true);
+    raw["META"]["illustrator"] = json!("");
+    let legacy = ChartDocument::from_value(raw).unwrap();
+    assert_eq!(o.display_field(&legacy, "illustrator"), "Package artist");
 }
 
 #[test]

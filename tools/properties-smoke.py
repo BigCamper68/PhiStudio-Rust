@@ -51,10 +51,10 @@ with (OUT/'editor.log').open('w') as log:
         key('ctrl+a');click(1005,425);time.sleep(.4);click(98,198);shot('file-picker');click(620,415);xdo('type','--clearmodifiers',str(source));click(520,446);time.sleep(1.2);shot('imported-sound');click(446,70)
         imported=save(lambda d:all(n.get('hitsound','').startswith('phistudio-hitsounds/') for n in d['judgeLineList'][0]['notes']),'Import custom hitsound');reference=imported['judgeLineList'][0]['notes'][0]['hitsound'];assert (workspace/reference).read_bytes()==source_bytes;assert source.read_bytes()==source_bytes
         key('ctrl+z');save(lambda d:d==original,'Undo imported sound')
-        click(80,20);click(120,168);shot('settings');click(182,131);shot('aspect-presets');key('Escape');click(358,62)
+        click(80,20);click(120,168);shot('settings');click(358,62)
         click(470,756);shot('edit');drag((200,73),(355,116));shot('edit-moved');click(470,756)
         assert json.loads(chart.read_text())==original
-        (OUT/'result.txt').write_text('PASS\nPreview/fullscreen/static return; native control reset/undo; group add/undo; batch and imported hitsound/undo with exact source bytes; settings ratio list; movable Edit window\n')
+        (OUT/'result.txt').write_text('PASS\nPreview/fullscreen/static return; native control reset/undo; group add/undo; batch and imported hitsound/undo with exact source bytes; movable Edit window\n')
         print('Properties input smoke PASS:',OUT)
     except BaseException:
         if process.poll() is None:shot('failure')

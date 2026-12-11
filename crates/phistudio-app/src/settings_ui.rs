@@ -3,7 +3,7 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     workbench::Workbench,
 };
-use phistudio_core::{ComboLabel, HudStyle, PreviewAspect};
+use phistudio_core::{ComboLabel, HudStyle};
 
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.horizontal_wrapped(|ui| {
@@ -145,7 +145,6 @@ impl Category {
                     labels: &[
                         "Preview behind grids",
                         "Grid preview brightness",
-                        "Screen ratio",
                         "Note scale",
                     ],
                 },
@@ -162,8 +161,6 @@ impl Category {
                         "Hit effects",
                         "Simultaneous note highlight",
                         "Show accuracy",
-                        "Override background dim",
-                        "Background dim",
                     ],
                 },
             ],
@@ -509,20 +506,6 @@ impl Workbench {
                         .map(|v| v / 100.)
                 }),
         );
-        ui.horizontal_wrapped(|ui| {
-            ui.label(crate::i18n::tr("Screen ratio"));
-            egui::ComboBox::from_id_source("preview-ratio")
-                .selected_text(crate::i18n::tr(self.options.preview_aspect.label()))
-                .touch_show_ui(ui, |ui| {
-                    for ratio in PreviewAspect::ALL {
-                        ui.selectable_value(
-                            &mut self.options.preview_aspect,
-                            ratio,
-                            crate::i18n::tr(ratio.label()),
-                        );
-                    }
-                });
-        });
         ui.add(
             egui::Slider::new(&mut self.options.preview_note_scale, 0.800..=1.200)
                 .step_by(0.001)
@@ -579,19 +562,6 @@ impl Workbench {
             phira,
             egui::Checkbox::new(&mut self.options.preview_accuracy, tr("Show accuracy")),
         );
-        let mut override_dim = self.options.preview_dim.is_some();
-        if ui
-            .checkbox(
-                &mut override_dim,
-                crate::i18n::tr("Override background dim"),
-            )
-            .changed()
-        {
-            self.options.preview_dim = override_dim.then_some(0.6);
-        }
-        if let Some(dim) = &mut self.options.preview_dim {
-            ui.add(egui::Slider::new(dim, 0. ..=1.).text(crate::i18n::tr("Background dim")));
-        }
     }
 
     fn settings_numeric(&mut self, ui: &mut egui::Ui) {

@@ -507,11 +507,11 @@ impl Workbench {
             }
         }
         self.maintain_plugin_input();
+        let document = self.editor.document();
         let preview_context = json!([
-            self.options.preview_aspect,
             self.options.preview_note_scale,
-            self.project_options.force_aspect_ratio,
-            self.project_options.aspect_ratio,
+            self.project_options.force_aspect_ratio(document),
+            self.project_options.aspect_ratio(document),
             self.preview.rect.aspect_ratio()
         ]);
         let plugin_context = json!(

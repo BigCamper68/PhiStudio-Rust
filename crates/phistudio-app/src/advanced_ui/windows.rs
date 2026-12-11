@@ -1,4 +1,48 @@
 use super::*;
+use crate::i18n::tr;
+use phistudio_core::{DEFAULT_BACKGROUND_DIM, PreviewAspect};
+
+pub(crate) fn chart_appearance(ui: &mut egui::Ui, dim: &mut f32, aspect: &mut Option<f32>) -> bool {
+    ui.add(
+        egui::Slider::new(dim, 0. ..=1.)
+            .custom_formatter(|value, _| format!("{:.0}%", value * 100.))
+            .custom_parser(|text| {
+                text.trim()
+                    .trim_end_matches('%')
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|value| value.is_finite())
+                    .map(|value| value / 100.)
+            })
+            .text(tr("Background dim")),
+    );
+    let mut selected = false;
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label(tr("Screen ratio"));
+        let ratio = aspect.unwrap_or(16. / 9.);
+        let presets = PreviewAspect::ALL
+            .into_iter()
+            .filter_map(|preset| Some((preset.ratio()?, preset.label())));
+        let current = presets
+            .clone()
+            .find(|(value, _)| *value == ratio)
+            .map_or_else(|| format!("{ratio:.3}:1"), |(_, name)| name.to_owned());
+        egui::ComboBox::from_id_source("chart-aspect-ratio")
+            .selected_text(current)
+            .touch_show_ui(ui, |ui| {
+                for (value, name) in presets {
+                    if ui.selectable_label(value == ratio, name).clicked() {
+                        *aspect = Some(value);
+                        selected = true;
+                        ui.close_menu();
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    });
+    selected
+}
 
 impl Workbench {
     pub(crate) fn open_chart_properties(&mut self) {
@@ -30,9 +74,20 @@ impl Workbench {
                                 ("Level", &mut meta.level),
                                 ("Composer", &mut meta.composer),
                                 ("Charter", &mut meta.charter),
+                                (
+                                    "Illustrator",
+                                    meta.illustrator.get_or_insert_with(String::new),
+                                ),
                             ] {
                                 ui.label(crate::i18n::tr(label));
                                 ui.text_edit_singleline(text);
+                            }
+                            if chart_appearance(
+                                ui,
+                                meta.background_dim.get_or_insert(DEFAULT_BACKGROUND_DIM),
+                                &mut meta.aspect_ratio,
+                            ) {
+                                meta.force_aspect_ratio = true;
                             }
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(crate::i18n::tr("Chart offset (ms)"));

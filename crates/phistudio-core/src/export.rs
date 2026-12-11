@@ -166,7 +166,7 @@ pub fn prepare_project_export_with_plugin_data_checked(
         manifest.retain(|k, _| k.as_str().is_none_or(|k| !k.eq_ignore_ascii_case(key)));
         manifest.insert(key.into(), value);
     };
-    for key in ["name", "composer", "charter", "level"] {
+    for key in ["name", "composer", "charter", "level", "illustrator"] {
         set(key, options.display_field(document, key).into());
     }
     set("chart", path_text(&chart_path)?.into());
@@ -202,14 +202,14 @@ pub fn prepare_project_export_with_plugin_data_checked(
         ("useRpe170Speed", options.rpe_speed_enabled(document)),
         ("noteUniformScale", options.note_uniform_scale),
         ("holdPartialCover", options.hold_partial_cover),
-        ("forceAspectRatio", options.force_aspect_ratio),
+        ("forceAspectRatio", options.force_aspect_ratio(document)),
     ] {
         set(key, value.into());
     }
     if let Some(value) = options.use_attach_ui_fix {
         set("useAttachUIFix", value.into());
     }
-    if let Some(value) = options.aspect_ratio {
+    if let Some(value) = options.aspect_ratio(document) {
         set(
             "aspectRatio",
             serde_yaml::to_value(value).map_err(|e| invalid(e.to_string()))?,

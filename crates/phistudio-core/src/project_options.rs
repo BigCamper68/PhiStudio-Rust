@@ -2,6 +2,8 @@ use crate::{ChartDocument, ChartError, Editor};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub const DEFAULT_BACKGROUND_DIM: f32 = 0.6;
+
 /// Package display/playback options are separate from authored RPE META.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -35,9 +37,13 @@ impl ProjectOptions {
             .get(key)
             .and_then(serde_json::Value::as_str)
             .unwrap_or(if key == "name" { "Untitled" } else { "" });
-        if matches!(key, "name" | "composer" | "charter" | "level")
-            && document.as_json()["META"]["phiStudioMetadataEdited"].as_bool() == Some(true)
-        {
+        let meta = &document.as_json()["META"];
+        let edited = match key {
+            "name" | "composer" | "charter" | "level" => &meta["phiStudioMetadataEdited"],
+            "illustrator" => &meta["phiStudioIllustratorEdited"],
+            _ => &serde_json::Value::Null,
+        };
+        if edited.as_bool() == Some(true) {
             return authored;
         }
         if self.authored.get(key).is_some_and(|v| v == authored) {
@@ -53,7 +59,21 @@ impl ProjectOptions {
         };
         value
             .filter(|v| v.is_finite() && (0. ..=1.).contains(v))
-            .unwrap_or(0.6) as f32
+            .map_or(DEFAULT_BACKGROUND_DIM, |v| v as f32)
+    }
+
+    pub fn aspect_ratio(&self, document: &ChartDocument) -> Option<f32> {
+        document.as_json()["META"]["aspectRatio"]
+            .as_f64()
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite() && *value > 0.)
+            .or(self.aspect_ratio)
+    }
+
+    pub fn force_aspect_ratio(&self, document: &ChartDocument) -> bool {
+        document.as_json()["META"]["forceAspectRatio"]
+            .as_bool()
+            .unwrap_or(self.force_aspect_ratio)
     }
     pub fn music_offset_seconds(&self, document: &ChartDocument) -> f64 {
         document.offset_seconds() + self.manifest_offset_ms as f64 / 1000.

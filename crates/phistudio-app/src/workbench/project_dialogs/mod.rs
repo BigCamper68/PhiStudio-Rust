@@ -13,6 +13,9 @@ pub(crate) struct NewChart {
     level: String,
     composer: String,
     charter: String,
+    illustrator: String,
+    background_dim: f32,
+    aspect_ratio: Option<f32>,
     audio: Option<MediaFile>,
     illustration: Option<MediaFile>,
 }
@@ -24,6 +27,9 @@ impl Default for NewChart {
             level: String::new(),
             composer: String::new(),
             charter: String::new(),
+            illustrator: String::new(),
+            background_dim: phistudio_core::DEFAULT_BACKGROUND_DIM,
+            aspect_ratio: Some(16. / 9.),
             audio: None,
             illustration: None,
         }

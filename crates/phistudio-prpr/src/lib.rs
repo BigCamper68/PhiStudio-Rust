@@ -109,8 +109,6 @@ pub struct Preview {
     picking: picking::PickingState,
     editor_options: phistudio_core::EditorOptions,
     active_line: usize,
-    package_force_aspect: bool,
-    package_dim: f32,
     pause_bounds: [f32; 4],
     chart: Chart,
     judge: Judge,

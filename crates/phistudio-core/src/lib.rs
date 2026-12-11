@@ -90,7 +90,7 @@ pub use project_management::{
     NewProjectMedia, TrashedProject, clean_project_trash, create_project_with_media,
     discard_trashed_project, restore_project, trash_project,
 };
-pub use project_options::ProjectOptions;
+pub use project_options::{DEFAULT_BACKGROUND_DIM, ProjectOptions};
 pub use recovery::{RecoverySnapshot, clear_recovery, load_recovery, save_recovery};
 pub use storage::{ProjectLocation, last_project, load_chart, remember_project, save_chart};
 pub use timing::{BpmChange, TempoMap};

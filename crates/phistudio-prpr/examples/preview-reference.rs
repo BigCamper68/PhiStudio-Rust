@@ -330,22 +330,24 @@ async fn verify() -> Result<()> {
                 "Static pause return moved with chart time/scale"
             );
         }
-        for aspect in phistudio_core::PreviewAspect::ALL {
-            let settings = phistudio_core::EditorOptions {
-                preview_aspect: aspect,
-                mark_active_line_id: false,
-                highlight_current_line: false,
-                ..Default::default()
-            };
-            preview.set_editor_options(&settings, 0)?;
+        for aspect in phistudio_core::PreviewAspect::ALL
+            .into_iter()
+            .filter_map(phistudio_core::PreviewAspect::ratio)
+        {
+            let mut raw = original.clone();
+            raw["META"]["aspectRatio"] = aspect.into();
+            raw["META"]["forceAspectRatio"] = true.into();
+            let chart = phistudio_core::ChartDocument::from_value(raw)?;
+            preview
+                .replace_chart(&chart, Some(&directory), &options)
+                .await?;
             preview.render(1.1, (0, 0, 1280, 720));
             let actual = preview.playback_report()["editor_preview"]["aspect"]
                 .as_f64()
                 .unwrap();
             ensure!(
-                (actual - f64::from(aspect.ratio().unwrap_or(options.aspect_ratio.unwrap()))).abs()
-                    < 1e-6,
-                "Aspect override mismatch"
+                (actual - f64::from(aspect)).abs() < 1e-6,
+                "Chart aspect ratio mismatch"
             );
         }
         target.delete();
