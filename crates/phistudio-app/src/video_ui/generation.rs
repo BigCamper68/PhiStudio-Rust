@@ -131,7 +131,7 @@ impl Workbench {
         let cancel = Arc::new(AtomicBool::new(false));
         let phase = Arc::new(AtomicU8::new(0));
         let encoded = Arc::new(AtomicU64::new(0));
-        let (sender, frames) = mpsc::sync_channel::<Option<Vec<u8>>>(1);
+        let (sender, frames) = mpsc::sync_channel::<RenderedFrame>(1);
         let (result, receiver) = mpsc::channel();
         let (stop, state, count) = (cancel.clone(), phase.clone(), encoded.clone());
         crate::video_encoder::reset();
@@ -156,15 +156,19 @@ impl Workbench {
                 )?;
                 state.store(1, Ordering::Release);
                 let mut index = 0;
-                loop {
-                    let frame = frames.recv().context("Video export canceled")?;
-                    anyhow::ensure!(!stop.load(Ordering::Relaxed), "Video export canceled");
-                    let Some(rgba) = frame else {
-                        break;
-                    };
-                    encoder.frame(&rgba, index)?;
-                    index += 1;
-                    count.store(index, Ordering::Relaxed);
+                for mut frame in frames {
+                    #[cfg(not(target_os = "android"))]
+                    crate::video_encoder::flip_rows(
+                        &mut frame.pixels,
+                        plan.width as usize,
+                        plan.height as usize,
+                    );
+                    for _ in 0..frame.count {
+                        anyhow::ensure!(!stop.load(Ordering::Relaxed), "Video export canceled");
+                        encoder.frame(&mut frame.pixels, index)?;
+                        index += 1;
+                        count.store(index, Ordering::Relaxed);
+                    }
                 }
                 anyhow::ensure!(index == plan.frames, "Incomplete movie frame sequence");
                 state.store(2, Ordering::Release);

@@ -5,7 +5,7 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 #[derive(Debug, Serialize)]
 pub struct Frame {
@@ -56,7 +56,8 @@ pub fn evaluate(
             children.entry((parent, *name)).or_default().push(transform);
         }
     }
-    let mut records = input.to_vec();
+    // Only animated rectangles need an owned copy for this frame.
+    let mut records: Vec<_> = input.iter().map(Cow::Borrowed).collect();
     let reverse = records
         .iter()
         .enumerate()
@@ -90,7 +91,7 @@ pub fn evaluate(
         };
         if let (Some(node), Some(property)) = (target, c.property) {
             let r = &mut records[reverse[node]];
-            if r.kind == "RectTransform" && update_rect(&mut r.data, property, &c.values) {
+            if r.kind == "RectTransform" && update_rect(&mut r.to_mut().data, property, &c.values) {
                 applied += 1;
                 continue;
             }
@@ -104,7 +105,7 @@ pub fn evaluate(
         });
     }
     Ok(Frame {
-        layout: Layout::solve(&records, viewport)?,
+        layout: Layout::solve_records(records.iter().map(Cow::as_ref), viewport)?,
         applied_geometry_channels: applied,
         properties,
     })

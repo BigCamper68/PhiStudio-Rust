@@ -116,11 +116,21 @@ impl Stage {
         Ok(stage)
     }
 
+    fn clip_time(&self, index: u64) -> f64 {
+        let duration = self.frames as f64 / f64::from(self.fps);
+        index as f64 / f64::from(self.fps)
+            + (self.source.animations[0].metadata.stop_seconds - duration).max(0.)
+    }
+
+    pub fn settled_at(&self, index: u64) -> bool {
+        self.settled.is_some()
+            && self.clip_time(index) >= self.source.animations[0].metadata.stop_seconds
+    }
+
     pub fn draw_pose<T>(&self, index: u64, draw: impl FnOnce(&Pose) -> T) -> Result<T> {
-        let elapsed = index as f64 / f64::from(self.fps);
         let duration = self.frames as f64 / f64::from(self.fps);
         let clip = &self.source.animations[0].metadata;
-        let time = elapsed + (clip.stop_seconds - duration).max(0.);
+        let time = self.clip_time(index);
         if self.exit.is_some() {
             let exit_start = clip.stop_seconds - self.source.animations[1].metadata.stop_seconds;
             let exit_time = (time - exit_start - (duration - clip.stop_seconds).max(0.)).max(0.);
@@ -316,6 +326,10 @@ mod tests {
             assert_eq!(score(&short, i), score(&results, i + 75));
             assert_eq!(score(&long, i), score(&results, i));
         }
+        assert!(!long.settled_at(104));
+        assert!(long.settled_at(105));
+        assert!(!short.settled_at(29));
+        assert!(!opening.settled_at(149));
         assert_eq!(score(&long, 105), score(&long, 179));
     }
 

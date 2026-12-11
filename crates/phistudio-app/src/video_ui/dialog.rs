@@ -13,16 +13,7 @@ impl Workbench {
             .display_field(self.editor.document(), "name");
         self.video.name = movie_name(name);
         self.video.destination = self.video.name.clone();
-        let last = (0..self.editor.document().line_count())
-            .flat_map(|l| self.editor.document().notes(l))
-            .map(|(_, n)| {
-                self.editor
-                    .document()
-                    .tempo()
-                    .seconds_at(n.start_time.as_f64().max(n.end_time.as_f64()))
-            })
-            .fold(0., f64::max);
-        self.video.settings.end = self.transport.music_duration.unwrap_or(last + 1.);
+        self.video.settings.end = self.movie_range_end();
         self.video.open = true;
         self.video.error = None;
         self.video.message = None;

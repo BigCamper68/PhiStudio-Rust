@@ -61,6 +61,11 @@ pub(crate) struct VideoState {
     pub(crate) error: Option<String>,
     pub message: Option<&'static str>,
 }
+struct RenderedFrame {
+    pixels: Vec<u8>,
+    count: u64,
+}
+
 pub(crate) struct MovieJob {
     renderer: MovieRenderer,
     presentation: Option<phistudio_prpr::MoviePresentation>,
@@ -68,8 +73,8 @@ pub(crate) struct MovieJob {
     warm: u64,
     next: u64,
     last_time: Option<f64>,
-    pending: Option<Vec<u8>>,
-    sender: Option<SyncSender<Option<Vec<u8>>>>,
+    pending: Option<RenderedFrame>,
+    sender: Option<SyncSender<RenderedFrame>>,
     receiver: Receiver<Result<MovieFile, String>>,
     pub cancel: Arc<AtomicBool>,
     encoded: Arc<AtomicU64>,
@@ -125,76 +130,73 @@ impl MovieJob {
                 continue;
             }
             if self.next >= self.plan.frames {
-                if let Some(sender) = &self.sender {
-                    match sender.try_send(None) {
-                        Ok(()) => {
-                            self.sender = None;
-                        }
-                        Err(TrySendError::Full(_)) => {}
-                        Err(TrySendError::Disconnected(_)) => {}
-                    }
-                }
+                self.sender.take();
                 break;
             }
-            let pixels = if let Some(pixels) = self.pending.take() {
-                pixels
-            } else {
-                let frame = self.plan.frame(self.next);
-                match frame {
-                    VideoFrame::Gameplay(index) => {
-                        let time = self.plan.time(index);
-                        let dt = self.last_time.map_or(0., |t| (time - t) as f32);
-                        if let Err(error) = self.renderer.movie_gameplay_frame(self.plan, index, dt)
-                        {
-                            return Some(Err(format!("{error:#}")));
-                        }
-                        self.last_time = Some(time);
-                    }
-                    VideoFrame::Opening(_) | VideoFrame::Results(_) => {
-                        let scene = self.presentation.as_ref().expect("planned movie scenes");
-                        if let Err(error) = self.renderer.movie_scene_frame(scene, frame) {
-                            return Some(Err(format!("{error:#}")));
-                        }
-                    }
-                }
-                let mut image = self.renderer.snapshot();
-                #[cfg(all(debug_assertions, not(any(target_os = "android", target_os = "ios"))))]
-                if let Some(root) = std::env::var_os("PHISTUDIO_TEST_MOVIE_FRAMES") {
-                    let filename = match frame {
-                        VideoFrame::Gameplay(i) => format!("{:.6}-{i:06}.png", self.plan.start),
-                        VideoFrame::Opening(i) => format!("opening-{i:06}.png"),
-                        VideoFrame::Results(i) => format!("results-{i:06}.png"),
-                    };
-                    let path = std::path::PathBuf::from(root).join(filename);
-                    image.export_png(path.to_str().unwrap());
-                }
-                flip_rows(
-                    &mut image.bytes,
-                    self.plan.width as usize,
-                    self.plan.height as usize,
-                );
-                image.bytes
+            let frame = match self.pending.take() {
+                Some(frame) => frame,
+                None => match self.render_frame() {
+                    Ok(frame) => frame,
+                    Err(error) => return Some(Err(format!("{error:#}"))),
+                },
             };
-            match self.sender.as_ref().unwrap().try_send(Some(pixels)) {
-                Ok(()) => self.next += 1,
-                Err(TrySendError::Full(Some(pixels))) => {
-                    self.pending = Some(pixels);
+            let count = frame.count;
+            match self.sender.as_ref()?.try_send(frame) {
+                Ok(()) => self.next += count,
+                Err(TrySendError::Full(frame)) => {
+                    self.pending = Some(frame);
                     break;
                 }
                 Err(TrySendError::Disconnected(_)) => break,
-                Err(TrySendError::Full(None)) => unreachable!(),
             }
         }
         None
     }
-}
-fn flip_rows(bytes: &mut [u8], width: usize, height: usize) {
-    let row = width * 4;
-    for y in 0..height / 2 {
-        let (a, b) = bytes.split_at_mut((height - 1 - y) * row);
-        a[y * row..(y + 1) * row].swap_with_slice(&mut b[..row]);
+
+    fn render_frame(&mut self) -> Result<RenderedFrame> {
+        let frame = self.plan.frame(self.next);
+        let count = match frame {
+            VideoFrame::Gameplay(index) => {
+                let time = self.plan.time(index);
+                let dt = self.last_time.map_or(0., |t| (time - t) as f32);
+                self.renderer.movie_gameplay_frame(self.plan, index, dt)?;
+                self.last_time = Some(time);
+                1
+            }
+            VideoFrame::Opening(_) | VideoFrame::Results(_) => {
+                let scene = self
+                    .presentation
+                    .as_ref()
+                    .context("Missing movie presentation")?;
+                self.renderer.movie_scene_frame(scene, frame)?;
+                if scene.remaining_frames_identical(frame) {
+                    self.plan.frames - self.next
+                } else {
+                    1
+                }
+            }
+        };
+        let image = self.renderer.snapshot();
+        #[cfg(all(debug_assertions, not(any(target_os = "android", target_os = "ios"))))]
+        if let Some(root) = std::env::var_os("PHISTUDIO_TEST_MOVIE_FRAMES") {
+            // Reference captures must evaluate each frame independently.
+            let filename = match frame {
+                VideoFrame::Gameplay(i) => format!("{:.6}-{i:06}.png", self.plan.start),
+                VideoFrame::Opening(i) => format!("opening-{i:06}.png"),
+                VideoFrame::Results(i) => format!("results-{i:06}.png"),
+            };
+            let path = PathBuf::from(root).join(filename);
+            image.export_png(path.to_str().context("Invalid movie frame capture path")?);
+            return Ok(RenderedFrame {
+                pixels: image.bytes,
+                count: 1,
+            });
+        }
+        Ok(RenderedFrame {
+            pixels: image.bytes,
+            count,
+        })
     }
 }
-
 #[cfg(test)]
 mod tests;

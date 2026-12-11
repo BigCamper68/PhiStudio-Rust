@@ -13,13 +13,23 @@ impl Encoder {
     ) -> Result<Self> {
         backend::Encoder::new(path, wav, settings, plan).map(Self)
     }
-    pub fn frame(&mut self, rgba: &[u8], index: u64) -> Result<()> {
+
+    pub fn frame(&mut self, rgba: &mut [u8], index: u64) -> Result<()> {
         self.0.frame(rgba, index)
     }
     pub fn finish(&mut self) -> Result<()> {
         self.0.finish()
     }
 }
+#[cfg(any(test, not(target_os = "android")))]
+pub(crate) fn flip_rows(bytes: &mut [u8], width: usize, height: usize) {
+    let row = width * 4;
+    for y in 0..height / 2 {
+        let (a, b) = bytes.split_at_mut((height - 1 - y) * row);
+        a[y * row..(y + 1) * row].swap_with_slice(&mut b[..row]);
+    }
+}
+
 pub fn reset() {
     backend::reset();
 }
@@ -76,13 +86,16 @@ mod backend {
                 Ok(Self(env.new_global_ref(object)?))
             })
         }
-        pub fn frame(&mut self, rgba: &[u8], index: u64) -> Result<()> {
+        pub fn frame(&mut self, rgba: &mut [u8], index: u64) -> Result<()> {
             crate::android::with_bridge(|env, _| {
-                let bytes = env.byte_array_from_slice(rgba)?;
+                // Java consumes this view synchronously in glTexSubImage2D and never
+                // retains it. Drop the JNI reference before releasing the Rust slice.
+                let bytes = unsafe { env.new_direct_byte_buffer(rgba.as_mut_ptr(), rgba.len())? };
+                let bytes = env.auto_local(bytes);
                 env.call_method(
                     self.0.as_obj(),
                     "frame",
-                    "([BJ)V",
+                    "(Ljava/nio/ByteBuffer;J)V",
                     &[JValue::Object(&bytes), JValue::Long(index as i64)],
                 )?;
                 Ok(())

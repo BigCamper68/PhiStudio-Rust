@@ -11,16 +11,31 @@ impl Workbench {
     }
 
     pub(super) fn seek_max(&mut self) -> f64 {
+        if !self.options.seek_notes_only
+            && let Some(seconds) = self
+                .transport
+                .music_duration
+                .filter(|s| s.is_finite() && *s > 0.)
+        {
+            return self.editor.document().tempo().beat_at(seconds).max(1.);
+        }
         let notes = self.view.seek_extent(&self.editor, self.session);
         if self.options.seek_notes_only {
             notes
         } else {
-            self.transport
-                .music_duration
-                .filter(|s| s.is_finite() && *s > 0.)
-                .map(|s| self.editor.document().tempo().beat_at(s).max(1.))
-                .unwrap_or_else(|| notes.max((self.transport.beat / 16.).ceil() * 16.))
+            notes.max((self.transport.beat / 16.).ceil() * 16.)
         }
+    }
+
+    pub(crate) fn movie_range_end(&mut self) -> f64 {
+        self.transport.music_duration.unwrap_or_else(|| {
+            self.view
+                .last_note_beat(&self.editor, self.session)
+                .map_or(0., |beat| {
+                    self.editor.document().tempo().seconds_at(beat).max(0.)
+                })
+                + 1.
+        })
     }
 
     pub(super) fn seek_bar(&mut self, ui: &mut egui::Ui, width: f32) {

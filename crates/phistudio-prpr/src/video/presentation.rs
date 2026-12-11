@@ -220,6 +220,12 @@ impl Preview {
 }
 
 impl MoviePresentation {
+    /// A settled results card has no time-dependent elements outside its stage.
+    pub fn remaining_frames_identical(&self, frame: VideoFrame) -> bool {
+        matches!(frame, VideoFrame::Results(index) if self.results.as_ref()
+            .is_some_and(|scene| scene.stage.settled_at(index)))
+    }
+
     fn draw_opening(&self, ui: &mut Ui<'_>, pose: &Pose) {
         panel(ui, pose, 67);
         cover(ui, pose, 157, *self.artwork);

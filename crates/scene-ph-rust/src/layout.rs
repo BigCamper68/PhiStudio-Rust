@@ -224,6 +224,13 @@ fn target(record: &Record, pointer: &Pointer, field: &str) -> Option<ObjectId> {
 
 impl Layout {
     pub fn solve(records: &[Record], viewport: [f64; 2]) -> Result<Self> {
+        Self::solve_records(records.iter(), viewport)
+    }
+
+    pub(crate) fn solve_records<'a>(
+        records: impl Iterator<Item = &'a Record>,
+        viewport: [f64; 2],
+    ) -> Result<Self> {
         if viewport.iter().any(|v| !v.is_finite() || *v <= 0.) {
             return Err(Error::new(
                 "viewport width and height must be positive finite numbers",
@@ -246,13 +253,13 @@ impl Layout {
                     Some(0 | 1)
                 )
                 && let Some(ptr) = r.data.get("m_GameObject")
-                && let Ok(ptr) = serde_json::from_value::<Pointer>(ptr.clone())
+                && let Ok(ptr) = Pointer::deserialize(ptr)
                 && let Some(object) = target(r, &ptr, "m_GameObject")
             {
                 screen_canvases.insert(object);
             }
             if r.kind == "RectTransform" {
-                let rect: Rect = serde_json::from_value(r.data.clone()).map_err(|e| {
+                let rect: Rect = Rect::deserialize(&r.data).map_err(|e| {
                     Error::new(format!("rectangle {}#{}: {e}", r.key.file, r.key.id))
                 })?;
                 rects.insert(r.key.clone(), (r, rect));

@@ -11,7 +11,7 @@ pub(super) struct DocumentView {
     key: Option<(u64, u64)>,
     notes: BTreeMap<usize, Notes>,
     lines: Option<Arc<Vec<LineSummary>>>,
-    extent: Option<f64>,
+    last_note: Option<Option<f64>>,
     counts: Option<(usize, usize)>,
 }
 impl DocumentView {
@@ -61,16 +61,20 @@ impl DocumentView {
             (doc.note_count(), doc.event_count())
         })
     }
-    pub fn seek_extent(&mut self, editor: &Editor, session: u64) -> f64 {
+    pub fn last_note_beat(&mut self, editor: &Editor, session: u64) -> Option<f64> {
         self.refresh(editor, session);
-        *self.extent.get_or_insert_with(|| {
+        *self.last_note.get_or_insert_with(|| {
             let document = editor.document();
-            let last = (0..document.line_count())
+            (0..document.line_count())
                 .flat_map(|line| document.iter_notes(line))
                 .map(|(_, note)| note.end_time.as_f64().max(note.start_time.as_f64()))
-                .fold(0_f64, f64::max);
-            ((last + 8.) / 16.).ceil().max(4.) * 16.
+                .reduce(f64::max)
         })
+    }
+
+    pub fn seek_extent(&mut self, editor: &Editor, session: u64) -> f64 {
+        let last = self.last_note_beat(editor, session).unwrap_or_default();
+        ((last + 8.) / 16.).ceil().max(4.) * 16.
     }
 }
 #[cfg(test)]
