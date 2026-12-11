@@ -17,20 +17,6 @@ pub(super) fn opening(ui: &mut egui::Ui, opening: &mut OpeningSettings) {
         );
         if opening.enabled {
             duration(ui, &mut opening.seconds, OPENING_MIN_SECONDS);
-            text(
-                ui,
-                "Difficulty name",
-                &mut opening.difficulty,
-                "Use chart metadata",
-                48,
-            );
-            text(
-                ui,
-                "Difficulty level",
-                &mut opening.level,
-                "Use chart metadata",
-                32,
-            );
         }
     });
 }
@@ -243,26 +229,9 @@ impl Workbench {
     pub(super) fn movie_credits(&self) -> phistudio_prpr::MovieCredits {
         let document = self.editor.document();
         let field = |key| self.project_options.display_field(document, key).trim();
-        let opening = &self.video.settings.presentation.opening;
-        let difficulty = field("difficulty");
-        let level = field("level");
-        let (name, level) = if difficulty.is_empty() {
-            split_difficulty(level)
-        } else {
-            (difficulty, level)
-        };
-        let choose = |custom: &str, default: &str| {
-            let custom = custom.trim();
-            if custom.is_empty() {
-                default.to_owned()
-            } else {
-                custom.to_owned()
-            }
-        };
         phistudio_prpr::MovieCredits {
             title: field("name").to_owned(),
-            difficulty: choose(&opening.difficulty, name),
-            level: choose(&opening.level, level),
+            difficulty: field("level").to_owned(),
             composer: field("composer").to_owned(),
             charter: field("charter").to_owned(),
             illustrator: field("illustrator").to_owned(),
@@ -277,39 +246,21 @@ impl Workbench {
     }
 }
 
-fn split_difficulty(value: &str) -> (&str, &str) {
-    let numeric = |word: &str| word.chars().next().is_some_and(|c| c.is_ascii_digit());
-    if let Some((name, level)) = value.rsplit_once(char::is_whitespace) {
-        let name = name.trim_end();
-        if let Some(name) = name
-            .strip_suffix(" Lv.")
-            .or_else(|| name.strip_suffix(" lv."))
-            && numeric(level)
-        {
-            return (name.trim_end(), level);
-        }
-        if numeric(level) || level.starts_with("Lv.") || level.starts_with("lv.") {
-            return (name, level);
-        }
-    }
-    if numeric(value) || value.starts_with("Lv.") || value.starts_with("lv.") {
-        ("", value)
-    } else {
-        (value, "")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn combined_difficulty_metadata_can_be_overridden_independently() {
-        assert_eq!(split_difficulty("AT 17"), ("AT", "17"));
-        assert_eq!(split_difficulty("IN Lv.15"), ("IN", "Lv.15"));
-        assert_eq!(split_difficulty("IN Lv. 15"), ("IN", "15"));
-        assert_eq!(split_difficulty("Custom Expert"), ("Custom Expert", ""));
-        assert_eq!(split_difficulty("15+"), ("", "15+"));
+    fn movie_uses_the_difficulty_string_from_chart_properties() {
+        let mut source = phistudio_core::ChartDocument::empty("Chart", 120.)
+            .unwrap()
+            .as_json()
+            .clone();
+        source["META"]["level"] = "IN Lv. 16.6".into();
+        source["META"]["difficulty"] = "16.6".into();
+        let document = phistudio_core::ChartDocument::from_value(source).unwrap();
+        let app = Workbench::new(document, None);
+        assert_eq!(app.movie_credits().difficulty, "IN Lv. 16.6");
     }
 
     #[test]

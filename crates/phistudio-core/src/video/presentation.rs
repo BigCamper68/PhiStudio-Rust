@@ -12,8 +12,6 @@ pub struct PresentationSettings {
 pub struct OpeningSettings {
     pub enabled: bool,
     pub seconds: f64,
-    pub difficulty: String,
-    pub level: String,
 }
 
 impl Default for OpeningSettings {
@@ -21,8 +19,6 @@ impl Default for OpeningSettings {
         Self {
             enabled: false,
             seconds: 5.,
-            difficulty: String::new(),
-            level: String::new(),
         }
     }
 }

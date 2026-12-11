@@ -48,7 +48,8 @@ pub async fn run() -> Result<()> {
         "../../../assets/charts/phistudio-demo.rpe.json"
     ))?;
     source["META"]["illustrator"] = serde_json::json!("PhiStudio");
-    source["META"]["level"] = serde_json::json!("IN Lv.16");
+    source["META"]["level"] = serde_json::json!("IN Lv. 16.6");
+    source["META"]["difficulty"] = serde_json::json!("16.6");
     source["META"]["offset"] = serde_json::json!(250);
     source["BPMList"] = serde_json::json!([{"bpm":60.,"startTime":[0,0,1]}]);
     let template = source["judgeLineList"][0]["notes"][0].clone();

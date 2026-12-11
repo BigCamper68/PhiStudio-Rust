@@ -21,7 +21,6 @@ const INK: Color = Color::new(0.033, 0.041, 0.064, 1.);
 pub struct MovieCredits {
     pub title: String,
     pub difficulty: String,
-    pub level: String,
     pub composer: String,
     pub charter: String,
     pub illustrator: String,
@@ -228,7 +227,7 @@ impl MoviePresentation {
 
     fn draw_opening(&self, ui: &mut Ui<'_>, pose: &Pose) {
         panel(ui, pose, 67);
-        cover(ui, pose, 157, *self.artwork);
+        self.draw_cover(ui, pose, 157);
         panel(ui, pose, 139);
         let mut hot_font = self.hot_font.as_ref().expect("opening font").borrow_mut();
         for (node, value) in [(207, &self.credits.title), (14, &self.credits.composer)] {
@@ -237,10 +236,24 @@ impl MoviePresentation {
             text(ui, value, pose.rect(node), style, pose.scale, painter);
         }
 
-        if !self.credits.level.is_empty() || !self.credits.difficulty.is_empty() {
+        if !self.credits.difficulty.is_empty() {
             panel(ui, pose, 36);
-            label(ui, pose, 47, &self.credits.level);
-            label(ui, pose, 112, &self.credits.difficulty);
+            let plate = pose.rect(36);
+            // Inset the slot into the center of the slanted plate.
+            let slot = Rect::new(
+                plate.x + plate.w * 0.16,
+                plate.y + plate.h * 0.25,
+                plate.w * 0.68,
+                plate.h * 0.5,
+            );
+            text(
+                ui,
+                &self.credits.difficulty,
+                slot,
+                pose.style(47),
+                pose.scale,
+                None,
+            );
         }
 
         // These metadata groups are activated by the source game-start flow.
@@ -305,24 +318,17 @@ impl MoviePresentation {
 
     fn draw_results(&self, ui: &mut Ui<'_>, pose: &Pose, scene: &ResultsScene) {
         let results = &self.settings.results;
-        let jacket = cover(ui, pose, 52, *self.artwork);
-        let shadow_top = pose.rect(43).y.max(jacket.y);
-        let bottom = jacket.bottom();
-        if shadow_top < bottom {
-            ui.fill_rect(
-                Rect::new(jacket.x, shadow_top, jacket.w, bottom - shadow_top),
-                (
-                    BLANK,
-                    (jacket.x, shadow_top),
-                    Color::new(0., 0., 0., 0.9),
-                    (jacket.x, bottom),
-                ),
-            );
-        }
+        self.draw_cover(ui, pose, 52);
+        results_cover_shadow(ui, pose);
+
         let mut title = pose.rect(23);
-        if self.credits.level.is_empty() && self.credits.difficulty.is_empty() {
-            title.w = pose.rect(52).right() - title.x;
-        }
+        let difficulty = pose.rect(34);
+        let title_right = if self.credits.difficulty.is_empty() {
+            difficulty.right()
+        } else {
+            title.right().min(difficulty.x - 12. * pose.scale)
+        };
+        title.w = title_right - title.x;
         text(
             ui,
             &self.credits.title,
@@ -331,15 +337,6 @@ impl MoviePresentation {
             pose.scale,
             None,
         );
-        let level = &self.credits.level;
-        if !level.is_empty() {
-            let display_level = if level.to_ascii_lowercase().starts_with("lv.") {
-                level.clone()
-            } else {
-                format!("Lv.{level}")
-            };
-            label(ui, pose, 50, &display_level);
-        }
         label(ui, pose, 34, &self.credits.difficulty);
 
         panel(ui, pose, 60);
@@ -428,6 +425,20 @@ impl MoviePresentation {
             });
         }
     }
+
+    fn draw_cover(&self, ui: &mut Ui<'_>, pose: &Pose, node: i64) {
+        let area = pose.rect(node);
+        if self.background.is_some() {
+            polygon(
+                ui,
+                pose.points(node),
+                (*self.artwork, area, ScaleType::CropCenter),
+            );
+        } else {
+            polygon(ui, pose.points(node), INK);
+            sprite(ui, *self.artwork, area);
+        }
+    }
 }
 
 fn player_name(ui: &mut Ui<'_>, pose: &Pose, name: &str, avatar: Rect) {
@@ -466,14 +477,32 @@ fn player_name(ui: &mut Ui<'_>, pose: &Pose, name: &str, avatar: Rect) {
     );
 }
 
-fn cover(ui: &mut Ui<'_>, pose: &Pose, node: i64, texture: Texture2D) -> Rect {
-    let area = pose.rect(node);
-    polygon(ui, pose.points(node), INK);
-    let size = area.h.min(area.w);
-    let center = area.center();
-    let square = Rect::new(center.x - size / 2., center.y - size / 2., size, size);
-    ui.fill_rect(square, (texture, square, ScaleType::CropCenter));
-    square
+fn results_cover_shadow(ui: &Ui<'_>, pose: &Pose) {
+    let mut outline = pose.points(52);
+    let [
+        Some(top_left),
+        Some(top_right),
+        Some(bottom_right),
+        Some(bottom_left),
+    ] = std::array::from_fn(|_| outline.next())
+    else {
+        return;
+    };
+    let top = pose.rect(43).y.max(top_left.y);
+    let bottom = bottom_left.y;
+    if top < bottom {
+        let fraction = (top - top_left.y) / (bottom - top_left.y);
+        polygon(
+            ui,
+            [
+                top_left.lerp(bottom_left, fraction),
+                top_right.lerp(bottom_right, fraction),
+                bottom_right,
+                bottom_left,
+            ],
+            (BLANK, (0., top), Color::new(0., 0., 0., 0.9), (0., bottom)),
+        );
+    }
 }
 
 fn panel(ui: &mut Ui<'_>, pose: &Pose, node: i64) {
@@ -536,15 +565,15 @@ fn text(
     let x = f32::from(style.alignment % 3) / 2.;
     let y = f32::from(style.alignment / 3) / 2.;
     let mut text = ui.text(value).size(size);
-    let fitted = style.best_fit_min_size.map_or(size, |min| {
-        let bounds = text.measure_with_font(painter.as_deref_mut());
-        let fit = (rect.w / bounds.w).min(rect.h / bounds.h).min(1.);
-        (size * fit).max(min * scale)
+    let bounds = text.measure_with_font(painter.as_deref_mut());
+    let height_fit = style.best_fit_min_size.map_or(size, |min| {
+        (size * (rect.h / bounds.h).min(1.)).max(min * scale)
     });
-    text.size(fitted)
+    // Imported slots can be narrower than localized captions or multi-digit counts.
+    let width_fit = size * (rect.w / bounds.w).min(1.);
+    text.size(height_fit.min(width_fit))
         .pos(rect.x + rect.w * x, rect.y + rect.h * y)
         .anchor(x, y)
-        .max_width(rect.w)
         .color(style.color.into())
         .draw_with_font(painter);
 }

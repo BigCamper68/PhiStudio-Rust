@@ -90,7 +90,7 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 let expected = [
                     "HUD style",
                     "Audio",
-                    "Difficulty name",
+                    "Opening animation",
                     "Result music",
                     "Result avatar",
                     "Collection content",

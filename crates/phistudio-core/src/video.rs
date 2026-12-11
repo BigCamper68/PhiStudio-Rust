@@ -258,7 +258,7 @@ mod tests {
         let legacy: VideoSettings = serde_json::from_str(r#"{"fps":30}"#).unwrap();
         assert_eq!(legacy.presentation, PresentationSettings::default());
         let mut legacy: VideoSettings = serde_json::from_str(
-            r#"{"presentation":{"opening":{"seconds":0.5},"results":{"seconds":1.0,"music":"Results.ogg"}}}"#,
+            r#"{"presentation":{"opening":{"seconds":0.5,"difficulty":"IN","level":"16"},"results":{"seconds":1.0,"music":"Results.ogg"}}}"#,
         )
         .unwrap();
         legacy.presentation.normalize();
