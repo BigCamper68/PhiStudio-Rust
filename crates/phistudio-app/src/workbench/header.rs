@@ -278,7 +278,8 @@ impl Workbench {
                             .project_options
                             .display_field(self.editor.document(), "name");
                         let mut job = egui::text::LayoutJob::simple(
-                            self.multiplayer.title(name.to_string()),
+                            self.multiplayer
+                                .title(name.to_string(), self.editor.read_only()),
                             egui::TextStyle::Body.resolve(ui.style()),
                             muted(),
                             rect.width(),

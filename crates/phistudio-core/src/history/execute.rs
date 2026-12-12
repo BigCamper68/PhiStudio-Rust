@@ -8,6 +8,7 @@ impl Editor {
         label: String,
         operations: Vec<phistudio_sdk::PatchOperation>,
     ) -> Result<bool, ChartError> {
+        self.require_write()?;
         if expected_revision != self.revision {
             return Err(ChartError::Invalid(
                 "Document changed; run the plugin action again".into(),
@@ -27,6 +28,7 @@ impl Editor {
     }
 
     pub fn execute(&mut self, command: Command) -> Result<bool, ChartError> {
+        self.require_write()?;
         let Some((delta, label)) = Delta::prepare(&self.document, command)? else {
             return Ok(false);
         };
@@ -42,6 +44,7 @@ impl Editor {
         command: Command,
         defaults: &crate::LineCreationDefaults,
     ) -> Result<bool, ChartError> {
+        self.require_write()?;
         if !matches!(command, Command::AddLine { .. } | Command::AddLines { .. }) {
             return self.execute(command);
         }
@@ -63,6 +66,7 @@ impl Editor {
         label: &'static str,
         commands: Vec<Command>,
     ) -> Result<bool, ChartError> {
+        self.require_write()?;
         if commands.len() > 40_000 {
             return Err(ChartError::Invalid(
                 "Transaction exceeds 40,000 commands".into(),
@@ -95,6 +99,7 @@ impl Editor {
         &mut self,
         edit: crate::note_tracing::Edit,
     ) -> Result<crate::tools::Selection, ChartError> {
+        self.require_write()?;
         if self.revision != edit.revision || self.document.line_count() != edit.line_count {
             return Err(ChartError::Invalid(
                 "The chart changed. Preview tracing again before applying it.".into(),
@@ -163,6 +168,7 @@ impl Editor {
         plan: crate::tools::ToolEdit,
         linked: bool,
     ) -> Result<Option<crate::tools::Selection>, ChartError> {
+        self.require_write()?;
         let Some((delta, selection, label)) = plan.prepare_apply(&mut self.document, linked)?
         else {
             return Ok(None);
@@ -175,6 +181,7 @@ impl Editor {
         &mut self,
         plan: crate::story_tools::StoryEdit,
     ) -> Result<Option<Vec<crate::story_tools::StoryId>>, ChartError> {
+        self.require_write()?;
         let Some((delta, selection, label)) = plan.prepare_apply(&mut self.document)? else {
             return Ok(None);
         };
@@ -186,6 +193,7 @@ impl Editor {
         &mut self,
         edit: crate::trajectories::Edit,
     ) -> Result<crate::tools::Selection, ChartError> {
+        self.require_write()?;
         let key = crate::trajectories::RECIPE_FIELD;
         let line = self.document.root["judgeLineList"]
             .get(edit.line)
@@ -224,6 +232,7 @@ impl Editor {
         &mut self,
         plan: crate::objects::ObjectEdit,
     ) -> Result<Option<crate::objects::ObjectSelection>, ChartError> {
+        self.require_write()?;
         let label = plan.label;
         let (deltas, selected) = self.apply_objects(plan)?;
         if deltas.is_empty() {
@@ -268,6 +277,7 @@ impl Editor {
         mut lines: Vec<Value>,
         parented: bool,
     ) -> Result<crate::tools::Selection, ChartError> {
+        self.require_write()?;
         let start = self.document.line_count();
         if lines.is_empty() || lines.len() > 1024 || start + lines.len() > 4096 {
             return Err(ChartError::Invalid(
@@ -313,6 +323,7 @@ impl Editor {
         beat: crate::Beat,
         mirrored: bool,
     ) -> Result<crate::objects::ObjectSelection, ChartError> {
+        self.require_write()?;
         let end = line
             .checked_add(clipboard.required_lines())
             .filter(|n| *n <= 4096)
@@ -362,6 +373,7 @@ impl Editor {
         selection: &crate::tools::Selection,
         stories: Vec<(usize, crate::StoryKind, usize)>,
     ) -> Result<bool, ChartError> {
+        self.require_write()?;
         let plan = crate::tools::delete(&self.document, selection)?;
         if stories.is_empty() {
             return plan.apply(self).map(|result| result.is_some());

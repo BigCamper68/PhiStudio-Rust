@@ -8,6 +8,8 @@ impl Editor {
     ) {
         self.history.truncate(self.cursor);
         self.history.push(Entry {
+            id: self.next_state,
+            remote: Vec::new(),
             delta,
             label: label.into(),
             before: self.state,
@@ -20,31 +22,16 @@ impl Editor {
         self.last_record_revision = self.revision;
         if self.history.len() > 512 {
             self.history.remove(0);
+            self.floor = self.floor.saturating_sub(1);
             self.cursor -= 1;
         }
     }
 
     pub fn undo(&mut self) -> bool {
-        if !self.can_undo() {
-            return false;
-        }
-        self.cursor -= 1;
-        let entry = &self.history[self.cursor];
-        entry.delta.apply(&mut self.document, false);
-        self.state = entry.before;
-        self.revision += 1;
-        true
+        self.navigate(false)
     }
 
     pub fn redo(&mut self) -> bool {
-        if !self.can_redo() {
-            return false;
-        }
-        let entry = &self.history[self.cursor];
-        entry.delta.apply(&mut self.document, true);
-        self.state = entry.after;
-        self.cursor += 1;
-        self.revision += 1;
-        true
+        self.navigate(true)
     }
 }

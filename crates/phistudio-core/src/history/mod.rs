@@ -2,6 +2,7 @@ pub mod collaboration;
 mod delta;
 mod execute;
 mod navigation;
+mod personal;
 use crate::{
     BpmChange, ChartDocument, ChartError, EditTarget, EventId, EventType, LineEvent,
     LineProperties, Note,
@@ -117,6 +118,7 @@ enum NotesShape {
 
 #[derive(Debug)]
 enum Delta {
+    Join(crate::patch::PatchDelta),
     Patch(crate::patch::PatchDelta),
     Noise(crate::noise_fields::Delta),
     Lines(crate::line_management::LineDelta),
@@ -159,6 +161,8 @@ enum Delta {
 
 #[derive(Debug)]
 struct Entry {
+    id: u64,
+    remote: Vec<std::sync::Arc<crate::patch::PatchDelta>>,
     delta: Delta,
     label: std::borrow::Cow<'static, str>,
     before: u64,
@@ -172,6 +176,10 @@ pub struct Editor {
     identity: std::sync::Arc<()>,
     document: ChartDocument,
     history: Vec<Entry>,
+    room: std::sync::Weak<()>,
+    read_only: bool,
+    floor: usize,
+    history_conflict: bool,
     cursor: usize,
     state: u64,
     saved_state: u64,
@@ -194,6 +202,10 @@ impl Editor {
             document,
             identity: Default::default(),
             history: Vec::new(),
+            room: Default::default(),
+            read_only: false,
+            floor: 0,
+            history_conflict: false,
             cursor: 0,
             state: 0,
             saved_state: 0,
@@ -215,10 +227,13 @@ impl Editor {
         self.saved_state = self.state;
     }
     pub fn can_undo(&self) -> bool {
-        self.cursor > 0
+        !self.read_only() && self.cursor > self.history_floor()
     }
     pub fn can_redo(&self) -> bool {
-        self.cursor < self.history.len()
+        !self.read_only()
+            && self.cursor < self.history.len()
+            && !(self.room.strong_count() > 0
+                && matches!(self.history[self.cursor].delta, Delta::Join(_)))
     }
     pub fn current_state_id(&self) -> u64 {
         self.state
@@ -230,22 +245,22 @@ impl Editor {
             } else {
                 self.cursor.checked_sub(1)?
             })
-            .map(|e| e.after)
+            .map(|e| e.id)
     }
     pub fn history_rows(&self) -> Vec<(&str, bool)> {
         self.history
             .iter()
             .enumerate()
+            .skip(self.history_floor())
             .map(|(i, e)| (e.label.as_ref(), i < self.cursor))
             .collect()
     }
     pub fn history_cursor(&self) -> usize {
-        self.cursor
+        self.cursor - self.history_floor()
     }
     pub fn undo_label(&self) -> Option<&str> {
-        self.cursor
-            .checked_sub(1)
-            .map(|i| self.history[i].label.as_ref())
+        self.can_undo()
+            .then(|| self.history[self.cursor - 1].label.as_ref())
     }
     pub fn last_target(&self) -> Option<EditTarget> {
         self.cursor

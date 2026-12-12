@@ -174,7 +174,7 @@ impl Delta {
             }
         }
         match self {
-            Self::Patch(delta) => delta.apply(doc, forward),
+            Self::Join(delta) | Self::Patch(delta) => delta.apply(doc, forward),
             Self::Lines(delta) => delta.apply(doc, forward),
             Self::LineField {
                 line,

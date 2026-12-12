@@ -24,6 +24,31 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
     } else if grid.event_rect.contains(pos) {
         app.tools.scope = crate::toolkit::Scope::Events;
     }
+    if app.editor.read_only() && !app.advanced.right_mode.dedicated() {
+        let (grid, intent) = if pos.x < grid.rect.left() {
+            (grid, Intent::Seek)
+        } else if grid.event_rect.contains(pos) && crate::story_grid::active(app) {
+            let id = crate::story_grid::hits(app, grid.events(), pos)
+                .first()
+                .copied();
+            (grid.events(), Intent::SelectStory(id, additive))
+        } else if grid.event_rect.contains(pos) {
+            let id = crate::event_grid::pick(app, grid.events(), pos).map(|(id, _)| id);
+            (grid.events(), Intent::SelectEvent(id, additive))
+        } else {
+            (
+                grid,
+                Intent::Select(pick(app, grid, pos).map(|(id, _)| id), additive),
+            )
+        };
+        app.timeline.drag = Some(Gesture::Tap {
+            origin: pos,
+            grid,
+            intent,
+            moved: false,
+        });
+        return;
+    }
     if !additive
         && grid.rect.contains(pos)
         && let Some(gesture) = crate::selection_scaling::begin(app, grid, pos)

@@ -80,10 +80,17 @@ fn three_editors_converge_on_concurrent_notes_and_undo_without_echo() {
         host.editor.document().as_json(),
         b.editor.document().as_json()
     );
-    host.history_step_now(false);
+    assert!(!host.editor.can_undo());
+    assert_eq!(a.editor.history_rows().len(), 1);
+    a.history_step_now(false);
     until(&mut [&mut host, &mut a, &mut b], |apps| {
         apps.iter()
             .all(|a| a.editor.document().as_json()["judgeLineList"][0]["numOfNotes"] == 1)
+    });
+    assert_eq!(host.editor.document().note(0, 0).unwrap().x, 20.);
+    a.history_step_now(true);
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        apps.iter().all(|a| a.editor.document().note_count() == 2)
     });
     host.multiplayer.stop();
     until(&mut [&mut a, &mut b], |apps| {
@@ -140,13 +147,25 @@ fn mobile_window_opens_and_back_dismisses_it() {
 fn joining_cannot_publish_the_previous_project_through_undo() {
     let (mut host, invite) = room();
     let mut guest = join("Previous", &invite);
+    let previous = guest.editor.document().clone();
     until(&mut [&mut host, &mut guest], |apps| {
         apps[1].multiplayer.synced.is_some()
     });
     guest.history_step_now(false);
     assert_eq!(guest.editor.document().as_json()["META"]["name"], "Host");
+    host.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].editor.document().note_count() == 1
+    });
+    guest.multiplayer.stop();
+    guest.start_multiplayer(true);
+    assert!(!guest.editor.can_undo());
     guest.multiplayer.stop();
     guest.history_step_now(false);
+    assert_eq!(guest.editor.document().as_json(), previous.as_json());
     assert_eq!(
         guest.editor.document().as_json()["META"]["name"],
         "Previous"
@@ -346,4 +365,99 @@ fn direct_ipv6_uses_the_advertised_address() {
         a[1].multiplayer.synced.is_some()
     });
     assert_eq!(guest.editor.document().name(), "IPv6");
+}
+
+#[test]
+fn viewers_receive_edits_and_retain_permissions_across_a_locked_reconnect() {
+    let (mut host, invite) = room();
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .set_policy(Policy {
+            locked: false,
+            viewers: true,
+        });
+    let mut guest = join("Host", &invite);
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.synced.is_some() && a[0].multiplayer.peers.len() == 1
+    });
+    let id = host.multiplayer.peers[0].id;
+    assert_ne!(id, 0);
+    assert!(guest.editor.read_only());
+    guest.execute(Command::RenameChart("Forbidden".into()));
+    assert_eq!(guest.editor.document().name(), "Host");
+    host.execute(Command::RenameChart("Allowed".into()));
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].editor.document().name() == "Allowed"
+    });
+    let session = host.multiplayer.session.as_ref().unwrap();
+    session.change_role(id, Some(Role::Editor));
+    session.set_policy(Policy {
+        locked: true,
+        viewers: true,
+    });
+    until(&mut [&mut host, &mut guest], |a| !a[1].editor.read_only());
+    guest.multiplayer.session.as_ref().unwrap().break_link();
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.retries > 0
+    });
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.synced.is_some() && !a[0].multiplayer.peers.is_empty()
+    });
+    assert_eq!(host.multiplayer.peers[0].id, id);
+    guest.execute(Command::RenameChart("Edited".into()));
+    until(&mut [&mut host, &mut guest], |a| {
+        a[0].editor.document().name() == "Edited"
+            && a[1].multiplayer.synced == Some(a[1].editor.revision())
+    });
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .change_role(id, Some(Role::Viewer));
+    until(&mut [&mut host, &mut guest], |a| a[1].editor.read_only());
+    assert!(!guest.editor.undo());
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .change_role(id, None);
+    until(&mut [&mut host, &mut guest], |a| {
+        !a[1].multiplayer.active() && a[0].multiplayer.peers.is_empty()
+    });
+    assert!(!guest.editor.read_only());
+    assert!(guest.editor.undo());
+    let mut other = join("Host", &invite);
+    until(&mut [&mut host, &mut other], |a| !a[1].multiplayer.active());
+    assert_eq!(
+        other.multiplayer.error.as_deref(),
+        Some("The room is locked.")
+    );
+    assert!(!other.editor.is_dirty());
+}
+
+#[test]
+fn host_rechecks_access_before_applying_a_deferred_edit() {
+    let (mut host, invite) = room();
+    let mut guest = join("Guest", &invite);
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.synced.is_some() && a[0].multiplayer.peers.len() == 1
+    });
+    guest.execute(Command::RenameChart("Pending".into()));
+    host.preview.fullscreen = true;
+    until(&mut [&mut host, &mut guest], |a| {
+        matches!(a[0].multiplayer.deferred, Some(Event::Apply { .. }))
+    });
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .change_role(host.multiplayer.peers[0].id, Some(Role::Viewer));
+    host.preview.fullscreen = false;
+    until(&mut [&mut host, &mut guest], |a| !a[1].multiplayer.active());
+    assert_eq!(host.editor.document().name(), "Host");
+    assert_eq!(guest.editor.document().name(), "Pending");
+    assert!(guest.editor.is_dirty());
+    assert!(host.multiplayer.session.as_ref().unwrap().policy().viewers);
 }

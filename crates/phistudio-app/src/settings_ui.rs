@@ -29,6 +29,7 @@ pub(crate) enum Category {
     Preview,
     Audio,
     Input,
+    Multiplayer,
     Storage,
     About,
 }
@@ -45,13 +46,14 @@ struct Group {
 }
 
 impl Category {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::General,
         Self::Appearance,
         Self::Editing,
         Self::Preview,
         Self::Audio,
         Self::Input,
+        Self::Multiplayer,
         Self::Storage,
         Self::About,
     ];
@@ -64,6 +66,7 @@ impl Category {
             Self::Preview => "Preview",
             Self::Audio => "Audio",
             Self::Input => "Input and shortcuts",
+            Self::Multiplayer => "Multiplayer",
             Self::Storage => "Storage and recovery",
             Self::About => "About the project",
         }
@@ -219,6 +222,22 @@ impl Category {
                     labels: &["Scroll speed"],
                 },
             ],
+            Self::Multiplayer => &[Group {
+                draw: Workbench::settings_presence,
+                labels: &[
+                    "Presence",
+                    "Show participants",
+                    "Participant lines",
+                    "Nicknames",
+                    "Offscreen indicators",
+                    "Seek bar markers",
+                    "Show other judge lines",
+                    "Line opacity",
+                    "Smooth movement",
+                    "Hide during playback",
+                    "Hide inactive participants",
+                ],
+            }],
             Self::Storage => &[Group {
                 draw: Workbench::settings_recovery,
                 labels: &[
@@ -411,6 +430,33 @@ impl Workbench {
             if !found {
                 ui.label(tr("No matching settings"));
             }
+        });
+    }
+
+    fn settings_presence(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.options.presence;
+        ui.strong(tr("Presence"));
+        ui.checkbox(&mut p.enabled, tr("Show participants"));
+        ui.add_enabled_ui(p.enabled, |ui| {
+            ui.checkbox(&mut p.lines, tr("Participant lines"));
+            ui.checkbox(&mut p.names, tr("Nicknames"));
+            ui.checkbox(&mut p.offscreen, tr("Offscreen indicators"));
+            ui.checkbox(&mut p.seek_bar, tr("Seek bar markers"));
+            ui.checkbox(&mut p.other_lines, tr("Show other judge lines"));
+            ui.label(tr("Line opacity"));
+            ui.add(egui::Slider::new(&mut p.opacity, 0..=100).suffix("%"));
+            ui.checkbox(&mut p.smooth, tr("Smooth movement"));
+            ui.checkbox(&mut p.hide_playing, tr("Hide during playback"));
+            ui.label(tr("Hide inactive participants"));
+            ui.add(
+                egui::Slider::new(&mut p.idle_seconds, 0..=300).custom_formatter(|n, _| {
+                    if n == 0. {
+                        tr("Never").to_string()
+                    } else {
+                        crate::i18n::format("{0} s", &[format!("{n:.0}")])
+                    }
+                }),
+            );
         });
     }
 

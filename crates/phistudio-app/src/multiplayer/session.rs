@@ -1,3 +1,4 @@
+use super::access::{Access, Admission, Policy, Role};
 use super::wire::{self, Wire};
 use super::{
     media,
@@ -31,6 +32,11 @@ const LIMIT: usize = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Peer {
+    pub id: u64,
+    pub color_slot: u8,
+    pub role: Role,
+    pub playing: bool,
+    pub activity: u64,
     pub name: String,
     pub line: usize,
     pub beat: f64,
@@ -43,7 +49,8 @@ impl Peer {
                 && self.name.len() <= 64
                 && !self.name.contains(char::is_control)
                 && self.line < 1_000_000
-                && self.beat.is_finite(),
+                && self.beat.is_finite()
+                && self.beat.abs() <= 1_000_000_000.,
             "Invalid player details"
         );
         Ok(())
@@ -59,6 +66,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    role: Option<Role>,
     peers: Vec<Peer>,
     accepted: bool,
     previously_accepted: bool,
@@ -85,10 +93,12 @@ pub(super) enum Event {
     },
     Apply {
         edit: Box<Prepared>,
+        connection: u64,
         author: String,
         reply: mpsc::Sender<Option<Snapshot>>,
     },
     Status {
+        role: Role,
         checkpoint: Box<phistudio_core::collaboration::RoomCheckpoint>,
         peers: Vec<Peer>,
         revision: u64,
@@ -105,7 +115,7 @@ struct Connections {
     punch: Mutex<Option<SocketAddr>>,
     endpoint: Mutex<Option<quinn::Endpoint>>,
     sockets: Mutex<BTreeMap<u64, TcpStream>>,
-    peers: Mutex<BTreeMap<u64, Peer>>,
+    access: Mutex<Access>,
 }
 
 #[derive(Clone)]
@@ -126,11 +136,12 @@ impl Bridge {
         Ok(rx.recv()?)
     }
 
-    fn apply(&self, edit: Prepared, author: String) -> Result<Option<Snapshot>> {
+    fn apply(&self, edit: Prepared, author: String, connection: u64) -> Result<Option<Snapshot>> {
         let (reply, rx) = mpsc::channel();
         self.tx
             .send(Event::Apply {
                 edit: Box::new(edit),
+                connection,
                 author,
                 reply,
             })
@@ -251,13 +262,31 @@ impl Session {
     }
 
     pub fn guests(&self) -> Vec<Peer> {
+        self.connections.access.lock().unwrap().peers(0)
+    }
+    pub fn policy(&self) -> Policy {
+        self.connections.access.lock().unwrap().policy
+    }
+    pub fn set_policy(&self, policy: Policy) {
+        if self.host {
+            self.connections.access.lock().unwrap().policy = policy;
+        }
+    }
+    pub fn change_role(&self, id: u64, role: Option<Role>) {
+        if self.host {
+            self.connections.access.lock().unwrap().change(id, role);
+        }
+    }
+    pub fn can_apply(&self, connection: u64) -> bool {
+        if !self.host {
+            return connection == 0;
+        }
         self.connections
-            .peers
+            .access
             .lock()
             .unwrap()
-            .values()
-            .cloned()
-            .collect()
+            .permission(connection)
+            == Some(Role::Editor)
     }
 }
 
@@ -298,7 +327,7 @@ fn host(bridge: &Bridge, settings: Settings, bundle: Arc<Bundle>) -> Result<()> 
                         .name("room-peer".into())
                         .spawn(move || {
                             let _ = serve(&worker, id, Channel::Tcp(socket), key, &files);
-                            worker.connections.peers.lock().unwrap().remove(&id);
+                            worker.connections.access.lock().unwrap().disconnect(id);
                             worker.connections.sockets.lock().unwrap().remove(&id);
                         })?;
                 }
@@ -352,7 +381,7 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
                     if let Ok(Ok(socket)) = result {
                         let _ = serve(&worker, id, socket, key, &files);
                     }
-                    worker.connections.peers.lock().unwrap().remove(&id);
+                    worker.connections.access.lock().unwrap().disconnect(id);
                 })?,
         );
     }
@@ -361,6 +390,12 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
 
 fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bundle) -> Result<()> {
     let mut wire = Wire::open(socket, &key, true)?;
+    let token = wire.receive()?;
+    let admission = bridge.connections.access.lock().unwrap().admit(id, token);
+    wire.send(&admission)?;
+    if !matches!(admission, Admission::Allowed) {
+        return Ok(());
+    }
     media::serve(&mut wire, bundle)?;
     let mut last: Option<Snapshot> = None;
     let mut objects = Objects::default();
@@ -369,27 +404,34 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         request.peer.validate()?;
         let (host, mut current) = bridge.poll(last.as_ref())?;
         let mut peers = vec![host];
-        {
-            let mut active = bridge.connections.peers.lock().unwrap();
-            active.insert(id, request.peer.clone());
-            peers.extend(
-                active
-                    .iter()
-                    .filter(|(other, _)| **other != id)
-                    .map(|(_, p)| p.clone()),
-            );
+        let role = {
+            let mut access = bridge.connections.access.lock().unwrap();
+            let role = access.update(id, request.peer.clone());
+            peers.extend(access.peers(id));
+            role
+        };
+        if role.is_none() {
+            wire.send(&Response {
+                role,
+                peers: vec![],
+                accepted: false,
+                previously_accepted: false,
+                edits: vec![],
+                revision: 0,
+            })?;
+            return Ok(());
         }
         let previously_accepted = last.is_none()
             && request
                 .proposal
                 .is_some_and(|id| bridge.connections.receipts.lock().unwrap().contains(&id));
         let mut accepted = false;
-        if current.is_none() && !request.edits.is_empty() {
+        if role == Some(Role::Editor) && current.is_none() && !request.edits.is_empty() {
             let base = last.as_ref().ok_or_else(|| anyhow!("Missing base"))?;
             let mut next = objects.clone();
             let (patch, reset) = next.decode(request.edits)?;
             if let Some(edit) = base.prepare(patch)? {
-                current = bridge.apply(edit, request.peer.name)?;
+                current = bridge.apply(edit, request.peer.name, id)?;
                 if let Some(applied) = &current {
                     if let Some(proposal) = request.proposal {
                         let mut receipts = bridge.connections.receipts.lock().unwrap();
@@ -434,7 +476,9 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         if accepted && bridge.connections.drop_ack.swap(false, Ordering::Relaxed) {
             return Ok(());
         }
+        let role = bridge.connections.access.lock().unwrap().permission(id);
         wire.send(&Response {
+            role,
             peers,
             accepted,
             previously_accepted,
@@ -463,6 +507,7 @@ fn guest(
     cert: Option<Vec<u8>>,
     resume: Option<PathBuf>,
 ) -> Result<()> {
+    let token = wire::secret()?;
     let mut state = Guest::default();
     state
         .room
@@ -498,6 +543,12 @@ fn guest(
                 Channel::Tcp(socket)
             };
             let mut wire = Wire::open(channel, &key, false)?;
+            wire.send(&token)?;
+            match wire.receive::<Admission>()? {
+                Admission::Locked => anyhow::bail!("The room is locked."),
+                Admission::Removed => anyhow::bail!("The host removed you from the room."),
+                Admission::Allowed => {}
+            }
             state.run(bridge, &mut wire, starting_revision, root.as_deref())
         })();
         let Err(error) = result else { return Ok(()) };
@@ -558,6 +609,14 @@ impl Guest {
             };
             wire.send(&request)?;
             let response: Response = wire.receive()?;
+            let role = response
+                .role
+                .ok_or_else(|| anyhow!("The host removed you from the room."))?;
+            ensure!(role != Role::Host, "Invalid roster");
+            ensure!(
+                role != Role::Viewer || !pending || response.accepted,
+                "Editing permission changed. Local changes kept offline."
+            );
             ensure!(
                 !response.peers.is_empty() && response.peers.len() <= LIMIT,
                 "Invalid roster"
@@ -590,7 +649,7 @@ impl Guest {
                     && !pending
                     && let Some(edit) = snapshot.prepare(patch.clone())?
                 {
-                    bridge.apply(edit, response.peers[0].name.clone())?
+                    bridge.apply(edit, response.peers[0].name.clone(), 0)?
                 } else {
                     None
                 };
@@ -648,7 +707,7 @@ impl Guest {
                                 break;
                             };
                             if let Some(applied) =
-                                bridge.apply(edit, response.peers[0].name.clone())?
+                                bridge.apply(edit, response.peers[0].name.clone(), 0)?
                             {
                                 snapshot = applied;
                                 break;
@@ -666,6 +725,7 @@ impl Guest {
             self.retries = 0;
             first = false;
             let _ = bridge.tx.send(Event::Status {
+                role,
                 checkpoint: Box::new(phistudio_core::collaboration::RoomCheckpoint {
                     room: self.room,
                     base: self

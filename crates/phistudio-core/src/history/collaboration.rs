@@ -74,14 +74,27 @@ impl Editor {
         }
     }
 
-    pub fn accept_peer_edit(&mut self, edit: Prepared, label: String) -> bool {
+    /// Opening a chart in a standalone editor is a local project switch.
+    /// Its undo boundary is inaccessible until the guest leaves the room.
+    pub fn join_chart(&mut self, edit: Prepared) -> bool {
         if self.revision != edit.source.revision
             || !Arc::ptr_eq(&self.identity, &edit.source.identity)
         {
             return false;
         }
         edit.delta.apply(&mut self.document, true);
-        self.record(Delta::Patch(edit.delta), label);
+        self.record(Delta::Join(edit.delta), "Join room");
+        true
+    }
+
+    pub fn accept_peer_edit(&mut self, edit: Prepared) -> bool {
+        if self.revision != edit.source.revision
+            || !Arc::ptr_eq(&self.identity, &edit.source.identity)
+        {
+            return false;
+        }
+        edit.delta.apply(&mut self.document, true);
+        self.record_remote(edit.delta);
         true
     }
 }
@@ -286,7 +299,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn exact_replay_is_atomic_undoable_and_bound_to_one_revision_and_editor() {
+    fn exact_replay_is_atomic_remote_and_bound_to_one_revision_and_editor() {
         let mut editor = Editor::new(ChartDocument::empty("Chart", 120.).unwrap());
         let base = editor.collaboration_snapshot();
         let mut changed = base.root().clone();
@@ -303,16 +316,15 @@ mod tests {
                 .unwrap()
         };
         let mut other = Editor::new(editor.document().clone());
-        assert!(!other.accept_peer_edit(prepare(), "wrong".into()));
+        assert!(!other.accept_peer_edit(prepare()));
         let stale = prepare();
-        assert!(editor.accept_peer_edit(prepare(), "peer".into()));
+        assert!(editor.accept_peer_edit(prepare()));
         assert_eq!(editor.document().as_json(), &changed);
         assert!(editor.is_dirty());
-        assert!(editor.undo());
-        assert_eq!(editor.document().as_json(), base.root());
-        assert!(!editor.is_dirty());
-        assert!(!editor.accept_peer_edit(stale, "late".into()));
-        assert!(editor.redo());
+        assert!(!editor.undo());
+        assert!(editor.history_rows().is_empty());
+        assert!(!editor.accept_peer_edit(stale));
+        assert!(!editor.redo());
         let current = editor.collaboration_snapshot();
         let mut final_value = changed.clone();
         final_value["a/b~c"] = json!([1, 3]);
