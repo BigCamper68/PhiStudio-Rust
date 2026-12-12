@@ -331,6 +331,14 @@ pub(crate) fn prepare(
     doc: &ChartDocument,
     operations: Vec<PatchOperation>,
 ) -> Result<Option<PatchDelta>, ChartError> {
+    prepare_edits(doc, operations, true)
+}
+
+pub(crate) fn prepare_edits(
+    doc: &ChartDocument,
+    operations: Vec<PatchOperation>,
+    derive_counts: bool,
+) -> Result<Option<PatchDelta>, ChartError> {
     if operations.len() > MAX_PATCH_OPERATIONS {
         return Err(invalid("Transaction exceeds 40,000 operations"));
     }
@@ -358,7 +366,7 @@ pub(crate) fn prepare(
     }
     // Counts are derived for changed note arrays, but authored counts on untouched
     // imported lines and every missing/null container remain unchanged.
-    if let Some(lines) = root["judgeLineList"].as_array() {
+    if derive_counts && let Some(lines) = root["judgeLineList"].as_array() {
         let counts: Vec<_> = lines
             .iter()
             .enumerate()

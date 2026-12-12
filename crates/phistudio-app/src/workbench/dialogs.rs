@@ -43,6 +43,7 @@ impl Workbench {
     }
 
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
+        self.multiplayer_window(ctx);
         self.problem_window(ctx);
         self.custom_easing_window(ctx);
         self.speed_curve_window(ctx);

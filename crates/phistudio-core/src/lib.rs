@@ -22,6 +22,7 @@ mod events;
 mod export;
 mod groups;
 mod history;
+pub use history::collaboration;
 mod json_io;
 mod library;
 pub mod line_management;

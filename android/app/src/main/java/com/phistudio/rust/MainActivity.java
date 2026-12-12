@@ -270,6 +270,30 @@ public class MainActivity extends Activity {
     static native void queueKeyboardSubmit();
     static native void documentResult(long token,int status,String path,String name,String error);
 
+    // Miniquad invokes this instance method for egui clipboard output.
+    public void copy(String text) {
+        runOnUiThread(() -> {
+            android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+            if (clipboard == null) return;
+            android.content.ClipData clip = android.content.ClipData.newPlainText("PhiStudio", text);
+            android.os.PersistableBundle extras = new android.os.PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            clip.getDescription().setExtras(extras);
+            clipboard.setPrimaryClip(clip);
+        });
+    }
+
+    // Only called by the explicit Paste button in the multiplayer window.
+    public static String roomInvitation() {
+        MainActivity activity = current.get();
+        if (activity == null) return "";
+        android.content.ClipboardManager clipboard = activity.getSystemService(android.content.ClipboardManager.class);
+        android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return "";
+        CharSequence value = clip.getItemAt(0).getText();
+        return value != null && value.length() <= 128 ? value.toString().trim() : "";
+    }
+
     public static void videoReset() {
         VideoEncoder.reset(); MainActivity activity=current.get();
         if(activity!=null)activity.runOnUiThread(() -> activity.getWindow().addFlags(LayoutParams.FLAG_KEEP_SCREEN_ON));

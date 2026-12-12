@@ -45,6 +45,7 @@ pub struct NoteDraft {
 }
 
 pub struct Workbench {
+    pub(crate) multiplayer: crate::multiplayer::State,
     pub(crate) editor_focused: bool,
     pub(crate) updates: crate::updates::State,
     pub(crate) sounds: crate::editor_sounds::State,
@@ -128,6 +129,7 @@ impl Workbench {
             ),
         };
         Self {
+            multiplayer: Default::default(),
             plugins: Default::default(),
             timeline: TimelineState::default(),
             transport: TransportState::default(),
@@ -249,6 +251,7 @@ impl Workbench {
         crate::theme::apply(ctx, &self.options.theme);
         crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
+        self.poll_multiplayer(ctx);
         self.release_notes_window(ctx);
         if self.playtest.active() {
             self.playtest_ui(ctx);

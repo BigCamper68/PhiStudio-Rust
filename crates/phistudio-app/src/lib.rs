@@ -124,6 +124,7 @@ mod selection_scaling;
 mod text_composition_ui;
 
 mod multi_line;
+mod multiplayer;
 
 #[cfg(test)]
 mod multi_line_tests;

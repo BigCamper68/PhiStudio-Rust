@@ -54,6 +54,10 @@ impl Workbench {
                                         Some(crate::files::FileRequest::ExportCurrent);
                                     ui.close_menu();
                                 }
+                                if ui.button(crate::i18n::tr("Multiplayer")).clicked() {
+                                    self.multiplayer.open = true;
+                                    ui.close_menu();
+                                }
                                 if ui.button(crate::i18n::tr("Patterns…")).clicked() {
                                     self.open_workspace(crate::workspace_ui::View::Patterns);
                                     ui.close_menu();
@@ -274,7 +278,7 @@ impl Workbench {
                             .project_options
                             .display_field(self.editor.document(), "name");
                         let mut job = egui::text::LayoutJob::simple(
-                            name.to_string(),
+                            self.multiplayer.title(name.to_string()),
                             egui::TextStyle::Body.resolve(ui.style()),
                             muted(),
                             rect.width(),

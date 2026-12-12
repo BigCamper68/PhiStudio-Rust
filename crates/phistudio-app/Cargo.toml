@@ -17,6 +17,7 @@ path = "src/main.rs"
 chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 tempfile.workspace = true
 anyhow.workspace = true
+ring = "0.17.14"
 pollster.workspace = true
 macroquad.workspace = true
 phistudio-core.workspace = true
