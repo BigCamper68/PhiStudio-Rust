@@ -147,7 +147,13 @@ impl Workbench {
                         for (i, (label, applied)) in self.editor.history_rows().iter().enumerate() {
                             ui.label(format!(
                                 "{} {} · {}",
-                                crate::i18n::tr(if *applied { "Done" } else { "Redo" }),
+                                crate::i18n::tr(if self.editor.history_waiting(i) {
+                                    "Waiting for changes"
+                                } else if *applied {
+                                    "Done"
+                                } else {
+                                    "Redo"
+                                }),
                                 i + 1,
                                 crate::i18n::tr(label)
                             ));

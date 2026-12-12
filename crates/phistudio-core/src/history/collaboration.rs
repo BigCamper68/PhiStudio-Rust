@@ -1,5 +1,7 @@
 //! Revision-bound snapshots for peer editing. No session IDs enter the chart.
 mod operations;
+use super::identity::Keys;
+pub use super::identity::{KeyChange, Keys as RoomKeys};
 use super::{ChartDocument, ChartError, Delta, Editor};
 use crate::patch::{PatchDelta, prepare_edits};
 pub use operations::{Objects, Operation};
@@ -30,14 +32,20 @@ pub struct Snapshot {
     identity: Arc<()>,
     revision: u64,
     document: Arc<ChartDocument>,
+    keys: Arc<Keys>,
 }
 
 pub struct Prepared {
     source: Snapshot,
     delta: PatchDelta,
+    keys: Keys,
 }
 
 impl Editor {
+    pub fn room_keys(&self) -> RoomKeys {
+        self.keys.clone()
+    }
+
     pub fn collaboration_snapshot(&self) -> Snapshot {
         let last = self.history[..self.cursor]
             .last()
@@ -71,7 +79,14 @@ impl Editor {
             identity: self.identity.clone(),
             revision: self.revision,
             document: Arc::new(self.document.clone()),
+            keys: Arc::new(self.keys.clone()),
         }
+    }
+
+    /// A workspace join installs a fresh editor without a project-switch entry.
+    pub fn install_room_keys(&mut self, snapshot: &Snapshot) {
+        assert!(self.history.is_empty() && self.document.as_json() == snapshot.root());
+        self.keys = (*snapshot.keys).clone();
     }
 
     /// Opening a chart in a standalone editor is a local project switch.
@@ -83,7 +98,9 @@ impl Editor {
             return false;
         }
         edit.delta.apply(&mut self.document, true);
-        self.record(Delta::Join(edit.delta), "Join room");
+        let changes = self.keys.diff(&edit.keys);
+        self.keys = edit.keys;
+        self.record_with_keys(Delta::Join(edit.delta), "Join room", changes);
         true
     }
 
@@ -94,7 +111,9 @@ impl Editor {
             return false;
         }
         edit.delta.apply(&mut self.document, true);
-        self.record_remote(edit.delta);
+        let changes = self.keys.diff(&edit.keys);
+        self.keys = edit.keys;
+        self.record_remote(edit.delta, changes);
         true
     }
 }
@@ -110,15 +129,87 @@ impl Snapshot {
         self.document.as_json()
     }
 
-    pub fn prepare(&self, edits: Vec<Op>) -> Result<Option<Prepared>, ChartError> {
-        // Peers send the exact authored fields, including count changes. Recomputing
-        // counts during replay would diverge on undo of an imported sparse line.
-        Ok(
-            prepare_edits(&self.document, edits, false)?.map(|delta| Prepared {
-                source: self.clone(),
-                delta,
-            }),
+    pub fn key_changes(&self, old: Option<&Self>) -> Vec<KeyChange> {
+        old.map_or_else(
+            || Keys::default().diff(&self.keys),
+            |base| base.keys.diff(&self.keys),
         )
+    }
+
+    pub fn prepare(&self, edits: Vec<Op>) -> Result<Option<Prepared>, ChartError> {
+        let Some(delta) = prepare_edits(&self.document, edits, false)? else {
+            return Ok(None);
+        };
+        let mut doc = (*self.document).clone();
+        delta.apply(&mut doc, true);
+        let keys = self.keys.reconcile(self.root(), doc.as_json());
+        Ok(Some(Prepared {
+            source: self.clone(),
+            delta,
+            keys,
+        }))
+    }
+
+    pub fn prepare_room(
+        &self,
+        edits: Vec<Op>,
+        changes: &[KeyChange],
+        initial: bool,
+    ) -> Result<Option<Prepared>, ChartError> {
+        let mut keys = if initial {
+            Keys::default()
+        } else {
+            (*self.keys).clone()
+        };
+        if !keys.apply(changes, true) {
+            return Err(ChartError::Invalid("Stale multiplayer object".into()));
+        }
+        let delta = prepare_edits(&self.document, edits, false)?;
+        if delta.is_none() && keys == *self.keys {
+            return Ok(None);
+        }
+        let delta = delta.unwrap_or_default();
+        let mut doc = (*self.document).clone();
+        delta.apply(&mut doc, true);
+        keys.validate(doc.as_json())?;
+        Ok(Some(Prepared {
+            source: self.clone(),
+            delta,
+            keys,
+        }))
+    }
+
+    /// Merge concurrent edits with IDs attached to temporary copies only.
+    pub fn merge_room(
+        &self,
+        base: Option<&Self>,
+        remote: &Self,
+        recovered: Option<&RoomKeys>,
+    ) -> Result<(Option<Prepared>, bool), ChartError> {
+        let local = recovered.unwrap_or(&self.keys);
+        if recovered.is_some() {
+            local.validate(self.root())?;
+        }
+        let (root, keys) = if let Some(base) = base {
+            let value = merge(
+                &base.keys.tagged(base.root()),
+                &local.tagged(self.root()),
+                &remote.keys.tagged(remote.root()),
+            )?;
+            Keys::split(value).ok_or_else(|| {
+                ChartError::Invalid("Invalid multiplayer object identities".into())
+            })?
+        } else {
+            (remote.root().clone(), (*remote.keys).clone())
+        };
+        let pending = root != *remote.root() || keys != *remote.keys;
+        let delta = prepare_edits(&self.document, changes(self.root(), &root), false)?;
+        let edit = (delta.is_some() || keys != *self.keys).then(|| Prepared {
+            source: self.clone(),
+            delta: delta.unwrap_or_default(),
+            keys,
+        });
+        Ok((edit, pending))
     }
 
     pub fn updated(&self, edits: Vec<Op>) -> Result<Self, ChartError> {
@@ -130,13 +221,14 @@ impl Snapshot {
 }
 
 impl Prepared {
-    fn result(&self) -> Snapshot {
+    pub fn result(&self) -> Snapshot {
         let mut document = (*self.source.document).clone();
         self.delta.apply(&mut document, true);
         Snapshot {
             note: None,
             track: None,
             document: Arc::new(document),
+            keys: Arc::new(self.keys.clone()),
             revision: self.source.revision + 1,
             identity: Arc::new(()),
         }
@@ -265,6 +357,9 @@ fn merge_at(base: &Value, local: &Value, host: &Value, key: &str) -> Result<Valu
             Ok(Value::Object(merged))
         }
         (Value::Array(b), Value::Array(l), Value::Array(h)) => {
+            if let Some(result) = super::personal::keyed_track(key, b, l, h) {
+                return result.ok_or_else(conflict);
+            }
             if key == "notes" && l.starts_with(b) && h.starts_with(b) {
                 let mut notes = h.clone();
                 notes.extend_from_slice(&l[b.len()..]);
@@ -384,6 +479,8 @@ struct StoredCheckpoint {
     chart: std::path::PathBuf,
     local: [u8; 32],
     base: Value,
+    base_keys: Keys,
+    local_keys: Keys,
 }
 
 fn fingerprint(document: &ChartDocument) -> Result<[u8; 32], ChartError> {
@@ -399,6 +496,7 @@ impl RoomCheckpoint {
         root: &std::path::Path,
         chart: &std::path::Path,
         doc: &ChartDocument,
+        local_keys: RoomKeys,
     ) -> Result<(), ChartError> {
         crate::storage::write_json(
             &root.join("room-checkpoint.json"),
@@ -407,6 +505,8 @@ impl RoomCheckpoint {
                 chart: chart.to_owned(),
                 local: fingerprint(doc)?,
                 base: self.base.root().clone(),
+                base_keys: (*self.base.keys).clone(),
+                local_keys,
             },
         )
     }
@@ -416,7 +516,7 @@ impl RoomCheckpoint {
         chart: &std::path::Path,
         doc: &ChartDocument,
         room: [u8; 32],
-    ) -> Result<Snapshot, ChartError> {
+    ) -> Result<(Snapshot, RoomKeys), ChartError> {
         use std::io::Read;
         let path = root.join("room-checkpoint.json");
         let invalid = || ChartError::Invalid("No matching room checkpoint".into());
@@ -424,11 +524,16 @@ impl RoomCheckpoint {
             return Err(invalid());
         }
         let stored: StoredCheckpoint = crate::json_io::read(
-            std::fs::File::open(path)?.take(ChartDocument::MAX_JSON_BYTES as u64 + 65536),
+            std::fs::File::open(path)?.take(ChartDocument::MAX_JSON_BYTES as u64 * 2 + 65536),
         )?;
         if stored.room != room || stored.chart != chart || stored.local != fingerprint(doc)? {
             return Err(invalid());
         }
-        Ok(Editor::new(ChartDocument::from_edit_value(stored.base)?).collaboration_snapshot())
+        stored.base_keys.validate(&stored.base)?;
+        stored.local_keys.validate(doc.as_json())?;
+        let mut base =
+            Editor::new(ChartDocument::from_edit_value(stored.base)?).collaboration_snapshot();
+        base.keys = Arc::new(stored.base_keys);
+        Ok((base, stored.local_keys))
     }
 }

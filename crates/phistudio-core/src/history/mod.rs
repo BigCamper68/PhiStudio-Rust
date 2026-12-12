@@ -1,6 +1,7 @@
 pub mod collaboration;
 mod delta;
 mod execute;
+pub(crate) mod identity;
 mod navigation;
 mod personal;
 use crate::{
@@ -162,7 +163,10 @@ enum Delta {
 #[derive(Debug)]
 struct Entry {
     id: u64,
-    remote: Vec<std::sync::Arc<crate::patch::PatchDelta>>,
+    remote: Vec<std::sync::Arc<personal::Remote>>,
+    keys: Vec<identity::KeyChange>,
+    parked: Option<bool>,
+    forwarded: Option<Box<personal::Remote>>,
     delta: Delta,
     label: std::borrow::Cow<'static, str>,
     before: u64,
@@ -175,6 +179,7 @@ struct Entry {
 pub struct Editor {
     identity: std::sync::Arc<()>,
     document: ChartDocument,
+    keys: identity::Keys,
     history: Vec<Entry>,
     room: std::sync::Weak<()>,
     read_only: bool,
@@ -199,6 +204,7 @@ impl Editor {
 
     pub fn new(document: ChartDocument) -> Self {
         Self {
+            keys: identity::Keys::new(document.as_json()),
             document,
             identity: Default::default(),
             history: Vec::new(),
@@ -227,25 +233,33 @@ impl Editor {
         self.saved_state = self.state;
     }
     pub fn can_undo(&self) -> bool {
-        !self.read_only() && self.cursor > self.history_floor()
+        !self.read_only() && self.action_index(false).is_some()
     }
     pub fn can_redo(&self) -> bool {
         !self.read_only()
-            && self.cursor < self.history.len()
-            && !(self.room.strong_count() > 0
-                && matches!(self.history[self.cursor].delta, Delta::Join(_)))
+            && self.action_index(true).is_some_and(|i| {
+                !(self.room.strong_count() > 0 && matches!(self.history[i].delta, Delta::Join(_)))
+            })
     }
     pub fn current_state_id(&self) -> u64 {
         self.state
     }
+    fn action_index(&self, redo: bool) -> Option<usize> {
+        if redo {
+            (self.cursor..self.history.len()).find(|&i| self.history[i].parked != Some(false))
+        } else {
+            (self.history_floor()..self.cursor)
+                .rev()
+                .find(|&i| self.history[i].parked != Some(true))
+        }
+    }
     pub fn action_id(&self, redo: bool) -> Option<u64> {
+        self.action_index(redo).map(|i| self.history[i].id)
+    }
+    pub fn history_waiting(&self, row: usize) -> bool {
         self.history
-            .get(if redo {
-                self.cursor
-            } else {
-                self.cursor.checked_sub(1)?
-            })
-            .map(|e| e.id)
+            .get(self.history_floor().saturating_add(row))
+            .is_some_and(|entry| entry.parked.is_some())
     }
     pub fn history_rows(&self) -> Vec<(&str, bool)> {
         self.history
@@ -259,8 +273,11 @@ impl Editor {
         self.cursor - self.history_floor()
     }
     pub fn undo_label(&self) -> Option<&str> {
-        self.can_undo()
-            .then(|| self.history[self.cursor - 1].label.as_ref())
+        self.can_undo().then(|| {
+            self.history[self.action_index(false).unwrap()]
+                .label
+                .as_ref()
+        })
     }
     pub fn last_target(&self) -> Option<EditTarget> {
         self.cursor

@@ -1,6 +1,7 @@
 //! A remote patch advances the document, never the personal cursor. Only the
 //! two adjacent local actions need it. Rebase lazily when crossing a boundary,
 //! so receiving a note never walks hundreds of historical charts.
+use super::identity::{KeyChange, Keys};
 use super::{ChartDocument, ChartError, Delta, Editor, Entry, collaboration::changes};
 use crate::patch::{self, PatchDelta};
 use serde_json::Value;
@@ -54,14 +55,35 @@ impl Editor {
         std::mem::take(&mut self.history_conflict)
     }
 
-    pub(super) fn record_remote(&mut self, patch: PatchDelta) {
-        let patch = Arc::new(patch);
+    // A failed step crosses the cursor without changing the document. Further
+    // taps may reach older actions. Re-enter the original side of the boundary
+    // before applying a peer change, branching, or returning through it.
+    pub(super) fn wake_parked(&mut self) {
+        while self
+            .history
+            .get(self.cursor)
+            .is_some_and(|e| e.parked == Some(false))
+        {
+            self.history[self.cursor].parked = None;
+            self.cursor += 1;
+        }
+        while self.cursor > self.history_floor()
+            && self.history[self.cursor - 1].parked == Some(true)
+        {
+            self.cursor -= 1;
+            self.history[self.cursor].parked = None;
+        }
+    }
+
+    pub(super) fn record_remote(&mut self, patch: PatchDelta, keys: Vec<KeyChange>) {
+        self.wake_parked();
+        let change = Arc::new(Remote { patch, keys });
         for index in [self.cursor.checked_sub(1), Some(self.cursor)]
             .into_iter()
             .flatten()
         {
             if let Some(entry) = self.history.get_mut(index) {
-                entry.add_remote(patch.clone(), &self.document);
+                entry.add_remote(change.clone(), &self.document, &self.keys);
             }
         }
         self.state = self.next_state;
@@ -78,70 +100,85 @@ impl Editor {
         }) {
             return false;
         }
-        let index = if redo { self.cursor } else { self.cursor - 1 };
-        if !self.history[index].remote.is_empty() {
-            return self.navigate_across_peers(index, redo);
+        let index = self.action_index(redo).unwrap();
+        if self.cursor != index + usize::from(!redo) {
+            self.wake_parked();
         }
         let entry = &self.history[index];
-        entry.delta.apply(&mut self.document, redo);
-        self.state = if redo { entry.after } else { entry.before };
-        self.cursor = index + usize::from(redo);
-        self.revision += 1;
-        true
+        let changed = if !entry.remote.is_empty() || entry.forwarded.is_some() {
+            self.navigate_across_peers(index, redo)
+        } else {
+            entry.delta.apply(&mut self.document, redo);
+            assert!(self.keys.apply(&entry.keys, redo));
+            self.state = if redo { entry.after } else { entry.before };
+            self.cursor = index + usize::from(redo);
+            self.revision += 1;
+            true
+        };
+        if changed {
+            self.wake_parked();
+        }
+        changed
     }
 
     fn navigate_across_peers(&mut self, index: usize, redo: bool) -> bool {
         let entry = &self.history[index];
-        let base = entry.original(&self.document);
+        let (base, base_ids) = entry.original(&self.document, &self.keys);
         let mut target = base.clone();
+        let mut target_ids = base_ids.clone();
         entry.delta.apply(&mut target, redo);
+        assert!(target_ids.apply(&entry.keys, redo));
         if matches!(entry.delta, Delta::Join(_)) {
-            // Outside the room, crossing this boundary switches entire projects.
-            // Keep each side intact, including the saved identity of the old one.
-            let (before, after) = if redo {
-                (&self.document, &target)
+            let (before, after, old, new) = if redo {
+                (&self.document, &target, &self.keys, &target_ids)
             } else {
-                (&target, &self.document)
+                (&target, &self.document, &target_ids, &self.keys)
             };
             let entry = &mut self.history[index];
             self.cursor = index + usize::from(redo);
             let previous = self.state;
             self.state = if redo { entry.after } else { entry.before };
             self.revision += 1;
-            if let Some(delta) = patch::between(before, after) {
-                entry.delta = Delta::Join(delta);
-                entry.remote.clear();
-                if redo {
-                    entry.before = previous;
-                } else {
-                    entry.after = previous;
-                }
+            entry.delta = Delta::Join(patch::between(before, after).unwrap_or_default());
+            entry.keys = old.diff(new);
+            entry.remote.clear();
+            if redo {
+                entry.before = previous;
             } else {
-                self.history.remove(index);
-                self.cursor = index;
+                entry.after = previous;
             }
             self.document = target;
+            self.keys = target_ids;
             return true;
         }
         let result = selective(
-            base.as_json(),
-            target.as_json(),
-            self.document.as_json(),
+            &base_ids.tagged(base.as_json()),
+            &target_ids.tagged(target.as_json()),
+            &self.keys.tagged(self.document.as_json()),
             "",
         )
-        .and_then(|value| {
-            patch::prepare_edits(
+        .and_then(Keys::split)
+        .and_then(|(value, ids)| {
+            let delta = patch::prepare_edits(
                 &self.document,
                 changes(self.document.as_json(), &value),
                 false,
             )
-            .ok()
-            .flatten()
+            .ok()?;
+            (delta.is_some() || ids != self.keys).then(|| (delta.unwrap_or_default(), ids))
         });
+        // The next action may already have seen an earlier failed attempt. Its
+        // basis is then that attempt's live state, not the original target.
+        let mut boundary = target.clone();
+        let mut boundary_ids = target_ids.clone();
+        if let Some(sent) = &entry.forwarded {
+            sent.apply(&mut boundary, &mut boundary_ids, true);
+        }
         let changed = result.is_some();
-        if let Some(delta) = result {
-            let entry = &mut self.history[index];
+        let entry = &mut self.history[index];
+        if let Some((delta, ids)) = result {
             entry.remote.clear();
+            entry.forwarded = None;
             let previous = self.state;
             self.state = self.next_state;
             self.next_state += 1;
@@ -149,58 +186,185 @@ impl Editor {
             if redo {
                 delta.apply(&mut self.document, true);
                 entry.delta = Delta::Patch(delta);
+                entry.keys = self.keys.diff(&ids);
                 entry.before = previous;
                 entry.after = self.state;
             } else {
                 let mut next = self.document.clone();
                 delta.apply(&mut next, true);
-                entry.delta = Delta::Patch(
-                    patch::between(&next, &self.document)
-                        .expect("A validated change has distinct endpoints"),
-                );
+                entry.delta =
+                    Delta::Patch(patch::between(&next, &self.document).unwrap_or_default());
+                entry.keys = ids.diff(&self.keys);
                 self.document = next;
                 entry.before = self.state;
                 entry.after = previous;
             }
+            self.keys = ids;
         } else {
-            // The whole gesture is superseded. Do not silently undo an older
-            // action in the same tap or resurrect a remotely deleted object.
-            self.history.remove(index);
+            entry.parked = Some(redo);
+            entry.forwarded = Some(Box::new(Remote::between(
+                &target,
+                &target_ids,
+                &self.document,
+                &self.keys,
+            )));
             self.history_conflict = true;
         }
-        self.cursor = index + usize::from(redo && changed);
-        let adjacent = if redo {
+        self.cursor = index + usize::from(redo);
+        let mut adjacent = if redo {
             Some(self.cursor)
         } else {
             self.cursor.checked_sub(1)
         };
-        if let Some(next) = adjacent.and_then(|i| self.history.get_mut(i))
-            && let Some(diff) = patch::between(&target, &self.document)
-        {
-            next.add_remote(Arc::new(diff), &self.document);
+        if boundary.as_json() != self.document.as_json() || boundary_ids != self.keys {
+            let change = Arc::new(Remote::between(
+                &boundary,
+                &boundary_ids,
+                &self.document,
+                &self.keys,
+            ));
+            while let Some(i) = adjacent
+                && let Some(next) = self.history.get_mut(i)
+            {
+                next.add_remote(change.clone(), &self.document, &self.keys);
+                // Returning through a suspended action also moves the basis
+                // already seen by its neighbour. Pass the update through all
+                // such boundaries, otherwise a later retry would send it twice.
+                if next.parked != Some(!redo) {
+                    break;
+                }
+                if let Some(sent) = &mut next.forwarded {
+                    let mut old = boundary.clone();
+                    let mut ids = boundary_ids.clone();
+                    sent.apply(&mut old, &mut ids, false);
+                    **sent = Remote::between(&old, &ids, &self.document, &self.keys);
+                }
+                adjacent = if redo { Some(i + 1) } else { i.checked_sub(1) };
+            }
         }
         changed
     }
 }
 
+#[derive(Debug)]
+pub(super) struct Remote {
+    patch: PatchDelta,
+    keys: Vec<KeyChange>,
+}
+impl Remote {
+    fn between(a: &ChartDocument, old: &Keys, b: &ChartDocument, new: &Keys) -> Self {
+        Self {
+            patch: patch::between(a, b).unwrap_or_default(),
+            keys: old.diff(new),
+        }
+    }
+    fn apply(&self, doc: &mut ChartDocument, keys: &mut Keys, forward: bool) {
+        self.patch.apply(doc, forward);
+        assert!(keys.apply(&self.keys, forward));
+    }
+}
 impl Entry {
-    fn original(&self, current: &ChartDocument) -> ChartDocument {
+    fn original(&self, current: &ChartDocument, keys: &Keys) -> (ChartDocument, Keys) {
         let mut base = current.clone();
-        for patch in self.remote.iter().rev() {
-            patch.apply(&mut base, false);
+        let mut ids = keys.clone();
+        for change in self.remote.iter().rev() {
+            change.apply(&mut base, &mut ids, false);
         }
-        base
+        (base, ids)
     }
-
-    fn add_remote(&mut self, patch: Arc<PatchDelta>, current: &ChartDocument) {
-        self.remote.push(patch);
+    fn add_remote(&mut self, change: Arc<Remote>, current: &ChartDocument, keys: &Keys) {
+        self.remote.push(change);
         if self.remote.len() >= 32 {
-            self.remote = patch::between(&self.original(current), current)
-                .map(Arc::new)
-                .into_iter()
-                .collect();
+            let (base, old) = self.original(current, keys);
+            self.remote = vec![Arc::new(Remote::between(&base, &old, current, keys))];
         }
     }
+}
+
+/// A track in a temporary merge copy consists of [identity, raw value] pairs.
+/// A removal requires the same live object and content. Unaffected objects
+/// can move or disappear without invalidating the rest of the gesture.
+pub(super) fn keyed_track(
+    key: &str,
+    a: &[Value],
+    b: &[Value],
+    c: &[Value],
+) -> Option<Option<Value>> {
+    use std::collections::HashMap;
+    if !(matches!(key, "notes" | "BPMList") || key.ends_with("Events")) {
+        return None;
+    }
+    let id = |v: &Value| v.get(0)?.as_u64();
+    let index = |arr: &[Value]| {
+        arr.iter()
+            .enumerate()
+            .map(|(i, v)| Some((id(v)?, i)))
+            .collect::<Option<HashMap<_, _>>>()
+    };
+    let original = index(a)?;
+    let wanted = index(b)?;
+    let current = index(c)?;
+    let apply = || {
+        let mut updates = HashMap::new();
+        for (&k, &i) in &original {
+            match wanted.get(&k) {
+                None => {
+                    if c[*current.get(&k)?] != a[i] {
+                        return None;
+                    }
+                }
+                Some(&j) if a[i] != b[j] => {
+                    let live = &c[*current.get(&k)?];
+                    let raw = selective(&a[i][1], &b[j][1], &live[1], "")?;
+                    updates.insert(k, Value::Array(vec![k.into(), raw]));
+                }
+                _ => {}
+            }
+        }
+        // Place restored runs next to their next surviving neighbour. Never
+        // replace an independently inserted duplicate at the same position.
+        let mut insertions = HashMap::<usize, Vec<&Value>>::new();
+        let mut anchor = c.len();
+        for value in b.iter().rev() {
+            let k = id(value)?;
+            if original.contains_key(&k) {
+                if let Some(&j) = current.get(&k) {
+                    anchor = j;
+                }
+            } else {
+                if current.contains_key(&k) {
+                    return None;
+                }
+                insertions.entry(anchor).or_default().push(value);
+            }
+        }
+        let mut out = Vec::with_capacity(c.len());
+        for i in 0..=c.len() {
+            if let Some(values) = insertions.remove(&i) {
+                out.extend(values.into_iter().rev().cloned());
+            }
+            if let Some(v) = c.get(i) {
+                let k = id(v)?;
+                if !original.contains_key(&k) || wanted.contains_key(&k) {
+                    out.push(updates.remove(&k).unwrap_or_else(|| v.clone()));
+                }
+            }
+        }
+        if key != "notes" {
+            let time = "startTime";
+            let mut sorted = out
+                .into_iter()
+                .map(|v| {
+                    let beat = serde_json::from_value::<crate::Beat>(v[1][time].clone()).ok()?;
+                    Some((beat, v))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            sorted.sort_by_key(|item| item.0);
+            out = sorted.into_iter().map(|(_, v)| v).collect();
+        }
+        Some(Value::Array(out))
+    };
+    Some(apply())
 }
 
 /// Apply only the local difference (base -> target) to the live chart.
@@ -250,6 +414,9 @@ fn selective(base: &Value, target: &Value, live: &Value, key: &str) -> Option<Va
             Some(Value::Object(out))
         }
         (Value::Array(a), Value::Array(b), Value::Array(c)) => {
+            if let Some(result) = keyed_track(key, a, b, c) {
+                return result;
+            }
             let item = if key == "judgeLineList" { "line" } else { "" };
             if a.len() == b.len() && a.len() == c.len() {
                 let mut out = c.clone();
@@ -469,5 +636,67 @@ mod track_tests {
         );
         assert!(e.redo());
         assert_eq!(e.document().as_json(), other.document().as_json());
+    }
+}
+
+#[cfg(test)]
+mod interleaved {
+    use super::*;
+    use crate::{Command, Note, NoteId};
+
+    fn send(sender: &Editor, receiver: &mut Editor) {
+        let from = receiver.collaboration_snapshot();
+        let to = sender.collaboration_snapshot();
+        let ops = changes(from.root(), to.root());
+        let keys = to.key_changes(Some(&from));
+        if let Some(edit) = from.prepare_room(ops, &keys, false).unwrap() {
+            assert!(receiver.accept_peer_edit(edit));
+        }
+        assert_eq!(sender.document.as_json(), receiver.document.as_json());
+        assert_eq!(sender.keys, receiver.keys);
+    }
+
+    #[test]
+    fn interleaved_duplicate_edits_keep_history_and_identity_tables_aligned() {
+        let mut a = Editor::new(ChartDocument::empty("Chart", 120.).unwrap());
+        let mut b = Editor::new(a.document.clone());
+        b.install_room_keys(&a.collaboration_snapshot());
+        let mut seed = 937_u64;
+        for _ in 0..600 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let (local, peer) = if seed >> 63 == 0 {
+                (&mut a, &mut b)
+            } else {
+                (&mut b, &mut a)
+            };
+            let n = local.document.note_count();
+            let id = NoteId {
+                line: 0,
+                index: (seed >> 32) as usize % n.max(1),
+            };
+            let note = Note {
+                x: ((seed >> 16) % 3) as f64,
+                ..Note::default()
+            };
+            match seed >> 48 & 15 {
+                0..=4 => {
+                    local.undo();
+                }
+                5..=8 => {
+                    local.redo();
+                }
+                9..=11 if n > 0 => {
+                    local.execute(Command::DeleteNote(id)).unwrap();
+                }
+                12 if n > 0 => {
+                    local.execute(Command::UpdateNote { id, note }).unwrap();
+                }
+                _ => {
+                    local.execute(Command::AddNote { line: 0, note }).unwrap();
+                }
+            }
+            local.keys.validate(local.document.as_json()).unwrap();
+            send(local, peer);
+        }
     }
 }

@@ -17,7 +17,7 @@ pub fn moved_line_index(index: usize, from: usize, to: usize) -> usize {
 }
 
 #[derive(Debug)]
-enum Edit {
+pub(crate) enum Edit {
     Append { start: usize, values: Vec<Value> },
     Move { from: usize, to: usize },
     Delete { index: usize, value: Value },
@@ -29,7 +29,7 @@ struct RootField {
 }
 #[derive(Debug)]
 pub(crate) struct LineDelta {
-    edit: Edit,
+    pub(crate) edit: Edit,
     parents: Vec<(usize, usize, FieldChange)>,
     roots: Vec<RootField>,
 }

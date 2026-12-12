@@ -1,6 +1,6 @@
 # Multiplayer
 
-Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM3 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
+Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM4 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
 
 ## Start and join
 
@@ -38,18 +38,20 @@ The invitation exchange provides signaling. There is no TURN fallback. UDP block
 
 The host snapshots media references at room creation. The inventory includes supported audio, images, fonts and shader files referenced by the document or project options. Assets are copied into a private staging directory. Files added or replaced later require a new room and fresh join. Each guest downloads independently before entering the editing loop. Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
 
-The host orders proposals. Each connection keeps an object table outside RPE JSON. Single native note and supported event/BPM edits use history operations, with IDs retained over insertion and deletion. Complex transactions, newly created containers and history navigation fall back to validated JSON patches. Structural changes can rebuild the table. The chart is still cloned on revision changes for validation and recovery. Each guest polls about every 180 ms. Gestures and modal workflows can delay incoming edits.
+The host orders proposals. Each connection uses short-lived indices to send native note, event and BPM edits. Complex transactions, new containers and history navigation use validated JSON patches. Alongside these edits, the room synchronizes stable IDs for notes, line events, storyboard events and BPM changes. Even when a deletion and insertion produce identical JSON between polls, the identity change still travels to every participant. The IDs remain outside exported charts. The chart is still cloned on revision changes for validation and recovery. Each guest polls about every 180 ms. Gestures and modal workflows can delay incoming edits.
 
 ## Personal Undo and Redo
 
-Only local actions appear in the editor history. Incoming edits keep the redo branch intact. Undo and Redo publish the corresponding local change through the same host ordering as ordinary edits. Each gesture or batch remains atomic. If overlapping changes or ambiguous array positions prevent safe replay, the editor skips that action, displays a warning and leaves the chart unchanged. A subsequent tap can reach the next action. Viewers retain their history while editing is disabled.
+Only local actions appear in the editor history. Incoming edits keep the redo branch intact. Undo and Redo publish the corresponding local change through the same host ordering as ordinary edits. Each gesture or batch remains atomic. If a participant deletes a note, their Undo restores the original note with its ID. Placing or pasting an identical note creates a separate object. The first author's Undo cannot delete that copy.
+
+If an object is missing or replay would overwrite a conflicting edit, the whole action stays in history as **Waiting for changes**. The tap leaves the chart unchanged. Another tap can reach an earlier action. When the original is restored, the author can retry Undo. Redo follows the same conflict rules. A new local edit still replaces the redo branch. Viewers retain their history while editing is disabled.
 
 A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. Conflicting concurrent edits during synchronization can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
 
 ## Recovery
 
 - After an interrupted connection the guest retries four times. It merges outstanding changes against the last shared chart. The host retains receipts for the last 2,048 accepted proposals to handle lost acknowledgements.
-- With workspace storage, the editor schedules dirty recovery checkpoints at two-second intervals during collaboration. Recovery does not overwrite the saved chart. The most recent guest checkpoint also stores the common chart, a local fingerprint and a hash of the invitation secret.
+- With workspace storage, the editor schedules dirty recovery checkpoints at two-second intervals during collaboration. Recovery does not overwrite the saved chart. The most recent guest checkpoint also stores the common chart, the corresponding room and local object IDs, a local fingerprint and a hash of the invitation secret.
 - After restarting, restore the recovery copy if offered or open the last matching local project. Enter the original invitation in **File → Multiplayer** and choose **Resume room**. This requires the same live host, file path and local chart fingerprint. If the host process exits, restore the project and create a new room. No invitation secret is persisted.
 
 ## Checks

@@ -372,19 +372,67 @@ impl ArrayEdit {
         {
             return None;
         }
-        let mut path = String::new();
-        for part in &self.path {
-            path.push('/');
-            match part {
-                Field(field) => path.push_str(field),
-                Index(i) => path.push_str(&i.to_string()),
-            }
-        }
         Some(crate::collaboration::TrackChange {
-            path,
+            path: self.path_string(),
             previous: self.before.as_ref().map(|_| self.index),
             index: self.after_index,
             value: self.after.clone(),
         })
+    }
+}
+
+fn path_string(path: &[Segment]) -> String {
+    let mut out = String::new();
+    for part in path {
+        out.push('/');
+        match part {
+            Field(key) => out.push_str(key),
+            Index(i) => out.push_str(&i.to_string()),
+        }
+    }
+    out
+}
+
+impl ArrayEdit {
+    pub(crate) fn path_string(&self) -> String {
+        path_string(&self.path)
+    }
+    pub(crate) fn apply_ids(&self, ids: &mut Vec<u64>) {
+        if self.before.is_none() {
+            ids.insert(self.index, crate::history::identity::fresh());
+        } else if self.after.is_none() {
+            ids.remove(self.index);
+        }
+        if let Some((order, _)) = &self.order {
+            *ids = order.iter().map(|&i| ids[i]).collect();
+        }
+    }
+}
+impl ArrayBatch {
+    pub(crate) fn path_string(&self) -> String {
+        path_string(&self.path)
+    }
+    pub(crate) fn apply_ids(&self, ids: &mut Vec<u64>, preserve: bool) {
+        let added = if preserve && self.removed.len() == self.added.len() {
+            self.removed
+                .iter()
+                .map(|(i, _)| ids[*i])
+                .collect::<Vec<_>>()
+        } else {
+            (0..self.added.len())
+                .map(|_| crate::history::identity::fresh())
+                .collect()
+        };
+        let mut removed = self.removed.iter().peekable();
+        let mut i = 0;
+        ids.retain(|_| {
+            let keep = removed.next_if(|(index, _)| *index == i).is_none();
+            i += 1;
+            keep
+        });
+        ids.extend(added);
+        if let Some((order, _)) = &self.order {
+            *ids = order.iter().map(|&i| ids[i]).collect();
+        }
     }
 }

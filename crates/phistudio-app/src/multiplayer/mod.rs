@@ -198,7 +198,7 @@ impl Workbench {
             }
             Event::Progress(done, total) => self.multiplayer.progress = Some((done, total)),
             Event::Install {
-                doc,
+                snapshot,
                 download,
                 expected,
                 reply,
@@ -212,7 +212,12 @@ impl Workbench {
                     state.from_home = false;
                     state.cached = None;
                     let location = download.publish();
-                    self.replace_document(doc, Some(location.chart), location.assets);
+                    self.replace_document(
+                        snapshot.document().clone(),
+                        Some(location.chart),
+                        location.assets,
+                    );
+                    self.editor.install_room_keys(&snapshot);
                     self.multiplayer = state;
                     self.editor.guest_access(&self.multiplayer.lease, true);
                     self.show_projects = false;

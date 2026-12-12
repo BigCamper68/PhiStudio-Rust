@@ -2556,7 +2556,8 @@
   "The host removed you from the room.": "房主已將你移出房間。",
   "Editing permission changed. Local changes kept offline.": "編輯權限已變更。未同步的修改保留在本機。",
   "Only room editors can change the chart.": "只有編輯者可以修改譜面。",
-  "Skipped an action that conflicts with another participant’s changes.": "已略過與其他成員的修改衝突的操作。",
+  "Action kept in history. Try again after the conflicting change is undone.": "操作已保留在歷史記錄中。請在復原衝突的變更後重試。",
+  "Waiting for changes": "等待變更",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "加入前連線中斷。請讓房主保持應用程式在前景，並檢查邀請。",
   "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 連線逾時。請重試並將你的位址傳給房主。雙方網路都需要允許 UDP。"
 }

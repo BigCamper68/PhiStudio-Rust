@@ -6,10 +6,10 @@ use super::{
 };
 use anyhow::{Result, anyhow, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use phistudio_core::collaboration::{KeyChange, Prepared, Snapshot};
 use phistudio_core::collaboration::{Objects, Operation};
-use phistudio_core::collaboration::{Prepared, Snapshot, changes, merge};
 use phistudio_core::{
-    ChartDocument, ProjectOptions,
+    ProjectOptions,
     room_assets::{Bundle, Download},
 };
 use phistudio_sdk::PatchOperation as Op;
@@ -62,6 +62,7 @@ struct Request {
     proposal: Option<[u8; 16]>,
     peer: Peer,
     edits: Vec<Operation>,
+    keys: Vec<KeyChange>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,6 +72,7 @@ struct Response {
     accepted: bool,
     previously_accepted: bool,
     edits: Vec<Operation>,
+    keys: Vec<KeyChange>,
     revision: u64,
 }
 
@@ -80,7 +82,7 @@ pub(super) enum Event {
     Progress(u64, u64),
     Install {
         download: Download,
-        doc: ChartDocument,
+        snapshot: Box<Snapshot>,
         expected: u64,
         reply: mpsc::Sender<Snapshot>,
     },
@@ -421,6 +423,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
                 accepted: false,
                 previously_accepted: false,
                 edits: vec![],
+                keys: vec![],
                 revision: 0,
             })?;
             return Ok(());
@@ -430,11 +433,14 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
                 .proposal
                 .is_some_and(|id| bridge.connections.receipts.lock().unwrap().contains(&id));
         let mut accepted = false;
-        if role == Some(Role::Editor) && current.is_none() && !request.edits.is_empty() {
+        if role == Some(Role::Editor)
+            && current.is_none()
+            && (!request.edits.is_empty() || !request.keys.is_empty())
+        {
             let base = last.as_ref().ok_or_else(|| anyhow!("Missing base"))?;
             let mut next = objects.clone();
             let (patch, reset) = next.decode(request.edits)?;
-            if let Some(edit) = base.prepare(patch)? {
+            if let Some(edit) = base.prepare_room(patch, &request.keys, false)? {
                 current = bridge.apply(edit, request.peer.name, id)?;
                 if let Some(applied) = &current {
                     if let Some(proposal) = request.proposal {
@@ -471,6 +477,10 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             }
             _ => vec![],
         };
+        let keys = match &current {
+            Some(next) if !accepted => next.key_changes(last.as_ref()),
+            _ => vec![],
+        };
         last = current.or(last);
         let revision = last
             .as_ref()
@@ -487,6 +497,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             accepted,
             previously_accepted,
             edits,
+            keys,
             revision,
         })?;
         thread::sleep(Duration::from_millis(35));
@@ -497,6 +508,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
 struct Guest {
     room: [u8; 32],
     base: Option<Snapshot>,
+    recovered: Option<phistudio_core::collaboration::RoomKeys>,
     inflight: Option<([u8; 16], Snapshot)>,
     approved: Option<ring::digest::Digest>,
     retries: u32,
@@ -535,12 +547,14 @@ fn guest(
         let root = root
             .as_deref()
             .ok_or_else(|| anyhow!("No matching room checkpoint"))?;
-        state.base = Some(phistudio_core::collaboration::RoomCheckpoint::restore(
+        let (base, keys) = phistudio_core::collaboration::RoomCheckpoint::restore(
             root,
             &chart,
             local.document(),
             state.room,
-        )?);
+        )?;
+        state.base = Some(base);
+        state.recovered = Some(keys);
     }
     loop {
         if bridge.connections.stopped.load(Ordering::Acquire) {
@@ -632,13 +646,19 @@ impl Guest {
                 Some(old) if pending && !first => objects.encode(old, &snapshot),
                 _ => vec![],
             };
-            pending = !edits.is_empty();
+            let keys = if pending && !first {
+                snapshot.key_changes(self.base.as_ref())
+            } else {
+                vec![]
+            };
+            pending = !edits.is_empty() || !keys.is_empty();
             if pending {
                 self.inflight = Some((wire::secret()?, snapshot.clone()));
             }
             let request = Request {
                 peer,
                 edits,
+                keys,
                 proposal: self.inflight.as_ref().map(|p| p.0),
             };
             wire.send(&request)?;
@@ -666,7 +686,7 @@ impl Guest {
             }
             if response.accepted {
                 ensure!(
-                    pending && response.edits.is_empty(),
+                    pending && response.edits.is_empty() && response.keys.is_empty(),
                     "Unexpected acknowledgement"
                 );
                 if objects.decode(request.edits)?.1 {
@@ -674,14 +694,14 @@ impl Guest {
                 }
                 self.base = Some(snapshot.clone());
                 pending = false;
-            } else if !response.edits.is_empty() {
-                let old_objects = objects.clone();
+            } else if !response.edits.is_empty() || !response.keys.is_empty() {
                 let (patch, reset) = objects.decode(response.edits)?;
                 // No local edits: apply the received operation directly. A
                 // racing gesture falls through to the three-way merge below.
                 let direct = if !first
                     && !pending
-                    && let Some(edit) = snapshot.prepare(patch.clone())?
+                    && let Some(edit) =
+                        snapshot.prepare_room(patch.clone(), &response.keys, false)?
                 {
                     bridge.apply(edit, response.peers[0].name.clone(), 0)?
                 } else {
@@ -694,7 +714,10 @@ impl Guest {
                     }
                     self.base = Some(snapshot.clone());
                 } else {
-                    let remote = self.base.as_ref().unwrap_or(&snapshot).updated(patch)?;
+                    let base = self.base.as_ref().unwrap_or(&snapshot);
+                    let remote = base
+                        .prepare_room(patch, &response.keys, first)?
+                        .map_or_else(|| base.clone(), |edit| edit.result());
                     if reset {
                         objects.reset(&remote)
                     }
@@ -709,7 +732,7 @@ impl Guest {
                         let (reply, rx) = mpsc::channel();
                         let _ = bridge.tx.send(Event::Install {
                             download,
-                            doc: remote.document().clone(),
+                            snapshot: Box::new(remote.clone()),
                             expected: starting_revision,
                             reply,
                         });
@@ -718,26 +741,18 @@ impl Guest {
                             .map_err(|_| anyhow!("Chart changed while joining"))?;
                     } else {
                         loop {
-                            let merged = if let Some(old) = &self.base {
-                                if !first
-                                    && !reset
-                                    && let Some(result) =
-                                        objects.retarget(&old_objects, old, &snapshot, &remote)
-                                {
-                                    result
-                                } else {
-                                    merge(old.root(), snapshot.root(), remote.root())?
-                                }
-                            } else {
-                                ensure!(
-                                    snapshot.revision() == starting_revision,
-                                    "Chart changed while joining"
-                                );
-                                remote.root().clone()
-                            };
-                            pending = merged != *remote.root();
-                            let Some(edit) = snapshot.prepare(changes(snapshot.root(), &merged))?
-                            else {
+                            ensure!(
+                                (self.base.is_some() && self.recovered.is_none())
+                                    || snapshot.revision() == starting_revision,
+                                "Chart changed while joining"
+                            );
+                            let (edit, has_pending) = snapshot.merge_room(
+                                self.base.as_ref(),
+                                &remote,
+                                self.recovered.as_ref(),
+                            )?;
+                            pending = has_pending;
+                            let Some(edit) = edit else {
                                 break;
                             };
                             if let Some(applied) =
@@ -752,6 +767,7 @@ impl Guest {
                                 .ok_or_else(|| anyhow!("Missing local chart"))?;
                         }
                     }
+                    self.recovered = None;
                     self.base = Some(if pending { remote } else { snapshot.clone() });
                 }
             }

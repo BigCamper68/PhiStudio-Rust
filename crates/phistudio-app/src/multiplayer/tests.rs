@@ -555,3 +555,5 @@ fn interrupted_handshake_does_not_report_a_closed_room() {
         )
     );
 }
+
+mod personal;
