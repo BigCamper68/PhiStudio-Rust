@@ -133,12 +133,14 @@ struct TrackEdit {
     add: Vec<Value>,
 }
 pub struct ToolEdit {
+    preserve_ids: bool,
     label: &'static str,
     tracks: BTreeMap<Track, TrackEdit>,
 }
 #[derive(Debug)]
 pub(crate) struct ToolDelta {
-    arrays: Vec<crate::array_edit::ArrayBatch>,
+    pub(crate) preserve_ids: bool,
+    pub(crate) arrays: Vec<crate::array_edit::ArrayBatch>,
     counts: Vec<(usize, Option<Value>, Value)>,
 }
 

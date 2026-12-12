@@ -81,6 +81,7 @@ impl ToolEdit {
             return Ok(None);
         }
         let mut delta = ToolDelta {
+            preserve_ids: self.preserve_ids,
             arrays: Vec::new(),
             counts: Vec::new(),
         };
@@ -250,7 +251,11 @@ pub(super) fn plan(
             .add
             .push(item.value);
     }
-    Ok(ToolEdit { label, tracks })
+    Ok(ToolEdit {
+        label,
+        tracks,
+        preserve_ids: false,
+    })
 }
 
 pub(super) fn replacement(
@@ -268,7 +273,16 @@ pub(super) fn replacement(
     {
         return plan(doc, &Selection::default(), vec![], label);
     }
-    plan(doc, selection, items, label)
+    // A one-to-one transform within a track updates the selected objects.
+    // Copy, paste and generated replacements must get new identities.
+    let preserve_ids = old.len() == items.len()
+        && old
+            .iter()
+            .zip(&items)
+            .all(|(a, b)| a.line == b.line && a.event == b.event);
+    let mut edit = plan(doc, selection, items, label)?;
+    edit.preserve_ids = preserve_ids;
+    Ok(edit)
 }
 
 pub fn delete(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdit, ChartError> {

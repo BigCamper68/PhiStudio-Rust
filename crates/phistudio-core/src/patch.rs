@@ -88,7 +88,7 @@ impl Step {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct PatchDelta {
     steps: Vec<Step>,
     tempo: Option<(TempoMap, TempoMap)>,

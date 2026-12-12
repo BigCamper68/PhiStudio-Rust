@@ -6,10 +6,23 @@ impl Editor {
         delta: Delta,
         label: impl Into<std::borrow::Cow<'static, str>>,
     ) {
+        let keys = self.keys.record(&delta, &self.document);
+        self.record_with_keys(delta, label, keys);
+    }
+    pub(super) fn record_with_keys(
+        &mut self,
+        delta: Delta,
+        label: impl Into<std::borrow::Cow<'static, str>>,
+        keys: Vec<identity::KeyChange>,
+    ) {
+        self.wake_parked();
         self.history.truncate(self.cursor);
         self.history.push(Entry {
             id: self.next_state,
             remote: Vec::new(),
+            keys,
+            parked: None,
+            forwarded: None,
             delta,
             label: label.into(),
             before: self.state,

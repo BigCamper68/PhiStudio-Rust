@@ -94,7 +94,11 @@ impl Checkpoints {
         {
             return;
         }
-        let checkpoint = app.multiplayer.checkpoint.clone();
+        let checkpoint = app
+            .multiplayer
+            .checkpoint
+            .clone()
+            .map(|room| (room, app.editor.room_keys()));
         let value = (key.dirty || checkpoint.is_some()).then(|| snapshot(app));
         let dirty = key.dirty;
         let root = root.clone();
@@ -107,10 +111,10 @@ impl Checkpoints {
                 _ => clear_recovery(&root),
             }
             .and_then(|()| {
-                if let (Some(room), Some(value)) = (checkpoint, value)
+                if let (Some((room, keys)), Some(value)) = (checkpoint, value)
                     && let Some(location) = value.location
                 {
-                    room.save(&root, &location.chart, &value.document)?;
+                    room.save(&root, &location.chart, &value.document, keys)?;
                 }
                 Ok(())
             })
@@ -138,7 +142,7 @@ impl Checkpoints {
         }
         .map_err(|e| e.to_string())?;
         if !discard && let (Some(room), Some(chart)) = (&app.multiplayer.checkpoint, &app.file) {
-            room.save(root, chart, app.editor.document())
+            room.save(root, chart, app.editor.document(), app.editor.room_keys())
                 .map_err(|e| e.to_string())?;
         }
         self.written = if discard && key.dirty {

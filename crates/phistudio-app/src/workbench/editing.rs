@@ -94,8 +94,9 @@ impl Workbench {
             self.editor.undo()
         };
         if self.editor.take_history_conflict() {
-            self.error =
-                Some("Skipped an action that conflicts with another participant’s changes.".into());
+            self.error = Some(
+                "Action kept in history. Try again after the conflicting change is undone.".into(),
+            );
             return;
         }
         if changed {

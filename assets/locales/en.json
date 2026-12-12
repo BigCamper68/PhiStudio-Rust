@@ -2556,7 +2556,8 @@
   "The host removed you from the room.": "The host removed you from the room.",
   "Editing permission changed. Local changes kept offline.": "Editing permission changed. Local changes kept offline.",
   "Only room editors can change the chart.": "Only room editors can change the chart.",
-  "Skipped an action that conflicts with another participant’s changes.": "Skipped an action that conflicts with another participant’s changes.",
+  "Action kept in history. Try again after the conflicting change is undone.": "Action kept in history. Try again after the conflicting change is undone.",
+  "Waiting for changes": "Waiting for changes",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "Connection interrupted before joining. Keep the host app open and check the invitation.",
   "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP."
 }
