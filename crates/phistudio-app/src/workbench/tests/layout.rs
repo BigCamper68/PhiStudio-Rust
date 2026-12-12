@@ -302,3 +302,155 @@ fn shader_workspace_selector_and_effect_picker_share_the_event_header_baseline()
         );
     }
 }
+
+#[test]
+fn phone_sidebar_shortcuts_preserve_selection_and_horizontal_navigation() {
+    let mut app = Workbench::new(ChartDocument::empty("Navigation", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    let id = NoteId { line: 0, index: 0 };
+    app.transport.beat = 5.;
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    let size = egui::vec2(600., 320.);
+    let mut router = crate::touch::TouchRouter::default();
+    let mut tap = |app: &mut Workbench, x| {
+        for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+            let (events, canceled) = router.event_with_context(
+                &ctx,
+                phase,
+                1,
+                egui::pos2(x, 279.),
+                ctx.input(|i| i.time) + 0.02,
+            );
+            frame(app, &ctx, size, events, canceled);
+        }
+        frame(app, &ctx, size, vec![], false);
+    };
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    let nav = crate::scroll::at(&ctx, egui::pos2(85., 63.)).unwrap();
+    assert_eq!(nav.axis, 0);
+    let offset = |id| egui::scroll_area::State::load(&ctx, id).unwrap().offset;
+    let original = app.editor.document().as_json().clone();
+    app.select(Some(id));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    let sidebar = crate::scroll::at(&ctx, egui::pos2(500., 150.)).unwrap();
+    let properties = offset(sidebar.id).y;
+    assert!(properties > 300.);
+    let width = app.timeline.area.width();
+    tap(&mut app, 576.);
+    assert!(!app.windows.sidebar && app.timeline.area.width() > width);
+    tap(&mut app, 453.);
+    assert!(app.windows.sidebar);
+    assert_eq!(offset(sidebar.id).y, 0.);
+    tap(&mut app, 494.);
+    assert!((90. ..properties).contains(&offset(sidebar.id).y));
+    tap(&mut app, 535.);
+    assert_eq!(offset(sidebar.id).y, properties);
+    assert_eq!(offset(nav.id).x, 0.);
+    assert_eq!(app.selected, Some(id));
+    assert_eq!(app.transport.beat, 5.);
+    assert_eq!(app.editor.document().as_json(), &original);
+}
+
+#[test]
+fn compact_save_button_is_reachable_and_does_not_clear_dirty_state_before_io() {
+    for language in phistudio_core::Language::ALL {
+        let mut app = Workbench::new(
+            ChartDocument::empty(&"Long title ".repeat(20), 120.).unwrap(),
+            None,
+        );
+        app.options.language = language;
+        app.managed_storage = true;
+        app.execute(Command::AddNote {
+            line: 0,
+            note: Note::default(),
+        });
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(495., 223.);
+        frame(&mut app, &ctx, size, vec![], false);
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        );
+        let dot = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.1 {
+                egui::Shape::Circle(c) if c.center.y < 12. && c.fill == crate::theme::accent() => {
+                    Some(c.center)
+                }
+                _ => None,
+            })
+            .expect("Visible unsaved state");
+        let p = dot + egui::vec2(-14., 12.);
+        for down in [true, false] {
+            frame(
+                &mut app,
+                &ctx,
+                size,
+                vec![egui::Event::PointerMoved(p), pointer(p, down)],
+                false,
+            );
+        }
+        assert!(matches!(
+            app.files.request,
+            Some(crate::files::FileRequest::SaveWorkspace)
+        ));
+        assert!(app.editor.is_dirty() && app.editor.can_undo());
+    }
+}
+
+#[test]
+fn android_back_dismisses_dropdowns_and_header_menus_before_leaving_the_editor() {
+    let mut app = Workbench::new(ChartDocument::empty("Back", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    let selected = Some(NoteId { line: 0, index: 0 });
+    app.select(selected);
+    app.transport.playing = true;
+    let ctx = egui::Context::default();
+    let size = egui::vec2(745., 335.);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    for x in [23., 80., 150.] {
+        let p = egui::pos2(x, 20.);
+        for down in [true, false] {
+            frame(
+                &mut app,
+                &ctx,
+                size,
+                vec![egui::Event::PointerMoved(p), pointer(p, down)],
+                false,
+            );
+        }
+        frame(&mut app, &ctx, size, vec![], false);
+        assert!(
+            app.windows.header_menu == state::HeaderMenu::Open
+                || ctx.memory(|m| m.any_popup_open())
+        );
+        app.android_back(&ctx);
+        for _ in 0..2 {
+            frame(&mut app, &ctx, size, vec![], false);
+        }
+        assert!(app.windows.header_menu == state::HeaderMenu::Closed);
+        assert!(!ctx.memory(|m| m.any_popup_open()));
+        assert!(app.transport.playing && !app.close_requested);
+        assert_eq!(app.selected, selected);
+    }
+    app.android_back(&ctx);
+    assert!(app.close_requested);
+}

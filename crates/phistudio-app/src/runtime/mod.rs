@@ -273,7 +273,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
                 }
             }
             if android::BACK_REQUESTED.swap(false, Ordering::AcqRel) {
-                app.back();
+                app.android_back(gui.context());
             }
         }
         #[cfg(target_os = "ios")]

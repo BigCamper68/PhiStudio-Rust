@@ -131,24 +131,23 @@ impl Workbench {
     }
     pub(super) fn shader_left_navigation(&mut self, ui: &mut egui::Ui) {
         ui.set_enabled(!self.modal_open());
-        ui.spacing_mut().interact_size.y = 24.;
         crate::timeline::navigation_row(ui, "shader-effect-navigation", |ui| {
             let mut x = self.shaders.offsets[0] + 1.;
             let mut changed = false;
-            if ui.add_sized([24., 24.], egui::Button::new("<")).clicked() {
+            if ui.add_sized([32., 28.], egui::Button::new("<")).clicked() {
                 x -= 1.;
                 changed = true;
             }
             changed |= ui
                 .add_sized(
-                    [64., 24.],
+                    [64., 28.],
                     crate::numeric::Value::new(&mut x)
                         .speed(0.05)
                         .prefix("X ")
                         .max_decimals(2),
                 )
                 .changed();
-            if ui.add_sized([24., 24.], egui::Button::new(">")).clicked() {
+            if ui.add_sized([32., 28.], egui::Button::new(">")).clicked() {
                 x += 1.;
                 changed = true;
             }
@@ -206,7 +205,6 @@ impl Workbench {
         let max_offset = layout::max_offset(self, parameters_grid);
         self.shaders.offsets[1] = self.shaders.offsets[1].clamp(0., max_offset);
         ui.set_enabled(!self.modal_open());
-        ui.spacing_mut().interact_size.y = 24.;
         ui.spacing_mut().button_padding.y = 3.;
         ui.spacing_mut().item_spacing.y = 4.;
         crate::timeline::navigation_row(ui, "shader-main-navigation-scroll", |ui| {

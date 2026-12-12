@@ -278,36 +278,16 @@ impl Workbench {
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
         let nav = &mut self.windows.settings_navigation;
         ui.style_mut().wrap = Some(true);
-        ui.visuals_mut().widgets.inactive.bg_stroke =
-            egui::Stroke::new(1_f32, crate::theme::border());
         let split = ui.available_width() >= 470.;
         let query_changed = ui
             .horizontal(|ui| {
-                let clear = !nav.query.is_empty();
-                let height = ui.spacing().interact_size.y;
-                let width =
-                    (ui.available_width() * 0.9 - height - ui.spacing().item_spacing.x).max(1.);
-                let line_height = ui.text_style_height(&egui::TextStyle::Body);
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut nav.query)
-                        .id_source("settings-search")
-                        .desired_width(width)
-                        .margin(egui::vec2(
-                            ui.spacing().button_padding.x,
-                            (height - line_height).max(0.) * 0.5,
-                        ))
-                        .hint_text(tr("Search settings…")),
-                );
-                if clear
-                    && ui
-                        .add_sized([height; 2], egui::Button::new("×"))
-                        .on_hover_text(tr("Clear search"))
-                        .clicked()
-                {
-                    nav.query.clear();
-                    return true;
-                }
-                response.changed()
+                crate::form::search(
+                    ui,
+                    "settings-search",
+                    &mut nav.query,
+                    "Search settings…",
+                    ui.available_width() * 0.9,
+                )
             })
             .inner;
         ui.separator();

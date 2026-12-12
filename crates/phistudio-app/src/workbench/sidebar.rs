@@ -40,7 +40,12 @@ impl Workbench {
         }
     }
 
-    pub(super) fn sidebar(&mut self, ctx: &egui::Context, canceled: bool) -> bool {
+    pub(super) fn sidebar(
+        &mut self,
+        ctx: &egui::Context,
+        canceled: bool,
+        jump: Option<Action>,
+    ) -> bool {
         self.line = self.line.min(self.editor.document().line_count() - 1);
         let resizing_sidebar = self.windows.sidebar && self.capture_sidebar_resize(ctx, canceled);
         if self.windows.sidebar {
@@ -60,17 +65,34 @@ impl Workbench {
                         ui.style_mut().wrap = Some(true);
                         ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
                         let in_workspace = self.preview.in_workspace;
-                        if in_workspace {
-                            self.sidebar_preview(ui);
+                        if in_workspace
+                            && ui
+                                .add_sized(
+                                    [ui.available_width(), 32.],
+                                    egui::Button::new(tr("Exit to editor")),
+                                )
+                                .clicked()
+                        {
+                            self.close_expanded_preview();
                         }
-                        egui::ScrollArea::vertical()
-                            .id_source("context-scroll")
+                        // egui 0.21's scroll_to_cursor also sends an X target to the
+                        // next horizontal scroll area, moving the timeline controls.
+                        let mut target = None;
+                        let mut scroll = egui::ScrollArea::vertical()
+                            .id_source(("context-scroll", in_workspace))
                             .always_show_scroll(true)
                             .max_width(ui.available_width())
                             .min_scrolled_height(0.)
                             .max_height(ui.available_height())
                             .touch_show_y(ui, |ui| {
-                                if !in_workspace {
+                                let top = ui.next_widget_position().y;
+                                if jump == Some(Action::Preview) {
+                                    target = Some(0.);
+                                }
+                                if in_workspace {
+                                    self.direct_placement_controls(ui);
+                                    ui.separator();
+                                } else {
                                     self.sidebar_preview(ui);
                                 }
                                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
@@ -82,7 +104,7 @@ impl Workbench {
                                 {
                                     if !self.windows.floating_properties {
                                         if self.windows.scroll_to_properties {
-                                            ui.scroll_to_cursor(Some(Align::TOP));
+                                            target = Some(ui.next_widget_position().y - top);
                                             self.windows.scroll_to_properties = false;
                                         }
                                         if ui
@@ -104,7 +126,7 @@ impl Workbench {
                                 {
                                     if !self.windows.floating_properties {
                                         if self.windows.scroll_to_properties {
-                                            ui.scroll_to_cursor(Some(Align::TOP));
+                                            target = Some(ui.next_widget_position().y - top);
                                             self.windows.scroll_to_properties = false;
                                         }
                                         if ui
@@ -119,6 +141,9 @@ impl Workbench {
                                     self.sidebar_defaults(ui);
                                     return;
                                 }
+                                if matches!(jump, Some(Action::Line(_))) {
+                                    target = Some(ui.next_widget_position().y - top);
+                                }
                                 let groups =
                                     self.editor.document().group_names().unwrap_or_default();
                                 if self
@@ -128,56 +153,6 @@ impl Workbench {
                                 {
                                     self.inspector.group_filter = None;
                                 }
-                                egui::ComboBox::from_id_source("line-group-filter")
-                                    .selected_text(
-                                        self.inspector
-                                            .group_filter
-                                            .and_then(|i| groups.get(i))
-                                            .map_or_else(
-                                                || crate::i18n::tr("All line groups"),
-                                                String::clone,
-                                            ),
-                                    )
-                                    .touch_show_ui(ui, |ui| {
-                                        ui.selectable_value(
-                                            &mut self.inspector.group_filter,
-                                            None,
-                                            crate::i18n::tr("All line groups"),
-                                        );
-                                        for (i, name) in groups.iter().enumerate() {
-                                            ui.selectable_value(
-                                                &mut self.inspector.group_filter,
-                                                Some(i),
-                                                name,
-                                            );
-                                        }
-                                    });
-                                egui::ComboBox::from_id_source("line-state-filter")
-                                    .selected_text(crate::i18n::tr(
-                                        [
-                                            "All line states",
-                                            "Visible lines",
-                                            "Visible notes",
-                                            "Active events",
-                                        ][self.advanced.line_filter],
-                                    ))
-                                    .touch_show_ui(ui, |ui| {
-                                        for (i, label) in [
-                                            "All line states",
-                                            "Visible lines",
-                                            "Visible notes",
-                                            "Active events",
-                                        ]
-                                        .iter()
-                                        .enumerate()
-                                        {
-                                            ui.selectable_value(
-                                                &mut self.advanced.line_filter,
-                                                i,
-                                                crate::i18n::tr(label),
-                                            );
-                                        }
-                                    });
                                 let old_line = self.line;
                                 ui.horizontal(|ui| {
                                     let add_width = ui.spacing().interact_size.y;
@@ -298,6 +273,56 @@ impl Workbench {
                                     })
                                     .color(muted()),
                                 );
+                                egui::ComboBox::from_id_source("line-group-filter")
+                                    .selected_text(
+                                        self.inspector
+                                            .group_filter
+                                            .and_then(|i| groups.get(i))
+                                            .map_or_else(
+                                                || crate::i18n::tr("All line groups"),
+                                                String::clone,
+                                            ),
+                                    )
+                                    .touch_show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            &mut self.inspector.group_filter,
+                                            None,
+                                            crate::i18n::tr("All line groups"),
+                                        );
+                                        for (i, name) in groups.iter().enumerate() {
+                                            ui.selectable_value(
+                                                &mut self.inspector.group_filter,
+                                                Some(i),
+                                                name,
+                                            );
+                                        }
+                                    });
+                                egui::ComboBox::from_id_source("line-state-filter")
+                                    .selected_text(crate::i18n::tr(
+                                        [
+                                            "All line states",
+                                            "Visible lines",
+                                            "Visible notes",
+                                            "Active events",
+                                        ][self.advanced.line_filter],
+                                    ))
+                                    .touch_show_ui(ui, |ui| {
+                                        for (i, label) in [
+                                            "All line states",
+                                            "Visible lines",
+                                            "Visible notes",
+                                            "Active events",
+                                        ]
+                                        .iter()
+                                        .enumerate()
+                                        {
+                                            ui.selectable_value(
+                                                &mut self.advanced.line_filter,
+                                                i,
+                                                crate::i18n::tr(label),
+                                            );
+                                        }
+                                    });
                                 if action_row(ui, "Line properties").clicked() {
                                     self.windows.line_properties = true;
                                 }
@@ -317,7 +342,7 @@ impl Workbench {
                                 ui.separator();
                                 if !self.windows.floating_properties {
                                     if self.windows.scroll_to_properties {
-                                        ui.scroll_to_cursor(Some(Align::TOP));
+                                        target = Some(ui.next_widget_position().y - top);
                                         self.windows.scroll_to_properties = false;
                                     }
                                     if self.advanced.story_selected.is_some()
@@ -360,6 +385,13 @@ impl Workbench {
                                     }
                                 }
                             });
+                        if let Some(y) = target {
+                            let limit =
+                                (scroll.content_size.y - scroll.inner_rect.height()).max(0.);
+                            scroll.state.offset.y = y.clamp(0., limit);
+                            scroll.state.store(ctx, scroll.id);
+                            ctx.request_repaint();
+                        }
                     });
                 });
         }

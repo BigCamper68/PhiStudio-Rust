@@ -54,7 +54,16 @@ impl Default for TransportState {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum HeaderMenu {
+    #[default]
+    Closed,
+    Open,
+    Dismiss,
+}
+
 pub(crate) struct Windows {
+    pub(super) header_menu: HeaderMenu,
     pub(crate) problems: bool,
     pub(crate) settings: bool,
     pub(crate) settings_navigation: crate::settings_ui::Navigation,
@@ -71,6 +80,7 @@ pub(crate) struct Windows {
 impl Default for Windows {
     fn default() -> Self {
         Self {
+            header_menu: HeaderMenu::Closed,
             problems: false,
             settings: false,
             settings_navigation: Default::default(),
@@ -89,6 +99,7 @@ impl Default for Windows {
 
 #[derive(Default)]
 pub(crate) struct FileWorkflow {
+    pub(crate) project_search: String,
     pub(crate) busy: bool,
     pub(crate) request: Option<crate::files::FileRequest>,
     pub(crate) package_dialog: bool,

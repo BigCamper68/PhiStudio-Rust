@@ -17,15 +17,37 @@ impl Workbench {
         }
         if let Some((workspace, name)) = self.files.delete_project.clone() {
             let mut open = true;
-            crate::i18n::window("Delete project?").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0., 0.]).default_width(340.).show(ctx, |ui| {
-                ui.label(RichText::new(&name).strong());
-                ui.label(crate::i18n::tr("Delete this local project and its resources? You can undo the most recent deletion from Projects until you quit PhiStudio."));
-                if self.editor.is_dirty() && self.file.as_ref().is_some_and(|path| path.starts_with(&workspace)) { ui.colored_label(flick(), crate::i18n::tr("Unsaved edits in this project will be discarded.")); }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(RichText::new(crate::i18n::tr("Delete")).color(flick())).clicked() { self.files.request = Some(FileRequest::TrashProject { workspace, name }); self.files.delete_project = None; }
-                    if ui.button(crate::i18n::tr("Cancel")).clicked() { self.files.delete_project = None; }
+            let screen = ctx.screen_rect();
+            crate::i18n::window("Delete project?")
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0., 0.])
+                .default_width((screen.width() - 34.).clamp(180., 360.))
+                .show(ctx, |ui| {
+                    ui.set_enabled(!self.files.busy);
+                    egui::ScrollArea::vertical().id_source("delete-project-details")
+                        .min_scrolled_height(0.)
+                        .max_height((screen.height() - 120.).max(36.))
+                        .touch_show_y(ui, |ui| {
+                            ui.style_mut().wrap = Some(true);
+                            ui.label(RichText::new(&name).strong());
+                            ui.label(crate::i18n::tr("Delete this local project and its resources? You can undo the most recent deletion from Projects until you quit PhiStudio."));
+                            if self.editor.is_dirty() && self.file.as_ref().is_some_and(|path| path.starts_with(&workspace)) {
+                                ui.colored_label(flick(), crate::i18n::tr("Unsaved edits in this project will be discarded."));
+                            }
+                        });
+                    ui.separator();
+                    ui.columns(2, |columns| {
+                        if columns[0].add_sized([columns[0].available_width(), 36.], egui::Button::new(crate::i18n::tr("Cancel"))).clicked() {
+                            self.files.delete_project = None;
+                        }
+                        if columns[1].add_sized([columns[1].available_width(), 36.], egui::Button::new(RichText::new(crate::i18n::tr("Delete")).color(flick()))).clicked() {
+                            self.files.request = Some(FileRequest::TrashProject { workspace, name });
+                            self.files.delete_project = None;
+                        }
+                    });
                 });
-            });
             if !open {
                 self.files.delete_project = None;
             }
@@ -40,19 +62,22 @@ impl Workbench {
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(350.)
+                .default_width((ctx.screen_rect().width() - 34.).clamp(180., 350.))
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
                     ui.set_enabled(available);
                     egui::ScrollArea::vertical()
                         .id_source("new-chart-scroll")
-                        .max_height((ctx.screen_rect().height() - 80.).max(100.))
+                        .min_scrolled_height(0.)
+                        .max_height((ctx.screen_rect().height() - 120.).max(36.))
                         .touch_show(ui, |ui| {
+                            ui.spacing_mut().text_edit_width =
+                                (ui.available_width() - 112.).max(80.);
                             egui::Grid::new("new-chart-fields")
                                 .num_columns(2)
                                 .show(ui, |ui| {
                                     ui.label(crate::i18n::tr("Name"));
-                                    ui.text_edit_singleline(&mut draft.name);
+                                    ui.add(crate::form::text_field(ui, &mut draft.name));
                                     ui.end_row();
                                     ui.label(crate::i18n::tr("BPM"));
                                     ui.add(
@@ -90,7 +115,10 @@ impl Workbench {
                                     );
                                 });
                                 if let Some(media) = media {
-                                    ui.small(media.name());
+                                    ui.add(
+                                        egui::Label::new(RichText::new(media.name()).small())
+                                            .wrap(true),
+                                    );
                                 }
                             }
                             ui.collapsing(crate::i18n::tr("Chart details"), |ui| {
@@ -98,16 +126,16 @@ impl Workbench {
                                     ui,
                                     |ui| {
                                         ui.label(crate::i18n::tr("Level"));
-                                        ui.text_edit_singleline(&mut draft.level);
+                                        ui.add(crate::form::text_field(ui, &mut draft.level));
                                         ui.end_row();
                                         ui.label(crate::i18n::tr("Composer"));
-                                        ui.text_edit_singleline(&mut draft.composer);
+                                        ui.add(crate::form::text_field(ui, &mut draft.composer));
                                         ui.end_row();
                                         ui.label(crate::i18n::tr("Charter"));
-                                        ui.text_edit_singleline(&mut draft.charter);
+                                        ui.add(crate::form::text_field(ui, &mut draft.charter));
                                         ui.end_row();
                                         ui.label(crate::i18n::tr("Illustrator"));
-                                        ui.text_edit_singleline(&mut draft.illustrator);
+                                        ui.add(crate::form::text_field(ui, &mut draft.illustrator));
                                         ui.end_row();
                                     },
                                 );
@@ -120,14 +148,17 @@ impl Workbench {
                             if let Some(error) = error {
                                 ui.colored_label(flick(), crate::i18n::tr(error));
                             }
-                            ui.add_space(8.);
-                            create = ui
-                                .add_enabled(
-                                    draft.ready(),
-                                    egui::Button::new(crate::i18n::tr("Create chart")),
-                                )
-                                .clicked();
                         });
+                    ui.separator();
+                    create = ui
+                        .add_enabled_ui(draft.ready(), |ui| {
+                            ui.add_sized(
+                                [ui.available_width(), 36.],
+                                egui::Button::new(crate::i18n::tr("Create chart")),
+                            )
+                            .clicked()
+                        })
+                        .inner;
                 });
             if create && let Some(media) = draft.media() {
                 let document = ChartDocument::empty_with_line_defaults(

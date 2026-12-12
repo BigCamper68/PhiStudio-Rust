@@ -19,3 +19,49 @@ fn create_chart_requires_both_media_selections() {
     draft.name.clear();
     assert!(!draft.ready());
 }
+
+#[test]
+fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names() {
+    let mut app = Workbench::new(ChartDocument::empty("Dialogs", 120.).unwrap(), None);
+    app.show_projects = true;
+    for language in phistudio_core::Language::ALL {
+        app.options.language = language;
+        let _scope = crate::i18n::Scope::enter(language);
+        for deleting in [false, true] {
+            app.files.new_chart = (!deleting).then(NewChart::default);
+            app.files.delete_project =
+                deleting.then(|| ("project".into(), "Long name ".repeat(60)));
+            let ctx = egui::Context::default();
+            ctx.set_fonts(crate::fonts::definitions());
+            let label = crate::i18n::tr(if deleting { "Delete" } else { "Create chart" });
+            for height in [335., 185., 335.] {
+                let viewport =
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600., height));
+                let draw = |app: &mut Workbench| {
+                    ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(viewport),
+                            ..Default::default()
+                        },
+                        |ctx| app.ui(ctx, false),
+                    )
+                };
+                for _ in 0..4 {
+                    draw(&mut app);
+                }
+                let output = draw(&mut app);
+                assert!(
+                    output.shapes.iter().any(|s| match &s.1 {
+                        egui::Shape::Text(t) if t.galley.job.text == label => {
+                            let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                            rect.center().y > height * 0.5
+                                && s.0.intersect(viewport).contains_rect(rect)
+                        }
+                        _ => false,
+                    }),
+                    "{language:?} at {height}pt: {label}"
+                );
+            }
+        }
+    }
+}

@@ -106,6 +106,24 @@ impl Workbench {
         self.options = value.options;
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn android_back(&mut self, ctx: &egui::Context) {
+        if ctx.memory_mut(|m| {
+            let open = m.any_popup_open();
+            if open {
+                m.close_popup();
+            }
+            open
+        }) {
+            return;
+        }
+        if self.windows.header_menu == state::HeaderMenu::Open && !self.modal_open() {
+            self.windows.header_menu = state::HeaderMenu::Dismiss;
+            return;
+        }
+        self.back();
+    }
+
     pub fn back(&mut self) {
         if self.release_notes_back() {
             return;

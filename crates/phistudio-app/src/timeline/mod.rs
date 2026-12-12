@@ -104,16 +104,17 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     ui.allocate_ui_at_rect(notes_header, |ui| {
         ui.set_clip_rect(notes_header.intersect(ui.clip_rect()));
         ui.set_enabled(!app.modal_open());
-        ui.spacing_mut().interact_size.y = 24.;
         navigation_row(ui, "notes-navigation-scroll", |ui| {
-            ui.label(
-                egui::RichText::new(crate::i18n::tr("Notes"))
-                    .size(12.)
-                    .color(muted()),
-            );
+            if notes_header.width() >= 170. {
+                ui.label(
+                    egui::RichText::new(crate::i18n::tr("Notes"))
+                        .size(12.)
+                        .color(muted()),
+                );
+            }
             if ui
                 .add_sized(
-                    [60., 24.],
+                    [60., 28.],
                     egui::Button::new({
                         let __i18n_arg_0 = &(app.timeline.camera_x);
                         crate::i18n::format("X {0}", &[format!("{:.0}", __i18n_arg_0)])
@@ -154,7 +155,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     ui.allocate_ui_at_rect(header, |ui| {
         ui.set_clip_rect(header.intersect(ui.clip_rect()));
         ui.set_enabled(!app.modal_open());
-        ui.spacing_mut().interact_size.y = 24.;
         navigation_row(ui, "events-navigation-scroll", |ui| {
             use crate::advanced_ui::RightMode;
             if !app.noise_note_picker_active() {
@@ -345,6 +345,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 
 pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {
     use crate::scroll::TouchScroll as _;
+    ui.spacing_mut().interact_size.y = 28.;
     ui.spacing_mut().scroll_bar_width = 3.;
     ui.spacing_mut().scroll_bar_inner_margin = 1.;
     egui::ScrollArea::horizontal()

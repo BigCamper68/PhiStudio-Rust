@@ -292,7 +292,7 @@ try:
     click(1215, 234)
     capture("delete-other-confirm.png")
     inspect("Delete confirmation captured; continue to move the other project to Trash.")
-    click(550, 452)
+    click(730, 452)  # Delete is the right-hand confirmation action.
     wait_for(lambda: not (WORKSPACE / "projects/legacy-demo").exists(), "Delete did not remove the chosen library entry")
     assert new_chart.exists(), "Deleting another project removed the current chart"
     capture("delete-other-done.png")
@@ -302,7 +302,7 @@ try:
     click(1215, 161)
     capture("delete-current-confirm.png")
     inspect("Delete current confirmation captured; continue.")
-    click(550, 452)
+    click(730, 452)  # Delete is the right-hand confirmation action.
     wait_for(lambda: not new_chart.exists(), "Delete did not remove the active project")
     capture("delete-current-done.png")
     inspect("Current project deleted; continue to Undo.")

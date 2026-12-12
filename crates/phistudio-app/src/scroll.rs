@@ -165,7 +165,10 @@ impl TouchCombo for egui::ComboBox {
         ui: &mut Ui,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
-        let height = (ui.ctx().screen_rect().height() - 96.).clamp(120., 360.);
+        let screen = ui.ctx().screen_rect().height();
+        let height = (screen - 96.)
+            .clamp(120., 360.)
+            .min((screen - 28.).max(36.));
         let previous = ui.spacing().combo_height;
         ui.spacing_mut().combo_height = height;
         let response = self
@@ -173,6 +176,7 @@ impl TouchCombo for egui::ComboBox {
             .show_ui(ui, |ui| {
                 ScrollArea::vertical()
                     .id_source("combo-touch-list")
+                    .min_scrolled_height(0.)
                     .max_height(height)
                     .touch_show(ui, content)
                     .inner

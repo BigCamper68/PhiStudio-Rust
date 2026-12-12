@@ -75,10 +75,10 @@ impl Workbench {
                     ],
                 );
                 form.field(ui, "Start beat", |ui| {
-                    ui.text_edit_singleline(&mut draft.start);
+                    ui.add(crate::form::text_field(ui, &mut draft.start));
                 });
                 form.field(ui, "End beat", |ui| {
-                    ui.text_edit_singleline(&mut draft.end);
+                    ui.add(crate::form::text_field(ui, &mut draft.end));
                 });
                 let mut edited_end = false;
                 for (label, value) in [

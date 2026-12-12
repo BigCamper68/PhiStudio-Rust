@@ -38,6 +38,11 @@ impl Gui {
             text_focus: None,
         }
     }
+    #[cfg(target_os = "android")]
+    pub(crate) fn context(&self) -> &egui::Context {
+        self.inner.egui_ctx()
+    }
+
     pub fn set_ui_scale(&mut self, scale: f32) {
         self.inner
             .set_pixels_per_point(scaled_display_density(display_density(), scale));

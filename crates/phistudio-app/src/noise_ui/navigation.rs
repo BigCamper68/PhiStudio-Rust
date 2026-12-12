@@ -8,7 +8,6 @@ impl Workbench {
     ) {
         self.refresh_noise();
         ui.set_enabled(!self.modal_open());
-        ui.spacing_mut().interact_size.y = 24.;
         crate::timeline::navigation_row(
             ui,
             if keys {
@@ -74,20 +73,20 @@ impl Workbench {
     fn noise_x_navigation(&mut self, ui: &mut egui::Ui) {
         let mut x = self.noise.offset + 1.;
         let mut changed = false;
-        if ui.add_sized([24., 24.], egui::Button::new("<")).clicked() {
+        if ui.add_sized([32., 28.], egui::Button::new("<")).clicked() {
             x -= 1.;
             changed = true;
         }
         changed |= ui
             .add_sized(
-                [80., 24.],
+                [80., 28.],
                 crate::numeric::Value::new(&mut x)
                     .speed(0.05)
                     .prefix("X ")
                     .max_decimals(2),
             )
             .changed();
-        if ui.add_sized([24., 24.], egui::Button::new(">")).clicked() {
+        if ui.add_sized([32., 28.], egui::Button::new(">")).clicked() {
             x += 1.;
             changed = true;
         }

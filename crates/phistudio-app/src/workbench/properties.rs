@@ -101,7 +101,7 @@ impl Workbench {
             );
             let response = form.field(ui, "Start", |ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut draft.start)
+                    crate::form::text_field(ui, &mut draft.start)
                         .desired_width(ui.available_width())
                         .hint_text("0:1/4"),
                 )
@@ -118,7 +118,7 @@ impl Workbench {
                 }
             }
             if draft.note.kind == NoteKind::Hold {
-                let response = form.field(ui, "End", |ui| ui.text_edit_singleline(&mut draft.end));
+                let response = form.field(ui, "End", |ui| ui.add(crate::form::text_field(ui, &mut draft.end)));
                 if response.lost_focus()
                     || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                 {

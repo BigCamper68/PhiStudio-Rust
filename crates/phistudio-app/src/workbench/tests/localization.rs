@@ -223,6 +223,8 @@ fn line_state_popup_localizes_every_item_and_only_changes_the_filter() {
             for _ in 0..3 {
                 render(&mut app, &ctx, size, vec![]);
             }
+            let navigation = render(&mut app, &ctx, size, vec![]);
+            click(&mut app, &ctx, size, position(&navigation, "L0"));
             for (filter, label) in labels.iter().enumerate() {
                 let texts = render(&mut app, &ctx, size, vec![]);
                 let at = position(&texts, &labels[app.advanced.line_filter]);

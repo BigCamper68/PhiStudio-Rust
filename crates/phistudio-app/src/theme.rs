@@ -1,3 +1,5 @@
+mod actions;
+pub(crate) use actions::Action;
 pub(crate) mod gradient;
 
 use egui::{Color32, FontId, Rounding, Stroke, Style, TextStyle, Vec2, Visuals};
@@ -85,34 +87,8 @@ pub fn drag() -> Color32 {
 }
 
 pub fn history_button(ui: &mut egui::Ui, redo: bool, enabled: bool) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.), egui::Sense::click());
-    let color = if enabled {
-        if response.hovered() { accent() } else { text() }
-    } else {
-        muted().gamma_multiply(0.4)
-    };
-    ui.painter().rect_filled(rect, 3., raised());
-    let c = rect.center();
-    let sign: f32 = if redo { -1. } else { 1. };
-    let p = |x, y| c + egui::vec2(x * sign, y);
-    ui.painter().add(egui::Shape::line(
-        vec![
-            p(-8., 4.),
-            p(-5., 8.),
-            p(3., 8.),
-            p(8., 3.),
-            p(8., -3.),
-            p(3., -8.),
-            p(-5., -8.),
-            p(-9., -3.),
-        ],
-        Stroke::new(1.8_f32, color),
-    ));
-    ui.painter()
-        .line_segment([p(-9., -3.), p(-9., -9.)], Stroke::new(1.8_f32, color));
-    ui.painter()
-        .line_segment([p(-9., -3.), p(-3., -3.)], Stroke::new(1.8_f32, color));
-    response
+    let action = if redo { Action::Redo } else { Action::Undo };
+    action.button(ui, Vec2::splat(32.), false, enabled)
 }
 
 pub fn style() -> Style {
@@ -150,13 +126,16 @@ pub fn style() -> Style {
     style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, border());
     style.visuals.widgets.inactive.bg_fill = raised();
     style.visuals.widgets.inactive.weak_bg_fill = raised();
-    style.visuals.widgets.inactive.bg_stroke = Stroke::NONE;
-    style.visuals.widgets.inactive.rounding = Rounding::same(3.);
+    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1_f32, border());
+    style.visuals.widgets.inactive.rounding = Rounding::same(5.);
     style.visuals.widgets.hovered.bg_fill = blend(raised(), accent(), 0.14);
+    style.visuals.widgets.hovered.weak_bg_fill = style.visuals.widgets.hovered.bg_fill;
     style.visuals.widgets.hovered.bg_stroke = Stroke::new(1_f32, accent());
-    style.visuals.widgets.hovered.rounding = Rounding::same(3.);
+    style.visuals.widgets.hovered.rounding = Rounding::same(5.);
     style.visuals.widgets.active.bg_fill = blend(raised(), accent(), 0.30);
-    style.visuals.widgets.active.rounding = Rounding::same(3.);
+    style.visuals.widgets.active.weak_bg_fill = style.visuals.widgets.active.bg_fill;
+    style.visuals.widgets.active.bg_stroke = Stroke::new(1_f32, accent());
+    style.visuals.widgets.active.rounding = Rounding::same(5.);
     style.visuals.selection.bg_fill = blend(raised(), accent(), 0.27);
     style.visuals.selection.stroke = Stroke::new(1_f32, accent());
     for widget in [

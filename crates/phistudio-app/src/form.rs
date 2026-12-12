@@ -87,6 +87,7 @@ impl Form {
                     |ui| {
                         ui.set_min_size(vec2(value_width, 32.));
                         ui.spacing_mut().text_edit_width = value_width;
+                        ui.spacing_mut().interact_size.x = value_width.min(46.);
                         content(ui)
                     },
                 )
@@ -96,4 +97,37 @@ impl Form {
         })
         .inner
     }
+}
+
+/// Reserve the clear target even when empty so typing never shifts the field.
+pub(crate) fn search(ui: &mut Ui, id: &str, query: &mut String, hint: &str, width: f32) -> bool {
+    let height = ui.spacing().interact_size.y;
+    let padding = ui.spacing().button_padding.x;
+    let edit_width = (width - height - ui.spacing().item_spacing.x - padding * 2.).max(1.);
+    let response = ui.add(
+        text_field(ui, query)
+            .id_source(id)
+            .desired_width(edit_width)
+            .hint_text(crate::i18n::tr(hint)),
+    );
+    if !query.is_empty()
+        && ui
+            .add_sized([height; 2], egui::Button::new("×"))
+            .on_hover_text(crate::i18n::tr("Clear search"))
+            .clicked()
+    {
+        query.clear();
+        return true;
+    }
+    response.changed()
+}
+
+/// Center single-line fields vertically in the same touch target as numeric controls.
+pub(crate) fn text_field<'a>(ui: &Ui, value: &'a mut String) -> egui::TextEdit<'a> {
+    let line = ui.text_style_height(&egui::TextStyle::Body);
+    let margin = vec2(
+        ui.spacing().button_padding.x,
+        (ui.spacing().interact_size.y - line).max(0.) * 0.5,
+    );
+    egui::TextEdit::singleline(value).margin(margin)
 }

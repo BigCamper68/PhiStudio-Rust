@@ -62,7 +62,7 @@ fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
     draw(&mut app);
     let zone = crate::scroll::at(&ctx, egui::pos2(size.x * 0.5, size.y * 0.7)).unwrap();
     assert!(crate::scroll::move_by(&ctx, zone, -zone.max_offset));
-    for action in ["Export…", "Rename / duplicate…", "Versions…"] {
+    for action in ["Export…", "Rename / duplicate…", "Versions…", "Delete"] {
         let out = draw(&mut app);
         let more = text_pos(&out, "More…");
         assert!(more.y > size.y - 100.);
@@ -79,10 +79,23 @@ fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
                 app.workspace.view.take(),
                 Some(crate::workspace_ui::View::Project(last.clone()))
             ),
-            _ => assert_eq!(
-                app.workspace.view.take(),
-                Some(crate::workspace_ui::View::Versions(last.clone()))
-            ),
+            "Delete" => {
+                assert_eq!(
+                    app.files.delete_project.take(),
+                    Some((last.clone(), "Project 9".into()))
+                );
+                assert!(app.files.request.is_none());
+            }
+            _ => {
+                assert_eq!(
+                    app.workspace.view.take(),
+                    Some(crate::workspace_ui::View::Versions(last.clone()))
+                );
+                assert!(matches!(
+                    app.files.request.take(),
+                    Some(crate::files::FileRequest::Workspace(_))
+                ));
+            }
         }
     }
 }
@@ -379,4 +392,88 @@ fn skin_library_and_selected_skin_survive_switching_chart_documents() {
     assert_eq!(app.skins.entries[0].id, "skin-fixture");
     assert_eq!(app.options.skin.as_deref(), Some("skin-fixture"));
     assert_eq!(app.options.theme.colors[6], [200, 80, 240, 255]);
+}
+
+#[test]
+fn project_search_matches_title_and_source_then_clears_without_opening_a_chart() {
+    let mut app = Workbench::new(ChartDocument::empty("Search", 120.).unwrap(), None);
+    app.show_projects = true;
+    app.library = Some(phistudio_core::ProjectLibrary {
+        projects: (0..12)
+            .map(|i| phistudio_core::ProjectSummary {
+                workspace: format!("chart-{i}").into(),
+                name: format!("Track #{i}"),
+                source_name: if i == 4 {
+                    "Special.zip".into()
+                } else {
+                    "Demo.pez".into()
+                },
+                notes: 0,
+                events: None,
+                edit_time_ms: 0,
+                last_opened_ms: 0,
+                cover: None,
+            })
+            .collect(),
+        issues: vec![],
+    });
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    let size = egui::vec2(745., 335.);
+    let draw = |app: &mut Workbench, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        )
+        .shapes
+        .into_iter()
+        .filter_map(|s| {
+            let egui::Shape::Text(t) = s.1 else {
+                return None;
+            };
+            let center = t.pos + t.galley.size() * 0.5;
+            s.0.contains(center)
+                .then(|| (t.galley.job.text.clone(), center))
+        })
+        .collect::<Vec<_>>()
+    };
+    let click = |app: &mut Workbench, p| {
+        draw(app, vec![egui::Event::PointerMoved(p), pointer(p, true)]);
+        draw(app, vec![pointer(p, false)]);
+    };
+    draw(&mut app, vec![]);
+    let zone = crate::scroll::at(&ctx, egui::pos2(200., 190.)).unwrap();
+    crate::scroll::move_by(&ctx, zone, -zone.max_offset);
+    let labels = draw(&mut app, vec![]);
+    let search = labels
+        .iter()
+        .find(|(t, _)| t == "Search projects…")
+        .unwrap()
+        .1;
+    click(&mut app, search);
+    draw(
+        &mut app,
+        vec![egui::Event::Text("TRACK  Special.ZIP".into())],
+    );
+    let filtered = draw(&mut app, vec![]);
+    assert!(filtered.iter().any(|(t, _)| t == "Track #4"));
+    assert_eq!(filtered.iter().filter(|(t, _)| t == "More…").count(), 1);
+    assert!(!filtered.iter().any(|(t, _)| t == "Delete"));
+    draw(&mut app, vec![egui::Event::Text("x".into())]);
+    let empty = draw(&mut app, vec![]);
+    assert!(empty.iter().any(|(t, _)| t == "No matching projects"));
+    let clear = empty
+        .iter()
+        .filter(|(t, _)| t == "×")
+        .map(|(_, p)| *p)
+        .min_by(|a, b| a.x.total_cmp(&b.x))
+        .unwrap();
+    click(&mut app, clear);
+    assert!(draw(&mut app, vec![]).iter().any(|(t, _)| t == "Track #0"));
+    assert!(app.show_projects && app.files.request.is_none());
+    assert!(!app.editor.is_dirty());
 }

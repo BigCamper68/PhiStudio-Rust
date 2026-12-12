@@ -293,6 +293,7 @@ impl Workbench {
             return;
         }
         if !ctx.wants_keyboard_input()
+            && self.windows.header_menu == state::HeaderMenu::Closed
             && !ctx.memory(|m| m.any_popup_open())
             && !self.modal_open()
             && !self.speed_curve.open
@@ -316,8 +317,8 @@ impl Workbench {
         // its input on the first frame; painting still follows egui layer order.
         self.dialogs(ctx);
         self.header(ctx);
-        self.toolbar(ctx);
-        let resizing_sidebar = self.sidebar(ctx, canceled);
+        let jump = self.toolbar(ctx);
+        let resizing_sidebar = self.sidebar(ctx, canceled, jump);
         egui::CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {

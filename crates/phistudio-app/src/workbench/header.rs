@@ -1,6 +1,8 @@
 use super::*;
 impl Workbench {
     pub(super) fn header(&mut self, ctx: &egui::Context) {
+        // Menu bars in egui 0.21 have their own state, separate from popup memory.
+        let dismiss = std::mem::take(&mut self.windows.header_menu) == state::HeaderMenu::Dismiss;
         egui::TopBottomPanel::top("titlebar")
             .exact_height(40.)
             .frame(
@@ -12,7 +14,17 @@ impl Workbench {
                 ui.set_enabled(!self.modal_open());
                 ui.horizontal(|ui| {
                     let compact = ctx.screen_rect().width() < 720.;
+                    let narrow = ctx.screen_rect().width() < 440.;
+                    if narrow {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        ui.spacing_mut().button_padding.x = 4.;
+                    }
                     ui.menu_button(crate::i18n::tr("File"), |ui| {
+                        if dismiss {
+                            ui.close_menu();
+                            return;
+                        }
+                        self.windows.header_menu = state::HeaderMenu::Open;
                         egui::ScrollArea::vertical()
                             .id_source("file-menu-scroll")
                             .max_height((ctx.screen_rect().height() - 60.).max(60.))
@@ -85,6 +97,11 @@ impl Workbench {
                             });
                     });
                     ui.menu_button(crate::i18n::tr("Windows"), |ui| {
+                        if dismiss {
+                            ui.close_menu();
+                            return;
+                        }
+                        self.windows.header_menu = state::HeaderMenu::Open;
                         if compact {
                             ui.set_min_width((ctx.screen_rect().width() - 24.).min(260.));
                         }
@@ -150,6 +167,12 @@ impl Workbench {
                                 );
                                 ui.checkbox(&mut self.advanced.history, crate::i18n::tr("History"));
                                 self.plugin_editor_menu(ui, phistudio_sdk::EditorMenu::Windows);
+                                if narrow {
+                                    ui.checkbox(
+                                        &mut self.options.seek_notes_only,
+                                        crate::i18n::tr("Notes range"),
+                                    );
+                                }
                                 if compact {
                                     ui.separator();
                                     ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
@@ -187,20 +210,31 @@ impl Workbench {
                     {
                         self.request_editor_playback(!self.transport.playing, true);
                     }
-                    if !compact && ui.button(crate::i18n::tr("Save")).clicked() {
+                    let dirty = self.editor.is_dirty();
+                    let save = if compact {
+                        Action::Save.button(ui, Vec2::new(36., 32.), dirty, !self.files.busy)
+                    } else {
+                        ui.add_enabled(!self.files.busy, egui::Button::new(crate::i18n::tr("Save")))
+                    };
+                    if dirty {
+                        ui.painter().circle_filled(
+                            save.rect.right_top() + egui::vec2(-4., 4.),
+                            3.,
+                            accent(),
+                        );
+                    }
+                    if save.clicked() {
                         self.save_action();
                     }
-                    if crate::theme::history_button(ui, false, self.editor.can_undo())
-                        .on_hover_text(crate::i18n::tr("Undo · Ctrl+Z"))
-                        .clicked()
-                    {
+                    if history_button(ui, false, self.editor.can_undo()).clicked() {
                         self.history_step(false);
                     }
-                    if crate::theme::history_button(ui, true, self.editor.can_redo())
-                        .on_hover_text(crate::i18n::tr("Redo · Ctrl+Shift+Z"))
-                        .clicked()
-                    {
+                    if history_button(ui, true, self.editor.can_redo()).clicked() {
                         self.history_step(true);
+                    }
+                    if narrow {
+                        self.seek_bar(ui, ui.available_width().max(32.));
+                        return;
                     }
                     let notes_text = crate::i18n::tr("Notes");
                     let notes_width = (ui
@@ -225,18 +259,23 @@ impl Workbench {
                         - ui.spacing().item_spacing.x * 2.;
                     let (rect, _) =
                         ui.allocate_exact_size(Vec2::new(width.max(0.), 32.), Sense::hover());
-                    ui.painter().with_clip_rect(rect).text(
-                        rect.left_center(),
-                        egui::Align2::LEFT_CENTER,
-                        format!(
-                            "{}{}",
-                            self.project_options
-                                .display_field(self.editor.document(), "name"),
-                            if self.editor.is_dirty() { " •" } else { "" }
-                        ),
-                        egui::FontId::proportional(13.),
-                        muted(),
-                    );
+                    if rect.width() >= 40. {
+                        let name = self
+                            .project_options
+                            .display_field(self.editor.document(), "name");
+                        let mut job = egui::text::LayoutJob::simple(
+                            name.to_string(),
+                            egui::TextStyle::Body.resolve(ui.style()),
+                            muted(),
+                            rect.width(),
+                        );
+                        job.wrap.max_rows = 1;
+                        let title = ui.fonts(|fonts| fonts.layout_job(job));
+                        ui.painter().with_clip_rect(rect).galley(
+                            rect.left_center() - egui::vec2(0., title.size().y * 0.5),
+                            title,
+                        );
+                    }
                     if ui
                         .add_sized(
                             [notes_width, 32.],

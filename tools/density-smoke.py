@@ -74,9 +74,10 @@ for density in [1.,2.75,3.5]:
             xdo('windowfocus','--sync',window);wait_for_editor_paint(window,process,height=physical[1])
             shot('input-before');click(78,349);click(280,220);saved_count(5);shot('input-added')
             key('ctrl+z');saved_count(4);key('ctrl+shift+z');saved_count(5)
-            # Selection now intentionally reveals Properties, scrolling Preview
-            # offscreen. Return the sidebar to its top before opening Preview.
-            xdo('mousemove','--sync',round(850*density),round(120*density));xdo('click','--repeat',26,'--delay',12,4);time.sleep(.4)
+            # Return from Properties via the fixed Preview shortcut, then
+            # switch the default workspace launch mode to fullscreen.
+            click(705,352)
+            click(761,72)
             shot('sidebar-preview');click(740,140);wait_pixel('fullscreen',(0,0,0))
             click(110,24);wait_pixel('returned',(20,27,42))
             click(80,20);click(120,168);shot('multiple-lines')

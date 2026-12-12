@@ -76,8 +76,10 @@ for language in languages:
 
                 capture('workspace')
                 sidebar = min(max(size[0]*.30, 210.), 330., size[0]*.4)
-                preview_height = min((sidebar-25.)/(16./9.), min(max(size[1]*.4, 90.), 240.))
-                click(size[0]-sidebar+80., 148.+preview_height)
+                click(size[0]-121., size[1]-41.)  # Jump to the current line.
+                # The full preview still fits above the line controls on iPad.
+                states_y = 165. if name == 'phone' else 388.
+                click(size[0]-sidebar+80., states_y)
                 capture('line-states')
                 xdo('key', '--clearmodifiers', 'Escape')
                 time.sleep(.2)

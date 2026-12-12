@@ -78,62 +78,7 @@ impl Workbench {
             self.preview.floating = open;
         }
         if !self.show_projects && self.windows.grid {
-            let mut open = true;
-            crate::i18n::window("Grid")
-                .open(&mut open)
-                .default_width(250.)
-                .show(ctx, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_source("grid-settings-scroll")
-                        .max_height((ctx.screen_rect().height() - 110.).max(80.))
-                        .touch_show(ui, |ui| {
-                            {
-                                ui.label(crate::i18n::tr("Vertical grid lines"));
-                                ui.horizontal_wrapped(|ui| {
-                                    for count in [3, 5, 7, 9, 11, 13, 17, 21, 25, 33] {
-                                        ui.selectable_value(
-                                            &mut self.timeline.lanes,
-                                            count,
-                                            count.to_string(),
-                                        );
-                                    }
-                                });
-                                ui.separator();
-                            }
-                            ui.label(crate::i18n::tr("Horizontal grid lines per beat"));
-                            ui.horizontal_wrapped(|ui| {
-                                for count in [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64] {
-                                    ui.selectable_value(
-                                        &mut self.timeline.division,
-                                        count,
-                                        count.to_string(),
-                                    );
-                                }
-                            });
-                            ui.separator();
-                            if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
-                                ui.checkbox(&mut self.options.snap_x, crate::i18n::tr("Snap shader X to grid"));
-                                ui.checkbox(&mut self.options.snap_time, crate::i18n::tr("Snap time to grid"));
-                                ui.separator();
-                            }
-                            if self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
-                                ui.checkbox(&mut self.options.snap_x,crate::i18n::tr("Snap field X to grid"));
-                                ui.checkbox(&mut self.options.snap_time,crate::i18n::tr("Snap time to grid"));
-                                ui.checkbox(&mut self.options.noise_preview_grid, crate::i18n::tr("Field preview grid"));
-                                ui.separator();
-                            }
-                            ui.add(
-                                egui::Slider::new(&mut self.timeline.zoom, 24. ..=280.).text(crate::i18n::tr("px / beat")),
-                            );
-                            if ui.button(crate::i18n::tr("Reset zoom")).clicked() {
-                                self.timeline.zoom = 96.;
-                            }
-                            ui.small(crate::i18n::tr(if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
-                                "Pinch to zoom. Swipe to scrub time. Draw upwards with + Shader or + Keyframe."
-                            } else { "Pinch to zoom and pan. Swipe to scroll. Tap to place a note." }));
-                        });
-                });
-            self.windows.grid = open;
+            self.grid_window(ctx);
         }
         if !self.show_projects && self.windows.floating_properties {
             let mut open = true;
@@ -355,5 +300,73 @@ impl Workbench {
                     }
                 });
         }
+    }
+}
+
+impl Workbench {
+    fn grid_window(&mut self, ctx: &egui::Context) {
+        use crate::advanced_ui::RightMode;
+        use crate::i18n::tr;
+
+        let mut open = true;
+        let screen = ctx.screen_rect();
+        crate::i18n::window("Grid")
+            .open(&mut open)
+            .default_width((screen.width() - 34.).clamp(180., 310.))
+            .show(ctx, |ui| {
+                ui.set_enabled(!self.modal_open());
+                egui::ScrollArea::vertical()
+                    .id_source("grid-settings-scroll")
+                    .min_scrolled_height(0.)
+                    .max_height((screen.height() - 80.).max(40.))
+                    .touch_show(ui, |ui| {
+                        ui.style_mut().wrap = Some(true);
+                        ui.label(tr("Vertical grid lines"));
+                        grid_choices(ui, &mut self.timeline.lanes, &[3, 5, 7, 9, 11, 13, 17, 21, 25, 33]);
+                        ui.separator();
+                        ui.label(tr("Horizontal grid lines per beat"));
+                        grid_choices(ui, &mut self.timeline.division, &[1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]);
+                        ui.separator();
+                        let mode = self.advanced.right_mode;
+                        ui.checkbox(&mut self.options.snap_time, tr("Snap time to grid"));
+                        ui.checkbox(&mut self.options.snap_x, tr(match mode {
+                            RightMode::Shaders => "Snap shader X to grid",
+                            RightMode::NoiseFields => "Snap field X to grid",
+                            _ => "Snap note X to lanes",
+                        }));
+                        if mode == RightMode::NoiseFields {
+                            ui.checkbox(&mut self.options.noise_preview_grid, tr("Field preview grid"));
+                        }
+                        ui.separator();
+                        ui.add(egui::Slider::new(&mut self.timeline.zoom, 24. ..=280.).text(tr("px / beat")));
+                        if ui.button(tr("Reset zoom")).clicked() {
+                            self.timeline.zoom = 96.;
+                        }
+                        ui.small(tr(if mode == RightMode::Shaders {
+                            "Pinch to zoom. Swipe to scrub time. Draw upwards with + Shader or + Keyframe."
+                        } else {
+                            "Pinch to zoom and pan. Swipe to scroll. Tap to place a note."
+                        }));
+                    });
+            });
+        self.windows.grid = open;
+    }
+}
+
+fn grid_choices<T: Copy + PartialEq + ToString>(ui: &mut egui::Ui, value: &mut T, choices: &[T]) {
+    let gap = ui.spacing().item_spacing.x;
+    let columns = ((ui.available_width() + gap) / (40. + gap))
+        .floor()
+        .clamp(1., 6.) as usize;
+    let width = ((ui.available_width() + gap) / columns as f32 - gap).floor();
+    for row in choices.chunks(columns) {
+        ui.horizontal(|ui| {
+            for &choice in row {
+                let button = egui::SelectableLabel::new(*value == choice, choice.to_string());
+                if ui.add_sized([width, 36.], button).clicked() {
+                    *value = choice;
+                }
+            }
+        });
     }
 }

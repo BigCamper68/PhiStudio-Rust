@@ -4,7 +4,7 @@ use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
 use std::collections::BTreeMap;
 
-const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(30., 18.);
+const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(34., 32.);
 
 pub(crate) struct PreviewState {
     pub rect: Rect,
@@ -157,15 +157,6 @@ impl Workbench {
     }
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
-        if self.preview.in_workspace {
-            self.direct_placement_controls(ui);
-            if ui.button(tr("Exit to editor")).clicked() {
-                self.close_expanded_preview();
-            }
-            ui.separator();
-            return;
-        }
-
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),
             egui::Layout::right_to_left(egui::Align::Center),
@@ -239,12 +230,25 @@ impl Workbench {
         let aspect = self.preview_aspect();
         let width = ui.available_width().max(1.);
         let height = if fill_width {
-            width / aspect
+            // The scroll content can be taller than the viewport. Keep the whole
+            // stage visible at the top even with large UI scaling on short phones.
+            let room = ui.clip_rect().height()
+                - SIDEBAR_PREVIEW_BUTTON_SIZE.y
+                - ui.spacing().item_spacing.y;
+            (width / aspect).min(room.max(44.))
         } else {
             (width / aspect).min((ui.ctx().screen_rect().height() * 0.4).clamp(90., 240.))
         };
         let size = vec2((height * aspect).min(width), height);
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let (slot, response) = ui.allocate_exact_size(
+            if fill_width {
+                vec2(width, height)
+            } else {
+                size
+            },
+            Sense::click(),
+        );
+        let rect = Rect::from_center_size(slot.center(), size);
         self.paint_preview(ui, rect);
         ui.painter()
             .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));

@@ -145,7 +145,7 @@ fn docked_event_labels_remain_readable_in_all_languages_scales_and_widths() {
 }
 
 #[test]
-fn sidebar_preview_fills_width_and_the_add_line_button_remains_centered_and_visible() {
+fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible() {
     for language in Language::ALL {
         let mut app = Workbench::new(ChartDocument::empty("Sidebar", 120.).unwrap(), None);
         app.options.language = language;
@@ -162,18 +162,24 @@ fn sidebar_preview_fills_width_and_the_add_line_button_remains_centered_and_visi
                 let output = draw(&mut app, &ctx, size, vec![]);
                 let preview_buttons = ["▣", "↗", "♪"].map(|label| button(&output, label));
                 for rect in preview_buttons {
-                    assert!((rect.size() - vec2(30., 18.)).length() < 0.5);
+                    assert!(rect.width() >= 32. && rect.height() >= 32.);
                     assert!((rect.center().y - preview_buttons[0].center().y).abs() < 0.5);
                     assert!(pane.contains_rect(rect));
                 }
                 let gutter = ctx.style().spacing.scroll_bar_width
                     + ctx.style().spacing.scroll_bar_inner_margin
                     + ctx.style().spacing.scroll_bar_outer_margin;
+                let column = pane.width() - 16. - gutter;
+                let available_height = pane.bottom() - 8. - app.preview.rect.top();
                 assert!(
-                    (app.preview.rect.width() - (pane.width() - 16. - gutter)).abs() < 1.,
+                    (app.preview.rect.center().x - (pane.left() + 8. + column * 0.5)).abs() < 1.
+                );
+                assert!(
+                    (app.preview.rect.width() - column).abs() < 1.
+                        || (app.preview.rect.height() - available_height).abs() < 2.,
                     "{language:?}/{scale}/{w}: unused Preview space"
                 );
-                assert!((app.preview.rect.right() - (pane.right() - 8. - gutter)).abs() < 1.);
+                assert!(pane.contains_rect(app.preview.rect));
                 assert!(
                     (app.preview.rect.height() * app.preview_aspect() - app.preview.rect.width())
                         .abs()
@@ -183,7 +189,7 @@ fn sidebar_preview_fills_width_and_the_add_line_button_remains_centered_and_visi
                 let output = draw(&mut app, &ctx, size, vec![]);
                 let add = button(&output, "+");
                 assert!(
-                    (add.right() - app.preview.rect.right()).abs() < 1.,
+                    (add.right() - (pane.right() - 8. - gutter)).abs() < 1.,
                     "{language:?}/{scale}/{w}: + does not fit beside selector: {add:?}"
                 );
                 assert!((add.width() - add.height()).abs() < 0.5 && add.width() >= 31.);
@@ -318,7 +324,14 @@ fn projects_actions_separator_and_rows_share_both_edges_with_scrollbar_outside()
                     },
                 ),
             );
-            let delete = button(&output, &crate::i18n::tr("Delete"));
+            let row_end = button(
+                &output,
+                &crate::i18n::tr(if size.x - 49. < 960. {
+                    "More…"
+                } else {
+                    "Delete"
+                }),
+            );
             let line = output
                 .shapes
                 .iter()
@@ -327,7 +340,7 @@ fn projects_actions_separator_and_rows_share_both_edges_with_scrollbar_outside()
                         if (p[0].y - p[1].y).abs() < 0.1
                             && (p[1].x - p[0].x).abs() > size.x * 0.6
                             && p[0].y > export.bottom()
-                            && p[0].y < delete.top() =>
+                            && p[0].y < row_end.top() =>
                     {
                         Some(Rect::from_two_pos(p[0], p[1]))
                     }
@@ -336,12 +349,12 @@ fn projects_actions_separator_and_rows_share_both_edges_with_scrollbar_outside()
                 .expect("Project separator");
             assert!(
                 (create.left() - line.left()).abs() < 1.
-                    && (delete.right() - line.right()).abs() < 1.
+                    && (row_end.right() - line.right()).abs() < 1.
                     && (export.right() - line.right()).abs() < 1.,
-                "{language:?}/{scale}: actions {create:?}/{export:?}, line {line:?}, rows {delete:?}"
+                "{language:?}/{scale}: actions {create:?}/{export:?}, line {line:?}, rows {row_end:?}"
             );
             assert!(
-                delete.top() < size.y - 32.,
+                row_end.top() < size.y - 32.,
                 "No list viewport left at {language:?}/{scale}"
             );
             assert!(line.right() < size.x - 24., "Scrollbar gutter lost");
