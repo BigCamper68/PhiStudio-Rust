@@ -91,11 +91,12 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                     "HUD style",
                     "Audio",
                     "Opening animation",
+                    "Loading tip",
                     "Result music",
                     "Result avatar",
                     "Collection content",
                 ];
-                let mut reached = [false; 6];
+                let mut reached = expected.map(|_| false);
                 for _ in 0..60 {
                     crate::scroll::move_by(&ctx, zone, -36.);
                     let output = draw(vec![]);

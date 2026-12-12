@@ -17,6 +17,13 @@ pub(super) fn opening(ui: &mut egui::Ui, opening: &mut OpeningSettings) {
         );
         if opening.enabled {
             duration(ui, &mut opening.seconds, OPENING_MIN_SECONDS);
+            text(
+                ui,
+                "Loading tip",
+                &mut opening.tip,
+                "“Tip:” is added automatically",
+                160,
+            );
         }
     });
 }

@@ -2442,6 +2442,8 @@
   "Clear search": "清除搜索",
   "No matching settings": "没有匹配的设置",
   "Opening animation": "开场动画",
+  "Loading tip": "加载提示",
+  "“Tip:” is added automatically": "自动添加“Tip:”前缀",
   "Results animation": "结算动画",
   "Display duration (seconds)": "显示时长（秒）",
   "Difficulty name": "难度名称",

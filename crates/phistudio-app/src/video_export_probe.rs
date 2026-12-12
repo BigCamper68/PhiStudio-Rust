@@ -148,6 +148,7 @@ pub async fn run() -> Result<()> {
         hud_style: HudStyle::Phigros,
         ..Default::default()
     };
+    app.video.settings.presentation.opening.tip = "Geopelia: Can I become an idol?".into();
     let ui_only = std::env::var_os("PHISTUDIO_VIDEO_PROBE_UI_ONLY").is_some();
     if ui_only {
         let presentation = &mut app.video.settings.presentation;

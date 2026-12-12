@@ -237,9 +237,25 @@ mod tests {
     }
 
     #[test]
-    fn result_preferences_survive_a_round_trip_and_invalid_legacy_video_size() {
+    fn opening_tip_is_optional_and_has_one_prefix() {
+        let mut opening = OpeningSettings::default();
+        for (input, expected) in [
+            ("", ""),
+            ("   ", ""),
+            ("Tip: ", ""),
+            ("  Ready?  ", "Tip: Ready?"),
+            ("Tip: Geopelia: Ready?", "Tip: Geopelia: Ready?"),
+        ] {
+            opening.tip = input.into();
+            assert_eq!(opening.tip_caption(), expected);
+        }
+    }
+
+    #[test]
+    fn presentation_preferences_survive_a_round_trip_and_invalid_legacy_video_size() {
         let mut preferences = crate::EditorPreferences::default();
         preferences.video.width = 3;
+        preferences.video.presentation.opening.tip = "Привет, 世界!".into();
         let results = &mut preferences.video.presentation.results;
         results.player_name = "Player".into();
         results.avatar = Some("Avatar.png".into());
@@ -263,6 +279,7 @@ mod tests {
         .unwrap();
         legacy.presentation.normalize();
         assert_eq!(legacy.presentation.opening.seconds, 1.);
+        assert!(legacy.presentation.opening.tip.is_empty());
         assert_eq!(legacy.presentation.results.seconds, 5.);
         assert_eq!(legacy.presentation.results.music_track, ResultsMusic::Ez);
     }

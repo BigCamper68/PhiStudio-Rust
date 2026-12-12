@@ -2442,6 +2442,8 @@
   "Clear search": "검색 지우기",
   "No matching settings": "일치하는 설정이 없습니다",
   "Opening animation": "오프닝 애니메이션",
+  "Loading tip": "로딩 중 팁",
+  "“Tip:” is added automatically": "“Tip:”이 자동으로 추가됩니다",
   "Results animation": "결과 애니메이션",
   "Display duration (seconds)": "표시 시간(초)",
   "Difficulty name": "난이도 이름",

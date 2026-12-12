@@ -2442,6 +2442,8 @@
   "Clear search": "清除搜尋",
   "No matching settings": "沒有相符的設定",
   "Opening animation": "開場動畫",
+  "Loading tip": "載入提示",
+  "“Tip:” is added automatically": "自動加上「Tip:」前綴",
   "Results animation": "結算動畫",
   "Display duration (seconds)": "顯示時間（秒）",
   "Difficulty name": "難度名稱",

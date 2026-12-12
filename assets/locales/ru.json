@@ -2442,6 +2442,8 @@
   "Clear search": "Очистить поиск",
   "No matching settings": "Настройки не найдены",
   "Opening animation": "Вступление",
+  "Loading tip": "Подсказка при загрузке",
+  "“Tip:” is added automatically": "«Tip:» добавится автоматически",
   "Results animation": "Экран результатов",
   "Display duration (seconds)": "Длительность показа (с)",
   "Difficulty name": "Название сложности",

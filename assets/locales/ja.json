@@ -2442,6 +2442,8 @@
   "Clear search": "検索をクリア",
   "No matching settings": "一致する設定がありません",
   "Opening animation": "オープニング演出",
+  "Loading tip": "ロード中のヒント",
+  "“Tip:” is added automatically": "「Tip:」は自動で追加されます",
   "Results animation": "リザルト演出",
   "Display duration (seconds)": "表示時間（秒）",
   "Difficulty name": "難易度名",

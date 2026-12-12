@@ -8,7 +8,7 @@ use macroquad::prelude::*;
 use phistudio_core::video::{ChallengeColor, PresentationSettings, VideoFrame, VideoPlan};
 use prpr::{
     ext::{SafeTexture, ScaleType},
-    ui::{FontArc, IntoShading, TextPainter, Ui},
+    ui::{DrawText, FontArc, IntoShading, TextPainter, Ui},
 };
 use stage::{Pose, Stage, Style};
 use std::{
@@ -34,7 +34,7 @@ pub struct MovieCredits {
 }
 
 pub struct MoviePresentation {
-    settings: PresentationSettings,
+    opening_tip: String,
     credits: MovieCredits,
     opening: Option<Stage>,
     results: Option<ResultsScene>,
@@ -45,6 +45,7 @@ pub struct MoviePresentation {
 }
 
 struct ResultsScene {
+    settings: phistudio_core::video::ResultsSettings,
     stage: Stage,
     avatar: SafeTexture,
     rank: SafeTexture,
@@ -120,7 +121,7 @@ impl Preview {
             .then(|| self.resource.background.clone());
         let results = if plan.results_frames > 0 {
             let stage = Stage::new(false, height, plan.results_frames, plan.fps)?;
-            let settings = &settings.results;
+            let settings = settings.results;
             let avatar = avatar.map_or_else(
                 || png(DEFAULT_AVATAR),
                 |image| {
@@ -147,6 +148,7 @@ impl Preview {
                 retry: png(RETRY),
                 proceed: png(CONTINUE),
                 combo,
+                settings,
             })
         } else {
             None
@@ -161,7 +163,7 @@ impl Preview {
             .map(|_| load_font(HOT_FONT_ID))
             .transpose()?;
         Ok(MoviePresentation {
-            settings,
+            opening_tip: settings.opening.tip_caption(),
             credits,
             opening,
             results,
@@ -280,6 +282,17 @@ impl MoviePresentation {
         }
 
         ui.alpha(pose.opacity(201), |ui| {
+            if !self.opening_tip.is_empty() {
+                let (slot, scale) = pose.tip_slot(2. * ui.top);
+                // LowerLeft aligns the entire line box, including the descent.
+                fit_text(
+                    ui.text(&self.opening_tip).no_baseline(),
+                    slot,
+                    pose.style(72),
+                    scale,
+                    None,
+                );
+            }
             ui.alpha(pose.fill_alpha(174), |ui| {
                 label(ui, pose, 174, &self.credits.loading)
             });
@@ -317,7 +330,7 @@ impl MoviePresentation {
     }
 
     fn draw_results(&self, ui: &mut Ui<'_>, pose: &Pose, scene: &ResultsScene) {
-        let results = &self.settings.results;
+        let results = &scene.settings;
         self.draw_cover(ui, pose, 52);
         results_cover_shadow(ui, pose);
 
@@ -554,17 +567,29 @@ fn text(
     rect: Rect,
     style: Style,
     scale: f32,
-    mut painter: Option<&mut TextPainter>,
+    painter: Option<&mut TextPainter>,
 ) {
     let value = value.trim();
-    if value.is_empty() || rect.w <= 0. {
+    if !value.is_empty() {
+        fit_text(ui.text(value), rect, style, scale, painter);
+    }
+}
+
+fn fit_text(
+    text: DrawText<'_, '_, '_>,
+    rect: Rect,
+    style: Style,
+    scale: f32,
+    mut painter: Option<&mut TextPainter>,
+) {
+    if rect.w <= 0. {
         return;
     }
     let scale = text_scale(style, scale);
     let size = style.font_size * scale;
     let x = f32::from(style.alignment % 3) / 2.;
     let y = f32::from(style.alignment / 3) / 2.;
-    let mut text = ui.text(value).size(size);
+    let mut text = text.size(size);
     let bounds = text.measure_with_font(painter.as_deref_mut());
     let height_fit = style.best_fit_min_size.map_or(size, |min| {
         (size * (rect.h / bounds.h).min(1.)).max(min * scale)

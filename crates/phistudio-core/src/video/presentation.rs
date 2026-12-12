@@ -12,6 +12,20 @@ pub struct PresentationSettings {
 pub struct OpeningSettings {
     pub enabled: bool,
     pub seconds: f64,
+    pub tip: String,
+}
+
+impl OpeningSettings {
+    /// Match ShowTips.Start, including when a full caption is pasted into the editor.
+    pub fn tip_caption(&self) -> String {
+        let tip = self.tip.trim();
+        let body = tip.strip_prefix("Tip:").unwrap_or(tip).trim();
+        if body.is_empty() {
+            String::new()
+        } else {
+            format!("Tip: {body}")
+        }
+    }
 }
 
 impl Default for OpeningSettings {
@@ -19,6 +33,7 @@ impl Default for OpeningSettings {
         Self {
             enabled: false,
             seconds: 5.,
+            tip: String::new(),
         }
     }
 }

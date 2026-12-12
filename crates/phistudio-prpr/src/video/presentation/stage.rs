@@ -208,6 +208,22 @@ impl Stage {
 }
 
 impl Pose {
+    /// ShowTips (level7, object 72) stretches along the bottom of the screen.
+    /// CanvasScaler 831 mixes width and height in log space with a weight of 0.6.
+    /// Keep the rest of the artwork in its existing centered 16:9 frame.
+    pub fn tip_slot(&self, height: f32) -> (Rect, f32) {
+        let [width, reference_height] = CANVAS.map(|v| v as f32);
+        let scale = (2. / width).powf(0.4) * (height / reference_height).powf(0.6);
+        let [top_left, top_right, _, bottom_left] = self.node(72).corners;
+        let x = -1. + top_left[0] as f32 * scale + self.offset;
+        let y = height / 2. - (reference_height - top_left[1] as f32) * scale;
+        let w = 2. - (width - (top_right[0] - top_left[0]) as f32) * scale;
+        let h = (bottom_left[1] - top_left[1]) as f32 * scale;
+        // On wide screens the loading indicator sits inside the right margin.
+        let available = self.rect(153).x - x;
+        (Rect::new(x, y, w.min(available), h), scale)
+    }
+
     pub fn loading_rect(&self) -> Rect {
         let mut fill = self.rect(84);
         let right = fill.right();
@@ -301,6 +317,47 @@ mod tests {
         assert_ne!(initial.rect(60).x, settled.rect(60).x);
         assert!((settled.rect(52).x - (103. - 960.) / 960.).abs() < 0.001);
         assert_eq!(settled.opacity(64), 1.);
+    }
+
+    #[test]
+    fn opening_tip_uses_the_scene_text_and_follows_the_loading_group() {
+        let stage = Stage::new(true, 1.125, 150, 30).unwrap();
+        let initial = stage.evaluate(0., 0., 0.).unwrap();
+        let settled = stage.evaluate(3., 0., 3.).unwrap();
+        let exit = stage.evaluate(4.5, 0.5, 4.5).unwrap();
+        let (slot, scale) = settled.tip_slot(1.125);
+        let style = settled.style(72);
+        assert_eq!(
+            (style.font_id, style.font_size, style.alignment),
+            (50, 36., 6)
+        );
+        assert_eq!(style.best_fit_min_size, Some(2.));
+        assert!((scale * 960. - 1.).abs() < 0.001);
+        assert!(((slot.x + 1.) * 960. - 100.).abs() < 0.01);
+        assert!(((0.5625 - slot.bottom()) * 960. - 60.).abs() < 0.01);
+        assert!((slot.w * 960. - 1405.).abs() < 0.01);
+        assert!((slot.h * 960. - 50.).abs() < 0.01);
+        assert!(initial.opacity(201) < settled.opacity(201));
+        assert_eq!(settled.opacity(201), 1.);
+        let dx = exit.tip_slot(1.125).0.x - slot.x;
+        assert!(dx.abs() > 0.01);
+        assert!((dx - (exit.rect(153).x - settled.rect(153).x)).abs() < 0.001);
+    }
+
+    #[test]
+    fn opening_tip_tracks_the_bottom_left_of_the_movie_at_other_aspects() {
+        for (width, height) in [(2670., 1200.), (1080., 1920.)] {
+            let unit = width / 2.;
+            let stage = Stage::new(true, height / unit, 150, 30).unwrap();
+            let pose = stage.evaluate(3., 0., 3.).unwrap();
+            let (slot, scale) = pose.tip_slot(height / unit);
+            assert!(slot.w > 0. && slot.right() <= pose.rect(153).x + 0.001);
+            assert!(((slot.x + 1.) / scale - 100.).abs() < 0.01);
+            assert!(((height / width - slot.bottom()) / scale - 60.).abs() < 0.01);
+            if width > height {
+                assert!((scale * unit - 1.215454).abs() < 0.001);
+            }
+        }
     }
 
     #[test]
