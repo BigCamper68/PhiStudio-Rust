@@ -461,3 +461,97 @@ fn host_rechecks_access_before_applying_a_deferred_edit() {
     assert!(guest.editor.is_dirty());
     assert!(host.multiplayer.session.as_ref().unwrap().policy().viewers);
 }
+
+#[test]
+fn remote_edits_do_not_pause_playback_or_trigger_editor_sounds() {
+    use phistudio_core::{Beat, BpmChange, EventType, LineEvent, NoteId};
+    let (mut host, invite) = room();
+    let mut guest = join("Guest", &invite);
+    until(&mut [&mut host, &mut guest], |a| {
+        a.iter().all(|w| w.multiplayer.peers.len() == 1)
+    });
+    let receive = |sender: &mut Workbench, receiver: &mut Workbench, command: Command| {
+        let ctx = Context::default();
+        let other = Context::default();
+        let revision = receiver.editor.revision();
+        receiver.sounds.take_cues();
+        receiver.transport.playing = true;
+        receiver.transport.beat = 4.;
+        sender.execute(command);
+        assert!(!sender.sounds.take_cues().is_empty());
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while receiver.editor.revision() == revision {
+            sender.poll_multiplayer(&other);
+            let _ = ctx.run(Default::default(), |ctx| receiver.sound_ui(ctx, false));
+            assert!(receiver.transport.playing);
+            assert!(receiver.sounds.take_cues().is_empty());
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            receiver
+                .editor
+                .document()
+                .tempo()
+                .seconds_at(receiver.transport.beat),
+            2.
+        );
+    };
+    receive(
+        &mut guest,
+        &mut host,
+        Command::AddNote {
+            line: 0,
+            note: Note::default(),
+        },
+    );
+    guest.select(Some(NoteId { line: 0, index: 0 }));
+    receive(
+        &mut host,
+        &mut guest,
+        Command::AddEvent {
+            line: 0,
+            layer: 0,
+            kind: EventType::MoveX,
+            event: LineEvent {
+                start_time: Beat::new(3, 0, 1).unwrap(),
+                end_time: Beat::new(4, 0, 1).unwrap(),
+                ..Default::default()
+            },
+        },
+    );
+    receive(
+        &mut guest,
+        &mut host,
+        Command::UpdateBpm {
+            index: 0,
+            change: BpmChange {
+                start: Beat::ZERO,
+                bpm: 60.,
+            },
+        },
+    );
+    assert_eq!(host.transport.beat, 2.);
+}
+
+#[test]
+fn interrupted_handshake_does_not_report_a_closed_room() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut guest = join(
+        "Guest",
+        &wire::invite(listener.local_addr().unwrap(), &[0; 16]),
+    );
+    let worker = std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut header = [0; 20];
+        std::io::Read::read_exact(&mut socket, &mut header).unwrap();
+    });
+    until(&mut [&mut guest], |a| a[0].multiplayer.error.is_some());
+    worker.join().unwrap();
+    assert_eq!(
+        guest.multiplayer.error.as_deref(),
+        Some(
+            "Connection interrupted before joining. Keep the host app open and check the invitation."
+        )
+    );
+}

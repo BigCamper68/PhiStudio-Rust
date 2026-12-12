@@ -6,7 +6,7 @@ Use the same PhiStudio build on all devices. One open editor hosts up to five gu
 
 1. Open a project, choose **File → Multiplayer**, enter a player name and select **Create room**. To change the network mode first, expand **Connection settings**.
 2. Use **Copy invitation** and share the complete text privately. Admitted participants receive the chart and its referenced media. Editors can also change embedded data and shader sources. Player names are self-reported.
-3. Guests choose **Join room** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Review the title, available cover preview and total media size before accepting **Download a new project**.
+3. Guests choose **Join room** next to **Plugins** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Review the title, available cover preview and total media size before accepting **Download a new project**.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.
 
 Managed storage creates a new local project for each fresh join. The initial download is saved there. Use Save for subsequent edits. A standalone desktop editor without workspace storage keeps the original chart-only flow with local assets. Use a copy of the project in that mode.
@@ -20,9 +20,9 @@ Managed storage creates a new local project for each fresh join. The initial dow
 
 ## Mobile presence
 
-Open **Settings → Multiplayer → Presence**. Participant lines, nicknames, offscreen indicators, seek bar markers, other judge lines and smoothing start enabled. Lines use 40% opacity. Markers stay visible during playback and fade after 30 seconds of inactivity. Set the timeout to zero to keep them visible. Disabling **Show participants** hides the overlays locally while editing and synchronization continue.
+Open **Settings → Multiplayer → Presence**. Participant lines, nicknames, seek bar markers, other judge lines and smoothing start enabled. Lines use 40% opacity. Markers stay visible during playback and fade after 30 seconds of inactivity. Set the timeout to zero to keep them visible. Disabling **Show participants** hides the overlays locally while editing and synchronization continue.
 
-The note and event grids show each participant at their current beat on the matching judge line. Multi-line mode uses the visible column. A short ruler tick marks a participant working on another line. Passive overlays leave grid gestures and the seek bar available. Tap the upper or lower indicator to jump to the nearest participant in that direction. A count indicates additional people beyond that edge.
+The note and event grids show each participant at their current beat on the matching judge line. Multi-line mode uses the visible column. A short ruler tick marks a participant working on another line. Passive overlays leave grid gestures and the seek bar available. Shader and noise field grids show positions across both panels. Shader grids convert chart beats through song time to the shader tempo. Positions outside the visible grid have no edge controls.
 
 Use **Go to participant** in the room window for a single jump, **Follow** for continuous navigation or **Show on timeline** to control one person's visibility. Manual navigation, local playback, stopping follow and the participant leaving all end following.
 
@@ -30,7 +30,7 @@ Use **Go to participant** in the room window for a single jump, **Follow** for c
 
 - **Direct TCP** defaults to a local IPv4 address and an automatic port. For public access enter a reachable IPv4 address and a fixed port. Forward that TCP port to the host on the router, or enter the router's private IPv4 address to request an optional NAT-PMP lease. The editor renews the lease and requests removal on close. A mapping on the local router cannot open an upstream carrier NAT.
 - **IPv6** uses a TCP listener. Set a reachable IPv6 address if automatic selection shows loopback or the wrong interface. Both devices need IPv6 connectivity and the firewall must permit the port. No external address service is used in direct modes.
-- **Internet P2P** uses QUIC over UDP. Both participants query [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/) at `stun.cloudflare.com:3478` from the same socket used for the peer connection. This reveals the public endpoint to STUN. Chart data and files travel between the editors. The invitation includes the host's public UDP address and the room certificate. If the connection stalls, the guest should immediately copy the return address shown during connection and send it to the host. The host pastes it into the room window and presses **Connect to guest** to send a UDP probe. The client continues trying for up to a minute.
+- **Internet P2P** uses QUIC over UDP. Both participants query [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/) at `stun.cloudflare.com:3478` from the same socket used for the peer connection. This reveals the public endpoint to STUN. Chart data and files travel between the editors. The invitation includes the host's public UDP address and the room certificate. If the connection stalls, the guest should immediately copy the return address shown during connection and send it to the host. The host pastes it into the room window and presses **Connect to guest** to send UDP probes for ten seconds. The client retries the handshake for up to a minute using the same port. Keep both apps in the foreground during connection.
 
 The invitation exchange provides signaling. There is no TURN fallback. UDP blocking, endpoint-dependent NAT, changing public addresses and inbound filtering can prevent a connection. Try reachable IPv6 or a public IPv4 port, or swap hosts. Use the complete copied invitation, including the certificate for P2P.
 
@@ -44,7 +44,7 @@ The host orders proposals. Each connection keeps an object table outside RPE JSO
 
 Only local actions appear in the editor history. Incoming edits keep the redo branch intact. Undo and Redo publish the corresponding local change through the same host ordering as ordinary edits. Each gesture or batch remains atomic. If overlapping changes or ambiguous array positions prevent safe replay, the editor skips that action, displays a warning and leaves the chart unchanged. A subsequent tap can reach the next action. Viewers retain their history while editing is disabled.
 
-A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. Conflicting concurrent edits during synchronization can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local.
+A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. Conflicting concurrent edits during synchronization can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
 
 ## Recovery
 

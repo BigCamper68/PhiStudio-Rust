@@ -229,7 +229,6 @@ impl Category {
                     "Show participants",
                     "Participant lines",
                     "Nicknames",
-                    "Offscreen indicators",
                     "Seek bar markers",
                     "Show other judge lines",
                     "Line opacity",
@@ -440,7 +439,6 @@ impl Workbench {
         ui.add_enabled_ui(p.enabled, |ui| {
             ui.checkbox(&mut p.lines, tr("Participant lines"));
             ui.checkbox(&mut p.names, tr("Nicknames"));
-            ui.checkbox(&mut p.offscreen, tr("Offscreen indicators"));
             ui.checkbox(&mut p.seek_bar, tr("Seek bar markers"));
             ui.checkbox(&mut p.other_lines, tr("Show other judge lines"));
             ui.label(tr("Line opacity"));

@@ -106,6 +106,7 @@ pub(crate) fn show(
             );
         }
     }
+    app.paint_peer_lines(&q, grid);
     paint(app, &p, grid);
     p.rect_filled(
         splitter,

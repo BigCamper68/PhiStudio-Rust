@@ -2532,7 +2532,6 @@
   "Show participants": "显示参与者",
   "Participant lines": "成员位置线",
   "Nicknames": "昵称",
-  "Offscreen indicators": "屏幕外指示器",
   "Seek bar markers": "进度条标记",
   "Show other judge lines": "显示其他判定线",
   "Line opacity": "线条不透明度",
@@ -2557,5 +2556,7 @@
   "The host removed you from the room.": "房主已将你移出房间。",
   "Editing permission changed. Local changes kept offline.": "编辑权限已更改。未同步的修改保留在本地。",
   "Only room editors can change the chart.": "只有编辑者可以修改谱面。",
-  "Skipped an action that conflicts with another participant’s changes.": "已跳过与其他成员的修改冲突的操作。"
+  "Skipped an action that conflicts with another participant’s changes.": "已跳过与其他成员的修改冲突的操作。",
+  "Connection interrupted before joining. Keep the host app open and check the invitation.": "加入前连接中断。请让房主保持应用在前台，并检查邀请。",
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 连接超时。请重试并将你的地址发送给房主。双方网络都需要允许 UDP。"
 }

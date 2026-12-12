@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>NSLocalNetworkUsageDescription</key><string>Connect to nearby PhiStudio editors to work on a chart together.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Host or join nearby editing rooms and connect to local servers you approve for installed plugins.</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>zh-Hant</string><string>ja</string><string>ko</string><string>ru</string><string>es</string></array>
     <key>CFBundleDisplayName</key><string>PhiStudio Rust</string>
@@ -29,7 +29,6 @@
     <key>UIUserInterfaceStyle</key><string>Dark</string>
     <key>UIFileSharingEnabled</key><true/>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Connect to local servers explicitly approved for installed plugins.</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict>
 </plist>

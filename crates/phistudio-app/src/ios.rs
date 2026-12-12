@@ -13,6 +13,7 @@ use std::{
 unsafe extern "C" {
     fn ps_initialize(controller: *mut c_void);
     fn ps_clean_document_cache();
+    fn ps_lan_ipv4() -> u32;
     fn ps_density() -> f32;
     fn ps_set_language(
         select_all: *const c_char,
@@ -26,6 +27,11 @@ unsafe extern "C" {
     fn ps_open_url(url: *const c_char);
     fn ps_pick_document(kind: *const c_char, token: u64);
     fn ps_export_document(path: *const c_char, name: *const c_char, token: u64);
+}
+
+pub(crate) fn lan_ipv4() -> Option<std::net::Ipv4Addr> {
+    let address = unsafe { ps_lan_ipv4() };
+    (address != 0).then(|| address.into())
 }
 
 pub static WAS_SUSPENDED: AtomicBool = AtomicBool::new(false);

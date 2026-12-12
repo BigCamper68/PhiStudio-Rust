@@ -226,14 +226,7 @@ impl Session {
                     })(),
                 };
                 if let Err(e) = result {
-                    let message = if e.downcast_ref::<std::io::Error>().is_some_and(|e| {
-                        matches!(
-                            e.kind(),
-                            std::io::ErrorKind::UnexpectedEof
-                                | std::io::ErrorKind::ConnectionReset
-                                | std::io::ErrorKind::BrokenPipe
-                        )
-                    }) {
+                    let message = if interrupted(&e) {
                         "Room closed".to_owned()
                     } else if e.is::<quinn::ConnectionError>()
                         || e.is::<tokio::time::error::Elapsed>()
@@ -333,6 +326,14 @@ fn host(bridge: &Bridge, settings: Settings, bundle: Arc<Bundle>) -> Result<()> 
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => thread::sleep(POLL),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::Interrupted | std::io::ErrorKind::ConnectionAborted
+                ) =>
+            {
+                continue;
+            }
             Err(e) => return Err(e.into()),
         }
     }
@@ -346,7 +347,10 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
     let mut id = 0;
     let mut workers: Vec<thread::JoinHandle<()>> = Vec::new();
     while !bridge.connections.stopped.load(Ordering::Acquire) {
-        net.maintain(bridge.connections.punch.lock().unwrap().take())?;
+        net.maintain(
+            bridge.connections.punch.lock().unwrap().take(),
+            std::time::Instant::now(),
+        );
         let Ok(Some(incoming)) = net
             .runtime
             .block_on(async { tokio::time::timeout(POLL, net.endpoint.accept()).await })
@@ -367,7 +371,7 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
                 .name("internet-peer".into())
                 .spawn(move || {
                     let result = runtime.block_on(async {
-                        tokio::time::timeout(Duration::from_secs(8), async {
+                        tokio::time::timeout(Duration::from_secs(30), async {
                             let connection = incoming.await?;
                             let streams = connection.accept_bi().await?;
                             Ok::<_, anyhow::Error>(Channel::quic(
@@ -498,6 +502,17 @@ struct Guest {
     retries: u32,
 }
 
+fn interrupted(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<std::io::Error>().is_some_and(|e| {
+        matches!(
+            e.kind(),
+            std::io::ErrorKind::UnexpectedEof
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::BrokenPipe
+        )
+    })
+}
+
 fn guest(
     bridge: &Bridge,
     address: SocketAddr,
@@ -560,7 +575,26 @@ fn guest(
             || error.is::<quinn::ReadExactError>()
             || error.is::<quinn::WriteError>()
             || error.is::<tokio::time::error::Elapsed>();
-        if !network || state.retries >= 4 || (state.approved.is_none() && state.base.is_none()) {
+        if state.approved.is_none() && state.base.is_none() {
+            if cert.is_some()
+                && (error.is::<tokio::time::error::Elapsed>()
+                    || matches!(
+                        error.downcast_ref::<quinn::ConnectionError>(),
+                        Some(quinn::ConnectionError::TimedOut)
+                    ))
+            {
+                anyhow::bail!(
+                    "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP."
+                );
+            }
+            if interrupted(&error) {
+                anyhow::bail!(
+                    "Connection interrupted before joining. Keep the host app open and check the invitation."
+                );
+            }
+            return Err(error);
+        }
+        if !network || state.retries >= 4 {
             return Err(error);
         }
         state.retries += 1;

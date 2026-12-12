@@ -2532,7 +2532,6 @@
   "Show participants": "参加者を表示",
   "Participant lines": "参加者の位置線",
   "Nicknames": "ニックネーム",
-  "Offscreen indicators": "画面外の位置を表示",
   "Seek bar markers": "シークバーのマーカー",
   "Show other judge lines": "他の判定線を表示",
   "Line opacity": "線の不透明度",
@@ -2557,5 +2556,7 @@
   "The host removed you from the room.": "ホストにより退出しました。",
   "Editing permission changed. Local changes kept offline.": "編集権限が変更されました。未同期の変更は端末に残っています。",
   "Only room editors can change the chart.": "譜面を変更できるのは編集者のみです。",
-  "Skipped an action that conflicts with another participant’s changes.": "他の参加者の変更と競合する操作をスキップしました。"
+  "Skipped an action that conflicts with another participant’s changes.": "他の参加者の変更と競合する操作をスキップしました。",
+  "Connection interrupted before joining. Keep the host app open and check the invitation.": "参加前に接続が切れました。ホストのアプリを開いたままにして招待を確認してください。",
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 接続がタイムアウトしました。再試行してホストに自分のアドレスを送ってください。両方のネットワークで UDP が必要です。"
 }

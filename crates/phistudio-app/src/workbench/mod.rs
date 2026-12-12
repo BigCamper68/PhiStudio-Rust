@@ -199,7 +199,14 @@ impl Workbench {
         }
     }
 
+    // Tests and desktop probes can render without collecting sound cues.
+    #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
     pub fn ui(&mut self, ctx: &egui::Context, canceled: bool) {
+        self.poll_multiplayer(ctx);
+        self.local_ui(ctx, canceled);
+    }
+
+    pub(crate) fn local_ui(&mut self, ctx: &egui::Context, canceled: bool) {
         self.editor_focused = ctx.input(|i| i.raw.has_focus);
         self.speed_curve.input_canceled = canceled;
         self.custom_easing.input_canceled = canceled;
@@ -251,7 +258,6 @@ impl Workbench {
         crate::theme::apply(ctx, &self.options.theme);
         crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
-        self.poll_multiplayer(ctx);
         self.release_notes_window(ctx);
         if self.playtest.active() {
             self.playtest_ui(ctx);

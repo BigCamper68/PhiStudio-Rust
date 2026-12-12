@@ -1,4 +1,4 @@
-//! Passive chart overlays. Only the two edge buttons claim grid input.
+//! Passive chart overlays and participant navigation.
 use super::{Peer, Workbench};
 use crate::{
     grid_input::Grid,
@@ -254,14 +254,17 @@ impl Workbench {
         let events = self.line_panels(grid, true);
         let mut labels = Vec::<Rect>::new();
         for (p, m) in self.markers() {
-            let y = grid.y(m.shown);
+            let y = grid.y(self.chart_to_grid_beat(m.shown));
             if y < grid.rect.top() || y > grid.rect.bottom() {
                 continue;
             }
             let color = p.color().linear_multiply(m.fade);
             let mut label = None;
             for (panels, is_event) in [(&notes, false), (&events, true)] {
-                if let Some((_, pane)) = panels.iter().find(|(line, _)| *line == p.line) {
+                if let Some((_, pane)) = panels
+                    .iter()
+                    .find(|(line, _)| self.advanced.right_mode.dedicated() || *line == p.line)
+                {
                     let rect = if is_event {
                         pane.event_rect.intersect(grid.event_rect)
                     } else {
@@ -329,122 +332,6 @@ impl Workbench {
                 galley,
             );
         }
-    }
-
-    pub(crate) fn peer_edges(&mut self, ui: &mut Ui, grid: Grid, canceled: bool) -> Vec<Edge> {
-        let opt = &self.options.presence;
-        if !opt.offscreen
-            || !opt.enabled
-            || grid.rect.height() < 72.
-            || grid.rect.width() < 55.
-            || self.modal_open()
-        {
-            return vec![];
-        }
-        let mut edges = Vec::new();
-        let mut jump = None;
-        for above in [true, false] {
-            let mut group = self
-                .markers()
-                .filter(|(_, m)| {
-                    let y = grid.y(m.shown);
-                    if above {
-                        y < grid.rect.top()
-                    } else {
-                        y > grid.rect.bottom()
-                    }
-                })
-                .collect::<Vec<_>>();
-            group.sort_by(|(_, a), (_, b)| {
-                (a.shown - grid.beat)
-                    .abs()
-                    .total_cmp(&(b.shown - grid.beat).abs())
-            });
-            let Some(&(p, m)) = group.first() else {
-                continue;
-            };
-            let name = if opt.names {
-                p.name.chars().take(8).collect::<String>()
-            } else {
-                String::new()
-            };
-            let count = if group.len() > 1 {
-                format!(" +{}", group.len() - 1)
-            } else {
-                String::new()
-            };
-            let text = format!(
-                "{} {:.1}{count} {name}",
-                if above { "↑" } else { "↓" },
-                p.beat
-            );
-            let text_width = ui
-                .painter()
-                .layout_no_wrap(text.clone(), FontId::proportional(12.), p.color())
-                .size()
-                .x;
-            let width = (grid.rect.width() - 6.).min((text_width + 18.).clamp(72., 144.));
-            let rect = Rect::from_min_size(
-                pos2(
-                    grid.rect.right() - width - 3.,
-                    if above {
-                        grid.rect.top() + 2.
-                    } else {
-                        grid.rect.bottom() - 32.
-                    },
-                ),
-                vec2(width, 32.),
-            );
-            let response = ui.interact(
-                rect,
-                ui.id().with(("peer-edge", above, p.id)),
-                egui::Sense::click(),
-            );
-            if !canceled && response.clicked() {
-                jump = Some(p.clone());
-            }
-            edges.push(Edge {
-                above,
-                rect,
-                text,
-                color: p.color().linear_multiply(m.fade),
-            });
-        }
-        if let Some(p) = jump {
-            self.jump_to_peer(&p, false);
-        }
-        edges
-    }
-}
-
-pub(crate) struct Edge {
-    above: bool,
-    pub rect: Rect,
-    text: String,
-    color: Color32,
-}
-impl Edge {
-    pub fn paint(&self, ui: &Ui) {
-        // Preserve the full touch target while keeping the lower pill
-        // inside the 24-point margin below the local playhead.
-        let mut rect = self.rect.shrink2(vec2(0., 4.));
-        if !self.above {
-            rect.min.y = self.rect.bottom() - 22.;
-            rect.max.y = self.rect.bottom() - 2.;
-        }
-        ui.painter()
-            .rect_filled(rect, 5., theme::panel().linear_multiply(0.95));
-        ui.painter()
-            .rect_stroke(rect, 5., Stroke::new(1_f32, self.color));
-        let galley = rows::single_line(
-            ui,
-            &self.text,
-            rect.width() - 8.,
-            FontId::proportional(12.),
-            self.color,
-        );
-        ui.painter()
-            .galley(rect.center() - galley.size() * 0.5, galley);
     }
 }
 
@@ -520,47 +407,46 @@ mod tests {
     }
 
     #[test]
-    fn grouped_edge_tap_jumps_to_nearest_without_placing_a_note() {
-        let mut app = app();
-        let mut second = app.multiplayer.peers[0].clone();
-        second.id = 2;
-        second.beat = 80.;
-        app.multiplayer.peers.push(second);
+    fn paired_grids_show_both_segments_at_song_time_only_while_visible() {
+        use crate::advanced_ui::RightMode;
+        let mut raw = ChartDocument::empty("Chart", 120.)
+            .unwrap()
+            .as_json()
+            .clone();
+        raw["phiStudioExtra"] = serde_json::json!({"bpm":60.,"effects":[]});
+        let mut app = Workbench::new(ChartDocument::from_value(raw).unwrap(), None);
+        app.execute(Command::AddLine {
+            name: "Second".into(),
+        });
+        let mut peer = app.peer();
+        peer.line = 1;
+        peer.beat = 2.;
+        app.multiplayer.peers.push(peer);
+        app.options.presence.smooth = false;
+        app.timeline.zoom = 40.;
         let ctx = Context::default();
-        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(640., 320.));
-        let mut tap = None;
-        for pressed in [None, Some(true), Some(false)] {
-            let events = if let Some(pressed) = pressed {
-                let pos = tap.unwrap();
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
+        for (mode, expected) in [(RightMode::Shaders, 1.), (RightMode::NoiseFields, 2.)] {
+            app.advanced.right_mode = mode;
+            for (beat, count) in [(2., 2), (500., 0)] {
+                app.multiplayer.peers[0].beat = beat;
+                let output = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 420.))),
+                        ..Default::default()
                     },
-                ]
-            } else {
-                vec![]
-            };
-            let _ = ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(screen),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    app.update_presence(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        crate::timeline::show(&mut app, ui, false, false);
-                        let grid = app.multi_line.base.unwrap();
-                        tap = Some(pos2(grid.rect.right() - 40., grid.rect.top() + 16.));
-                    });
-                },
-            );
+                    |ctx| {
+                        app.update_presence(ctx);
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            crate::timeline::show(&mut app, ui, false, false);
+                        });
+                    },
+                );
+                let grid = crate::grid_input::geometry(app.timeline.area, &app);
+                let lines = output.shapes.iter().filter(|s| matches!(&s.1,
+                    egui::Shape::LineSegment {points,stroke} if stroke.width == 1.25 && (points[0].y - grid.y(expected)).abs() < 0.1
+                )).count();
+                assert_eq!(lines, count);
+            }
         }
-        assert_eq!((app.line, app.transport.beat), (1, 24.));
-        assert_eq!(app.editor.document().note_count(), 0);
     }
 }
