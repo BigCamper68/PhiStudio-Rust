@@ -291,7 +291,7 @@ public class MainActivity extends Activity {
         android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return "";
         CharSequence value = clip.getItemAt(0).getText();
-        return value != null && value.length() <= 128 ? value.toString().trim() : "";
+        return value != null && value.length() <= 2048 ? value.toString().trim() : "";
     }
 
     public static void videoReset() {

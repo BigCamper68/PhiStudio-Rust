@@ -17,6 +17,7 @@ impl Editor {
         self.next_state += 1;
         self.cursor += 1;
         self.revision += 1;
+        self.last_record_revision = self.revision;
         if self.history.len() > 512 {
             self.history.remove(0);
             self.cursor -= 1;

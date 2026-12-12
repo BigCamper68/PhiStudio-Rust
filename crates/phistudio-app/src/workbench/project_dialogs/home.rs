@@ -3,7 +3,8 @@ use crate::workspace_ui::View;
 
 impl Workbench {
     fn projects_blocked(&self) -> bool {
-        self.speed_curve.open
+        self.multiplayer.open
+            || self.speed_curve.open
             || self.sounds.open
             || self.release_notes_open()
             || self.plugins.permissions_open()
@@ -190,6 +191,15 @@ impl Workbench {
                                 content_width,
                             );
                         });
+                    }
+                    if ui
+                        .add_enabled(
+                            !blocked && !self.files.recovery_loading,
+                            egui::Button::new(crate::i18n::tr("Join room")),
+                        )
+                        .clicked()
+                    {
+                        self.multiplayer.open = true;
                     }
                     ui.separator();
                     if self.files.busy {

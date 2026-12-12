@@ -238,7 +238,10 @@ manifests. Regenerate it with `python3 tools/third-party.py`.
 | pollster | 0.4.0 | Apache-2.0/MIT |
 | prpr | 0.8.2 | GPL-3.0-only |
 | prpr-l10n | 0.1.0 | See upstream notices |
+| quinn | 0.11.12 | MIT OR Apache-2.0 |
+| rcgen | 0.14.6 | MIT OR Apache-2.0 |
 | reqwest | 0.12.28 | MIT OR Apache-2.0 |
+| ring | 0.17.14 | Apache-2.0 AND ISC |
 | rustfft | 6.4.1 | MIT OR Apache-2.0 |
 | sasa | 0.1.0 | See upstream notices |
 | semver | 1.0.28 | MIT OR Apache-2.0 |

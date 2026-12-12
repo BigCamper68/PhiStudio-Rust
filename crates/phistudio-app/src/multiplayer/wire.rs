@@ -1,5 +1,6 @@
 //! A room invite carries a random 128-bit secret. Both peers contribute fresh
 //! randomness to each connection, with distinct keys per direction.
+use super::network::Channel;
 use anyhow::{Result, anyhow, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::{
@@ -7,14 +8,10 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::{
-    io::{Read, Write},
-    net::{SocketAddr, TcpStream},
-    time::Duration,
-};
+use std::{net::SocketAddr, time::Duration};
 
 const MAX_FRAME: usize = 16 * 1024 * 1024;
-const MAGIC: &[u8; 4] = b"PSM1";
+const MAGIC: &[u8; 4] = b"PSM2";
 const AUTH: &str = "Invalid invitation or damaged message";
 
 pub(super) fn secret() -> Result<[u8; 16]> {
@@ -30,6 +27,7 @@ pub(super) fn invite(address: SocketAddr, key: &[u8; 16]) -> String {
 }
 
 pub(super) fn parse(text: &str) -> Result<(SocketAddr, [u8; 16])> {
+    let text = text.split_once('~').map_or(text, |p| p.0);
     let (address, code) = text
         .trim()
         .split_once('#')
@@ -63,16 +61,18 @@ impl Direction {
 }
 
 pub(super) struct Wire {
-    socket: TcpStream,
+    socket: Channel,
     tx: Direction,
     rx: Direction,
 }
 
 impl Wire {
-    pub fn open(mut socket: TcpStream, key: &[u8; 16], host: bool) -> Result<Self> {
-        socket.set_nodelay(true)?;
-        socket.set_read_timeout(Some(Duration::from_secs(8)))?;
-        socket.set_write_timeout(Some(Duration::from_secs(8)))?;
+    pub fn open(mut socket: Channel, key: &[u8; 16], host: bool) -> Result<Self> {
+        if let Channel::Tcp(s) = &socket {
+            s.set_nodelay(true)?;
+            s.set_read_timeout(Some(Duration::from_secs(8)))?;
+            s.set_write_timeout(Some(Duration::from_secs(15)))?;
+        }
         let own = secret()?;
         socket.write_all(MAGIC)?;
         socket.write_all(&own)?;
@@ -105,13 +105,16 @@ impl Wire {
         // Prove possession before permitting chart-sized allocations.
         wire.send(&true)?;
         ensure!(wire.receive_limit::<bool>(64)?, AUTH);
-        wire.socket
-            .set_read_timeout(Some(Duration::from_secs(60)))?;
+        if let Channel::Tcp(s) = &wire.socket {
+            s.set_read_timeout(Some(Duration::from_secs(60)))?;
+        }
         Ok(wire)
     }
 
     pub fn send(&mut self, data: &impl Serialize) -> Result<()> {
-        let mut bytes = serde_json::to_vec(data)?;
+        self.send_bytes(serde_json::to_vec(data)?)
+    }
+    pub fn send_bytes(&mut self, mut bytes: Vec<u8>) -> Result<()> {
         ensure!(
             bytes.len() + 16 <= MAX_FRAME,
             "Multiplayer message exceeds 16 MiB"
@@ -131,6 +134,9 @@ impl Wire {
     }
 
     fn receive_limit<T: DeserializeOwned>(&mut self, limit: usize) -> Result<T> {
+        Ok(serde_json::from_slice(&self.receive_bytes(limit)?)?)
+    }
+    pub fn receive_bytes(&mut self, limit: usize) -> Result<Vec<u8>> {
         let mut length = [0; 4];
         self.socket.read_exact(&mut length)?;
         let length = u32::from_be_bytes(length) as usize;
@@ -143,6 +149,8 @@ impl Wire {
             .key
             .open_in_place(nonce, aead::Aad::empty(), &mut bytes)
             .map_err(|_| anyhow!(AUTH))?;
-        Ok(serde_json::from_slice(data)?)
+        let n = data.len();
+        bytes.truncate(n);
+        Ok(bytes)
     }
 }

@@ -177,6 +177,7 @@ pub struct Editor {
     saved_state: u64,
     next_state: u64,
     revision: u64,
+    last_record_revision: u64,
 }
 
 impl Editor {
@@ -198,6 +199,7 @@ impl Editor {
             saved_state: 0,
             next_state: 1,
             revision: 0,
+            last_record_revision: 0,
         }
     }
     pub fn document(&self) -> &ChartDocument {

@@ -1,11 +1,22 @@
 use super::wire::{self, Wire};
+use super::{
+    media,
+    network::{Channel, Internet, Lease, Settings},
+};
 use anyhow::{Result, anyhow, ensure};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use phistudio_core::collaboration::{Objects, Operation};
 use phistudio_core::collaboration::{Prepared, Snapshot, changes, merge};
+use phistudio_core::{
+    ChartDocument, ProjectOptions,
+    room_assets::{Bundle, Download},
+};
 use phistudio_sdk::PatchOperation as Op;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::{
     collections::BTreeMap,
-    net::{Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    net::{Shutdown, SocketAddr, TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -41,31 +52,44 @@ impl Peer {
 
 #[derive(Serialize, Deserialize)]
 struct Request {
+    proposal: Option<[u8; 16]>,
     peer: Peer,
-    edits: Vec<Op>,
+    edits: Vec<Operation>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Response {
     peers: Vec<Peer>,
     accepted: bool,
-    edits: Vec<Op>,
+    previously_accepted: bool,
+    edits: Vec<Operation>,
     revision: u64,
 }
 
 pub(super) enum Event {
     Ready(String),
+    Offer(String, u64, Vec<u8>, mpsc::Sender<()>),
+    Progress(u64, u64),
+    Install {
+        download: Download,
+        doc: ChartDocument,
+        expected: u64,
+        reply: mpsc::Sender<Snapshot>,
+    },
+    Answer(String),
+    Retry(u32),
     Failed(String),
     Poll {
         known: Option<u64>,
         reply: mpsc::Sender<(Peer, Option<Snapshot>)>,
     },
     Apply {
-        edit: Prepared,
+        edit: Box<Prepared>,
         author: String,
         reply: mpsc::Sender<Option<Snapshot>>,
     },
     Status {
+        checkpoint: Box<phistudio_core::collaboration::RoomCheckpoint>,
         peers: Vec<Peer>,
         revision: u64,
         synced: Option<u64>,
@@ -74,7 +98,12 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    #[cfg(test)]
+    drop_ack: AtomicBool,
+    receipts: Mutex<std::collections::VecDeque<[u8; 16]>>,
     stopped: AtomicBool,
+    punch: Mutex<Option<SocketAddr>>,
+    endpoint: Mutex<Option<quinn::Endpoint>>,
     sockets: Mutex<BTreeMap<u64, TcpStream>>,
     peers: Mutex<BTreeMap<u64, Peer>>,
 }
@@ -101,7 +130,7 @@ impl Bridge {
         let (reply, rx) = mpsc::channel();
         self.tx
             .send(Event::Apply {
-                edit,
+                edit: Box::new(edit),
                 author,
                 reply,
             })
@@ -128,6 +157,9 @@ pub(super) struct Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        if let Some(endpoint) = self.connections.endpoint.lock().unwrap().take() {
+            endpoint.close(0u32.into(), b"closed");
+        }
         self.connections.stopped.store(true, Ordering::Release);
         for socket in self.connections.sockets.lock().unwrap().values() {
             let _ = socket.shutdown(Shutdown::Both);
@@ -136,8 +168,23 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub fn start(peer: &Peer, join: Option<(&str, u64)>) -> Result<Self> {
+    pub fn punch(&self, addr: SocketAddr) {
+        *self.connections.punch.lock().unwrap() = Some(addr);
+    }
+    pub fn start(
+        peer: &Peer,
+        join: Option<(&str, u64)>,
+        settings: Settings,
+        root: Option<PathBuf>,
+        assets: Option<PathBuf>,
+        options: ProjectOptions,
+        resume: Option<PathBuf>,
+    ) -> Result<Self> {
         peer.validate()?;
+        let cert = join
+            .and_then(|(i, _)| i.trim().split_once('~'))
+            .map(|(_, c)| URL_SAFE_NO_PAD.decode(c))
+            .transpose()?;
         let target = join
             .map(|(invite, rev)| wire::parse(invite).map(|address| (address, rev)))
             .transpose()?;
@@ -151,8 +198,21 @@ impl Session {
             .name("multiplayer".into())
             .spawn(move || {
                 let result = match target {
-                    Some(((address, key), revision)) => guest(&bridge, address, key, revision),
-                    None => host(&bridge),
+                    Some(((address, key), revision)) => {
+                        guest(&bridge, address, key, revision, root, cert, resume)
+                    }
+                    None => (|| {
+                        let snapshot = bridge
+                            .poll(None)?
+                            .1
+                            .ok_or_else(|| anyhow!("Missing host chart"))?;
+                        let bundle = Arc::new(Bundle::capture(
+                            snapshot.document(),
+                            options,
+                            assets.as_deref(),
+                        )?);
+                        host(&bridge, settings, bundle)
+                    })(),
                 };
                 if let Err(e) = result {
                     let message = if e.downcast_ref::<std::io::Error>().is_some_and(|e| {
@@ -164,6 +224,19 @@ impl Session {
                         )
                     }) {
                         "Room closed".to_owned()
+                    } else if e.is::<quinn::ConnectionError>()
+                        || e.is::<tokio::time::error::Elapsed>()
+                        || e.downcast_ref::<std::io::Error>().is_some_and(|e| {
+                            matches!(
+                                e.kind(),
+                                std::io::ErrorKind::ConnectionRefused
+                                    | std::io::ErrorKind::TimedOut
+                                    | std::io::ErrorKind::HostUnreachable
+                                    | std::io::ErrorKind::NetworkUnreachable
+                            )
+                        })
+                    {
+                        "Direct connection failed. Check the address, firewall and NAT.".to_owned()
                     } else {
                         e.to_string()
                     };
@@ -188,31 +261,43 @@ impl Session {
     }
 }
 
-fn local_ip() -> Option<std::net::IpAddr> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    // Route lookup only. No datagram is sent.
-    socket.connect("192.0.2.1:80").ok()?;
-    Some(socket.local_addr().ok()?.ip())
-}
-
-fn host(bridge: &Bridge) -> Result<()> {
-    let listener = TcpListener::bind("0.0.0.0:0")?;
-    listener.set_nonblocking(true)?;
+fn host(bridge: &Bridge, settings: Settings, bundle: Arc<Bundle>) -> Result<()> {
     let key = wire::secret()?;
-    let ip = local_ip().unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
-    let address = SocketAddr::new(ip, listener.local_addr()?.port());
+    if settings.p2p {
+        return internet_host(bridge, key, settings.port()?, bundle);
+    }
+    let bind = if settings.ipv6 { "::" } else { "0.0.0.0" };
+    let listener = TcpListener::bind((bind, settings.port()?))?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    let mut lease = if settings.router.is_empty() || settings.ipv6 {
+        None
+    } else {
+        Some(Lease::open(&settings.router, port)?)
+    };
+    let mut address = lease
+        .as_ref()
+        .map_or(settings.address(port)?, |l| l.address);
     let _ = bridge.tx.send(Event::Ready(wire::invite(address, &key)));
     let mut id = 0;
     while !bridge.connections.stopped.load(Ordering::Acquire) {
+        if let Some(l) = &mut lease {
+            l.renew()?;
+            if address != l.address {
+                address = l.address;
+                let _ = bridge.tx.send(Event::Ready(wire::invite(address, &key)));
+            }
+        }
         match listener.accept() {
             Ok((socket, _)) => {
                 id += 1;
                 if bridge.register(id, &socket).is_ok() {
                     let worker = bridge.clone();
+                    let files = bundle.clone();
                     thread::Builder::new()
                         .name("room-peer".into())
                         .spawn(move || {
-                            let _ = serve(&worker, id, socket, key);
+                            let _ = serve(&worker, id, Channel::Tcp(socket), key, &files);
                             worker.connections.peers.lock().unwrap().remove(&id);
                             worker.connections.sockets.lock().unwrap().remove(&id);
                         })?;
@@ -225,11 +310,60 @@ fn host(bridge: &Bridge) -> Result<()> {
     Ok(())
 }
 
-// The host editor serializes proposals. Each connection knows exactly which
-// snapshot the guest last saw because there is only one request in flight.
-fn serve(bridge: &Bridge, id: u64, socket: TcpStream, key: [u8; 16]) -> Result<()> {
+fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>) -> Result<()> {
+    let mut net = Internet::new(port, None, !cfg!(test))?;
+    *bridge.connections.endpoint.lock().unwrap() = Some(net.endpoint.clone());
+    let _ = bridge.tx.send(Event::Ready(net.offer(&key)));
+    let mut id = 0;
+    let mut workers: Vec<thread::JoinHandle<()>> = Vec::new();
+    while !bridge.connections.stopped.load(Ordering::Acquire) {
+        net.maintain(bridge.connections.punch.lock().unwrap().take())?;
+        let Ok(Some(incoming)) = net
+            .runtime
+            .block_on(async { tokio::time::timeout(POLL, net.endpoint.accept()).await })
+        else {
+            continue;
+        };
+        workers.retain(|w| !w.is_finished());
+        if workers.len() >= LIMIT {
+            incoming.refuse();
+            continue;
+        }
+        id += 1;
+        let worker = bridge.clone();
+        let runtime = net.runtime.clone();
+        let files = bundle.clone();
+        workers.push(
+            thread::Builder::new()
+                .name("internet-peer".into())
+                .spawn(move || {
+                    let result = runtime.block_on(async {
+                        tokio::time::timeout(Duration::from_secs(8), async {
+                            let connection = incoming.await?;
+                            let streams = connection.accept_bi().await?;
+                            Ok::<_, anyhow::Error>(Channel::quic(
+                                runtime.clone(),
+                                connection,
+                                streams,
+                            ))
+                        })
+                        .await
+                    });
+                    if let Ok(Ok(socket)) = result {
+                        let _ = serve(&worker, id, socket, key, &files);
+                    }
+                    worker.connections.peers.lock().unwrap().remove(&id);
+                })?,
+        );
+    }
+    Ok(())
+}
+
+fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bundle) -> Result<()> {
     let mut wire = Wire::open(socket, &key, true)?;
+    media::serve(&mut wire, bundle)?;
     let mut last: Option<Snapshot> = None;
+    let mut objects = Objects::default();
     loop {
         let request: Request = wire.receive()?;
         request.peer.validate()?;
@@ -245,33 +379,65 @@ fn serve(bridge: &Bridge, id: u64, socket: TcpStream, key: [u8; 16]) -> Result<(
                     .map(|(_, p)| p.clone()),
             );
         }
+        let previously_accepted = last.is_none()
+            && request
+                .proposal
+                .is_some_and(|id| bridge.connections.receipts.lock().unwrap().contains(&id));
         let mut accepted = false;
         if current.is_none() && !request.edits.is_empty() {
             let base = last.as_ref().ok_or_else(|| anyhow!("Missing base"))?;
-            if let Some(edit) = base.prepare(request.edits)? {
+            let mut next = objects.clone();
+            let (patch, reset) = next.decode(request.edits)?;
+            if let Some(edit) = base.prepare(patch)? {
                 current = bridge.apply(edit, request.peer.name)?;
-                accepted = current.is_some();
-                if !accepted {
+                if let Some(applied) = &current {
+                    if let Some(proposal) = request.proposal {
+                        let mut receipts = bridge.connections.receipts.lock().unwrap();
+                        receipts.push_back(proposal);
+                        if receipts.len() > 2048 {
+                            receipts.pop_front();
+                        }
+                    }
+                    accepted = true;
+                    if reset {
+                        next.reset(applied)
+                    }
+                    objects = next;
+                } else {
                     current = bridge.poll(None)?.1;
                 }
             }
         }
         let edits = match (&last, &current) {
-            (None, Some(next)) => vec![Op::Replace {
-                path: String::new(),
-                value: next.root().clone(),
-            }],
-            (Some(old), Some(next)) if !accepted => changes(old.root(), next.root()),
-            _ => Vec::new(),
+            (None, Some(next)) => {
+                objects.reset(next);
+                vec![Operation::Field(Op::Replace {
+                    path: String::new(),
+                    value: next.root().clone(),
+                })]
+            }
+            (Some(old), Some(next)) if !accepted => {
+                let edits = objects.encode(old, next);
+                if objects.decode(edits.clone())?.1 {
+                    objects.reset(next)
+                }
+                edits
+            }
+            _ => vec![],
         };
         last = current.or(last);
         let revision = last
             .as_ref()
             .ok_or_else(|| anyhow!("Missing host chart"))?
             .revision();
+        #[cfg(test)]
+        if accepted && bridge.connections.drop_ack.swap(false, Ordering::Relaxed) {
+            return Ok(());
+        }
         wire.send(&Response {
             peers,
             accepted,
+            previously_accepted,
             edits,
             revision,
         })?;
@@ -279,79 +445,251 @@ fn serve(bridge: &Bridge, id: u64, socket: TcpStream, key: [u8; 16]) -> Result<(
     }
 }
 
+#[derive(Default)]
+struct Guest {
+    room: [u8; 32],
+    base: Option<Snapshot>,
+    inflight: Option<([u8; 16], Snapshot)>,
+    approved: Option<ring::digest::Digest>,
+    retries: u32,
+}
+
 fn guest(
     bridge: &Bridge,
     address: SocketAddr,
     key: [u8; 16],
     starting_revision: u64,
+    root: Option<PathBuf>,
+    cert: Option<Vec<u8>>,
+    resume: Option<PathBuf>,
 ) -> Result<()> {
-    let socket = TcpStream::connect_timeout(&address, Duration::from_secs(8))?;
-    bridge.register(0, &socket)?;
-    let mut wire = Wire::open(socket, &key, false)?;
-    let mut local: Option<Snapshot> = None;
-    let mut base: Option<Snapshot> = None;
-    let mut pending = false;
-    loop {
-        let (peer, fresh) = bridge.poll(local.as_ref())?;
-        pending |= fresh.is_some();
-        let mut snapshot = fresh
-            .or(local)
+    let mut state = Guest::default();
+    state
+        .room
+        .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, &key).as_ref());
+    if let Some(chart) = resume {
+        let local = bridge
+            .poll(None)?
+            .1
             .ok_or_else(|| anyhow!("Missing local chart"))?;
-        let edits = match &base {
-            Some(old) if pending => changes(old.root(), snapshot.root()),
-            _ => Vec::new(),
-        };
-        pending = !edits.is_empty();
-        wire.send(&Request { peer, edits })?;
-        let response: Response = wire.receive()?;
-        ensure!(
-            !response.peers.is_empty() && response.peers.len() <= LIMIT,
-            "Invalid roster"
-        );
-        for p in &response.peers {
-            p.validate()?;
+        let root = root
+            .as_deref()
+            .ok_or_else(|| anyhow!("No matching room checkpoint"))?;
+        state.base = Some(phistudio_core::collaboration::RoomCheckpoint::restore(
+            root,
+            &chart,
+            local.document(),
+            state.room,
+        )?);
+    }
+    loop {
+        if bridge.connections.stopped.load(Ordering::Acquire) {
+            return Ok(());
         }
-        if response.accepted {
-            ensure!(
-                pending && response.edits.is_empty(),
-                "Unexpected acknowledgement"
-            );
-            base = Some(snapshot.clone());
-            pending = false;
-        } else if !response.edits.is_empty() {
-            let remote = base.as_ref().unwrap_or(&snapshot).updated(response.edits)?;
-            loop {
-                let merged = if let Some(old) = &base {
-                    merge(old.root(), snapshot.root(), remote.root())?
-                } else {
-                    ensure!(
-                        snapshot.revision() == starting_revision,
-                        "Chart changed while joining"
-                    );
-                    remote.root().clone()
-                };
-                pending = merged != *remote.root();
-                let Some(edit) = snapshot.prepare(changes(snapshot.root(), &merged))? else {
-                    break;
-                };
-                if let Some(applied) = bridge.apply(edit, response.peers[0].name.clone())? {
-                    snapshot = applied;
-                    break;
-                }
-                snapshot = bridge
-                    .poll(None)?
-                    .1
-                    .ok_or_else(|| anyhow!("Missing local chart"))?;
+        let result = (|| -> Result<()> {
+            let channel = if let Some(cert) = &cert {
+                let net = Internet::new(0, Some(cert), !cfg!(test))?;
+                *bridge.connections.endpoint.lock().unwrap() = Some(net.endpoint.clone());
+                let _ = bridge.tx.send(Event::Answer(net.external.to_string()));
+                net.connect(address)?
+            } else {
+                let socket = TcpStream::connect_timeout(&address, Duration::from_secs(6))?;
+                bridge.register(0, &socket)?;
+                Channel::Tcp(socket)
+            };
+            let mut wire = Wire::open(channel, &key, false)?;
+            state.run(bridge, &mut wire, starting_revision, root.as_deref())
+        })();
+        let Err(error) = result else { return Ok(()) };
+        if bridge.connections.stopped.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let network = error.is::<std::io::Error>()
+            || error.is::<quinn::ConnectionError>()
+            || error.is::<quinn::ReadExactError>()
+            || error.is::<quinn::WriteError>()
+            || error.is::<tokio::time::error::Elapsed>();
+        if !network || state.retries >= 4 || (state.approved.is_none() && state.base.is_none()) {
+            return Err(error);
+        }
+        state.retries += 1;
+        let _ = bridge.tx.send(Event::Retry(state.retries));
+        thread::sleep(Duration::from_millis(150 << state.retries));
+    }
+}
+
+impl Guest {
+    fn run(
+        &mut self,
+        bridge: &Bridge,
+        wire: &mut Wire,
+        starting_revision: u64,
+        root: Option<&std::path::Path>,
+    ) -> Result<()> {
+        let manifest = media::receive(
+            wire,
+            root,
+            &bridge.tx,
+            &mut self.approved,
+            self.base.is_some(),
+        )?;
+        let mut local: Option<Snapshot> = None;
+        let mut objects = Objects::default();
+        let mut first = true;
+        let mut pending = false;
+        loop {
+            let (peer, fresh) = bridge.poll(local.as_ref())?;
+            pending |= fresh.is_some();
+            let mut snapshot = fresh
+                .or(local)
+                .ok_or_else(|| anyhow!("Missing local chart"))?;
+            let edits = match &self.base {
+                Some(old) if pending && !first => objects.encode(old, &snapshot),
+                _ => vec![],
+            };
+            pending = !edits.is_empty();
+            if pending {
+                self.inflight = Some((wire::secret()?, snapshot.clone()));
             }
-            base = Some(remote);
+            let request = Request {
+                peer,
+                edits,
+                proposal: self.inflight.as_ref().map(|p| p.0),
+            };
+            wire.send(&request)?;
+            let response: Response = wire.receive()?;
+            ensure!(
+                !response.peers.is_empty() && response.peers.len() <= LIMIT,
+                "Invalid roster"
+            );
+            for p in &response.peers {
+                p.validate()?;
+            }
+            if let Some((_, sent)) = self.inflight.take()
+                && first
+                && response.previously_accepted
+            {
+                self.base = Some(sent);
+            }
+            if response.accepted {
+                ensure!(
+                    pending && response.edits.is_empty(),
+                    "Unexpected acknowledgement"
+                );
+                if objects.decode(request.edits)?.1 {
+                    objects.reset(&snapshot)
+                }
+                self.base = Some(snapshot.clone());
+                pending = false;
+            } else if !response.edits.is_empty() {
+                let old_objects = objects.clone();
+                let (patch, reset) = objects.decode(response.edits)?;
+                // No local edits: apply the received operation directly. A
+                // racing gesture falls through to the three-way merge below.
+                let direct = if !first
+                    && !pending
+                    && let Some(edit) = snapshot.prepare(patch.clone())?
+                {
+                    bridge.apply(edit, response.peers[0].name.clone())?
+                } else {
+                    None
+                };
+                if let Some(applied) = direct {
+                    snapshot = applied;
+                    if reset {
+                        objects.reset(&snapshot)
+                    }
+                    self.base = Some(snapshot.clone());
+                } else {
+                    let remote = self.base.as_ref().unwrap_or(&snapshot).updated(patch)?;
+                    if reset {
+                        objects.reset(&remote)
+                    }
+                    if self.base.is_none()
+                        && let Some(root) = root
+                    {
+                        ensure!(
+                            snapshot.revision() == starting_revision,
+                            "Chart changed while joining"
+                        );
+                        let download = Download::prepare(root, remote.document(), &manifest)?;
+                        let (reply, rx) = mpsc::channel();
+                        let _ = bridge.tx.send(Event::Install {
+                            download,
+                            doc: remote.document().clone(),
+                            expected: starting_revision,
+                            reply,
+                        });
+                        snapshot = rx
+                            .recv()
+                            .map_err(|_| anyhow!("Chart changed while joining"))?;
+                    } else {
+                        loop {
+                            let merged = if let Some(old) = &self.base {
+                                if !first
+                                    && !reset
+                                    && let Some(result) =
+                                        objects.retarget(&old_objects, old, &snapshot, &remote)
+                                {
+                                    result
+                                } else {
+                                    merge(old.root(), snapshot.root(), remote.root())?
+                                }
+                            } else {
+                                ensure!(
+                                    snapshot.revision() == starting_revision,
+                                    "Chart changed while joining"
+                                );
+                                remote.root().clone()
+                            };
+                            pending = merged != *remote.root();
+                            let Some(edit) = snapshot.prepare(changes(snapshot.root(), &merged))?
+                            else {
+                                break;
+                            };
+                            if let Some(applied) =
+                                bridge.apply(edit, response.peers[0].name.clone())?
+                            {
+                                snapshot = applied;
+                                break;
+                            }
+                            snapshot = bridge
+                                .poll(None)?
+                                .1
+                                .ok_or_else(|| anyhow!("Missing local chart"))?;
+                        }
+                    }
+                    self.base = Some(if pending { remote } else { snapshot.clone() });
+                }
+            }
+            ensure!(self.base.is_some(), "Missing initial chart");
+            self.retries = 0;
+            first = false;
+            let _ = bridge.tx.send(Event::Status {
+                checkpoint: Box::new(phistudio_core::collaboration::RoomCheckpoint {
+                    room: self.room,
+                    base: self
+                        .base
+                        .clone()
+                        .ok_or_else(|| anyhow!("Missing initial chart"))?,
+                }),
+                peers: response.peers,
+                revision: response.revision,
+                synced: (!pending).then_some(snapshot.revision()),
+            });
+            local = Some(snapshot);
+            thread::sleep(POLL);
         }
-        ensure!(base.is_some(), "Missing initial chart");
-        let _ = bridge.tx.send(Event::Status {
-            peers: response.peers,
-            revision: response.revision,
-            synced: (!pending).then_some(snapshot.revision()),
-        });
-        local = Some(snapshot);
-        thread::sleep(POLL);
+    }
+}
+
+#[cfg(test)]
+impl Session {
+    pub fn drop_next_ack(&self) {
+        self.connections.drop_ack.store(true, Ordering::Relaxed);
+    }
+    pub fn break_link(&self) {
+        let peers = self.connections.sockets.lock().unwrap();
+        peers.get(&0).unwrap().shutdown(Shutdown::Both).unwrap();
     }
 }

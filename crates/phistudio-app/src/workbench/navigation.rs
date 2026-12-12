@@ -127,6 +127,9 @@ impl Workbench {
 
     pub fn back(&mut self) {
         if self.multiplayer.open {
+            if self.show_projects {
+                self.multiplayer.stop();
+            }
             self.multiplayer.open = false;
             return;
         }

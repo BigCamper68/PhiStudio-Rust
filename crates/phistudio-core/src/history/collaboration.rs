@@ -1,12 +1,32 @@
 //! Revision-bound snapshots for peer editing. No session IDs enter the chart.
+mod operations;
 use super::{ChartDocument, ChartError, Delta, Editor};
 use crate::patch::{PatchDelta, prepare_edits};
+pub use operations::{Objects, Operation};
 use phistudio_sdk::{MAX_PATCH_OPERATIONS, PatchOperation as Op};
 use serde_json::Value;
 use std::sync::Arc;
 
 #[derive(Clone)]
+pub(crate) struct TrackChange {
+    pub path: String,
+    pub previous: Option<usize>,
+    pub index: usize,
+    pub value: Option<Value>,
+}
+
+#[derive(Clone)]
+struct NoteChange {
+    id: super::NoteId,
+    insert: bool,
+    value: Option<Value>,
+    count: Value,
+}
+
+#[derive(Clone)]
 pub struct Snapshot {
+    note: Option<NoteChange>,
+    track: Option<TrackChange>,
     identity: Arc<()>,
     revision: u64,
     document: Arc<ChartDocument>,
@@ -19,7 +39,35 @@ pub struct Prepared {
 
 impl Editor {
     pub fn collaboration_snapshot(&self) -> Snapshot {
+        let last = self.history[..self.cursor]
+            .last()
+            .filter(|_| self.last_record_revision == self.revision)
+            .map(|entry| &entry.delta);
+        let note = match last {
+            Some(Delta::Note {
+                id,
+                before,
+                after,
+                notes_shape: super::NotesShape::Array,
+                count_after,
+                ..
+            }) => Some(NoteChange {
+                id: *id,
+                insert: before.is_none(),
+                value: after.clone(),
+                count: count_after.clone(),
+            }),
+            _ => None,
+        };
+        let track = match last {
+            Some(Delta::Authoring(crate::authoring::AuthoringDelta::Array { edit, .. })) => {
+                edit.peer_change()
+            }
+            _ => None,
+        };
         Snapshot {
+            track,
+            note,
             identity: self.identity.clone(),
             revision: self.revision,
             document: Arc::new(self.document.clone()),
@@ -41,6 +89,9 @@ impl Editor {
 impl Snapshot {
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    pub fn document(&self) -> &ChartDocument {
+        &self.document
     }
     pub fn root(&self) -> &Value {
         self.document.as_json()
@@ -70,6 +121,8 @@ impl Prepared {
         let mut document = (*self.source.document).clone();
         self.delta.apply(&mut document, true);
         Snapshot {
+            note: None,
+            track: None,
             document: Arc::new(document),
             revision: self.source.revision + 1,
             identity: Arc::new(()),
@@ -302,5 +355,68 @@ mod tests {
         assert!(merge(&base, &note_edit, &reordered).is_err());
         theirs["judgeLineList"].as_array_mut().unwrap().remove(0);
         assert!(merge(&base, &ours, &theirs).is_err());
+    }
+}
+
+/// Guest recovery is useful only for the exact local copy saved alongside it.
+/// The invitation secret never enters the workspace.
+#[derive(Clone)]
+pub struct RoomCheckpoint {
+    pub room: [u8; 32],
+    pub base: Snapshot,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredCheckpoint {
+    room: [u8; 32],
+    chart: std::path::PathBuf,
+    local: [u8; 32],
+    base: Value,
+}
+
+fn fingerprint(document: &ChartDocument) -> Result<[u8; 32], ChartError> {
+    use sha2::Digest;
+    let mut hash = sha2::Sha256::new();
+    serde_json::to_writer(&mut hash, &document.serialization_value())?;
+    Ok(hash.finalize().into())
+}
+
+impl RoomCheckpoint {
+    pub fn save(
+        &self,
+        root: &std::path::Path,
+        chart: &std::path::Path,
+        doc: &ChartDocument,
+    ) -> Result<(), ChartError> {
+        crate::storage::write_json(
+            &root.join("room-checkpoint.json"),
+            &StoredCheckpoint {
+                room: self.room,
+                chart: chart.to_owned(),
+                local: fingerprint(doc)?,
+                base: self.base.root().clone(),
+            },
+        )
+    }
+
+    pub fn restore(
+        root: &std::path::Path,
+        chart: &std::path::Path,
+        doc: &ChartDocument,
+        room: [u8; 32],
+    ) -> Result<Snapshot, ChartError> {
+        use std::io::Read;
+        let path = root.join("room-checkpoint.json");
+        let invalid = || ChartError::Invalid("No matching room checkpoint".into());
+        if !path.is_file() || path.is_symlink() {
+            return Err(invalid());
+        }
+        let stored: StoredCheckpoint = crate::json_io::read(
+            std::fs::File::open(path)?.take(ChartDocument::MAX_JSON_BYTES as u64 + 65536),
+        )?;
+        if stored.room != room || stored.chart != chart || stored.local != fingerprint(doc)? {
+            return Err(invalid());
+        }
+        Ok(Editor::new(ChartDocument::from_edit_value(stored.base)?).collaboration_snapshot())
     }
 }
