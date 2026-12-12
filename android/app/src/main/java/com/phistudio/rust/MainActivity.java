@@ -253,6 +253,18 @@ public class MainActivity extends Activity {
     private static native void setStorageRoot(String path);
     private static native void setDisplayDensity(float density);
     private static native void notifySuspended();
+    private static native void setHardwareKeyboard(boolean available);
+
+    private static void updateHardwareKeyboard(android.content.res.Configuration config) {
+        setHardwareKeyboard(config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY
+                && config.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_YES);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        updateHardwareKeyboard(config);
+    }
     private static native void notifyBackRequested();
     static native void queueKeyboardEdit(String text, int before, int after);
     static native void queueKeyboardSubmit();
@@ -369,6 +381,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        updateHardwareKeyboard(getResources().getConfiguration());
         showKeyboard(false);
         QuadNative.activityOnResume();
 

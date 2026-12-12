@@ -132,17 +132,23 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
         )));
         let before = app.editor.document().as_json().clone();
         click(&mut app, &ctx, size, text_position(&out, "Edit"));
-        assert!(app.windows.edit);
+        assert_eq!(
+            app.windows.dock.current(),
+            Some(crate::workbench::Panel::Edit)
+        );
         for _ in 0..4 {
             frame(&mut app, &ctx, size, vec![]);
         }
         let out = frame(&mut app, &ctx, size, vec![]);
-        click(&mut app, &ctx, size, text_position(&out, "Delete · Del"));
+        click(&mut app, &ctx, size, text_position(&out, "Delete"));
         assert_ne!(app.editor.document().as_json(), &before);
         app.history_step(false);
         assert_eq!(app.editor.document().as_json(), &before);
         app.back();
-        assert!(!app.windows.edit);
+        assert_ne!(
+            app.windows.dock.current(),
+            Some(crate::workbench::Panel::Edit)
+        );
     }
 }
 

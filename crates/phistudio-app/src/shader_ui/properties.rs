@@ -9,7 +9,7 @@ impl Workbench {
         }
         self.shader_page_selector(ui);
         if self.shaders.page != ShaderPage::Effect
-            && ui.button(crate::i18n::tr("Back to effect")).clicked()
+            && crate::theme::rows::row(ui, "Back to effect").clicked()
         {
             self.shader_navigate(ShaderPage::Effect, None);
         }
@@ -43,7 +43,7 @@ impl Workbench {
             return;
         };
         let mut apply = false;
-        let mut paste = false;
+
         ui.label({
             let __i18n_arg_0 = &(d.index + 1);
             let __i18n_arg_1 = &(d.raw["shader"].as_str().unwrap_or(""));
@@ -52,76 +52,73 @@ impl Workbench {
                 &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
             )
         });
-        ui.horizontal_wrapped(|ui| {
-            for (label, target) in [
-                ("Earlier", d.index.checked_sub(1)),
-                (
-                    "Later",
-                    (d.index + 1 < self.shaders.effects.len()).then_some(d.index + 1),
-                ),
-            ] {
-                if ui
-                    .add_enabled(target.is_some(), egui::Button::new(crate::i18n::tr(label)))
-                    .clicked()
-                {
-                    // Staged values are applied before changing pass order.
-                    self.shaders.draft = Some(EffectDraft {
-                        index: d.index,
-                        raw: d.raw.clone(),
-                        start: d.start.clone(),
-                        end: d.end.clone(),
-                    });
-                    if self.flush_shader_draft()
-                        && self.shader_command(ShaderAction::Move {
-                            from: d.index,
-                            to: target.unwrap(),
-                        })
-                    {
-                        self.shaders.selected = target;
-                        self.refresh_shaders();
-                        if let Some(next) = self.shaders.draft.take() {
-                            d = next;
-                        }
-                    }
-                }
-            }
-            if ui.button(crate::i18n::tr("Copy")).clicked() {
-                match d
-                    .start
-                    .parse::<Beat>()
-                    .and_then(|start| d.end.parse::<Beat>().map(|end| (start, end)))
-                {
-                    Ok((start, end)) => {
-                        let mut copy = d.raw.clone();
-                        copy["start"] = json!(start);
-                        copy["end"] = json!(end);
-                        self.shaders.clipboard = Some(copy);
-                        self.shaders.selection_clipboard.clear();
-                    }
-                    Err(error) => self.error = Some(error.to_string()),
-                }
-            }
-            if ui
-                .add_enabled(
-                    self.shaders.clipboard.is_some(),
-                    egui::Button::new(crate::i18n::tr("Paste at cursor")),
-                )
-                .clicked()
+        let targets = [
+            d.index.checked_sub(1),
+            (d.index + 1 < self.shaders.effects.len()).then_some(d.index + 1),
+        ];
+        let order = crate::theme::rows::pair(
+            ui,
+            ("Earlier", targets[0].is_some()),
+            ("Later", targets[1].is_some()),
+        );
+        for (response, target) in order.into_iter().zip(targets) {
+            if response.clicked()
+                && let Some(target) = target
             {
-                paste = true;
+                // Staged values are applied before changing pass order.
+                self.shaders.draft = Some(EffectDraft {
+                    index: d.index,
+                    raw: d.raw.clone(),
+                    start: d.start.clone(),
+                    end: d.end.clone(),
+                });
+                if self.flush_shader_draft()
+                    && self.shader_command(ShaderAction::Move {
+                        from: d.index,
+                        to: target,
+                    })
+                {
+                    self.shaders.selected = Some(target);
+                    self.refresh_shaders();
+                    if let Some(next) = self.shaders.draft.take() {
+                        d = next;
+                    }
+                }
             }
-        });
+        }
+        if crate::theme::rows::row(ui, "Copy").clicked() {
+            match d
+                .start
+                .parse::<Beat>()
+                .and_then(|start| d.end.parse::<Beat>().map(|end| (start, end)))
+            {
+                Ok((start, end)) => {
+                    let mut copy = d.raw.clone();
+                    copy["start"] = json!(start);
+                    copy["end"] = json!(end);
+                    self.shaders.clipboard = Some(copy);
+                    self.shaders.selection_clipboard.clear();
+                }
+                Err(error) => self.error = Some(error.to_string()),
+            }
+        }
+        let paste = crate::theme::rows::enabled_row(
+            ui,
+            "Paste at cursor",
+            self.shaders.clipboard.is_some(),
+        )
+        .clicked();
         if paste {
             self.shaders.draft = Some(d);
             self.paste_shader_effect_at_cursor();
             return;
         }
         ui.push_id("shader-effect-fields", |ui| {
-            let form = crate::form::Form::new(ui, &["Start FX beat", "End FX beat", "Pass"]);
-            form.field(ui, "Start FX beat", |ui| {
+            let form = crate::form::Form::new(ui, &["Start", "End", "Pass"]);
+            form.field(ui, "Start", |ui| {
                 ui.text_edit_singleline(&mut d.start);
             });
-            form.field(ui, "End FX beat", |ui| {
+            form.field(ui, "End", |ui| {
                 ui.text_edit_singleline(&mut d.end);
             });
             form.field(ui, "Pass", |ui| {
@@ -137,7 +134,7 @@ impl Workbench {
         ui.small(crate::i18n::tr("Local effects run before the HUD; global effects include it. Order is significant within each pass."));
         let mut shader = d.raw["shader"].as_str().unwrap_or("grayscale").to_owned();
         egui::ComboBox::from_id_source("effect-shader")
-            .selected_text(&shader)
+            .selected_text(crate::theme::rows::combo(ui, &shader))
             .touch_show_ui(ui, |ui| {
                 for preset in PRESETS {
                     ui.selectable_value(&mut shader, preset.into(), preset);
@@ -159,25 +156,25 @@ impl Workbench {
         }
         ui.separator();
         let mut open_parameters = false;
-        if ui.button(crate::i18n::tr("Edit parameters")).clicked() {
+        if crate::theme::rows::row(ui, "Edit parameters").clicked() {
             open_parameters = true;
         }
-        if ui.button(crate::i18n::tr("Jump to start")).clicked()
+        if crate::theme::rows::row(ui, "Jump to start").clicked()
             && let Ok(start) = d.start.parse::<Beat>()
         {
             self.set_grid_beat(start.as_f64());
         }
         self.shaders.draft = Some(d);
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Apply effect")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Apply effect").clicked() {
                 apply = true;
             }
-            if ui.button(crate::i18n::tr("Reset edits")).clicked() {
+            if crate::theme::rows::row(ui, "Reset edits").clicked() {
                 self.shaders.key = None;
                 self.refresh_shaders();
             }
-            if ui.button(crate::i18n::tr("Source ↗")).clicked() {
+            if crate::theme::rows::row(ui, "Source ↗").clicked() {
                 self.shaders.code_view = true;
             }
         });

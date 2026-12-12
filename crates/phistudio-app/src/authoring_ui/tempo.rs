@@ -1,7 +1,7 @@
 use super::*;
 
 impl Workbench {
-    pub(super) fn bpm_ui(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn bpm_ui(&mut self, ui: &mut egui::Ui) {
         let mut rows = self.editor.document().bpm_changes();
         rows.sort_by_key(|(_, v)| v.start);
         let first = rows[0].0;
@@ -48,7 +48,7 @@ impl Workbench {
                     }
                 }
             });
-        if ui.button(crate::i18n::tr("+ BPM change")).clicked() {
+        if crate::theme::rows::row(ui, "+ BPM change").clicked() {
             let at = Beat::from_grid(self.transport.beat, self.timeline.division)
                 .unwrap_or(Beat::ZERO)
                 .max(
@@ -71,14 +71,14 @@ impl Workbench {
             return;
         };
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Beat"));
             ui.add_enabled(
                 draft.index != Some(first),
                 egui::TextEdit::singleline(&mut draft.start).desired_width(155.),
             );
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("BPM"));
             ui.add(
                 crate::numeric::Value::new(&mut draft.bpm)
@@ -86,13 +86,13 @@ impl Workbench {
                     .max_decimals(5),
             );
         });
-        let apply = ui.button(crate::i18n::tr("Apply BPM")).clicked();
-        let delete = ui
-            .add_enabled(
-                draft.index.is_some_and(|v| v != first),
-                egui::Button::new(RichText::new(crate::i18n::tr("Delete BPM")).color(flick())),
-            )
-            .clicked();
+        let apply = crate::theme::rows::row(ui, "Apply BPM").clicked();
+        let delete = crate::theme::rows::enabled_row(
+            ui,
+            "Delete BPM",
+            draft.index.is_some_and(|v| v != first),
+        )
+        .clicked();
         if apply {
             match draft.start.parse::<Beat>() {
                 Ok(start) => {

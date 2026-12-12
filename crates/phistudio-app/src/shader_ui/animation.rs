@@ -32,14 +32,14 @@ impl Workbench {
 
         let mut next = a.index;
         egui::ComboBox::from_id_source("shader-keyframe")
-            .selected_text({
+            .selected_text(crate::theme::rows::combo(ui, {
                 let __i18n_arg_0 = &(a.index + 1);
                 let __i18n_arg_1 = &(rows.len());
                 crate::i18n::format(
                     "Keyframe {0} of {1}",
                     &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
                 )
-            })
+            }))
             .touch_show_ui(ui, |ui| {
                 for i in 0..rows.len() {
                     ui.selectable_value(&mut next, i, {
@@ -88,7 +88,7 @@ impl Workbench {
             }
             crate::authoring_ui::key_easing_properties(ui, &mut a.raw, false);
         });
-        let curve = ui.button(crate::i18n::tr("Edit custom easing…"));
+        let curve = crate::theme::rows::row(ui, "Edit custom easing…");
         ui.ctx().data_mut(|data| {
             data.insert_temp(egui::Id::new("shader-custom-easing-open"), curve.rect)
         });
@@ -101,10 +101,10 @@ impl Workbench {
         let mut add = false;
         let mut remove = false;
         let mut apply = false;
-        ui.horizontal_wrapped(|ui| {
-            add = ui.button(crate::i18n::tr("Append keyframe")).clicked();
-            remove = ui.button(crate::i18n::tr("Delete keyframe")).clicked();
-            let button = ui.button(crate::i18n::tr("Apply keyframe"));
+        ui.vertical(|ui| {
+            add = crate::theme::rows::row(ui, "Append keyframe").clicked();
+            remove = crate::theme::rows::row(ui, "Delete keyframe").clicked();
+            let button = crate::theme::rows::row(ui, "Apply keyframe");
             ui.ctx().data_mut(|data| {
                 data.insert_temp(egui::Id::new("shader-custom-easing-apply"), button.rect)
             });

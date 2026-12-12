@@ -96,12 +96,7 @@ impl Workbench {
         let selected = self.selection().notes.len() == 1;
         let scope = self.note_default_scope();
         ui.small(tr("Newly placed notes use these properties. Time, position and note type come from the placement tool."));
-        if ui
-            .add_enabled(
-                selected,
-                egui::Button::new(tr("Use selected note as defaults")).wrap(true),
-            )
-            .clicked()
+        if crate::theme::rows::enabled_row(ui, "Use selected note as defaults", selected).clicked()
         {
             self.use_selected_note_defaults();
         }
@@ -154,7 +149,7 @@ fn note_defaults_controls(
     });
     let mut below = defaults.above != 1;
     let mut fake = defaults.is_fake != 0;
-    ui.horizontal_wrapped(|ui| {
+    ui.vertical(|ui| {
         if ui.checkbox(&mut below, tr("Below the line")).changed() {
             defaults.above = u8::from(!below);
         }
@@ -205,12 +200,13 @@ fn note_defaults_controls(
     egui::ComboBox::from_id_source("new-note-sound")
         .width(ui.available_width().min(320.))
         .wrap(true)
-        .selected_text(
+        .selected_text(crate::theme::rows::combo(
+            ui,
             defaults
                 .sound
                 .as_ref()
                 .map_or_else(|| tr("Use note type sound"), |s| s.reference.clone()),
-        )
+        ))
         .touch_show_ui(ui, |ui| {
             ui.selectable_value(&mut defaults.sound, None, tr("Use note type sound"));
             for (reference, label) in [
@@ -241,7 +237,7 @@ fn note_defaults_controls(
     ui.small(tr(
         "For a custom sound, set it on a note and use that note as defaults.",
     ));
-    let reset = ui.button(tr("Reset note defaults"));
+    let reset = crate::theme::rows::row(ui, "Reset note defaults");
     ui.ctx().data_mut(|data| {
         data.insert_temp(egui::Id::new("new-note-default-fields"), fields);
         data.insert_temp(egui::Id::new("reset-new-note-defaults"), reset.rect);

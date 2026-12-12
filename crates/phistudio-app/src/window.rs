@@ -20,6 +20,7 @@ pub(crate) struct Window<'a> {
     inner: egui::Window<'a>,
     id: Id,
     anchored: bool,
+    expandable: bool,
 }
 
 macro_rules! builder {
@@ -37,6 +38,7 @@ impl<'a> Window<'a> {
             inner: egui::Window::new(title).id(id),
             id,
             anchored: false,
+            expandable: false,
         }
     }
 
@@ -57,6 +59,14 @@ impl<'a> Window<'a> {
         collapsible(collapsible: bool);
     }
 
+    /// Reuse the left side of the title bar on large editors. The expanded
+    /// window has independent geometry so restoring never loses its old bounds.
+    pub(crate) fn expandable(mut self) -> Self {
+        self.expandable = true;
+        self.inner = self.inner.collapsible(false);
+        self
+    }
+
     pub(crate) fn resize(mut self, resize: impl Fn(Resize) -> Resize) -> Self {
         self.inner = self.inner.resize(resize);
         self
@@ -73,7 +83,19 @@ impl<'a> Window<'a> {
         ctx: &Context,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> Option<InnerResponse<Option<R>>> {
-        let key = self.id.with("phistudio-window-geometry");
+        let expand_id = self.id.with("expanded");
+        let expanded =
+            self.expandable && ctx.data_mut(|d| d.get_temp::<bool>(expand_id).unwrap_or_default());
+        if expanded {
+            let size = (ctx.screen_rect().size() - egui::vec2(18., 58.)).max(egui::vec2(120., 52.));
+            self.inner = self
+                .inner
+                .id(expand_id)
+                .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
+                .resize(|r| r.min_size(size).max_size(size).fixed_size(size));
+            self.anchored = true;
+        }
+        let key = if expanded { expand_id } else { self.id }.with("phistudio-window-geometry");
         let mut memory = ctx
             .data_mut(|data| data.get_temp::<GeometryMemory>(key))
             .unwrap_or_default();
@@ -109,6 +131,41 @@ impl<'a> Window<'a> {
         let response = self.inner.show(ctx, |ui| {
             // This is Resize's content rectangle, before any child scroll area.
             size = Some(ui.max_rect().size());
+            if self.expandable {
+                let side = ui.spacing().interact_size.y;
+                let top = ui.min_rect().top() - ui.spacing().item_spacing.y - side;
+                let rect =
+                    Rect::from_min_size(egui::pos2(ui.min_rect().left(), top), Vec2::splat(side));
+                let mut title = ui.child_ui(rect, egui::Layout::top_down(egui::Align::Center));
+                title.set_clip_rect(rect.intersect(ctx.screen_rect()));
+                let action = title
+                    .interact(rect, expand_id.with("button"), egui::Sense::click())
+                    .on_hover_text(crate::i18n::tr(if expanded {
+                        "Restore window"
+                    } else {
+                        "Expand window"
+                    }));
+                let stroke = egui::Stroke::new(
+                    1.6_f32,
+                    if action.hovered() {
+                        crate::theme::accent()
+                    } else {
+                        crate::theme::text()
+                    },
+                );
+                for sign in [-1., 1.] {
+                    let edge = if expanded { 2. } else { 7. };
+                    let inside = if expanded { 7. } else { 2. };
+                    let p = |x: f32, y: f32| rect.center() + egui::vec2(x * sign, -y * sign);
+                    title.painter().add(egui::Shape::line(
+                        vec![p(inside, edge), p(edge, edge), p(edge, inside)],
+                        stroke,
+                    ));
+                }
+                if action.clicked() {
+                    ctx.data_mut(|d| d.insert_temp(expand_id, !expanded));
+                }
+            }
             content(ui)
         });
         if let (Some(response), Some(content)) = (&response, size) {

@@ -1,0 +1,238 @@
+//! Width-bound actions for resizable inspectors and dialogs.
+use super::*;
+use crate::i18n::tr;
+use egui::{Align2, Response, Ui, pos2, vec2};
+
+pub(crate) fn single_line(
+    ui: &Ui,
+    value: &str,
+    width: f32,
+    font: FontId,
+    color: Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple(value.to_owned(), font, color, width.max(1.));
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    ui.fonts(|fonts| fonts.layout_job(job))
+}
+
+/// The arrow and the two button margins live outside the text galley.
+pub(crate) fn combo(ui: &Ui, value: impl AsRef<str>) -> egui::WidgetText {
+    let spacing = ui.spacing();
+    let width = ui.available_width()
+        - 2. * spacing.button_padding.x
+        - spacing.icon_spacing
+        - spacing.icon_width;
+    single_line(
+        ui,
+        value.as_ref(),
+        width,
+        TextStyle::Button.resolve(ui.style()),
+        ui.visuals().text_color(),
+    )
+    .into()
+}
+
+/// Horizontal swipe is reserved for tool strips where the canvas needs the
+/// remaining height. Register a gesture zone only when the strip overflows.
+pub(crate) fn strip<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
+    use crate::scroll::TouchScroll as _;
+    let id = ui.next_auto_id();
+    ui.scope(|ui| {
+        ui.style_mut().wrap = Some(false);
+        ui.spacing_mut().scroll_bar_width = 2.;
+        ui.spacing_mut().scroll_bar_inner_margin = 0.;
+        egui::ScrollArea::horizontal()
+            .max_height(ui.spacing().interact_size.y.max(36.))
+            .id_source(id)
+            .min_scrolled_width(0.)
+            .touch_show_x(ui, |ui| ui.horizontal(content).inner)
+            .inner
+    })
+    .inner
+}
+
+fn compact(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "Append keyframe" => "Add",
+        "Apply keyframe" | "Apply event" | "Apply effect" | "Apply field" | "Apply curve"
+        | "Apply line" | "Apply BPM" => "Apply",
+        "Delete keyframe" | "Delete event" | "Delete note" | "Delete group" => "Delete",
+        "Discard edits" | "Reset edits" => "Reset",
+        "Paste at cursor" => "Paste",
+        "Duplicate" => "Make copy",
+        "Use selected note as defaults" => "For new notes",
+        "Note speed curve…" => "Speed curve",
+        "Edit custom easing…" => "Custom easing",
+        "Transform and batch tools…" => "Transform / arrange",
+        "Move checked lines to selected group" => "Move selected",
+        "Split selected events at cursor" => "Split at cursor",
+        "Subdivide selected events" => "Subdivide",
+        "Join continuous linear events" => "Join linear events",
+        "Connect start values to previous ends" => "Connect values",
+        "Swap start / end values" => "Swap values",
+        "Reverse events in time" => "Reverse time",
+        "Synchronize X/Y timing in this layer" => "Synchronize X/Y",
+        "Select matching X/Y intervals" => "Select X/Y pairs",
+        "Apply easing to selection" => "Apply easing",
+        _ => return None,
+    })
+}
+
+pub(crate) fn row(ui: &mut Ui, key: &str) -> Response {
+    enabled_row(ui, key, true)
+}
+pub(crate) fn enabled_row(ui: &mut Ui, key: &str, enabled: bool) -> Response {
+    button(ui, key, enabled, false, ui.available_width())
+}
+pub(crate) fn link(ui: &mut Ui, key: &str) -> Response {
+    button(ui, key, true, true, ui.available_width())
+}
+
+pub(crate) fn pair(ui: &mut Ui, left: (&str, bool), right: (&str, bool)) -> [Response; 2] {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+        [
+            button(ui, left.0, left.1, false, width),
+            button(ui, right.0, right.1, false, width),
+        ]
+    })
+    .inner
+}
+
+fn button(ui: &mut Ui, key: &str, enabled: bool, link: bool, width: f32) -> Response {
+    let label = tr(key);
+    let response = ui.add_enabled(enabled, |ui: &mut Ui| {
+        let size = vec2(width.max(1.), ui.spacing().interact_size.y.max(36.));
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            let style = ui.style().interact(&response);
+            let painter = ui.painter_at(rect);
+            painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
+            let font = TextStyle::Button.resolve(ui.style());
+            let color = if key.starts_with("Delete")
+                || key == "Remove"
+                || key.starts_with("Discard and")
+                || key == "Discard recovery"
+            {
+                flick()
+            } else if key.starts_with("Apply") || key.starts_with("Paste at cursor") {
+                accent()
+            } else {
+                style.text_color()
+            };
+            let mut start = rect.left() + 8.;
+            let end = rect.right() - 8. - if link { 16. } else { 0. };
+            if link {
+                painter.text(
+                    pos2(rect.right() - 9., rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    "›",
+                    font.clone(),
+                    color,
+                );
+            }
+            let fits = |s: &str, space: f32| {
+                painter
+                    .layout_no_wrap(s.to_owned(), font.clone(), color)
+                    .size()
+                    .x
+                    <= space
+            };
+            let mut display = label.clone();
+            if !fits(&display, end - start)
+                && let Some(short) = compact(key)
+            {
+                display = tr(short);
+            }
+            if !link
+                && fits(&display, end - start - 23.)
+                && glyph(&painter, pos2(start + 7., rect.center().y), key, color)
+            {
+                start += 23.;
+            }
+            let galley = single_line(ui, &display, end - start, font, color);
+            painter.galley(pos2(start, rect.center().y - galley.size().y * 0.5), galley);
+        }
+        response
+    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &label));
+    response.on_hover_text(label)
+}
+
+/// Keep the same touch targets when toolbar captions have no room.
+pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Response {
+    let label = tr(key);
+    let response = ui.add_enabled(enabled, |ui: &mut Ui| {
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 36.), egui::Sense::click());
+        let style = ui.style().interact(&response);
+        let painter = ui.painter_at(rect);
+        painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
+        let color = match key {
+            "Delete" => flick(),
+            "Paste at cursor" => accent(),
+            _ => style.text_color(),
+        };
+        glyph(&painter, rect.center(), key, color);
+        response
+    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &label));
+    response.on_hover_text(label)
+}
+
+fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Color32) -> bool {
+    let p = |x, y| c + vec2(x, y);
+    let stroke = Stroke::new(1.35_f32, color);
+    let line = |a, b| {
+        painter.line_segment([a, b], stroke);
+    };
+    let frame = |a, b| {
+        painter.rect_stroke(egui::Rect::from_min_max(a, b), 1.5, stroke);
+    };
+    match key {
+        "Cut" => {
+            for sign in [-1., 1.] {
+                painter.circle_stroke(p(-4., sign * 4.), 2.3, stroke);
+                line(p(-2.5, sign * 2.5), p(6., -sign * 5.));
+            }
+        }
+        "Copy" | "Duplicate" => {
+            frame(p(-3., -3.), p(6., 6.));
+            painter.add(egui::Shape::line(
+                vec![p(-6., 3.), p(-6., -6.), p(3., -6.)],
+                stroke,
+            ));
+            if key == "Duplicate" {
+                line(p(1.5, -1.), p(1.5, 4.));
+                line(p(-1., 1.5), p(4., 1.5));
+            }
+        }
+        "Paste at cursor" => {
+            frame(p(-5., -5.), p(5., 7.));
+            frame(p(-2., -7.), p(2., -3.));
+            line(p(-2., 0.), p(2., 0.));
+            line(p(-2., 3.), p(2., 3.));
+        }
+        _ if key.starts_with("Delete")
+            || key == "Remove"
+            || key.starts_with("Discard and")
+            || key == "Discard recovery" =>
+        {
+            frame(p(-4., -2.), p(4., 6.));
+            line(p(-6., -4.), p(6., -4.));
+            line(p(-2., -6.), p(2., -6.));
+        }
+        _ if key.starts_with("Apply") => {
+            painter.add(egui::Shape::line(
+                vec![p(-6., 0.), p(-2., 4.), p(6., -5.)],
+                stroke,
+            ));
+        }
+        _ if key.starts_with("Add ") || key == "Append keyframe" => {
+            line(p(0., -6.), p(0., 6.));
+            line(p(-6., 0.), p(6., 0.));
+        }
+        _ => return false,
+    }
+    true
+}

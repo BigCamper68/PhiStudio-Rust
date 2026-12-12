@@ -38,10 +38,13 @@ impl Workbench {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
+            .expandable()
             .default_width(width)
             .default_height(content_height)
             .resize(|resize| resize.max_size(egui::vec2(width, content_height)))
             .show(ctx, |ui| {
+                let width = ui.available_width();
+                let compact_footer = width < 500.;
                 ui.set_width(width);
                 if let Some(job) = &self.video.job {
                     let phase = job.phase.load(Ordering::Acquire);

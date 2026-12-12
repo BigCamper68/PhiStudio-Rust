@@ -31,7 +31,7 @@ impl TextState {
     }
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
-    ui.horizontal_wrapped(|ui| {
+    ui.vertical(|ui| {
         ui.label(crate::i18n::tr(label));
         ui.add(crate::numeric::Value::new(value).speed(0.1).max_decimals(3));
     });
@@ -62,7 +62,7 @@ impl Workbench {
         ));
         ui.label(crate::i18n::tr("Text"));
         ui.add(egui::TextEdit::multiline(&mut state.spec.text).desired_rows(2));
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Name"));
             ui.text_edit_singleline(&mut state.spec.name);
         });
@@ -73,8 +73,9 @@ impl Workbench {
             (Mode::Flick, "Fake Flick"),
         ];
         egui::ComboBox::from_id_source("text-composition-mode")
-            .selected_text(crate::i18n::tr(
-                modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1,
+            .selected_text(crate::theme::rows::combo(
+                ui,
+                crate::i18n::tr(modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1),
             ))
             .touch_show_ui(ui, |ui| {
                 for (mode, label) in modes {
@@ -82,11 +83,14 @@ impl Workbench {
                 }
             });
         egui::ComboBox::from_id_source("text-composition-font")
-            .selected_text(crate::i18n::tr(if state.spec.font == Font::Phira {
-                "Phira font"
-            } else {
-                "Phigros font"
-            }))
+            .selected_text(crate::theme::rows::combo(
+                ui,
+                crate::i18n::tr(if state.spec.font == Font::Phira {
+                    "Phira font"
+                } else {
+                    "Phigros font"
+                }),
+            ))
             .touch_show_ui(ui, |ui| {
                 ui.selectable_value(
                     &mut state.spec.font,
@@ -103,7 +107,7 @@ impl Workbench {
             ("Start beat", &mut state.start),
             ("End beat", &mut state.end),
         ] {
-            ui.horizontal_wrapped(|ui| {
+            ui.vertical(|ui| {
                 ui.label(crate::i18n::tr(label));
                 ui.add(egui::TextEdit::singleline(value).desired_width(100.));
             });
@@ -132,12 +136,12 @@ impl Workbench {
                 .unwrap_or(16. / 9.),
         );
         let key = (self.editor.revision(), state.spec.clone());
-        if ui
-            .add_enabled(
-                state.worker.is_none() && parsed.is_ok(),
-                egui::Button::new(crate::i18n::tr("Preview text")),
-            )
-            .clicked()
+        if crate::theme::rows::enabled_row(
+            ui,
+            "Preview text",
+            state.worker.is_none() && parsed.is_ok(),
+        )
+        .clicked()
         {
             let (tx, rx) = mpsc::channel();
             let spec = state.spec.clone();
@@ -232,12 +236,7 @@ impl Workbench {
                 }
             }
         }
-        if ui
-            .add_enabled(
-                ready,
-                egui::Button::new(crate::i18n::tr("Insert text objects")),
-            )
-            .clicked()
+        if crate::theme::rows::enabled_row(ui, "Insert text objects", ready).clicked()
             && let Some((_, Ok(plan))) = state.preview.take()
             && self.create_notes(crate::note_creation::Action::Text(Box::new(plan)))
             && let Ok(mut v) = self.parameter_snapshot()

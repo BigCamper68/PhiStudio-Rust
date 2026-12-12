@@ -15,7 +15,7 @@ impl Workbench {
         field(ui, "Author", "vcs-author", &mut state.author);
         field(ui, "Email", "vcs-email", &mut state.email);
         ui.checkbox(&mut state.amend, crate::i18n::tr("Amend last commit"));
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(crate::i18n::tr("Stage all")).clicked() {
                 *action = Some(Action::Stage);
             }
@@ -70,7 +70,7 @@ impl Workbench {
             crate::i18n::tr("Create at selected commit"),
         );
         let at = state.at_selected.then(|| state.selected.clone()).flatten();
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(crate::i18n::tr("Create branch")).clicked() {
                 *action = Some(Action::CreateBranch(state.name.clone(), at.clone()));
             }
@@ -98,7 +98,7 @@ impl Workbench {
                         ""
                     }
                 ));
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(crate::i18n::tr("Switch branch")).clicked() {
                         *action = Some(Action::CheckoutBranch(name.clone()));
                     }
@@ -123,7 +123,7 @@ impl Workbench {
                 ui.separator();
                 ui.strong(format!("#{name}"));
                 ui.label(&tag.message);
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(crate::i18n::tr("Show commit")).clicked() {
                         state.selected = Some(tag.commit.clone());
                         state.tab = 0;
@@ -167,7 +167,7 @@ impl Workbench {
                 ui.separator();
                 ui.label(&stash.message);
                 ui.small(stash.branch.as_deref().unwrap_or("HEAD"));
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(crate::i18n::tr("Apply")).clicked() {
                         *action = Some(Action::StashApply(stash.id.clone(), false));
                     }
@@ -194,7 +194,7 @@ impl Workbench {
             "vcs-import-path",
             &mut state.import_path,
         );
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(crate::i18n::tr("Export history…")).clicked() {
                 *action = Some(Action::Export);
             }
@@ -212,7 +212,7 @@ impl Workbench {
                 ui.label(crate::i18n::tr(&entry.message));
                 ui.small(super::versions_panel::date(entry.created_ms));
                 if let Some(id) = &entry.to {
-                    ui.horizontal_wrapped(|ui| {
+                    crate::theme::rows::strip(ui, |ui| {
                         if ui.button(crate::i18n::tr("Show commit")).clicked() {
                             state.selected = Some(id.clone());
                             state.tab = 0;
@@ -238,7 +238,7 @@ impl Workbench {
     ) {
         ui.strong(crate::i18n::tr("Resolve merge conflicts"));
         ui.label(&merge.pending.message);
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             for (label, side) in [
                 ("Use current for all", Side::Current),
                 ("Use incoming for all", Side::Incoming),
@@ -275,7 +275,7 @@ impl Workbench {
                     ui.label(crate::i18n::tr("Incoming"));
                     ui.label(summary(&c.incoming));
                 });
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     for (label, side) in [("Current", Side::Current), ("Incoming", Side::Incoming)]
                     {
                         if ui

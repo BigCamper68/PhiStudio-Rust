@@ -192,7 +192,7 @@ impl Workbench {
                         self.windows.grid = !self.windows.grid;
                     }
                     if ui.button(crate::i18n::tr("Edit")).clicked() {
-                        self.windows.edit = !self.windows.edit;
+                        self.toggle_panel(Panel::Edit);
                     }
                     if noise {
                         self.noise_toolbar(ui);
@@ -203,7 +203,7 @@ impl Workbench {
                         return;
                     }
                     if ui.button(crate::i18n::tr("Tools")).clicked() {
-                        self.tools.show = !self.tools.show;
+                        self.toggle_panel(Panel::Tools);
                     }
                     if ui
                         .selectable_label(self.tools.additive, crate::i18n::tr("Add"))

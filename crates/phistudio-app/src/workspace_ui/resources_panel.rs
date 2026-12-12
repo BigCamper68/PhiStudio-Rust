@@ -2,7 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(super) fn resources_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(crate::i18n::tr("Import resource…")).clicked() {
                 self.workspace.resource_target = None;
                 self.open_media_picker(MediaKind::Resource);
@@ -67,7 +67,7 @@ impl Workbench {
         if let Some(inspection) = &self.workspace.inspection {
             ui.label(&inspection.details);
             if let Some(clip) = &inspection.audio {
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(crate::i18n::tr("Play sound")).clicked() {
                         self.workspace.audition = Some(Some(clip.clone()));
                     }
@@ -85,7 +85,7 @@ impl Workbench {
                 .find(|r| r.name == name)
                 .is_some_and(|r| r.references > 0);
             let mut action = None;
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 if ui.button(crate::i18n::tr("Replace from file…")).clicked() {
                     self.workspace.resource_target = Some(name.clone());
                     self.open_media_picker(MediaKind::Resource);

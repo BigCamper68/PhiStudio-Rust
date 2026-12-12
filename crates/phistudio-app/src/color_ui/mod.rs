@@ -159,7 +159,7 @@ impl Workbench {
         if swatch(ui, [c[0], c[1], c[2]], "Theme color…").clicked() {
             self.open_color(Target::Theme(None), c);
         }
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             egui::ComboBox::from_id_source("theme-role")
                 .width(130.)
                 .selected_text(crate::i18n::tr(ROLES[self.theme_role]))
@@ -173,7 +173,7 @@ impl Workbench {
                 self.open_color(Target::Theme(Some(self.theme_role)), c);
             }
         });
-        if ui.button(crate::i18n::tr("Reset theme")).clicked() {
+        if crate::theme::rows::row(ui, "Reset theme").clicked() {
             self.options.theme = Default::default();
             self.options.theme_gradient = Default::default();
         }
@@ -295,7 +295,7 @@ impl Workbench {
                             })
                             .unwrap_or_default();
                         if height > 200. {
-                            ui.horizontal_wrapped(|ui| {
+                            crate::theme::rows::strip(ui, |ui| {
                                 for rgba in recent {
                                     if color_tile(ui, rgba, vec2(20., 20.)).clicked() {
                                         p.color = Hsva::from_srgba_unmultiplied(rgba);
@@ -305,10 +305,10 @@ impl Workbench {
                         }
                     });
                 });
-                ui.horizontal_wrapped(|ui| {
-                    apply = ui.button(crate::i18n::tr("Apply color")).clicked();
-                    cancel = ui.button(crate::i18n::tr("Cancel")).clicked();
-                });
+                let [left, right] =
+                    crate::theme::rows::pair(ui, ("Apply color", true), ("Cancel", true));
+                apply = left.clicked();
+                cancel = right.clicked();
             });
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             cancel = true;

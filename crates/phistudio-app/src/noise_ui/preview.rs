@@ -269,9 +269,11 @@ impl Workbench {
                     .fill(panel())
                     .inner_margin(6.)
                     .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            done = ui.button(crate::i18n::tr(apply)).clicked();
-                            cancel = ui.button(crate::i18n::tr("Cancel")).clicked();
+                        let [confirm, discard] =
+                            crate::theme::rows::pair(ui, (apply, true), ("Cancel", true));
+                        done = confirm.clicked();
+                        cancel = discard.clicked();
+                        ui.horizontal(|ui| {
                             ui.checkbox(
                                 &mut self.options.noise_preview_grid,
                                 crate::i18n::tr("Field preview grid"),

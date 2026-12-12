@@ -480,31 +480,26 @@ impl Workbench {
                         "The preview is out of date. Build it again before inserting notes.",
                     ));
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if self.audio_notes.pending.is_some() {
-                        if ui.button(crate::i18n::tr("Cancel preview")).clicked()
-                            && let Some(p) = self.audio_notes.pending.take()
-                        {
-                            p.cancel.store(true, Ordering::Release);
-                        }
+                let pending = self.audio_notes.pending.is_some();
+                let action = if pending {
+                    "Cancel preview"
+                } else {
+                    "Build note preview"
+                };
+                let insert = crate::i18n::format("Insert {0} notes", &[count.to_string()]);
+                let [build, add] = crate::theme::rows::pair(
+                    ui,
+                    (action, pending || key.is_some()),
+                    (&insert, valid && count > 0),
+                );
+                if build.clicked() {
+                    if let Some(p) = self.audio_notes.pending.take() {
+                        p.cancel.store(true, Ordering::Release);
                     } else {
-                        preview = ui
-                            .add_enabled(
-                                key.is_some(),
-                                egui::Button::new(crate::i18n::tr("Build note preview")),
-                            )
-                            .clicked();
+                        preview = true;
                     }
-                    apply = ui
-                        .add_enabled(
-                            valid && count > 0,
-                            egui::Button::new(crate::i18n::format(
-                                "Insert {0} notes",
-                                &[count.to_string()],
-                            )),
-                        )
-                        .clicked();
-                });
+                }
+                apply = add.clicked();
             });
         if !open {
             self.audio_notes.close();

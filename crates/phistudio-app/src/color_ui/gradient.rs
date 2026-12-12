@@ -68,7 +68,7 @@ impl Workbench {
                 .unwrap_or(0)
                 .min(options.stops.len() - 1);
             ui.label(tr("Color stops"));
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 for (index, stop) in options.stops.iter().enumerate() {
                     let [r, g, b, _] = stop.color;
                     let label =
@@ -99,25 +99,21 @@ impl Workbench {
                 stop.color[3] = (opacity * 255.).round() as u8;
             }
             let color = stop.color;
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Edit stop color…")).clicked() {
+            ui.vertical(|ui| {
+                if crate::theme::rows::row(ui, "Edit stop color…").clicked() {
                     edit = Some((selected, color));
                 }
-                if ui
-                    .add_enabled(
-                        options.stops.len() < ThemeGradient::MAX_STOPS,
-                        egui::Button::new(tr("Add color stop")),
-                    )
-                    .clicked()
+                if crate::theme::rows::enabled_row(
+                    ui,
+                    "Add color stop",
+                    options.stops.len() < ThemeGradient::MAX_STOPS,
+                )
+                .clicked()
                 {
                     add_stop(&mut options.stops);
                     selected = options.stops.len() - 1;
                 }
-                if ui
-                    .add_enabled(
-                        options.stops.len() > 2,
-                        egui::Button::new(tr("Remove color stop")),
-                    )
+                if crate::theme::rows::enabled_row(ui, "Remove color stop", options.stops.len() > 2)
                     .clicked()
                 {
                     options.stops.remove(selected);

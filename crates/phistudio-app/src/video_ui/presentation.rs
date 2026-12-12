@@ -162,17 +162,12 @@ fn color_name(color: ChallengeColor) -> &'static str {
 fn avatar(ui: &mut egui::Ui, name: &mut Option<String>) -> bool {
     ui.label(tr(MediaKind::MovieAvatar.label()));
     ui.small(name.as_deref().map_or_else(|| tr("Default"), str::to_owned));
-    ui.horizontal_wrapped(|ui| {
-        let choose = ui.button(tr("Choose file…")).clicked();
-        if ui
-            .add_enabled(name.is_some(), egui::Button::new(tr("Reset")))
-            .clicked()
-        {
-            *name = None;
-        }
-        choose
-    })
-    .inner
+    let [choose, reset] =
+        crate::theme::rows::pair(ui, ("Choose file…", true), ("Reset", name.is_some()));
+    if reset.clicked() {
+        *name = None;
+    }
+    choose.clicked()
 }
 
 pub(crate) fn import_movie_avatar(

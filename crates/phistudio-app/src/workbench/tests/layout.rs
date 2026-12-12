@@ -342,16 +342,23 @@ fn phone_sidebar_shortcuts_preserve_selection_and_horizontal_navigation() {
     }
     let sidebar = crate::scroll::at(&ctx, egui::pos2(500., 150.)).unwrap();
     let properties = offset(sidebar.id).y;
-    assert!(properties > 300.);
+    assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
+    assert_eq!(properties, 0.);
     let width = app.timeline.area.width();
     tap(&mut app, 576.);
     assert!(!app.windows.sidebar && app.timeline.area.width() > width);
     tap(&mut app, 453.);
     assert!(app.windows.sidebar);
-    assert_eq!(offset(sidebar.id).y, 0.);
+    let home = crate::scroll::at(&ctx, egui::pos2(500., 150.)).unwrap();
+    assert_ne!(home.id, sidebar.id);
+    assert_eq!(offset(home.id).y, 0.);
     tap(&mut app, 494.);
-    assert!((90. ..properties).contains(&offset(sidebar.id).y));
+    assert!(offset(home.id).y > 90.);
     tap(&mut app, 535.);
+    assert_eq!(
+        crate::scroll::at(&ctx, egui::pos2(500., 150.)).unwrap().id,
+        sidebar.id
+    );
     assert_eq!(offset(sidebar.id).y, properties);
     assert_eq!(offset(nav.id).x, 0.);
     assert_eq!(app.selected, Some(id));
@@ -451,6 +458,10 @@ fn android_back_dismisses_dropdowns_and_header_menus_before_leaving_the_editor()
         assert!(app.transport.playing && !app.close_requested);
         assert_eq!(app.selected, selected);
     }
+    app.android_back(&ctx);
+    assert!(!app.close_requested);
+    assert_eq!(app.windows.dock.current(), None);
+    assert_eq!(app.selected, selected);
     app.android_back(&ctx);
     assert!(app.close_requested);
 }

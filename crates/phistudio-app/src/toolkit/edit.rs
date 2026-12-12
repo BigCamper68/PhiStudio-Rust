@@ -1,144 +1,153 @@
 use super::*;
+use crate::workbench::Panel;
 
 impl Workbench {
-    pub(crate) fn edit_window(&mut self, ctx: &egui::Context) {
-        if !self.windows.edit || self.show_projects {
-            return;
-        }
-        let mut open = true;
-        crate::i18n::window("Edit")
-            .id(egui::Id::new("edit-actions"))
-            .open(&mut open)
-            .default_width(290.)
-            .default_pos([48., 52.])
-            .default_height((ctx.screen_rect().height() - 150.).clamp(130., 430.))
-            .resize(|r| {
-                r.max_size([
-                    (ctx.screen_rect().width() - 32.).max(200.),
-                    (ctx.screen_rect().height() - 110.).max(140.),
-                ])
-            })
-            .show(ctx, |ui| {
-                use crate::scroll::TouchScroll as _;
-                ui.set_enabled(!self.modal_open());
-                egui::ScrollArea::vertical()
-                    .id_source("edit-actions-scroll")
-                    .max_height(
-                        ui.available_height()
-                            .min((ctx.screen_rect().height() - 160.).max(90.))
-                            .max(70.),
-                    )
-                    .touch_show(ui, |ui| self.edit_actions(ui));
-            });
-        self.windows.edit = open;
-    }
-
-    pub(super) fn edit_actions(&mut self, ui: &mut egui::Ui) {
-        if self.advanced.right_mode.dedicated() {
-            self.timeline_edit_actions(ui);
-            return;
-        }
-        let selected = !self.selection().is_empty() || !self.story_selection().is_empty();
-        let paste = self.tools.clipboard.is_some();
-        for (label, action, enabled) in [
-            ("Cut · Ctrl+X", 0, selected),
-            ("Copy · Ctrl+C", 1, selected),
-            ("Paste at cursor · Ctrl+V", 2, paste),
-            ("Paste mirrored · Ctrl+Shift+V", 3, paste),
-            ("Paste at original time", 4, paste),
-            ("Duplicate · Ctrl+D", 5, selected),
-            ("Delete · Del", 6, selected),
-        ] {
-            if ui
-                .add_enabled(enabled, egui::Button::new(crate::i18n::tr(label)))
-                .clicked()
-            {
-                match action {
-                    0 => self.copy_selection(true),
-                    1 => self.copy_selection(false),
-                    2 => self.paste_selection(false, false),
-                    3 => self.paste_selection(true, false),
-                    4 => self.paste_selection(false, true),
-                    5 => self.duplicate_selection(),
-                    _ => self.delete_selected(),
-                };
-            }
-        }
-        ui.separator();
-        for (label, scope) in [
-            ("Select all notes", Scope::Notes),
-            ("Select all events", Scope::Events),
-            ("Select notes and events", Scope::Both),
-        ] {
-            if ui.button(crate::i18n::tr(label)).clicked() {
-                self.select_scope(scope, false);
-            }
-        }
-        if ui
-            .button(crate::i18n::tr("Invert selection · Ctrl+I"))
-            .clicked()
-        {
-            self.select_scope(self.tools.scope, true);
-        }
-        if ui
-            .button(crate::i18n::tr("Clear selection · Esc"))
-            .clicked()
-        {
-            self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection);
-        }
-        ui.separator();
-        if ui.button(crate::i18n::tr("Tools…")).clicked() {
-            self.tools.show = true;
-        }
-    }
-
-    fn timeline_edit_actions(&mut self, ui: &mut egui::Ui) {
-        use egui::{Key, Modifiers};
-
+    fn edit_status(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
+        let dedicated = self.advanced.right_mode.dedicated();
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
-        let (selected, paste) = if noise {
+        if noise {
             self.noise_edit_availability()
-        } else {
+        } else if dedicated {
             self.shader_edit_availability()
-        };
-        for (label, key, enabled) in [
-            ("Cut · Ctrl+X", Key::X, selected),
-            ("Copy · Ctrl+C", Key::C, selected),
-            ("Paste at cursor · Ctrl+V", Key::V, paste),
-            ("Duplicate · Ctrl+D", Key::D, selected),
-            ("Delete · Del", Key::Delete, selected),
-        ] {
-            if ui
-                .add_enabled(enabled, egui::Button::new(crate::i18n::tr(label)))
-                .clicked()
-            {
-                let modifiers = if key == Key::Delete {
-                    Modifiers::NONE
-                } else {
-                    Modifiers::COMMAND
-                };
-                self.default_tool_key(key, modifiers);
-            }
+        } else {
+            let count = self.selection().len() + self.story_selection().len();
+            let copied = self.tools.clipboard.as_ref().map_or(0, |c| c.len());
+            ui.small(crate::i18n::format(
+                "Selected {0} · Clipboard {1}",
+                &[count.to_string(), copied.to_string()],
+            ));
+            (count > 0, copied > 0)
         }
-        ui.separator();
-        if ui
-            .add_enabled(
-                selected,
-                egui::Button::new(crate::i18n::tr("Clear selection")),
-            )
-            .clicked()
-        {
+    }
+
+    pub(super) fn quick_edits(&mut self, ui: &mut egui::Ui) {
+        use egui::{Key, Modifiers};
+        let (selected, paste) = self.edit_status(ui);
+        let width = ((ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.).max(32.);
+        rows::strip(ui, |ui| {
+            for (key, label) in [
+                (Key::C, "Copy"),
+                (Key::V, "Paste at cursor"),
+                (Key::X, "Cut"),
+                (Key::D, "Duplicate"),
+                (Key::Delete, "Delete"),
+            ] {
+                let enabled = if key == Key::V { paste } else { selected };
+                if rows::icon(ui, label, enabled, width).clicked() {
+                    self.default_tool_key(
+                        key,
+                        if key == Key::Delete {
+                            Modifiers::NONE
+                        } else {
+                            Modifiers::COMMAND
+                        },
+                    );
+                }
+            }
+        });
+    }
+
+    pub(crate) fn edit_actions(&mut self, ui: &mut egui::Ui) {
+        use egui::{Key, Modifiers};
+        let dedicated = self.advanced.right_mode.dedicated();
+        let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
+        let (selected, paste) = self.edit_status(ui);
+        let copy = rows::enabled_row(ui, "Copy", selected);
+        let insert = rows::enabled_row(ui, "Paste at cursor", paste);
+        let [cut, duplicate] = rows::pair(ui, ("Cut", selected), ("Duplicate", selected));
+        if !dedicated {
+            for (key, page) in [
+                ("Paste options", Panel::Paste),
+                ("Selection", Panel::Selection),
+                ("Clipboard history", Panel::Clipboard),
+                ("Tools", Panel::Tools),
+            ] {
+                if rows::link(ui, key).clicked() {
+                    self.open_panel(page);
+                }
+            }
+        } else if rows::enabled_row(ui, "Clear selection", selected).clicked() {
             if noise {
                 self.select_noise(None, false);
             } else {
                 crate::shader_ui::grid::select(self, None);
             }
         }
+        ui.separator();
+        let delete = rows::enabled_row(ui, "Delete", selected);
+        #[cfg(target_os = "android")]
+        let keyboard = crate::android::HARDWARE_KEYBOARD.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(target_os = "android"))]
+        let keyboard = !cfg!(target_os = "ios");
+        for (response, key, label) in [
+            (copy, Key::C, "Copy"),
+            (insert, Key::V, "Paste at cursor"),
+            (cut, Key::X, "Cut"),
+            (duplicate, Key::D, "Duplicate"),
+            (delete, Key::Delete, "Delete"),
+        ] {
+            let modifiers = if key == Key::Delete {
+                Modifiers::NONE
+            } else {
+                Modifiers::COMMAND
+            };
+            if keyboard {
+                let default = crate::shortcuts_ui::spelling(key, modifiers);
+                let shortcut = self.options.shortcuts.get(&default).unwrap_or(&default);
+                let font = egui::TextStyle::Small.resolve(ui.style());
+                let painter = ui.painter_at(response.rect);
+                let hint = painter.layout_no_wrap(shortcut.to_owned(), font, muted());
+                let title = painter.layout_no_wrap(
+                    crate::i18n::tr(label),
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    text(),
+                );
+                if title.size().x + hint.size().x + 54. <= response.rect.width() {
+                    painter.galley(
+                        response.rect.right_center()
+                            - egui::vec2(hint.size().x + 8., hint.size().y * 0.5),
+                        hint,
+                    );
+                }
+            }
+            if response.clicked() {
+                self.default_tool_key(key, modifiers);
+            }
+        }
     }
 
+    pub(crate) fn paste_actions(&mut self, ui: &mut egui::Ui) {
+        for (key, mirrored, original) in [
+            ("Paste at cursor", false, false),
+            ("Paste mirrored", true, false),
+            ("Paste at original time", false, true),
+        ] {
+            if rows::enabled_row(ui, key, self.tools.clipboard.is_some()).clicked() {
+                self.paste_selection(mirrored, original);
+            }
+        }
+    }
+
+    pub(crate) fn selection_actions(&mut self, ui: &mut egui::Ui) {
+        for (label, scope) in [
+            ("Select all notes", Scope::Notes),
+            ("Select all events", Scope::Events),
+            ("Select notes and events", Scope::Both),
+        ] {
+            if rows::row(ui, label).clicked() {
+                self.select_scope(scope, false);
+            }
+        }
+        if rows::row(ui, "Invert selection").clicked() {
+            self.select_scope(self.tools.scope, true);
+        }
+        if rows::row(ui, "Clear selection").clicked() {
+            self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection);
+        }
+    }
     pub(crate) fn selection_properties(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Selection);
-        if !self.selection().notes.is_empty() && ui.button(crate::i18n::tr("Hitsounds…")).clicked()
+        if !self.selection().notes.is_empty() && crate::theme::rows::row(ui, "Hitsounds…").clicked()
         {
             self.open_sounds();
         }
@@ -153,36 +162,33 @@ impl Workbench {
                 &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
             )
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Cut")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Cut").clicked() {
                 self.copy_selection(true);
             }
-            if ui.button(crate::i18n::tr("Copy")).clicked() {
+            if crate::theme::rows::row(ui, "Copy").clicked() {
                 self.copy_selection(false);
             }
-            if ui.button(crate::i18n::tr("Duplicate")).clicked() {
+            if crate::theme::rows::row(ui, "Duplicate").clicked() {
                 self.duplicate_selection();
             }
-            if ui.button(crate::i18n::tr("Delete")).clicked() {
+            if crate::theme::rows::row(ui, "Delete").clicked() {
                 self.delete_selected();
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Mirror X")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Mirror X").clicked() {
                 self.transform_selection(Transform::MirrorX(0.));
             }
-            if ui.button(crate::i18n::tr("Reverse time")).clicked() {
+            if crate::theme::rows::row(ui, "Reverse time").clicked() {
                 self.transform_selection(Transform::ReverseTime);
             }
-            if ui.button(crate::i18n::tr("Quantize")).clicked() {
+            if crate::theme::rows::row(ui, "Quantize").clicked() {
                 self.transform_selection(Transform::Quantize(self.timeline.division));
             }
         });
-        if ui
-            .button(crate::i18n::tr("Transform and batch tools…"))
-            .clicked()
-        {
-            self.tools.show = true;
+        if crate::theme::rows::row(ui, "Transform and batch tools…").clicked() {
+            self.open_panel(Panel::Tools);
             self.tools.page = Page::Transform;
         }
         if !selected.events.is_empty() {

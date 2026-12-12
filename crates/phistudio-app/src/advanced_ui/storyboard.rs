@@ -114,8 +114,8 @@ impl Workbench {
                 "{0} Storyboard events selected",
                 &[format!("{}", count)],
             ));
-            if ui.button(crate::i18n::tr("Storyboard tools…")).clicked() {
-                self.tools.show = true;
+            if crate::theme::rows::row(ui, "Storyboard tools…").clicked() {
+                self.open_panel(crate::workbench::Panel::Tools);
             }
         }
         let mut apply = false;
@@ -177,7 +177,7 @@ impl Workbench {
                 ui.add(crate::numeric::Value::new(&mut d.event.linkgroup).clamp_range(0..=i32::MAX))
             });
         });
-        let edit_curve = ui.button(crate::i18n::tr("Edit custom easing…"));
+        let edit_curve = crate::theme::rows::row(ui, "Edit custom easing…");
         ui.ctx().data_mut(|data| {
             data.insert_temp(egui::Id::new("story-custom-easing-open"), edit_curve.rect)
         });
@@ -185,18 +185,15 @@ impl Workbench {
             self.open_story_easing(curve_key(&d));
         }
         draw_story_curve(ui, &d.event);
-        ui.horizontal_wrapped(|ui| {
-            let button = ui.button(crate::i18n::tr("Apply storyboard event"));
+        ui.vertical(|ui| {
+            let button = crate::theme::rows::row(ui, "Apply storyboard event");
             ui.ctx().data_mut(|data| {
                 data.insert_temp(egui::Id::new("story-custom-easing-apply"), button.rect)
             });
             apply = button.clicked();
-            delete = ui
-                .add_enabled(
-                    d.index.is_some(),
-                    egui::Button::new(crate::i18n::tr("Delete storyboard event")),
-                )
-                .clicked();
+            delete =
+                crate::theme::rows::enabled_row(ui, "Delete storyboard event", d.index.is_some())
+                    .clicked();
         });
         if count > 1 {
             apply_selection = ui
@@ -208,9 +205,8 @@ impl Workbench {
                     )
                 })
                 .clicked();
-            apply_easing = ui
-                .button(crate::i18n::tr("Apply easing to all selected events"))
-                .clicked();
+            apply_easing =
+                crate::theme::rows::row(ui, "Apply easing to all selected events").clicked();
         }
 
         if apply_selection || apply_easing {
@@ -269,10 +265,7 @@ fn easing_properties(ui: &mut egui::Ui, event: &mut StoryEvent) {
         {
             ui.label(&binding.curve.name);
         }
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Use standard easing").clicked() {
             event.custom_easing = None;
             event.easing_type = 1;
             event.easing_left = 0.;

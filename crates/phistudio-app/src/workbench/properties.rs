@@ -68,21 +68,30 @@ impl Workbench {
             )
             .wrap(true),
         );
-        ui.horizontal_wrapped(|ui| {
-            for (kind, label) in [
-                (NoteKind::Tap, "Tap"),
-                (NoteKind::Hold, "Hold"),
-                (NoteKind::Flick, "Flick"),
-                (NoteKind::Drag, "Drag"),
-            ] {
-                if ui
-                    .selectable_value(&mut draft.note.kind, kind, crate::i18n::tr(label))
-                    .changed()
-                {
-                    commit = true;
+        for choices in [
+            [(NoteKind::Tap, "Tap"), (NoteKind::Hold, "Hold")],
+            [(NoteKind::Flick, "Flick"), (NoteKind::Drag, "Drag")],
+        ] {
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.;
+                for (kind, label) in choices {
+                    if ui
+                        .add_sized(
+                            [width, 32.],
+                            egui::SelectableLabel::new(
+                                draft.note.kind == kind,
+                                crate::i18n::tr(label),
+                            ),
+                        )
+                        .clicked()
+                        && draft.note.kind != kind
+                    {
+                        draft.note.kind = kind;
+                        commit = true;
+                    }
                 }
-            }
-        });
+            });
+        }
         ui.push_id("note-fields", |ui| {
             let form = crate::form::Form::new(
                 ui,
@@ -174,7 +183,7 @@ impl Workbench {
         if let Some(rgb) = draft.note.tint_hit_effects {
             choose_color = crate::color_ui::swatch(ui, rgb, "Hit effect color").clicked();
         }
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             let mut below = draft.note.above != 1;
             if ui
                 .checkbox(&mut below, crate::i18n::tr("Below the line"))
@@ -206,28 +215,17 @@ impl Workbench {
         if volume_commit {
             self.set_note_volume(id, volume);
         }
-        if ui
-            .add_enabled(
-                self.selection().notes.len() == 1,
-                egui::Button::new(crate::i18n::tr("Note speed curve…")).wrap(true),
-            )
-            .clicked()
+        if rows::enabled_row(ui, "Note speed curve…", self.selection().notes.len() == 1).clicked()
         {
             self.open_speed_curve();
         }
-        if ui.button(crate::i18n::tr("Hitsounds…")).clicked() {
+        if rows::link(ui, "Hitsounds").clicked() {
             self.open_sounds();
         }
-        if ui
-            .button(crate::i18n::tr("Use selected note as defaults"))
-            .clicked()
-        {
+        if rows::row(ui, "Use selected note as defaults").clicked() {
             self.use_selected_note_defaults();
         }
-        if ui
-            .button(RichText::new(crate::i18n::tr("Delete note")).color(flick()))
-            .clicked()
-        {
+        if rows::row(ui, "Delete note").clicked() {
             self.delete_selected();
         }
     }

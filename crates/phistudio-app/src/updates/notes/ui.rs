@@ -95,7 +95,7 @@ impl Workbench {
                     self.updates.notes.presented();
                 }
                 ui.separator();
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     close |= ui.button(tr("Close")).clicked();
                     if !matches!(self.updates.notes.content, Content::Loading) {
                         retry = ui.button(tr("Refresh release notes")).clicked();

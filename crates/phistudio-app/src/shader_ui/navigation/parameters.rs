@@ -30,11 +30,11 @@ impl Workbench {
                 let __i18n_arg_0 = &(value.as_array().unwrap().len());
                 crate::i18n::format("Animated · {0} keyframes", &[__i18n_arg_0.to_string()])
             });
-            if ui.button(crate::i18n::tr("Edit animation")).clicked() {
+            if crate::theme::rows::row(ui, "Edit animation").clicked() {
                 self.shader_navigate(ShaderPage::Animation, None);
                 return;
             }
-            if ui.button(crate::i18n::tr("Use constant")).clicked() {
+            if crate::theme::rows::row(ui, "Use constant").clicked() {
                 if let Some(d) = &mut self.shaders.draft {
                     d.raw["vars"][&name] = value[0]["start"].clone();
                 }
@@ -59,18 +59,18 @@ impl Workbench {
             {
                 self.open_shader_color(name.clone(), None, rgba);
             }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::i18n::tr("Apply value")).clicked() && self.flush_shader_draft()
+            ui.vertical(|ui| {
+                if crate::theme::rows::row(ui, "Apply value").clicked() && self.flush_shader_draft()
                 {
                     self.refresh_shaders();
                 }
-                if ui.button(crate::i18n::tr("Animate")).clicked() {
+                if crate::theme::rows::row(ui, "Animate").clicked() {
                     self.shader_create_animation();
                 }
             });
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Reset default")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Reset default").clicked() {
                 self.shaders.animation = None;
                 if let Some(d) = &mut self.shaders.draft
                     && let Some(vars) = d.raw["vars"].as_object_mut()
@@ -81,7 +81,7 @@ impl Workbench {
                     self.refresh_shaders();
                 }
             }
-            if ui.button(crate::i18n::tr("Discard edits")).clicked() {
+            if crate::theme::rows::row(ui, "Discard edits").clicked() {
                 self.shaders.key = None;
                 self.shaders.animation = None;
                 self.refresh_shaders();
@@ -134,10 +134,7 @@ impl Workbench {
                 .is_some_and(|d| is_animated(&d.raw["vars"][&parameter.name]));
             if animated {
                 ui.label(crate::i18n::tr("Select a keyframe on the timeline."));
-                if ui
-                    .button(crate::i18n::tr("Select first keyframe"))
-                    .clicked()
-                {
+                if crate::theme::rows::row(ui, "Select first keyframe").clicked() {
                     self.shaders.animation = self
                         .shaders
                         .draft
@@ -146,14 +143,14 @@ impl Workbench {
                 }
             } else {
                 ui.label(crate::i18n::tr("No animation yet. Draw with + Keyframe, or create an interval for the whole effect."));
-                if ui.button(crate::i18n::tr("Create animation")).clicked() {
+                if crate::theme::rows::row(ui, "Create animation").clicked() {
                     self.shader_create_animation();
                 }
             }
         } else {
             self.shader_animation_ui(ui);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::i18n::tr("Use constant")).clicked() {
+            ui.vertical(|ui| {
+                if crate::theme::rows::row(ui, "Use constant").clicked() {
                     if let Some(a) = self.shaders.animation.take()
                         && let Some(d) = &mut self.shaders.draft
                     {
@@ -161,7 +158,7 @@ impl Workbench {
                     }
                     self.shader_navigate(ShaderPage::Parameters, None);
                 }
-                if ui.button(crate::i18n::tr("Discard edits")).clicked() {
+                if crate::theme::rows::row(ui, "Discard edits").clicked() {
                     self.shaders.key = None;
                     self.shaders.animation = None;
                     self.refresh_shaders();
@@ -175,8 +172,9 @@ impl Workbench {
         ui.collapsing(crate::i18n::tr("Add uniform"), |ui| {
             ui.text_edit_singleline(&mut self.shaders.new_uniform);
             egui::ComboBox::from_id_source("uniform-kind")
-                .selected_text(crate::i18n::tr(
-                    ["Float", "Vec2", "RGBA"][self.shaders.uniform_kind],
+                .selected_text(crate::theme::rows::combo(
+                    ui,
+                    crate::i18n::tr(["Float", "Vec2", "RGBA"][self.shaders.uniform_kind]),
                 ))
                 .touch_show_ui(ui, |ui| {
                     for (i, label) in ["Float", "Vec2", "RGBA"].iter().enumerate() {
@@ -187,7 +185,7 @@ impl Workbench {
                         );
                     }
                 });
-            if ui.button(crate::i18n::tr("Add parameter")).clicked() {
+            if crate::theme::rows::row(ui, "Add parameter").clicked() {
                 let name = self.shaders.new_uniform.trim().to_owned();
                 let value = match self.shaders.uniform_kind {
                     0 => json!(0.),

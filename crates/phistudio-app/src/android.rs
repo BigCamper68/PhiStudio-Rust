@@ -12,6 +12,17 @@ use std::{
 
 pub static WAS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 pub static BACK_REQUESTED: AtomicBool = AtomicBool::new(false);
+pub(crate) static HARDWARE_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_rust_MainActivity_setHardwareKeyboard(
+    _: JNIEnv,
+    _: JClass,
+    available: jni::sys::jboolean,
+) {
+    HARDWARE_KEYBOARD.store(available != 0, Ordering::Relaxed);
+}
+
 pub static DENSITY: AtomicU32 = AtomicU32::new(1_f32.to_bits());
 struct Bridge {
     vm: JavaVM,

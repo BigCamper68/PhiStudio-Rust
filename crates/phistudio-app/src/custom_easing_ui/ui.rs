@@ -83,6 +83,7 @@ impl Workbench {
         let max_height = (screen.height() - 52.).max(1.);
         let window = crate::window::Window::new(tr(title), egui::Id::new("Custom easing editor"))
             .open(&mut open)
+            .expandable()
             .default_pos(screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }))
             .default_width((screen.width() - 32.).clamp(1., 840.))
             .default_height((screen.height() - 64.).clamp(1., 680.))
@@ -117,7 +118,7 @@ impl Workbench {
                     }
                     toolbar(ui, &mut state, compact);
                     if compact {
-                        ui.horizontal_wrapped(|ui| {
+                        crate::theme::rows::strip(ui,|ui| {
                             ui.selectable_value(&mut state.details, false, tr("Curve"));
                             ui.selectable_value(&mut state.details, true, tr("Point details"));
                         });
@@ -138,7 +139,7 @@ impl Workbench {
                         let height = (ui.available_height() - reserve).clamp(110., 510.);
                         plot = graph::canvas(ui, &mut state, height);
                         details(ui, &mut state, details_height);
-                        ui.horizontal_wrapped(|ui| {
+                        crate::theme::rows::strip(ui,|ui| {
                             ui.toggle_value(&mut state.animate, tr("Preview"));
                             ui.add(egui::Slider::new(&mut state.preview, 0. ..=1.).show_value(false));
                         });
@@ -152,7 +153,7 @@ impl Workbench {
                     ui.colored_label(theme::flick(), tr(error));
                 }
                 let footer_width = ui.available_width();
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui,|ui| {
                     let templates = state.library_view;
                     let usable = !templates || self.curve_templates.can_use();
                     let label = if templates { "Use template" } else if batch { "Apply to selection" } else { "Use curve" };
@@ -213,7 +214,7 @@ impl Workbench {
     }
 }
 fn toolbar(ui: &mut egui::Ui, state: &mut State, compact: bool) {
-    ui.horizontal_wrapped(|ui| {
+    crate::theme::rows::strip(ui, |ui| {
         for (tool, label) in [
             (Tool::Edit, "Select"),
             (Tool::Add, "Add point"),
@@ -239,7 +240,7 @@ fn toolbar(ui: &mut egui::Ui, state: &mut State, compact: bool) {
     });
 }
 fn point_actions(ui: &mut egui::Ui, state: &mut State) {
-    ui.horizontal_wrapped(|ui| point_controls(ui, state));
+    ui.vertical(|ui| point_controls(ui, state));
 }
 fn point_controls(ui: &mut egui::Ui, state: &mut State) {
     let removable = state
@@ -289,7 +290,7 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
                     }
                 });
             ui.add_space(ui.spacing().item_spacing.y);
-            ui.horizontal_wrapped(|ui| changed |= coordinates(ui, &mut point, !fixed));
+            crate::theme::rows::strip(ui, |ui| changed |= coordinates(ui, &mut point, !fixed));
             if changed {
                 match next.move_nodes(&state.indices(), point[0] - node.x, point[1] - node.y) {
                     Ok(curve) => next = curve,
@@ -306,7 +307,7 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
                     let Some(mut handle) = handle else { continue };
                     let mut edited = false;
                     ui.push_id(label, |ui| {
-                        ui.horizontal_wrapped(|ui| {
+                        crate::theme::rows::strip(ui, |ui| {
                             ui.label(tr(label));
                             edited |= coordinates(ui, &mut handle, true);
                         });

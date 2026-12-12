@@ -159,6 +159,9 @@ impl Workbench {
             return;
         }
         if self.preview.expanded() {
+            if self.preview.in_workspace && self.panel_escape() {
+                return;
+            }
             if self.preview.placement.enabled {
                 self.close_direct_placement();
             } else {
@@ -170,6 +173,7 @@ impl Workbench {
             return;
         }
         self.timeline.cancel_gesture();
+        let was_playing = self.transport.playing;
         self.transport.playing = false;
         if self.files.busy {
             return;
@@ -211,7 +215,7 @@ impl Workbench {
             self.windows.edit = false;
             return;
         }
-        if self.inspector.close_top_window() {
+        if self.close_detached_panel() {
             return;
         }
         if self.audio_notes.show {
@@ -235,6 +239,10 @@ impl Workbench {
             return;
         }
         if self.plugins.close_top(true) {
+            return;
+        }
+        if self.panel_back() {
+            self.transport.playing = was_playing;
             return;
         }
         if self.preview.floating {

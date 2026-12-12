@@ -1,4 +1,4 @@
-use crate::{i18n::tr, scroll::TouchScroll as _, workbench::Workbench};
+use crate::{i18n::tr, workbench::Workbench};
 mod notes;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,12 +18,12 @@ impl Defaults {
 
 impl Workbench {
     pub(crate) fn creation_defaults_buttons(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             for (kind, target) in [
                 (Defaults::Notes, "new-note-defaults-header"),
                 (Defaults::Lines, "new-line-defaults-header"),
             ] {
-                let button = ui.add(egui::Button::new(tr(kind.label())).wrap(true));
+                let button = crate::theme::rows::link(ui, kind.label());
                 if ui.layer_id() != egui::LayerId::background() {
                     ui.ctx().data_mut(|data| {
                         data.insert_temp(egui::Id::new(target), button.rect);
@@ -35,40 +35,12 @@ impl Workbench {
             }
         });
     }
-
-    pub(crate) fn creation_defaults_window(&mut self, ctx: &egui::Context) {
-        let Some(kind) = self.windows.creation_defaults else {
-            return;
-        };
-        let mut open = true;
-        let screen = ctx.screen_rect();
-        let width = (screen.width() - 34.).clamp(170., 420.);
-        let height = (screen.height() - 62.).clamp(75., 480.);
-        crate::i18n::window(kind.label())
-            .open(&mut open)
-            .default_width(width)
-            .default_pos([screen.center().x - width / 2., screen.top() + 16.])
-            .min_width(170.)
-            .collapsible(false)
-            .resize(|resize| resize.max_size(egui::vec2(width, height)))
-            .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                egui::ScrollArea::vertical()
-                    .max_height(height)
-                    .touch_show(ui, |ui| match kind {
-                        Defaults::Notes => self.new_note_defaults_ui(ui),
-                        Defaults::Lines => {
-                            line_defaults_controls(ui, &mut self.options.new_line_defaults);
-                        }
-                    });
-            });
-        if !open {
-            self.windows.creation_defaults = None;
-        }
-    }
 }
 
-fn line_defaults_controls(ui: &mut egui::Ui, defaults: &mut phistudio_core::LineCreationDefaults) {
+pub(crate) fn line_defaults_controls(
+    ui: &mut egui::Ui,
+    defaults: &mut phistudio_core::LineCreationDefaults,
+) {
     ui.small(tr(
         "Initial events for new lines only. Existing lines and copies keep their values.",
     ));
@@ -95,7 +67,7 @@ fn line_defaults_controls(ui: &mut egui::Ui, defaults: &mut phistudio_core::Line
         });
         fields.push(response.rect);
     }
-    let reset = ui.button(tr("Reset defaults"));
+    let reset = crate::theme::rows::row(ui, "Reset defaults");
     ui.ctx().data_mut(|data| {
         data.insert_temp(egui::Id::new("new-line-default-fields"), fields);
         data.insert_temp(egui::Id::new("reset-new-line-defaults"), reset.rect);

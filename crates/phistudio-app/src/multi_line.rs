@@ -452,7 +452,7 @@ impl Workbench {
     fn multi_line_controls(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
         ui.checkbox(&mut self.multi_line.enabled, tr("Edit multiple lines"));
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.selectable_value(&mut self.multi_line.events, false, tr("Notes"));
             ui.selectable_value(&mut self.multi_line.events, true, tr("Events / Storyboard"));
             ui.add_enabled_ui(!self.multi_line.events, |ui| {
@@ -499,7 +499,7 @@ impl Workbench {
             egui::TextEdit::singleline(&mut self.multi_line.expression)
                 .desired_width(ui.available_width()),
         );
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(tr("Apply")).clicked() {
                 match parse_lines(&self.multi_line.expression, self.editor.document()) {
                     Ok(lines) => {
@@ -532,7 +532,7 @@ impl Workbench {
         use crate::i18n::tr;
         let summaries = self.line_summaries();
         for summary in summaries.iter() {
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 let mut checked = self.multi_line.lines.contains(&summary.index);
                 if ui
                     .allocate_ui_with_layout(

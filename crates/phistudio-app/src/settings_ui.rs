@@ -263,6 +263,7 @@ impl Workbench {
         let height = (screen.height() - 65.).clamp(90., 570.);
         crate::i18n::window("Settings")
             .open(&mut open)
+            .expandable()
             .default_size([width, height])
             .default_pos([screen.center().x - width / 2., screen.top() + 16.])
             .min_width(170.)
@@ -866,6 +867,9 @@ mod tests {
         let output = draw(&mut app, &ctx, size, vec![]);
         let button = label(&output, &tr("New line defaults")).unwrap();
         click(&mut app, &ctx, size, button);
-        assert!(app.windows.creation_defaults == Some(Defaults::Lines));
+        assert_eq!(
+            app.windows.dock.current(),
+            Some(crate::workbench::Panel::Lines)
+        );
     }
 }

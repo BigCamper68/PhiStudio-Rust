@@ -106,9 +106,7 @@ impl Workbench {
                                     &[__i18n_arg_0.to_string(), format!("{:.3}", __i18n_arg_1)],
                                 )
                             });
-                            apply = ui
-                                .button(crate::i18n::tr("Apply chart properties"))
-                                .clicked();
+                            apply = crate::theme::rows::row(ui, "Apply chart properties").clicked();
                         });
                 });
             if apply {
@@ -123,47 +121,21 @@ impl Workbench {
                 self.advanced.metadata = Some((revision, meta));
             }
         }
-        if self.advanced.monitor {
-            let mut open = true;
-            window("Line monitor", ctx).open(&mut open).show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                egui::ScrollArea::vertical().id_source("line-monitor")
-                    .max_height(ui.available_height().max(90.)).touch_show(ui, |ui| {
-                        for (i, line) in self.line_summaries().iter().enumerate() {
-                            if let Some(state) = self.advanced.line_states.get(i)
-                                && ui.selectable_label(i == self.line, { let __i18n_arg_0 = &(i); let __i18n_arg_1 = &(line.name); let __i18n_arg_2 = &(state.x); let __i18n_arg_3 = &(state.y); let __i18n_arg_4 = &(state.rotation); let __i18n_arg_5 = &(state.alpha); let __i18n_arg_6 = &(state.remaining); crate::i18n::format("L{0} · {1} · X {2} Y {3} · {4}° · Alpha {5} · {6} remaining", &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string(), format!("{:.1}", __i18n_arg_2), format!("{:.1}", __i18n_arg_3), format!("{:.1}", __i18n_arg_4), format!("{:.1}", __i18n_arg_5), __i18n_arg_6.to_string()]) }).clicked() {
-                                self.line = i;
-                                self.select(None);
-                            }
-                        }
-                    });
-            });
-            self.advanced.monitor = open;
-        }
         if self.advanced.history {
             let mut open = true;
             window("History", ctx).open(&mut open).show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(
-                            self.editor.can_undo(),
-                            egui::Button::new(crate::i18n::tr("Undo")),
-                        )
-                        .clicked()
-                    {
-                        self.history_step(false);
-                    }
-                    if ui
-                        .add_enabled(
-                            self.editor.can_redo(),
-                            egui::Button::new(crate::i18n::tr("Redo")),
-                        )
-                        .clicked()
-                    {
-                        self.history_step(true);
-                    }
-                });
+                let [undo, redo] = crate::theme::rows::pair(
+                    ui,
+                    ("Undo", self.editor.can_undo()),
+                    ("Redo", self.editor.can_redo()),
+                );
+                if undo.clicked() {
+                    self.history_step(false);
+                }
+                if redo.clicked() {
+                    self.history_step(true);
+                }
                 ui.checkbox(
                     &mut self.options.history_jump,
                     crate::i18n::tr("Jump to changed objects on Undo / Redo"),
@@ -183,6 +155,39 @@ impl Workbench {
                     });
             });
             self.advanced.history = open;
+        }
+    }
+
+    pub(crate) fn monitor_ui(&mut self, ui: &mut egui::Ui) {
+        for (i, line) in self.line_summaries().iter().enumerate() {
+            if let Some(state) = self.advanced.line_states.get(i)
+                && ui
+                    .selectable_label(i == self.line, {
+                        let __i18n_arg_0 = &(i);
+                        let __i18n_arg_1 = &(line.name);
+                        let __i18n_arg_2 = &(state.x);
+                        let __i18n_arg_3 = &(state.y);
+                        let __i18n_arg_4 = &(state.rotation);
+                        let __i18n_arg_5 = &(state.alpha);
+                        let __i18n_arg_6 = &(state.remaining);
+                        crate::i18n::format(
+                            "L{0} · {1} · X {2} Y {3} · {4}° · Alpha {5} · {6} remaining",
+                            &[
+                                __i18n_arg_0.to_string(),
+                                __i18n_arg_1.to_string(),
+                                format!("{:.1}", __i18n_arg_2),
+                                format!("{:.1}", __i18n_arg_3),
+                                format!("{:.1}", __i18n_arg_4),
+                                format!("{:.1}", __i18n_arg_5),
+                                __i18n_arg_6.to_string(),
+                            ],
+                        )
+                    })
+                    .clicked()
+            {
+                self.line = i;
+                self.select(None);
+            }
         }
     }
 }

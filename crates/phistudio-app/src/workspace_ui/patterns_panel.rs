@@ -2,7 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(super) fn patterns_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.label(crate::i18n::tr("Name"));
             ui.add(egui::TextEdit::singleline(&mut self.workspace.name).desired_width(170.));
             if ui
@@ -28,7 +28,7 @@ impl Workbench {
         ui.separator();
         let mut action = None;
         for p in &self.workspace.patterns {
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 if ui
                     .selectable_label(self.workspace.selected_pattern.as_ref() == Some(&p.id), {
                         let __i18n_arg_0 = &(p.name);
@@ -65,7 +65,7 @@ impl Workbench {
         }
         if let Some(id) = self.workspace.selected_pattern.clone() {
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 ui.label(crate::i18n::tr("Target line ID"));
                 ui.add(crate::numeric::Value::new(&mut self.workspace.line).clamp_range(0..=4095));
                 ui.label(crate::i18n::tr("Layer"));
@@ -77,7 +77,7 @@ impl Workbench {
                         .clamp_range(0.01..=100.),
                 );
             });
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 ui.label(crate::i18n::tr("X offset"));
                 ui.add(crate::numeric::Value::new(&mut self.workspace.offset[0]).speed(1.));
                 ui.label(crate::i18n::tr("Y offset"));
@@ -85,7 +85,7 @@ impl Workbench {
                 ui.checkbox(&mut self.workspace.mirrored, crate::i18n::tr("Mirror X"));
             });
             ui.label({ let __i18n_arg_0 = &(self.transport.beat); crate::i18n::format("Insert at beat {0}. Missing target lines are created. Events use the destination line's textures and controls.", &[format!("{:.3}", __i18n_arg_0)]) });
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 if ui.button(crate::i18n::tr("Insert pattern")).clicked() {
                     match (
                         Beat::from_grid(self.transport.beat, self.timeline.division),

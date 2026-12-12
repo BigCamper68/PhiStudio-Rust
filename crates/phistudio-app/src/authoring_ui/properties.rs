@@ -127,10 +127,7 @@ impl Workbench {
         if id.kind == EventType::Speed && !speed_mode {
             ui.small(crate::i18n::tr("Enable RPE 1.7 speed playback for standard Speed curves. This setting applies to the whole chart."));
         }
-        let curve_editor = ui.add_enabled(
-            editable,
-            egui::Button::new(crate::i18n::tr("Edit custom easing…")),
-        );
+        let curve_editor = crate::theme::rows::enabled_row(ui, "Edit custom easing…", editable);
         ui.ctx().data_mut(|d| {
             d.insert_temp(egui::Id::new("event-custom-easing-open"), curve_editor.rect)
         });
@@ -144,17 +141,11 @@ impl Workbench {
                 times: [draft.start.clone(), draft.end.clone()],
             });
         draw_curve(ui, id.kind, &draft.event);
-        let apply_button =
-            ui.add_enabled(editable, egui::Button::new(crate::i18n::tr("Apply event")));
+        let apply_button = crate::theme::rows::enabled_row(ui, "Apply event", editable);
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::new("event-apply"), apply_button.rect));
         let apply = apply_button.clicked();
-        let delete = ui
-            .add_enabled(
-                editable,
-                egui::Button::new(RichText::new(crate::i18n::tr("Delete event")).color(flick())),
-            )
-            .clicked();
+        let delete = crate::theme::rows::enabled_row(ui, "Delete event", editable).clicked();
         if apply {
             match draft
                 .start

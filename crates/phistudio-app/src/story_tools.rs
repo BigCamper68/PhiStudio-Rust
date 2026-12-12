@@ -196,11 +196,11 @@ impl Workbench {
                 &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
             )
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Select all")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Select all").clicked() {
                 self.select_all_stories(false);
             }
-            if ui.button(crate::i18n::tr("Invert")).clicked() {
+            if crate::theme::rows::row(ui, "Invert").clicked() {
                 self.select_all_stories(true);
             }
             ui.checkbox(
@@ -208,13 +208,10 @@ impl Workbench {
                 crate::i18n::tr("Add to selection"),
             );
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             let selected = !self.story_selection().is_empty();
             for (label, action) in [("Cut", 0), ("Copy", 1), ("Duplicate", 2), ("Delete", 3)] {
-                if ui
-                    .add_enabled(selected, egui::Button::new(crate::i18n::tr(label)))
-                    .clicked()
-                {
+                if crate::theme::rows::enabled_row(ui, label, selected).clicked() {
                     match action {
                         0 => self.copy_selection(true),
                         1 => self.copy_selection(false),
@@ -223,12 +220,12 @@ impl Workbench {
                     }
                 }
             }
-            if ui
-                .add_enabled(
-                    self.tools.clipboard.is_some(),
-                    egui::Button::new(crate::i18n::tr("Paste at cursor")),
-                )
-                .clicked()
+            if crate::theme::rows::enabled_row(
+                ui,
+                "Paste at cursor",
+                self.tools.clipboard.is_some(),
+            )
+            .clicked()
             {
                 self.paste_story_selection(false);
             }
@@ -239,7 +236,7 @@ impl Workbench {
             .max_height(ui.available_height().max(70.))
             .touch_show(ui, |ui| {
                 ui.label(crate::i18n::tr("Select time range (beats)"));
-                ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.story_tools.range[0])
                             .desired_width(90.),
@@ -250,7 +247,7 @@ impl Workbench {
                             .desired_width(90.),
                     );
                 });
-                if ui.button(crate::i18n::tr("Select range")).clicked() {
+                if crate::theme::rows::row(ui, "Select range").clicked() {
                     let result = (|| {
                         let start = self.story_tools.range[0].parse::<Beat>()?;
                         let end = self.story_tools.range[1].parse::<Beat>()?;
@@ -279,12 +276,12 @@ impl Workbench {
                 }
                 ui.separator();
                 ui.strong(crate::i18n::tr("Time transforms"));
-                ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
                     ui.label(crate::i18n::tr("Shift (beats)"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.story_tools.shift).desired_width(90.),
                     );
-                    if ui.button(crate::i18n::tr("Shift")).clicked() {
+                    if crate::theme::rows::row(ui, "Shift").clicked() {
                         let edit = self.story_tools.shift.parse::<Beat>().and_then(|beats| {
                             story_tools::transform(
                                 self.editor.document(),
@@ -295,12 +292,12 @@ impl Workbench {
                         self.apply_story_tool(edit);
                     }
                 });
-                ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
                     ui.label(crate::i18n::tr("Time scale"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.story_tools.scale).desired_width(90.),
                     );
-                    if ui.button(crate::i18n::tr("Scale")).clicked() {
+                    if crate::theme::rows::row(ui, "Scale").clicked() {
                         let edit = self.story_tools.scale.parse::<Beat>().and_then(|factor| {
                             story_tools::transform(
                                 self.editor.document(),
@@ -311,13 +308,13 @@ impl Workbench {
                         self.apply_story_tool(edit);
                     }
                 });
-                ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
                     for (label, op) in [
                         ("Reverse time", Transform::ReverseTime),
                         ("Swap values", Transform::ReverseValues),
                         ("Quantize", Transform::Quantize(self.timeline.division)),
                     ] {
-                        if ui.button(crate::i18n::tr(label)).clicked() {
+                        if crate::theme::rows::row(ui, label).clicked() {
                             self.transform_selection(op);
                         }
                     }
@@ -325,10 +322,10 @@ impl Workbench {
                 ui.separator();
                 ui.strong(crate::i18n::tr("Clone / move"));
                 egui::ComboBox::from_id_source("story-clone-line")
-                    .selected_text({
+                    .selected_text(crate::theme::rows::combo(ui, {
                         let __i18n_arg_0 = &(self.story_tools.destination);
                         crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
-                    })
+                    }))
                     .touch_show_ui(ui, |ui| {
                         for line in self.line_summaries().iter() {
                             ui.selectable_value(&mut self.story_tools.destination, line.index, {
@@ -341,7 +338,7 @@ impl Workbench {
                             });
                         }
                     });
-                ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
                     ui.label(crate::i18n::tr("Copies"));
                     ui.add(
                         crate::numeric::Value::new(&mut self.story_tools.count)
@@ -357,12 +354,12 @@ impl Workbench {
                     &mut self.story_tools.move_source,
                     crate::i18n::tr("Move source"),
                 );
-                if ui
-                    .add_enabled(
-                        !self.story_selection().is_empty(),
-                        egui::Button::new(crate::i18n::tr("Apply clone / move")),
-                    )
-                    .clicked()
+                if crate::theme::rows::enabled_row(
+                    ui,
+                    "Apply clone / move",
+                    !self.story_selection().is_empty(),
+                )
+                .clicked()
                 {
                     let edit = self
                         .story_tools

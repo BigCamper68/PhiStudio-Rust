@@ -487,7 +487,11 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         }
         app.update_direct_placement(&mut preview);
         app.inspect_plugin_preview(&mut preview);
-        if app.advanced.monitor || app.advanced.line_filter == 1 {
+        if app.advanced.monitor
+            || (app.windows.sidebar
+                && app.windows.dock.current() == Some(crate::workbench::Panel::Monitor))
+            || app.advanced.line_filter == 1
+        {
             app.advanced.line_states = preview.line_states();
         }
         if app.advanced.line_filter == 2 && (frame.is_multiple_of(12) || seek) {

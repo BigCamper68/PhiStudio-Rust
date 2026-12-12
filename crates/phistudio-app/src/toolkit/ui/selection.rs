@@ -2,24 +2,24 @@ use super::*;
 
 impl Workbench {
     pub(super) fn selection_tools_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             for (label, scope) in [
                 ("All notes", Scope::Notes),
                 ("All events", Scope::Events),
                 ("Both", Scope::Both),
             ] {
-                if ui.button(crate::i18n::tr(label)).clicked() {
+                if crate::theme::rows::row(ui, label).clicked() {
                     self.select_scope(scope, false);
                 }
             }
-            if ui.button(crate::i18n::tr("Invert")).clicked() {
+            if crate::theme::rows::row(ui, "Invert").clicked() {
                 self.select_scope(self.tools.scope, true);
             }
-            if ui.button(crate::i18n::tr("Clear")).clicked() {
+            if crate::theme::rows::row(ui, "Clear").clicked() {
                 self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection);
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             if ui
                 .selectable_label(
                     self.timeline.tool == Tool::BoxSelect,
@@ -41,7 +41,7 @@ impl Workbench {
                 &mut self.tools.event_selection_step,
             ),
         ] {
-            ui.horizontal_wrapped(|ui| {
+            ui.vertical(|ui| {
                 ui.label(crate::i18n::tr(label));
                 ui.add(
                     crate::numeric::Value::new(step)
@@ -112,13 +112,10 @@ impl Workbench {
                 (Some(EventType::Speed), "Speed"),
             ],
         );
-        if ui.button(crate::i18n::tr("Select range")).clicked() {
+        if crate::theme::rows::row(ui, "Select range").clicked() {
             self.select_range();
         }
-        if ui
-            .button(crate::i18n::tr("Remove exact duplicate notes"))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Remove exact duplicate notes").clicked() {
             self.apply_tool(tools::remove_duplicates(
                 self.editor.document(),
                 &self.selection(),

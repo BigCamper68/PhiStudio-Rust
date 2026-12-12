@@ -58,7 +58,7 @@ impl Workbench {
             .show(ctx, |ui| {
                 ui.set_enabled(!self.files.busy && self.files.media.is_none());
                 ui.style_mut().wrap = Some(true);
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(tr("Reload list")).clicked() {
                         self.line_tools.key = None;
                     }
@@ -115,7 +115,7 @@ impl Workbench {
                             ui.spinner();
                         }
                     });
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     import = ui
                         .add_enabled(can_import, egui::Button::new(tr("Import image…")))
                         .clicked();

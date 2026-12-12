@@ -73,7 +73,7 @@ pub(crate) struct ToolsState {
     pub(crate) page: Page,
     pub(crate) last_page: Page,
     #[serde(skip)]
-    nav_context: Option<bool>,
+    pub(crate) nav_context: Option<bool>,
     start: String,
     end: String,
     filter_kind: Option<NoteKind>,

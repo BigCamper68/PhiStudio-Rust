@@ -2,11 +2,11 @@ use super::*;
 
 impl Workbench {
     pub(super) fn generator_range_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Use selection bounds")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Use selection bounds").clicked() {
                 self.selection_bounds();
             }
-            if ui.button(crate::i18n::tr("Start at cursor")).clicked() {
+            if crate::theme::rows::row(ui, "Start at cursor").clicked() {
                 self.tools.start = Beat::from_grid(self.transport.beat, self.timeline.division)
                     .unwrap_or(Beat::ZERO)
                     .to_string();
@@ -45,7 +45,7 @@ impl Workbench {
         if self.tools.note_kind == NoteKind::Hold {
             beat_field(ui, "Hold length", &mut self.tools.hold_length);
         }
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
         });
@@ -64,7 +64,7 @@ impl Workbench {
                     )
                 });
                 pattern_preview(ui, &notes);
-                if ui.button(crate::i18n::tr("Generate notes")).clicked() {
+                if crate::theme::rows::row(ui, "Generate notes").clicked() {
                     self.create_tool_notes(
                         tools::generate_notes(
                             self.editor.document(),
@@ -83,7 +83,7 @@ impl Workbench {
 
     pub(super) fn motion_generator_ui(&mut self, ui: &mut egui::Ui) {
         use crate::note_tracing_ui::MotionMode;
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.selectable_value(
                 &mut self.note_tracing.mode,
                 MotionMode::Trajectory,

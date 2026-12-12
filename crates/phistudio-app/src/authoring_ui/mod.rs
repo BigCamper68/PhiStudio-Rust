@@ -8,7 +8,7 @@ mod events;
 mod line;
 mod properties;
 mod tempo;
-mod windows;
+
 use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     theme::*,

@@ -97,7 +97,7 @@ fn docked_event_labels_remain_readable_in_all_languages_scales_and_widths() {
                 }
                 let pane = panel(&ctx);
                 let mut checked = 0;
-                for offset in [None, Some(500.), Some(750.)] {
+                for offset in [Some(0.), Some(100.), Some(200.), Some(350.)] {
                     if let Some(y) = offset {
                         scroll(&ctx, pane, y);
                     }
@@ -211,7 +211,7 @@ fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible(
 }
 
 #[test]
-fn sidebar_actions_are_single_rows_and_open_separate_defaults_at_minimum_width() {
+fn sidebar_actions_are_single_rows_and_open_docked_defaults_at_minimum_width() {
     let size = vec2(400., 800.);
     for language in Language::ALL {
         let mut app = Workbench::new(ChartDocument::empty("Sidebar actions", 120.).unwrap(), None);
@@ -248,14 +248,8 @@ fn sidebar_actions_are_single_rows_and_open_separate_defaults_at_minimum_width()
             previous = text.pos.y;
         }
         for (label, kind) in [
-            (
-                "New note defaults",
-                crate::creation_defaults_ui::Defaults::Notes,
-            ),
-            (
-                "New line defaults",
-                crate::creation_defaults_ui::Defaults::Lines,
-            ),
+            ("New note defaults", crate::workbench::Panel::Notes),
+            ("New line defaults", crate::workbench::Panel::Lines),
         ] {
             let point = button(&output, &crate::i18n::tr(label)).center();
             for pressed in [true, false] {
@@ -274,8 +268,8 @@ fn sidebar_actions_are_single_rows_and_open_separate_defaults_at_minimum_width()
                     ],
                 );
             }
-            assert!(app.windows.creation_defaults == Some(kind));
-            app.windows.creation_defaults = None;
+            assert_eq!(app.windows.dock.current(), Some(kind));
+            assert!(app.panel_back());
             draw(&mut app, &ctx, size, vec![]);
         }
     }
@@ -450,4 +444,101 @@ fn projects_keep_time_events_and_notes_visible_in_that_order_on_phones() {
             );
         }
     }
+}
+
+#[test]
+fn edit_controls_keep_their_rows_when_the_sidebar_is_resized() {
+    use crate::workbench::Panel;
+    let size = vec2(873., 740.);
+    for language in Language::ALL {
+        let _scope = crate::i18n::Scope::enter(language);
+        let mut app = Workbench::new(ChartDocument::empty("Edit", 120.).unwrap(), None);
+        app.options.language = language;
+        app.open_panel(Panel::Edit);
+        let ctx = context();
+        let mut baseline = None;
+        for w in [190., 240., 320., 400., 190.] {
+            width(&ctx, size, w);
+            for _ in 0..2 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let out = draw(&mut app, &ctx, size, vec![]);
+            let pane = panel(&ctx);
+            let positions = [
+                &["Copy"][..],
+                &["Paste at cursor", "Paste"],
+                &["Cut"],
+                &["Duplicate", "Make copy"],
+                &["Paste options"],
+                &["Clipboard history"],
+                &["Delete"],
+            ]
+            .map(|keys| {
+                let (clip, text) = texts(&out)
+                    .find(|(_, t)| {
+                        pane.contains(t.pos)
+                            && keys
+                                .iter()
+                                .any(|key| t.galley.job.text == crate::i18n::tr(key))
+                    })
+                    .unwrap_or_else(|| panic!("Missing {keys:?} at {w} in {language:?}"));
+                assert_eq!(text.galley.rows.len(), 1);
+                assert!(pane.contains_rect(*clip));
+                assert!(clip.height() >= 36.);
+                clip.center().y
+            });
+            assert_eq!(positions[2], positions[3]);
+            assert_eq!(
+                *baseline.get_or_insert(positions),
+                positions,
+                "{language:?} at {w}"
+            );
+        }
+    }
+}
+
+#[test]
+fn edit_panel_detaches_and_redocks_without_changing_the_chart() {
+    use crate::workbench::Panel;
+    let mut app = Workbench::new(ChartDocument::empty("Docking", 120.).unwrap(), None);
+    let original = app.editor.document().as_json().clone();
+    app.open_panel(Panel::Edit);
+    let size = vec2(873., 393.);
+    let ctx = context();
+    let tap = |app: &mut Workbench, label: &str| {
+        for _ in 0..4 {
+            draw(app, &ctx, size, vec![]);
+        }
+        let output = draw(app, &ctx, size, vec![]);
+        let point = texts(&output)
+            .find_map(|(clip, text)| {
+                let center = text.pos + text.galley.size() * 0.5;
+                (text.galley.job.text == label && clip.contains(center)).then_some(center)
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        for pressed in [true, false] {
+            draw(
+                app,
+                &ctx,
+                size,
+                vec![
+                    Event::PointerMoved(point),
+                    Event::PointerButton {
+                        pos: point,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    };
+    tap(&mut app, "↗");
+    assert!(app.windows.edit);
+    assert_eq!(app.windows.dock.current(), None);
+    tap(&mut app, "Dock in sidebar");
+    assert!(!app.windows.edit);
+    assert_eq!(app.windows.dock.current(), Some(Panel::Edit));
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(!app.editor.can_undo());
 }

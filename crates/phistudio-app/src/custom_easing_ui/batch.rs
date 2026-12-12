@@ -14,10 +14,7 @@ impl Workbench {
         ui: &mut egui::Ui,
         has_events: bool,
     ) -> egui::Response {
-        let button = ui.add_enabled(
-            has_events,
-            egui::Button::new(crate::i18n::tr("Edit easing for selection…")),
-        );
+        let button = crate::theme::rows::enabled_row(ui, "Edit easing for selection…", has_events);
         if button.clicked() {
             self.open_batch_custom_easing();
         }

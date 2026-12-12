@@ -29,7 +29,7 @@ impl Workbench {
         let mut remove = None;
         let count = rows.len();
         for (i, row) in rows.iter_mut().enumerate() {
-            ui.horizontal_wrapped(|ui| {
+            ui.vertical(|ui| {
                 ui.label(crate::i18n::tr("Beat"));
                 ui.add(egui::TextEdit::singleline(&mut row.beat).desired_width(55.));
                 ui.label(crate::i18n::tr("BPM"));
@@ -49,10 +49,10 @@ impl Workbench {
         let mut add = false;
         let mut apply = false;
         let mut chart = false;
-        ui.horizontal_wrapped(|ui| {
-            add = ui.button(crate::i18n::tr("Add BPM change")).clicked();
-            apply = ui.button(crate::i18n::tr("Apply BPM")).clicked();
-            chart = ui.button(crate::i18n::tr("Use chart BPM")).clicked();
+        ui.vertical(|ui| {
+            add = crate::theme::rows::row(ui, "Add BPM change").clicked();
+            apply = crate::theme::rows::row(ui, "Apply BPM").clicked();
+            chart = crate::theme::rows::row(ui, "Use chart BPM").clicked();
         });
         if add {
             let beat = self

@@ -15,7 +15,7 @@ pub(crate) fn draw(
 ) -> bool {
     state.request_load();
     let mut import = false;
-    ui.horizontal_wrapped(|ui| {
+    crate::theme::rows::strip(ui, |ui| {
         ui.strong(tr("Curve templates"));
         if state.pending.is_some() {
             ui.spinner();
@@ -65,7 +65,7 @@ pub(crate) fn draw(
                 if state.name.chars().count() > 160 {
                     state.name = state.name.chars().take(160).collect();
                 }
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     let room = prepared.as_ref().is_some_and(|p| {
                         p.library.templates.len() < phistudio_core::custom_easing::MAX_TEMPLATES
                     });
@@ -90,7 +90,7 @@ pub(crate) fn draw(
                     .id_source("curve-template-actions")
                     .default_open(false)
                     .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
+                        crate::theme::rows::strip(ui, |ui| {
                             if ui
                                 .add_enabled(
                                     selected.is_some(),
@@ -132,7 +132,7 @@ pub(crate) fn draw(
                                 });
                             }
                         });
-                        ui.horizontal_wrapped(|ui| {
+                        crate::theme::rows::strip(ui, |ui| {
                             let export = ui.button(tr("Export library…"));
                             ui.ctx().data_mut(|d| {
                                 d.insert_temp(egui::Id::new("curve-template-export"), export.rect)
@@ -176,7 +176,7 @@ pub(crate) fn draw(
                     ),
                 };
                 ui.label(format(message, std::slice::from_ref(name)));
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     if ui.button(tr("Confirm")).clicked() {
                         state.confirm = None;
                         state.send(action);

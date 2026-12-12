@@ -156,6 +156,7 @@ impl Workbench {
         }
         crate::i18n::window("Note speed curve")
             .open(&mut open)
+            .expandable()
             .default_width(820.)
             .default_height((ctx.screen_rect().height() - 110.).clamp(200., 680.))
             .default_pos([16., 32.])
@@ -182,7 +183,7 @@ impl Workbench {
                     "Speed events belong to the judge line and affect all its notes.",
                 ));
                 let compact = ui.available_width() < 620.;
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     for (mode, label) in [
                         (Mode::Edit, "Edit point"),
                         (Mode::Add, "Add point"),
@@ -449,7 +450,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
         let mut preview = false;
         let mut commit = false;
         ui.add_enabled_ui(!state.busy(), |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 let fixed = state.points[index].fixed;
                 ui.label(tr("Beat"));
                 let mut beat = state.points[index].beat.as_f64();
@@ -544,7 +545,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
         ));
     }
     ui.collapsing(tr("Graph view and snapping"), |ui| {
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.checkbox(&mut state.snap, tr("Snap distance"));
             ui.label(tr("Distance step"));
             ui.add(
@@ -571,7 +572,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
         let high = (state.range[1].as_f64() - state.span).max(low);
         state.clamp_view();
         ui.add(egui::Slider::new(&mut state.start, low..=high).text(tr("Pan graph")));
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.label(tr("Work range"));
             for text in &mut state.range_text {
                 ui.add(egui::TextEdit::singleline(text).desired_width(80.));

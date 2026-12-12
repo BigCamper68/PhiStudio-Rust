@@ -221,7 +221,7 @@ impl Workbench {
         }
         let key = self.tracing_key().ok();
         let mut state = std::mem::take(&mut self.note_tracing);
-        let active = self.tools.show
+        let active = self.tools_visible()
             && self.tools.page == crate::toolkit::Page::Motion
             && state.mode == MotionMode::NoteTracing
             && !self.show_projects

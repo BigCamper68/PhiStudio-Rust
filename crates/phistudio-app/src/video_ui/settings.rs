@@ -98,7 +98,7 @@ fn video_picture(ui: &mut Ui, s: &mut VideoSettings) {
                 .max(spacing.interact_size.x),
             spacing.interact_size.y,
         );
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             for fps in [24, 25, 30, 50, 60, 120] {
                 if ui
                     .add_sized(

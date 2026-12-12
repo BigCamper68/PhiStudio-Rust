@@ -171,38 +171,32 @@ impl Workbench {
     fn sound_pack_controls(&mut self, ui: &mut egui::Ui) {
         let builtin = EditorSoundPack::is_builtin_id(&self.options.editor_sounds.selected_pack);
         let room = self.options.editor_sounds.packs.len() < EditorSoundOptions::MAX_PACKS;
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(room, egui::Button::new(tr("New sound pack")))
-                .clicked()
-            {
+        ui.vertical(|ui| {
+            if crate::theme::rows::enabled_row(ui, "New sound pack", room).clicked() {
                 self.options
                     .editor_sounds
                     .add_pack(EditorSoundPack::default());
             }
-            if ui
-                .add_enabled(room, egui::Button::new(tr("Duplicate sound pack")))
-                .clicked()
-            {
+            if crate::theme::rows::enabled_row(ui, "Duplicate sound pack", room).clicked() {
                 let mut pack = self.options.editor_sounds.pack().into_owned();
                 pack.name = format("{0} copy", &[pack.name]);
                 self.options.editor_sounds.add_pack(pack);
             }
-            if ui
-                .add_enabled(
-                    room && self.sounds.export.is_none(),
-                    egui::Button::new(tr("Import sound pack…")),
-                )
-                .clicked()
+            if crate::theme::rows::enabled_row(
+                ui,
+                "Import sound pack…",
+                room && self.sounds.export.is_none(),
+            )
+            .clicked()
             {
                 self.open_media_picker(MediaKind::SoundPack);
             }
-            if ui
-                .add_enabled(
-                    self.sounds.export.is_none(),
-                    egui::Button::new(tr("Export sound pack…")),
-                )
-                .clicked()
+            if crate::theme::rows::enabled_row(
+                ui,
+                "Export sound pack…",
+                self.sounds.export.is_none(),
+            )
+            .clicked()
             {
                 let pack = self.options.editor_sounds.pack().into_owned();
                 let (sender, receiver) = mpsc::channel();
@@ -211,10 +205,7 @@ impl Workbench {
                     let _ = sender.send(archive::export(pack).map_err(|e| format!("{e:#}")));
                 });
             }
-            if ui
-                .add_enabled(!builtin, egui::Button::new(tr("Delete sound pack")))
-                .clicked()
-            {
+            if crate::theme::rows::enabled_row(ui, "Delete sound pack", !builtin).clicked() {
                 self.sounds.delete_confirm = true;
             }
         });
@@ -225,21 +216,20 @@ impl Workbench {
             ui.label(tr(
                 "Delete this sound pack? Imported audio stays in the library.",
             ));
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Delete")).clicked() {
-                    let selected = self.options.editor_sounds.selected_pack.clone();
-                    self.options
-                        .editor_sounds
-                        .packs
-                        .retain(|p| p.id != selected);
-                    self.options.editor_sounds.selected_pack =
-                        EditorSoundPack::builtin(EditorSoundStyle::Soft).id;
-                    self.sounds.delete_confirm = false;
-                }
-                if ui.button(tr("Cancel")).clicked() {
-                    self.sounds.delete_confirm = false;
-                }
-            });
+            let [left, right] = crate::theme::rows::pair(ui, ("Delete", true), ("Cancel", true));
+            if left.clicked() {
+                let selected = self.options.editor_sounds.selected_pack.clone();
+                self.options
+                    .editor_sounds
+                    .packs
+                    .retain(|p| p.id != selected);
+                self.options.editor_sounds.selected_pack =
+                    EditorSoundPack::builtin(EditorSoundStyle::Soft).id;
+                self.sounds.delete_confirm = false;
+            }
+            if right.clicked() {
+                self.sounds.delete_confirm = false;
+            }
         }
         if let Some(pack) = self.options.editor_sounds.selected_pack_mut() {
             ui.label(tr("Sound pack name"));
@@ -334,18 +324,18 @@ impl Workbench {
                     ));
                     waveform(ui, &info.peaks);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Test sound")).clicked() {
-                        self.sounds.preview = Some(event);
-                        self.sounds.preview_slot = Some(index);
-                    }
-                    if ui
-                        .add_enabled(!builtin, egui::Button::new(tr("Remove sound variant")))
-                        .clicked()
-                    {
-                        remove = Some(index);
-                    }
-                });
+                let [left, right] = crate::theme::rows::pair(
+                    ui,
+                    ("Test sound", true),
+                    ("Remove sound variant", !builtin),
+                );
+                if left.clicked() {
+                    self.sounds.preview = Some(event);
+                    self.sounds.preview_slot = Some(index);
+                }
+                if right.clicked() {
+                    remove = Some(index);
+                }
             });
         }
         if let Some(index) = remove {
@@ -358,12 +348,12 @@ impl Workbench {
                     tr("Random variants without immediate repeats"),
                 );
             }
-            if ui
-                .add_enabled(
-                    rule.files.len() < 4 && !self.files.busy && self.sounds.export.is_none(),
-                    egui::Button::new(tr("Add sound variant…")),
-                )
-                .clicked()
+            if crate::theme::rows::enabled_row(
+                ui,
+                "Add sound variant…",
+                rule.files.len() < 4 && !self.files.busy && self.sounds.export.is_none(),
+            )
+            .clicked()
             {
                 self.sounds.import_target = Some(pack.id.clone());
                 self.open_media_picker(MediaKind::EditorSound(event));

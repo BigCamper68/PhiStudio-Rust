@@ -1,3 +1,5 @@
+mod dock;
+pub(crate) use dock::Panel;
 mod document_view;
 mod state;
 use state::{FileWorkflow, TimelineState, TransportState, Windows};

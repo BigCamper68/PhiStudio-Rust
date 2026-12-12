@@ -85,8 +85,8 @@ impl Workbench {
         } else {
             ["bottomLeft", "topRight"]
         };
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Center field")).clicked()
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Center field").clicked()
                 && let Ok([[a, b], [c, e]]) = noise::bounds(&d.raw)
             {
                 let (cx, cy) = if format == Format::Native {
@@ -102,7 +102,7 @@ impl Workbench {
                     d.raw[key]["y"] = json!(y);
                 }
             }
-            if ui.button(crate::i18n::tr("Full screen")).clicked() {
+            if crate::theme::rows::row(ui, "Full screen").clicked() {
                 let (lo, hi) = if format == Format::Native {
                     ([0., 0.], [1., 1.])
                 } else {
@@ -116,12 +116,10 @@ impl Workbench {
         });
         let rgb = noise::color(&d.raw);
         let color = crate::color_ui::swatch(ui, rgb, "Field color…").clicked();
-        if ui.button(crate::i18n::tr("Reset field color")).clicked() {
+        if crate::theme::rows::row(ui, "Reset field color").clicked() {
             d.raw.as_object_mut().unwrap().shift_remove(noise::COLOR);
         }
-        let edit_preview = ui
-            .button(crate::i18n::tr("Edit field in Preview"))
-            .clicked();
+        let edit_preview = crate::theme::rows::row(ui, "Edit field in Preview").clicked();
         self.noise_bounds_preview(ui, &mut d.raw, format);
         if format == Format::Native
             && let Ok(a) = d.times[0].parse::<Beat>()
@@ -210,23 +208,26 @@ impl Workbench {
             self.open_noise_color(None, rgb);
         }
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Apply field")).clicked() && self.flush_noise_draft() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Apply field").clicked() && self.flush_noise_draft() {
                 self.refresh_noise();
             }
-            if ui.button(crate::i18n::tr("Reset edits")).clicked() {
+            if crate::theme::rows::row(ui, "Reset edits").clicked() {
                 self.noise.cache = None;
                 self.refresh_noise();
             }
-            if ui.button(crate::i18n::tr("Edit animation")).clicked() && self.flush_noise_draft() {
+            if crate::theme::rows::row(ui, "Edit animation").clicked() && self.flush_noise_draft() {
                 self.noise.animation = true;
                 self.noise.selection.clear();
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(index > 0, egui::Button::new(crate::i18n::tr("Earlier")))
-                .clicked()
+        ui.vertical(|ui| {
+            let [earlier, later] = crate::theme::rows::pair(
+                ui,
+                ("Earlier", index > 0),
+                ("Later", index + 1 < self.noise.rows.len()),
+            );
+            if earlier.clicked()
                 && self.flush_noise_draft()
                 && self.noise_actions(
                     "Reorder Noise Fields",
@@ -238,12 +239,7 @@ impl Workbench {
             {
                 self.remap_noise_order(index, index - 1);
             }
-            if ui
-                .add_enabled(
-                    index + 1 < self.noise.rows.len(),
-                    egui::Button::new(crate::i18n::tr("Later")),
-                )
-                .clicked()
+            if later.clicked()
                 && self.flush_noise_draft()
                 && self.noise_actions(
                     "Reorder Noise Fields",
@@ -255,7 +251,7 @@ impl Workbench {
             {
                 self.remap_noise_order(index, index + 1);
             }
-            if ui.button(crate::i18n::tr("Jump to start")).clicked()
+            if crate::theme::rows::row(ui, "Jump to start").clicked()
                 && let Some(d) = &self.noise.draft
                 && let Ok(b) = d.times[0].parse::<Beat>()
             {
@@ -265,11 +261,11 @@ impl Workbench {
     }
     fn noise_key_properties(&mut self, ui: &mut egui::Ui) {
         ui.label(crate::i18n::tr(self.noise.track.label()));
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Add key at cursor")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Add key at cursor").clicked() {
                 self.add_noise();
             }
-            if ui.button(crate::i18n::tr("Back to field")).clicked() {
+            if crate::theme::rows::row(ui, "Back to field").clicked() {
                 self.noise_back();
             }
         });
@@ -344,14 +340,17 @@ impl Workbench {
                 let old = ease;
                 egui::ComboBox::from_id_source(key)
                     .width(ui.available_width())
-                    .selected_text(format!(
-                        "{}: {}",
-                        crate::i18n::tr(match *key {
-                            "easeTypeX" => "Easing X",
-                            "easeTypeY" => "Easing Y",
-                            _ => "Easing",
-                        }),
-                        crate::i18n::tr(NATIVE_EASINGS.get(ease).copied().unwrap_or("Unknown"))
+                    .selected_text(crate::theme::rows::combo(
+                        ui,
+                        format!(
+                            "{}: {}",
+                            crate::i18n::tr(match *key {
+                                "easeTypeX" => "Easing X",
+                                "easeTypeY" => "Easing Y",
+                                _ => "Easing",
+                            }),
+                            crate::i18n::tr(NATIVE_EASINGS.get(ease).copied().unwrap_or("Unknown"))
+                        ),
                     ))
                     .touch_show_ui(ui, |ui| {
                         for (i, label) in NATIVE_EASINGS.iter().enumerate() {
@@ -414,10 +413,7 @@ impl Workbench {
             }
             let bezier = noise::flag(&d.raw["bezier"]);
             crate::authoring_ui::key_easing_properties(ui, &mut d.raw, bezier);
-            let button = ui.add_enabled(
-                !instant,
-                egui::Button::new(crate::i18n::tr("Edit custom easing…")),
-            );
+            let button = crate::theme::rows::enabled_row(ui, "Edit custom easing…", !instant);
             ui.ctx().data_mut(|d| {
                 d.insert_temp(egui::Id::new("noise-custom-easing-open"), button.rect)
             });
@@ -455,14 +451,14 @@ impl Workbench {
                 "Anchor Y",
                 if native { 0.005 } else { 1. },
             );
-            if ui.button(crate::i18n::tr("Pick anchor")).clicked() {
+            if crate::theme::rows::row(ui, "Pick anchor").clicked() {
                 sample = Some(SampleTarget::Anchor);
             }
             if original_anchor.is_none() && d.raw["anchor"] == fallback_anchor {
                 d.raw.as_object_mut().unwrap().shift_remove("anchor");
             }
         }
-        if track == Track::Move && ui.button(crate::i18n::tr("Pick position")).clicked() {
+        if track == Track::Move && crate::theme::rows::row(ui, "Pick position").clicked() {
             sample = Some(SampleTarget::Position);
         }
         if !native && track.anchored() {
@@ -527,19 +523,19 @@ impl Workbench {
         {
             self.open_noise_color(Some((index, end)), rgb);
         }
-        ui.horizontal_wrapped(|ui| {
-            let apply = ui.button(crate::i18n::tr("Apply keyframe"));
+        ui.vertical(|ui| {
+            let apply = crate::theme::rows::row(ui, "Apply keyframe");
             ui.ctx().data_mut(|d| {
                 d.insert_temp(egui::Id::new("noise-custom-easing-apply"), apply.rect)
             });
             if apply.clicked() && self.flush_noise_draft() {
                 self.refresh_noise();
             }
-            if ui.button(crate::i18n::tr("Reset edits")).clicked() {
+            if crate::theme::rows::row(ui, "Reset edits").clicked() {
                 self.noise.cache = None;
                 self.refresh_noise();
             }
-            if ui.button(crate::i18n::tr("Delete keyframe")).clicked() {
+            if crate::theme::rows::row(ui, "Delete keyframe").clicked() {
                 self.delete_noise();
             }
         });

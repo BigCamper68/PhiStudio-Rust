@@ -63,6 +63,7 @@ pub(super) enum HeaderMenu {
 }
 
 pub(crate) struct Windows {
+    pub(crate) dock: super::dock::Dock,
     pub(super) header_menu: HeaderMenu,
     pub(crate) problems: bool,
     pub(crate) settings: bool,
@@ -81,6 +82,7 @@ impl Default for Windows {
     fn default() -> Self {
         Self {
             header_menu: HeaderMenu::Closed,
+            dock: Default::default(),
             problems: false,
             settings: false,
             settings_navigation: Default::default(),

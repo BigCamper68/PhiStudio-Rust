@@ -75,7 +75,7 @@ impl Workbench {
                     }
                 });
             });
-            ui.horizontal_wrapped(|ui| {
+            crate::theme::rows::strip(ui, |ui| {
                 ui.label(tr("Sample rate"));
                 for rate in [60, 120, 240] {
                     ui.selectable_value(&mut state.rate, rate, format!("{rate} Hz"));
@@ -135,7 +135,7 @@ impl Workbench {
                     .text(tr("Sampling note motion…")),
                 );
             } else {
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     ui.spinner();
                     ui.label(tr("Preparing tracing events…"));
                 });
@@ -221,7 +221,7 @@ impl Workbench {
         }
     }
     pub(crate) fn paint_note_trace_path(&self, painter: &egui::Painter, rect: egui::Rect) {
-        if !self.tools.show
+        if !self.tools_visible()
             || self.tools.page != crate::toolkit::Page::Motion
             || self.note_tracing.mode != MotionMode::NoteTracing
         {

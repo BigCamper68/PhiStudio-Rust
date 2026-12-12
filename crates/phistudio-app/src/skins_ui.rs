@@ -56,33 +56,30 @@ impl Workbench {
         } else {
             ui.small(crate::i18n::tr("Phigros Official by PigeonGames"));
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Import skin ZIP…")).clicked() {
-                self.open_media_picker(MediaKind::Skin);
-            }
-            if ui
-                .add_enabled(
-                    self.options.skin.is_some(),
-                    egui::Button::new(crate::i18n::tr("Delete skin…")),
-                )
-                .clicked()
-            {
-                self.skins.delete = self.options.skin.clone();
-            }
-        });
+        let [left, right] = crate::theme::rows::pair(
+            ui,
+            ("Import skin ZIP…", true),
+            ("Delete skin…", self.options.skin.is_some()),
+        );
+        if left.clicked() {
+            self.open_media_picker(MediaKind::Skin);
+        }
+        if right.clicked() {
+            self.skins.delete = self.options.skin.clone();
+        }
         if let Some(id) = self.skins.delete.clone() {
             ui.label(crate::i18n::tr(
                 "Delete this imported skin from the library?",
             ));
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::i18n::tr("Delete skin")).clicked() {
-                    self.files.request = Some(FileRequest::DeleteSkin(id));
-                    self.skins.delete = None;
-                }
-                if ui.button(crate::i18n::tr("Cancel")).clicked() {
-                    self.skins.delete = None;
-                }
-            });
+            let [left, right] =
+                crate::theme::rows::pair(ui, ("Delete skin", true), ("Cancel", true));
+            if left.clicked() {
+                self.files.request = Some(FileRequest::DeleteSkin(id));
+                self.skins.delete = None;
+            }
+            if right.clicked() {
+                self.skins.delete = None;
+            }
         }
         ui.small(crate::i18n::tr("One skin supplies Preview and the note grid: normal/highlighted notes, Hold atlases, hitsounds, hit effects and line colors. Imported files remain unchanged."));
     }

@@ -8,7 +8,7 @@ impl Workbench {
         self.timeline.area = Rect::NOTHING;
         self.timeline.hover = None;
         self.timeline.cancel_gesture();
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             self.workspace_selector(ui);
             if ui.button(crate::i18n::tr("Back to timeline")).clicked() {
                 self.shaders.code_view = false;
@@ -123,7 +123,7 @@ impl Workbench {
     }
 
     pub(super) fn shader_code_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.label(crate::i18n::tr("Project path"));
             ui.add(egui::TextEdit::singleline(&mut self.shaders.code_path).desired_width(220.));
             if ui.button(crate::i18n::tr("Apply source")).clicked()

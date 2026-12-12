@@ -6,7 +6,7 @@ impl Workbench {
     pub(super) fn versions_ui(&mut self, ui: &mut egui::Ui, workspace: PathBuf) {
         let mut state = std::mem::take(&mut self.workspace.repository);
         let mut action = None;
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             for (i, label) in ["Graph", "Changes", "Branches / tags", "Stash", "Reflog"]
                 .iter()
                 .enumerate()
@@ -15,7 +15,7 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.label(match state.status.as_ref().and_then(|s| s.state.branch()) {
                 Some(name) => format!("HEAD · {name}"),
                 None if state.status.is_some() => crate::i18n::tr("Detached HEAD"),
@@ -69,7 +69,7 @@ impl Workbench {
     ) {
         let mut rows = vec![];
         let page_size = 30;
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             ui.checkbox(
                 &mut state.current_only,
                 crate::i18n::tr("Current branch only"),
@@ -212,7 +212,7 @@ impl Workbench {
                 }
             }
         }
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui.button(crate::i18n::tr("Show changes")).clicked() {
                 *action = Some(Action::Compare(id.into()));
             }
@@ -227,7 +227,7 @@ impl Workbench {
             }
         });
         ui.label(crate::i18n::tr("Reset active branch to this commit"));
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if ui
                 .button(crate::i18n::tr("Soft · keep index and work"))
                 .clicked()

@@ -31,6 +31,9 @@ impl Workbench {
                 return;
             }
             self.advanced.right_mode = next;
+            if next.dedicated() {
+                self.open_dedicated_inspector();
+            }
             self.select(None);
             self.timeline.cancel_gesture();
             self.shaders.track = None;
@@ -40,16 +43,10 @@ impl Workbench {
                 self.open_storyboard();
             }
             if next == RightMode::NoiseFields {
-                self.windows.sidebar = true;
-                self.windows.edit = false;
-                self.windows.floating_properties = false;
                 self.set_tool_now(crate::workbench::Tool::Select);
                 self.refresh_noise();
             }
             if next == RightMode::Shaders {
-                self.windows.sidebar = true;
-                self.windows.edit = false;
-                self.windows.floating_properties = false;
                 self.set_tool_now(crate::workbench::Tool::Select);
                 self.refresh_shaders();
             }

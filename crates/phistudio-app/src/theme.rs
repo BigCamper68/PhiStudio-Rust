@@ -1,4 +1,5 @@
 mod actions;
+pub(crate) mod rows;
 pub(crate) use actions::Action;
 pub(crate) mod gradient;
 

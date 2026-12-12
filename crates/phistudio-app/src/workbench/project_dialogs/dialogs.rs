@@ -9,9 +9,9 @@ impl Workbench {
                 .anchor(Align2::CENTER_CENTER, [0., 0.]).show(ctx, |ui| {
                     ui.label(RichText::new(name).strong());
                     ui.label(crate::i18n::tr("A recovery copy contains edits from your previous session. Your saved project is unchanged."));
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(crate::i18n::tr("Restore changes")).clicked() { self.files.request = Some(FileRequest::RestoreRecovery); }
-                        if ui.button(RichText::new(crate::i18n::tr("Discard recovery")).color(flick())).clicked() { self.files.request = Some(FileRequest::DiscardRecovery); }
+                    ui.vertical(|ui| {
+                        if crate::theme::rows::row(ui,"Restore changes").clicked() { self.files.request = Some(FileRequest::RestoreRecovery); }
+                        if crate::theme::rows::row(ui,"Discard recovery").clicked() { self.files.request = Some(FileRequest::DiscardRecovery); }
                     });
                 });
         }
@@ -208,12 +208,12 @@ impl Workbench {
             .show(ctx, |ui| {
                 ui.label(crate::i18n::tr("File path"));
                 ui.add(egui::TextEdit::singleline(&mut self.files.media_path).desired_width(350.));
-                if ui
-                    .add_enabled(
-                        !self.files.media_path.trim().is_empty(),
-                        egui::Button::new(crate::i18n::tr("Use file")),
-                    )
-                    .clicked()
+                if crate::theme::rows::enabled_row(
+                    ui,
+                    "Use file",
+                    !self.files.media_path.trim().is_empty(),
+                )
+                .clicked()
                 {
                     self.files.request = Some(FileRequest::MediaPath {
                         kind,

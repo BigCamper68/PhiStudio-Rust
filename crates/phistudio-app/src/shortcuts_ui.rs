@@ -159,37 +159,34 @@ impl Workbench {
                                 .get(&default)
                                 .unwrap_or(&default)
                                 .clone();
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(crate::i18n::tr(name));
-                                ui.monospace(current);
-                                if ui
-                                    .button(crate::i18n::tr(
-                                        if self.advanced.shortcut_capture.as_ref() == Some(&default)
-                                        {
-                                            "Recording…"
-                                        } else {
-                                            "Record"
-                                        },
-                                    ))
-                                    .clicked()
-                                {
-                                    self.advanced.shortcut_capture = Some(default.clone());
-                                    self.advanced.shortcut_error = None;
+                            ui.label(crate::i18n::tr(name));
+                            ui.monospace(current);
+                            let capture =
+                                if self.advanced.shortcut_capture.as_ref() == Some(&default) {
+                                    "Recording…"
+                                } else {
+                                    "Record"
+                                };
+                            let [record, reset] =
+                                crate::theme::rows::pair(ui, (capture, true), ("Reset", true));
+                            if record.clicked() {
+                                self.advanced.shortcut_capture = Some(default.clone());
+                                self.advanced.shortcut_error = None;
+                            }
+                            if reset.clicked() {
+                                let conflict = bindings().into_iter().find(|(_, k, m)| {
+                                    let other = spelling(*k, *m);
+                                    other != default
+                                        && self.options.shortcuts.get(&other).unwrap_or(&other)
+                                            == &default
+                                });
+                                if let Some((name, _, _)) = conflict {
+                                    self.advanced.shortcut_error = Some((default, name));
+                                } else {
+                                    self.options.shortcuts.remove(&default);
                                 }
-                                if ui.small_button(crate::i18n::tr("Reset")).clicked() {
-                                    let conflict = bindings().into_iter().find(|(_, k, m)| {
-                                        let other = spelling(*k, *m);
-                                        other != default
-                                            && self.options.shortcuts.get(&other).unwrap_or(&other)
-                                                == &default
-                                    });
-                                    if let Some((name, _, _)) = conflict {
-                                        self.advanced.shortcut_error = Some((default, name));
-                                    } else {
-                                        self.options.shortcuts.remove(&default);
-                                    }
-                                }
-                            });
+                            }
+                            ui.separator();
                         }
                         if ui.button(crate::i18n::tr("Reset all shortcuts")).clicked() {
                             self.options.shortcuts.clear();

@@ -30,7 +30,7 @@ impl Workbench {
             .open(&mut open)
             .default_width((screen.width() - 34.).clamp(160., 460.))
             .show(ctx, |ui| {
-                if ui.button(crate::i18n::tr("Copy all")).clicked() {
+                if crate::theme::rows::row(ui, "Copy all").clicked() {
                     ui.output_mut(|output| output.copied_text = details.clone());
                 }
                 egui::ScrollArea::vertical()
@@ -52,18 +52,13 @@ impl Workbench {
         self.playtest_setup(ctx);
         self.video_window(ctx);
         self.project_dialogs(ctx);
-        self.edit_window(ctx);
-        self.inspector_windows(ctx);
+        self.panel_windows(ctx);
         self.advanced_windows(ctx);
-        self.tools_window(ctx);
         self.audio_guide_window(ctx);
         self.audio_notes_window(ctx);
         self.noise_generator_window(ctx);
         self.multi_line_window(ctx);
         self.settings_window(ctx);
-        if !self.show_projects {
-            self.creation_defaults_window(ctx);
-        }
         if !self.show_projects
             && self.preview.floating
             && !self.preview.in_workspace
@@ -80,69 +75,8 @@ impl Workbench {
         if !self.show_projects && self.windows.grid {
             self.grid_window(ctx);
         }
-        if !self.show_projects && self.windows.floating_properties {
-            let mut open = true;
-            crate::i18n::window(
-                if self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
-                    "Noise Field properties"
-                } else if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
-                    "Shader properties"
-                } else if self.advanced.story_selected.is_some() {
-                    "Storyboard properties"
-                } else if self.selection().len() > 1 {
-                    "Selection properties"
-                } else if self.events.selected.is_some() {
-                    "Event properties"
-                } else {
-                    "Note properties"
-                },
-            )
-            .id(egui::Id::new("floating-properties"))
-            .open(&mut open)
-            .default_width(280.)
-            .default_pos([48., 56.])
-            .default_height((ctx.screen_rect().height() - 170.).clamp(100., 300.))
-            .resize(|r| {
-                r.max_size([
-                    ctx.screen_rect().width() - 32.,
-                    (ctx.screen_rect().height() - 110.).max(100.),
-                ])
-            })
-            .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                let reset = std::mem::take(&mut self.windows.scroll_to_properties);
-                let mut scroll = egui::ScrollArea::vertical();
-                if reset {
-                    scroll = scroll.vertical_scroll_offset(0.);
-                }
-                scroll
-                    .id_source("note-properties-scroll")
-                    .max_height(ui.available_height().max(80.))
-                    .touch_show(ui, |ui| {
-                        self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
-                        if self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
-                            self.noise_properties(ui)
-                        } else if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders
-                        {
-                            self.shader_properties(ui)
-                        } else if self.advanced.story_selected.is_some() {
-                            self.story_properties(ui)
-                        } else if self.selection().len() > 1 {
-                            self.selection_properties(ui)
-                        } else if self.events.selected.is_some() {
-                            self.event_properties(ui)
-                        } else {
-                            self.properties(ui)
-                        }
-                    });
-            });
-            if !open {
-                self.windows.scroll_to_properties = true;
-            }
-            self.windows.floating_properties = open;
-        }
         if !self.show_projects {
-            self.authoring_windows(ctx);
+            self.line_texture_window(ctx);
         }
         if let Some(project) = &self.files.imported_project {
             let mut selected = None;
@@ -184,7 +118,7 @@ impl Workbench {
                                 }
                             }
                         });
-                    if ui.button(crate::i18n::tr("Cancel")).clicked() {
+                    if crate::theme::rows::row(ui, "Cancel").clicked() {
                         cancel = true;
                     }
                 });
@@ -210,8 +144,8 @@ impl Workbench {
                     ui.small(crate::i18n::tr(
                         "ZIP/PEZ packages include the chart, music and artwork.",
                     ));
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(crate::i18n::tr("Import package")).clicked()
+                    ui.vertical(|ui| {
+                        if crate::theme::rows::row(ui, "Import package").clicked()
                             && !self.files.path_input.trim().is_empty()
                         {
                             let path = PathBuf::from(self.files.path_input.trim());
@@ -225,7 +159,7 @@ impl Workbench {
                                 path,
                             });
                         }
-                        if ui.button(crate::i18n::tr("Cancel")).clicked() {
+                        if crate::theme::rows::row(ui, "Cancel").clicked() {
                             self.files.package_dialog = false;
                         }
                     });
@@ -245,16 +179,13 @@ impl Workbench {
                     ui.label(crate::i18n::tr(
                         "Save this chart before opening another file.",
                     ));
-                    if ui.button(crate::i18n::tr("Save current chart")).clicked() {
+                    if crate::theme::rows::row(ui, "Save current chart").clicked() {
                         self.save_action();
                     }
-                    if ui
-                        .button(RichText::new(crate::i18n::tr("Discard and open")).color(flick()))
-                        .clicked()
-                    {
+                    if crate::theme::rows::row(ui, "Discard and open").clicked() {
                         self.files.request = Some(crate::files::FileRequest::DiscardAndOpen(path));
                     }
-                    if ui.button(crate::i18n::tr("Keep editing")).clicked() {
+                    if crate::theme::rows::row(ui, "Keep editing").clicked() {
                         self.files.pending_open = None;
                         self.files.pending_asset_directory = None;
                     }
@@ -286,16 +217,13 @@ impl Workbench {
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
                     ui.label(crate::i18n::tr("This chart has unsaved changes."));
-                    if ui.button(crate::i18n::tr("Save")).clicked() {
+                    if crate::theme::rows::row(ui, "Save").clicked() {
                         self.save_action();
                     }
-                    if ui
-                        .button(RichText::new(crate::i18n::tr("Discard and quit")).color(flick()))
-                        .clicked()
-                    {
+                    if crate::theme::rows::row(ui, "Discard and quit").clicked() {
                         self.close_confirmed = true;
                     }
-                    if ui.button(crate::i18n::tr("Keep editing")).clicked() {
+                    if crate::theme::rows::row(ui, "Keep editing").clicked() {
                         self.close_requested = false;
                     }
                 });
@@ -339,7 +267,7 @@ impl Workbench {
                         }
                         ui.separator();
                         ui.add(egui::Slider::new(&mut self.timeline.zoom, 24. ..=280.).text(tr("px / beat")));
-                        if ui.button(tr("Reset zoom")).clicked() {
+                        if crate::theme::rows::row(ui,"Reset zoom").clicked() {
                             self.timeline.zoom = 96.;
                         }
                         ui.small(tr(if mode == RightMode::Shaders {

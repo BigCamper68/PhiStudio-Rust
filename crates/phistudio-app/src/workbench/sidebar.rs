@@ -1,41 +1,17 @@
 use super::*;
 use crate::{creation_defaults_ui::Defaults, i18n::tr};
 
-fn action_row(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let label = tr(label);
-    let arrow = '›';
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let arrow_width = ui.fonts(|fonts| fonts.glyph_width(&font, arrow));
-    let width = ui.available_width();
-    let text_width =
-        width - 2. * ui.spacing().button_padding.x - ui.spacing().item_spacing.x - arrow_width;
-    let mut job = egui::text::LayoutJob::simple(
-        label.clone(),
-        font,
-        ui.visuals().text_color(),
-        text_width.max(0.),
-    );
-    job.wrap.max_rows = 1;
-    let galley = ui.fonts(|fonts| fonts.layout_job(job));
-    let elided = galley.rows[0].glyphs.len() < label.chars().count();
-    let response = ui.add(
-        egui::Button::new(galley)
-            .wrap(false)
-            .min_size(egui::vec2(width, ui.spacing().interact_size.y))
-            .shortcut_text(arrow.to_string()),
-    );
-    if elided {
-        response.on_hover_text(label)
-    } else {
-        response
-    }
-}
+use crate::theme::rows::link as action_row;
 
 impl Workbench {
     fn sidebar_defaults(&mut self, ui: &mut egui::Ui) {
         for kind in [Defaults::Notes, Defaults::Lines] {
             if action_row(ui, kind.label()).clicked() {
-                self.windows.creation_defaults = Some(kind);
+                self.open_panel(if kind == Defaults::Notes {
+                    Panel::Notes
+                } else {
+                    Panel::Lines
+                });
             }
         }
     }
@@ -49,7 +25,19 @@ impl Workbench {
         self.line = self.line.min(self.editor.document().line_count() - 1);
         let resizing_sidebar = self.windows.sidebar && self.capture_sidebar_resize(ctx, canceled);
         if self.windows.sidebar {
-            let line_summaries = self.line_summaries();
+            if matches!(jump, Some(Action::Preview | Action::Line(_))) {
+                self.windows.dock.home();
+            }
+            if self.windows.scroll_to_properties
+                && !self.windows.floating_properties
+                && (!self.preview.in_workspace || jump == Some(Action::Properties))
+            {
+                if !self.windows.dock.pinned() || jump == Some(Action::Properties) {
+                    self.open_panel(Panel::Properties);
+                }
+                self.windows.scroll_to_properties = false;
+            }
+
             let limits = sidebar_widths(ctx.screen_rect().width());
             let width = (ctx.screen_rect().width() * 0.30)
                 .clamp(210., 330.)
@@ -75,6 +63,23 @@ impl Workbench {
                         {
                             self.close_expanded_preview();
                         }
+                        if let Some(page) = self.windows.dock.current() {
+                            if !self.preview.floating
+                                && !self.options.preview_behind_grid
+                                && !in_workspace
+                            {
+                                self.preview.rect = egui::Rect::NOTHING;
+                            }
+                            self.dock_header(ui, page);
+                            egui::ScrollArea::vertical()
+                                .id_source(("sidebar-page", self.panel_scroll_key(page)))
+                                .always_show_scroll(true)
+                                .max_width(ui.available_width())
+                                .min_scrolled_height(0.)
+                                .max_height(ui.available_height())
+                                .touch_show_y(ui, |ui| self.panel_content(ui, page));
+                            return;
+                        }
                         // egui 0.21's scroll_to_cursor also sends an X target to the
                         // next horizontal scroll area, moving the timeline controls.
                         let mut target = None;
@@ -96,47 +101,12 @@ impl Workbench {
                                     self.sidebar_preview(ui);
                                 }
                                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
-                                if !self.windows.floating_properties {
-                                    self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
-                                }
-                                if self.advanced.right_mode
-                                    == crate::advanced_ui::RightMode::NoiseFields
-                                {
-                                    if !self.windows.floating_properties {
-                                        if self.windows.scroll_to_properties {
-                                            target = Some(ui.next_widget_position().y - top);
-                                            self.windows.scroll_to_properties = false;
-                                        }
-                                        if ui
-                                            .button(format!(
-                                                "{} ↗",
-                                                crate::i18n::tr("Noise Field properties")
-                                            ))
+                                if self.advanced.right_mode.dedicated() {
+                                    if !self.windows.floating_properties
+                                        && action_row(ui, self.panel_title(Panel::Properties))
                                             .clicked()
-                                        {
-                                            self.windows.floating_properties = true;
-                                        }
-                                        self.noise_properties(ui);
-                                    }
-                                    self.sidebar_defaults(ui);
-                                    return;
-                                }
-                                if self.advanced.right_mode
-                                    == crate::advanced_ui::RightMode::Shaders
-                                {
-                                    if !self.windows.floating_properties {
-                                        if self.windows.scroll_to_properties {
-                                            target = Some(ui.next_widget_position().y - top);
-                                            self.windows.scroll_to_properties = false;
-                                        }
-                                        if ui
-                                            .button(crate::i18n::tr("Shader properties ↗"))
-                                            .clicked()
-                                        {
-                                            self.windows.floating_properties = true;
-                                            self.windows.scroll_to_properties = true;
-                                        }
-                                        self.shader_properties(ui);
+                                    {
+                                        self.open_panel(Panel::Properties);
                                     }
                                     self.sidebar_defaults(ui);
                                     return;
@@ -144,6 +114,7 @@ impl Workbench {
                                 if matches!(jump, Some(Action::Line(_))) {
                                     target = Some(ui.next_widget_position().y - top);
                                 }
+                                let line_summaries = self.line_summaries();
                                 let groups =
                                     self.editor.document().group_names().unwrap_or_default();
                                 if self
@@ -166,7 +137,8 @@ impl Workbench {
                                         |ui| {
                                             egui::ComboBox::from_id_source("line-selector")
                                                 .width(combo_width)
-                                                .selected_text(
+                                                .selected_text(crate::theme::rows::combo(
+                                                    ui,
                                                     if self.options.mark_active_line_id {
                                                         format!(
                                                             "L{} · {}",
@@ -176,7 +148,7 @@ impl Workbench {
                                                     } else {
                                                         line_summaries[self.line].name.clone()
                                                     },
-                                                )
+                                                ))
                                                 .touch_show_ui(ui, |ui| {
                                                     let activity = (self.advanced.line_filter == 3)
                                                         .then(|| {
@@ -274,7 +246,8 @@ impl Workbench {
                                     .color(muted()),
                                 );
                                 egui::ComboBox::from_id_source("line-group-filter")
-                                    .selected_text(
+                                    .selected_text(crate::theme::rows::combo(
+                                        ui,
                                         self.inspector
                                             .group_filter
                                             .and_then(|i| groups.get(i))
@@ -282,7 +255,7 @@ impl Workbench {
                                                 || crate::i18n::tr("All line groups"),
                                                 String::clone,
                                             ),
-                                    )
+                                    ))
                                     .touch_show_ui(ui, |ui| {
                                         ui.selectable_value(
                                             &mut self.inspector.group_filter,
@@ -298,13 +271,16 @@ impl Workbench {
                                         }
                                     });
                                 egui::ComboBox::from_id_source("line-state-filter")
-                                    .selected_text(crate::i18n::tr(
-                                        [
-                                            "All line states",
-                                            "Visible lines",
-                                            "Visible notes",
-                                            "Active events",
-                                        ][self.advanced.line_filter],
+                                    .selected_text(crate::theme::rows::combo(
+                                        ui,
+                                        crate::i18n::tr(
+                                            [
+                                                "All line states",
+                                                "Visible lines",
+                                                "Visible notes",
+                                                "Active events",
+                                            ][self.advanced.line_filter],
+                                        ),
                                     ))
                                     .touch_show_ui(ui, |ui| {
                                         for (i, label) in [
@@ -323,66 +299,33 @@ impl Workbench {
                                             );
                                         }
                                     });
-                                if action_row(ui, "Line properties").clicked() {
-                                    self.windows.line_properties = true;
-                                }
-                                if action_row(ui, "Line monitor").clicked() {
-                                    self.advanced.monitor = true;
-                                }
-                                if action_row(ui, "BPM").clicked() {
-                                    self.windows.bpm = true;
-                                }
-                                if action_row(ui, "Groups").clicked() {
-                                    self.open_groups();
-                                }
-                                if action_row(ui, "Controls").clicked() {
-                                    self.open_controls(phistudio_core::ControlKind::Position);
+                                for (key, page) in [
+                                    ("Line properties", Panel::Line),
+                                    ("Line monitor", Panel::Monitor),
+                                    ("BPM", Panel::Bpm),
+                                    ("Groups", Panel::Groups),
+                                    ("Controls", Panel::Controls),
+                                ] {
+                                    if action_row(ui, key).clicked() {
+                                        match page {
+                                            Panel::Groups => self.open_groups(),
+                                            Panel::Controls => self.open_controls(
+                                                phistudio_core::ControlKind::Position,
+                                            ),
+                                            _ => {}
+                                        }
+                                        if page != Panel::Controls
+                                            || self.inspector.control.is_some()
+                                        {
+                                            self.open_panel(page);
+                                        }
+                                    }
                                 }
                                 self.sidebar_defaults(ui);
-                                ui.separator();
-                                if !self.windows.floating_properties {
-                                    if self.windows.scroll_to_properties {
-                                        target = Some(ui.next_widget_position().y - top);
-                                        self.windows.scroll_to_properties = false;
-                                    }
-                                    if self.advanced.story_selected.is_some()
-                                        || (self.advanced.right_mode
-                                            == crate::advanced_ui::RightMode::Storyboard
-                                            && self.selection().is_empty())
-                                    {
-                                        if ui
-                                            .button(crate::i18n::tr("Storyboard properties ↗"))
-                                            .clicked()
-                                        {
-                                            self.windows.floating_properties = true;
-                                        }
-                                        self.story_properties(ui);
-                                    } else if self.selection().len() > 1 {
-                                        self.selection_properties(ui);
-                                    } else if self.events.selected.is_some() {
-                                        if ui
-                                            .button(crate::i18n::tr("Event properties ↗"))
-                                            .clicked()
-                                        {
-                                            self.windows.floating_properties = true;
-                                            self.windows.scroll_to_properties = true;
-                                        }
-                                        self.event_properties(ui);
-                                    } else if self.selected.is_some() {
-                                        if ui.button(crate::i18n::tr("Note properties ↗")).clicked()
-                                        {
-                                            self.windows.floating_properties = true;
-                                            self.windows.scroll_to_properties = true;
-                                        }
-                                        self.properties(ui);
-                                    } else {
-                                        ui.small(
-                                            RichText::new(crate::i18n::tr(
-                                                "Select a note or an event",
-                                            ))
-                                            .color(muted()),
-                                        );
-                                    }
+                                if !self.windows.floating_properties
+                                    && action_row(ui, self.panel_title(Panel::Properties)).clicked()
+                                {
+                                    self.open_panel(Panel::Properties);
                                 }
                             });
                         if let Some(y) = target {

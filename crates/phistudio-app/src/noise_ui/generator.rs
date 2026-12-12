@@ -356,7 +356,7 @@ impl Workbench {
             .show(ctx, |ui| {
                 ui.set_enabled(enabled);
                 let mut group = generator.input.source.group();
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     ui.label(tr("Tool group"));
                     crate::toolkit::choice(
                         ui,
@@ -383,7 +383,7 @@ impl Workbench {
                             ));
                             let tracking =
                                 matches!(generator.input.source, Source::Line | Source::Note);
-                            ui.horizontal_wrapped(|ui| {
+                            crate::theme::rows::strip(ui, |ui| {
                                 if ui
                                     .button(tr(if generator.playing { "Pause" } else { "Play" }))
                                     .clicked()
@@ -437,7 +437,7 @@ impl Workbench {
                         }
                     });
                 let busy = generator.worker.is_some() || generator.trace.is_some();
-                ui.horizontal_wrapped(|ui| {
+                crate::theme::rows::strip(ui, |ui| {
                     prepare = ui
                         .add_enabled(
                             !busy
@@ -694,14 +694,14 @@ fn image_mask(source: &MediaFile, input: &Inputs) -> anyhow::Result<Mask> {
 }
 
 fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, name: &str, value: &mut N, low: N, high: N) {
-    ui.horizontal_wrapped(|ui| {
+    crate::theme::rows::strip(ui, |ui| {
         ui.label(tr(name));
         ui.add(crate::numeric::Value::new(value).clamp_range(low..=high));
     });
 }
 
 fn beat(ui: &mut egui::Ui, name: &str, value: &mut String) {
-    ui.horizontal_wrapped(|ui| {
+    crate::theme::rows::strip(ui, |ui| {
         ui.label(tr(name));
         ui.add(egui::TextEdit::singleline(value).desired_width(86.));
     });
@@ -722,7 +722,7 @@ fn generator_controls(
             (Source::Note, "Track note"),
         ],
     };
-    ui.horizontal_wrapped(|ui| {
+    crate::theme::rows::strip(ui, |ui| {
         for (source, label) in sources {
             ui.selectable_value(&mut data.source, source, tr(label));
         }

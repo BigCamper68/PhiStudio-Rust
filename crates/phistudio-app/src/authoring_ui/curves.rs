@@ -41,10 +41,7 @@ pub(crate) fn draw_sampled_curve(ui: &mut egui::Ui, sample: impl Fn(f64) -> f32)
 pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
     if event.custom_easing.is_none() && event.bezier != 0 {
         ui.strong(crate::i18n::tr("Bezier"));
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Use standard easing").clicked() {
             event.bezier = 0;
             event.easing_type = 1;
             event.easing_left = 0.;
@@ -104,10 +101,7 @@ fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent) {
         if !binding.curve.name.trim().is_empty() {
             ui.label(&binding.curve.name);
         }
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Use standard easing").clicked() {
             event.custom_easing = None;
             event.easing_type = 1;
             event.easing_left = 0.;
@@ -147,11 +141,14 @@ fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) 
     form.field(ui, "Easing", |ui| {
         egui::ComboBox::from_id_source("easing")
             .width(ui.available_width())
-            .selected_text(crate::i18n::tr(
-                EASINGS
-                    .get(easing.saturating_sub(1).max(0) as usize)
-                    .copied()
-                    .unwrap_or("Unknown"),
+            .selected_text(crate::theme::rows::combo(
+                ui,
+                crate::i18n::tr(
+                    EASINGS
+                        .get(easing.saturating_sub(1).max(0) as usize)
+                        .copied()
+                        .unwrap_or("Unknown"),
+                ),
             ))
             .touch_show_ui(ui, |ui| {
                 for (i, label) in EASINGS.iter().enumerate() {
@@ -193,10 +190,7 @@ pub(crate) fn key_easing_properties(ui: &mut egui::Ui, raw: &mut serde_json::Val
         {
             ui.label(name);
         }
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Use standard easing")).wrap(true))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Use standard easing").clicked() {
             if let Some(object) = raw.as_object_mut() {
                 object.shift_remove(CURVE_KEY);
             }

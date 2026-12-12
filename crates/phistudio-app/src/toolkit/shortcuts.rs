@@ -34,7 +34,7 @@ impl Workbench {
 
     pub(crate) fn default_tool_key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> bool {
         use egui::Key;
-        if key == Key::Escape && self.finish_noise_note_pick(None) {
+        if key == Key::Escape && (self.finish_noise_note_pick(None) || self.panel_escape()) {
             return true;
         }
         if self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
@@ -76,7 +76,7 @@ impl Workbench {
                         return true;
                     } else if self.windows.edit {
                         self.windows.edit = false;
-                    } else if self.inspector.close_top_window() {
+                    } else if self.close_detached_panel() {
                     } else if self.tools.show {
                         self.tools.show = false;
                     } else {

@@ -688,6 +688,7 @@ impl Workbench {
                         self.line = self.line.min(self.editor.document().line_count() - 1);
                         self.select(None);
                         self.inspector = Default::default();
+                        self.windows.dock.discard_inspector_drafts();
                         self.line_draft = None;
                         self.bpm_draft = None;
                         self.timeline.cancel_gesture();

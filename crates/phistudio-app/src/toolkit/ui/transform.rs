@@ -22,20 +22,22 @@ impl Workbench {
             ],
         );
         ui.small(crate::i18n::tr("In Select mode, drag the square handles above selected notes to scale X. Release to apply; Escape or a second finger cancels."));
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("←").clicked() {
+        ui.vertical(|ui| {
+            let [left, right] = rows::pair(ui, ("←", true), ("→", true));
+            if left.clicked() {
                 self.nudge(0, -1);
             }
-            if ui.button("→").clicked() {
+            if right.clicked() {
                 self.nudge(0, 1);
             }
-            if ui.button(crate::i18n::tr("Earlier")).clicked() {
+            let [earlier, later] = rows::pair(ui, ("Earlier", true), ("Later", true));
+            if earlier.clicked() {
                 self.nudge(-1, 0);
             }
-            if ui.button(crate::i18n::tr("Later")).clicked() {
+            if later.clicked() {
                 self.nudge(1, 0);
             }
-            if ui.button(crate::i18n::tr("Quantize")).clicked() {
+            if crate::theme::rows::row(ui, "Quantize").clicked() {
                 self.transform_selection(Transform::Quantize(self.timeline.division));
             }
         });
@@ -48,7 +50,7 @@ impl Workbench {
         });
         beat_field(ui, "Shift beats", &mut self.tools.shift);
         number(ui, "Shift note X", &mut self.tools.shift_x);
-        if ui.button(crate::i18n::tr("Apply shift")).clicked() {
+        if crate::theme::rows::row(ui, "Apply shift").clicked() {
             let edit = self.tools.shift.parse::<Beat>().and_then(|beats| {
                 tools::transform(
                     self.editor.document(),
@@ -62,25 +64,22 @@ impl Workbench {
             self.apply_tool(edit);
         }
         number(ui, "Mirror center X", &mut self.tools.mirror);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::i18n::tr("Mirror X · M")).clicked() {
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Mirror X · M").clicked() {
                 self.transform_selection(Transform::MirrorX(self.tools.mirror));
             }
-            if ui.button(crate::i18n::tr("Reverse time · R")).clicked() {
+            if crate::theme::rows::row(ui, "Reverse time · R").clicked() {
                 self.transform_selection(Transform::ReverseTime);
             }
-            if ui.button(crate::i18n::tr("Flip above / below")).clicked() {
+            if crate::theme::rows::row(ui, "Flip above / below").clicked() {
                 self.transform_selection(Transform::FlipSide);
             }
-            if ui.button(crate::i18n::tr("Align start beats")).clicked() {
+            if crate::theme::rows::row(ui, "Align start beats").clicked() {
                 self.transform_selection(Transform::AlignTime);
             }
         });
         beat_field(ui, "Time scale", &mut self.tools.factor);
-        if ui
-            .button(crate::i18n::tr("Scale from selection start"))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Scale from selection start").clicked() {
             let edit = self.tools.factor.parse::<Beat>().and_then(|factor| {
                 tools::transform(
                     self.editor.document(),
@@ -93,10 +92,7 @@ impl Workbench {
         ui.separator();
         number(ui, "Arrange from X", &mut self.tools.pattern_x[0]);
         number(ui, "Arrange to X", &mut self.tools.pattern_x[1]);
-        if ui
-            .button(crate::i18n::tr("Distribute note X evenly"))
-            .clicked()
-        {
+        if crate::theme::rows::row(ui, "Distribute note X evenly").clicked() {
             self.transform_selection(Transform::ArrangeX {
                 from: self.tools.pattern_x[0],
                 to: self.tools.pattern_x[1],
@@ -104,7 +100,7 @@ impl Workbench {
         }
         choice(ui, "convert-kind", &mut self.tools.note_kind, &KINDS);
         beat_field(ui, "Hold length", &mut self.tools.hold_length);
-        if ui.button(crate::i18n::tr("Convert note type")).clicked() {
+        if crate::theme::rows::row(ui, "Convert note type").clicked() {
             let edit = self
                 .tools
                 .hold_length
@@ -121,20 +117,20 @@ impl Workbench {
                 });
             self.apply_tool(edit);
         }
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             for (label, operation) in [
                 ("Above", Transform::Side(1)),
                 ("Below", Transform::Side(2)),
                 ("Make real", Transform::Fake(false)),
                 ("Make Fake", Transform::Fake(true)),
             ] {
-                if ui.button(crate::i18n::tr(label)).clicked() {
+                if crate::theme::rows::row(ui, label).clicked() {
                     self.transform_selection(operation);
                 }
             }
         });
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Destination line"));
             ui.add(
                 crate::numeric::Value::new(&mut self.tools.target_line)
@@ -143,12 +139,12 @@ impl Workbench {
             ui.label(crate::i18n::tr("Layer"));
             ui.add(crate::numeric::Value::new(&mut self.tools.target_layer).clamp_range(0..=3));
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             for (label, copy) in [
                 ("Move to line / layer", false),
                 ("Copy to line / layer", true),
             ] {
-                if ui.button(crate::i18n::tr(label)).clicked() {
+                if crate::theme::rows::row(ui, label).clicked() {
                     self.apply_tool(tools::relocate(
                         self.editor.document(),
                         &selection,
@@ -160,12 +156,12 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Additional copies"));
             ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).clamp_range(1..=4096));
         });
         beat_field(ui, "Repeat every", &mut self.tools.repeat_spacing);
-        if ui.button(crate::i18n::tr("Repeat selection")).clicked() {
+        if crate::theme::rows::row(ui, "Repeat selection").clicked() {
             let edit = self
                 .tools
                 .repeat_spacing
@@ -229,7 +225,7 @@ impl Workbench {
         number(ui, "From / value", &mut self.tools.values[0]);
         number(ui, "To", &mut self.tools.values[1]);
         easing(ui, &mut self.tools.easing);
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Sequence"));
             ui.add(egui::TextEdit::singleline(&mut self.tools.sequence).desired_width(220.));
         });
@@ -239,7 +235,7 @@ impl Workbench {
             &mut self.tools.multiply_sequence,
             crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
         );
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
         });
@@ -255,7 +251,7 @@ impl Workbench {
                         .join(", "));
                     crate::i18n::format("Preview: {0}", std::slice::from_ref(__i18n_arg_0))
                 });
-                if ui.button(crate::i18n::tr("Apply batch values")).clicked() {
+                if crate::theme::rows::row(ui, "Apply batch values").clicked() {
                     self.apply_tool(tools::batch_values(
                         self.editor.document(),
                         &self.selection(),

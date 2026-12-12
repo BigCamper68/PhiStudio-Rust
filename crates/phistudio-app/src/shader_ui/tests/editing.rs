@@ -31,7 +31,7 @@ fn edit_paste_moves_shader_intervals_and_uniform_keys_to_the_fx_cursor() {
         &mut app,
         &ctx,
         size,
-        text_position(&output, "Paste at cursor · Ctrl+V"),
+        text_position(&output, "Paste at cursor"),
     );
     let effect = &app.editor.document().as_json()[EXTRA_KEY]["effects"][2];
     assert_eq!(effect["start"], json!([12, 1, 2]));

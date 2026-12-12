@@ -156,11 +156,21 @@ impl Workbench {
                                 {
                                     ui.close_menu();
                                 }
-                                ui.checkbox(
-                                    &mut self.windows.line_properties,
-                                    crate::i18n::tr("Judge line properties"),
-                                );
-                                ui.checkbox(&mut self.windows.bpm, crate::i18n::tr("BPM timeline"));
+                                for (page, key) in [
+                                    (Panel::Line, "Judge line properties"),
+                                    (Panel::Bpm, "BPM timeline"),
+                                ] {
+                                    if ui
+                                        .selectable_label(
+                                            self.windows.dock.current() == Some(page),
+                                            crate::i18n::tr(key),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.toggle_panel(page);
+                                        ui.close_menu();
+                                    }
+                                }
                                 ui.checkbox(
                                     &mut self.windows.grid,
                                     crate::i18n::tr("Grid settings"),

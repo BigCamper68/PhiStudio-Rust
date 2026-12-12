@@ -246,7 +246,7 @@ impl Workbench {
                 use crate::scroll::TouchScroll as _;
                 egui::ScrollArea::vertical()
                     .id_source("playtest-report-scroll")
-                    .max_height((ctx.screen_rect().height() - 150.).max(100.))
+                    .max_height((ctx.screen_rect().height() - 185.).max(100.))
                     .touch_show(ui, |ui| {
                         egui::Grid::new("playtest-results")
                             .num_columns(2)
@@ -268,21 +268,21 @@ impl Workbench {
                             });
                     });
                 ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    if !finished
-                        && ui.button(crate::i18n::tr("Resume")).clicked()
-                        && let Some(session) = &mut self.playtest.session
-                    {
-                        session.phase = Phase::Countdown;
-                        session.deadline = None;
-                    }
-                    if ui.button(crate::i18n::tr("Retry")).clicked() {
-                        self.retry_playtest();
-                    }
-                    if ui.button(crate::i18n::tr("Exit to editor")).clicked() {
-                        self.exit_playtest();
-                    }
-                });
+                if !finished
+                    && crate::theme::rows::row(ui, "Resume").clicked()
+                    && let Some(session) = &mut self.playtest.session
+                {
+                    session.phase = Phase::Countdown;
+                    session.deadline = None;
+                }
+                let [retry, exit] =
+                    crate::theme::rows::pair(ui, ("Retry", true), ("Exit to editor", true));
+                if retry.clicked() {
+                    self.retry_playtest();
+                }
+                if exit.clicked() {
+                    self.exit_playtest();
+                }
             });
         }
     }

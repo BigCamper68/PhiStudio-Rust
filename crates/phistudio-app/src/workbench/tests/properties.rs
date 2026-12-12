@@ -171,7 +171,7 @@ fn a_floating_window_consumes_taps_over_the_grid() {
 }
 
 #[test]
-fn selecting_objects_scrolls_to_properties_and_floating_forms_remove_docked_content() {
+fn selecting_objects_opens_properties_and_floating_forms_remove_docked_content() {
     let mut app = Workbench::new(ChartDocument::empty("Dock", 120.).unwrap(), None);
     app.execute(Command::AddNote {
         line: 0,
@@ -187,12 +187,13 @@ fn selecting_objects_scrolls_to_properties_and_floating_forms_remove_docked_cont
         frame(&mut app, &ctx, size, vec![], false);
     }
     let zone = crate::scroll::at(&ctx, egui::pos2(800., 180.)).unwrap();
-    assert!(
+    assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
+    assert_eq!(
         egui::scroll_area::State::load(&ctx, zone.id)
             .unwrap()
             .offset
-            .y
-            > 100.
+            .y,
+        0.
     );
     let headers = |app: &mut Workbench| {
         let out = ctx.run(
@@ -229,4 +230,60 @@ fn selecting_objects_scrolls_to_properties_and_floating_forms_remove_docked_cont
     let labels = headers(&mut app);
     assert_eq!(labels.len(), 1);
     assert!(labels[0] > 600.);
+}
+
+#[test]
+fn pinned_edit_keeps_the_selection_and_scroll_when_returning_from_paste() {
+    let mut app = Workbench::new(ChartDocument::empty("Edit", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    let size = Vec2::new(873., 393.);
+    app.windows.sidebar = false;
+    app.open_panel(Panel::Edit);
+    assert!(app.windows.sidebar);
+    app.select(Some(NoteId { line: 0, index: 0 }));
+    let render = |app: &mut Workbench| frame(app, &ctx, size, vec![], false);
+    for _ in 0..3 {
+        render(&mut app);
+    }
+    assert_eq!(app.windows.dock.current(), Some(Panel::Edit));
+    app.copy_selection(false);
+    let zone = crate::scroll::at(&ctx, egui::pos2(760., 165.)).unwrap();
+    assert!(crate::scroll::move_by(&ctx, zone, -50.));
+    render(&mut app);
+    let offset = || {
+        egui::scroll_area::State::load(&ctx, zone.id)
+            .unwrap()
+            .offset
+            .y
+    };
+    let before = offset();
+    assert!(before > 0.);
+    app.open_panel(Panel::Paste);
+    app.transport.beat = 4.;
+    app.paste_selection(false, false);
+    render(&mut app);
+    assert_eq!(app.windows.dock.current(), Some(Panel::Paste));
+    assert_eq!(
+        app.editor.document().as_json()["judgeLineList"][0]["notes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let selected = app.selected.unwrap();
+    app.transport.playing = true;
+    app.android_back(&ctx);
+    assert!(app.transport.playing);
+    render(&mut app);
+    assert_eq!(app.windows.dock.current(), Some(Panel::Edit));
+    assert_eq!(app.selected, Some(selected));
+    assert_eq!(offset(), before);
+    app.android_back(&ctx);
+    assert_eq!(app.windows.dock.current(), None);
+    assert!(!app.close_requested);
 }

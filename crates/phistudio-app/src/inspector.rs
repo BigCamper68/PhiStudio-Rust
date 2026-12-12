@@ -2,7 +2,7 @@
 use crate::{
     files::FileRequest,
     media::{MediaFile, MediaKind},
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::TouchCombo as _,
     workbench::Workbench,
 };
 use phistudio_core::{Command, ControlKind, ControlPoint, GroupAction, NoteId, NoteKind};
@@ -38,22 +38,6 @@ pub(crate) struct SoundTarget {
     pub ids: Vec<NoteId>,
     pub session: u64,
     pub revision: u64,
-}
-impl InspectorState {
-    pub fn close_top_window(&mut self) -> bool {
-        self.control.take().is_some() || self.sound.take().is_some() || self.groups.take().is_some()
-    }
-}
-fn window(title: &str, ctx: &egui::Context) -> crate::window::Window<'static> {
-    crate::i18n::window(title)
-        .default_pos([36., 48.])
-        .default_width(420.)
-        .resize(|r| {
-            r.max_size([
-                (ctx.screen_rect().width() - 32.).max(170.),
-                (ctx.screen_rect().height() - 110.).max(110.),
-            ])
-        })
 }
 impl Workbench {
     pub(crate) fn set_note_volume(&mut self, id: NoteId, volume: f64) {
@@ -145,6 +129,7 @@ impl Workbench {
             session: self.session,
             revision: self.editor.revision(),
         };
+        self.open_panel(crate::workbench::Panel::Sounds);
         self.inspector.sound = Some(SoundDraft {
             target: target.clone(),
             reference,
@@ -195,66 +180,123 @@ impl Workbench {
             });
         }
     }
-    pub(crate) fn inspector_windows(&mut self, ctx: &egui::Context) {
-        if self.show_projects {
-            return;
-        }
+    pub(crate) fn controls_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(mut draft) = self.inspector.control.take() {
-            let mut open = true;
             let mut action = None;
             let mut switch = None;
-            window("Control curves",ctx).open(&mut open).show(ctx,|ui|{
-                ui.set_enabled(!self.modal_open());
-                egui::ScrollArea::vertical().id_source("control-scroll").max_height(ui.available_height().max(80.)).touch_show(ui,|ui|{
-                    ui.label({ let __i18n_arg_0 = &(draft.line); crate::i18n::format("Line {0} · distance-based controls", &[__i18n_arg_0.to_string()]) });
-                    egui::ComboBox::from_id_source("control-kind").selected_text(crate::i18n::tr(draft.kind.label())).touch_show_ui(ui,|ui|{for kind in ControlKind::ALL {if ui.selectable_label(draft.kind==kind,crate::i18n::tr(kind.label())).clicked(){switch=Some(kind);}}});
-                    ui.small(crate::i18n::tr("Distance is in native RPE units, not beats. Easing belongs to the segment arriving at a point."));
-                    draw_control(ui,&draft.points);
-                    let mut remove=None;
-                    for (i,point) in draft.points.iter_mut().enumerate(){ui.push_id(i,|ui|{
-                        ui.horizontal_wrapped(|ui|{ui.label(format!("#{}",i+1));ui.label(crate::i18n::tr("Distance"));ui.add(crate::numeric::Value::new(&mut point.x).speed(5.));ui.label(crate::i18n::tr("Value"));ui.add(crate::numeric::Value::new(&mut point.value).speed(0.01));if ui.small_button(crate::i18n::tr("Remove")).clicked(){remove=Some(i);}});
-                        egui::ComboBox::from_id_source("incoming-easing").selected_text({ let __i18n_arg_0 = &(crate::i18n::tr(crate::authoring_ui::EASINGS.get((point.easing-1).max(0) as usize).unwrap_or(&"Unknown"))); crate::i18n::format("Incoming: {0}", std::slice::from_ref(__i18n_arg_0)) }).touch_show_ui(ui,|ui|{for (i,label) in crate::authoring_ui::EASINGS.iter().enumerate(){ui.selectable_value(&mut point.easing,i as i32+1,crate::i18n::tr(*label));}});
-                    });}
-                    if let Some(i)=remove {draft.points.remove(i);}
-                    ui.horizontal_wrapped(|ui|{
-                        if ui.add_enabled(draft.points.len()<1024,egui::Button::new(crate::i18n::tr("Add point"))).clicked(){let x=draft.points.iter().map(|p|p.x).fold(-100.,f64::max)+100.;draft.points.push(ControlPoint{source:None,x,value:1.,easing:1});}
-                        if ui.button(crate::i18n::tr("Apply curve")).clicked(){action=Some(Some(draft.points.clone()));}
-                        if ui.button(crate::i18n::tr("Reset to identity")).clicked(){action=Some(None);}
-                        if ui.button(crate::i18n::tr("Reload")).clicked(){switch=Some(draft.kind);}
-                    });
-                });
+
+            ui.label({
+                let __i18n_arg_0 = &(draft.line);
+                crate::i18n::format(
+                    "Line {0} · distance-based controls",
+                    &[__i18n_arg_0.to_string()],
+                )
             });
-            if open {
-                if let Some(kind) = switch {
-                    self.open_controls(kind);
-                } else if let Some(points) = action {
-                    if draft.revision != self.editor.revision() {
-                        self.error = Some(
-                            "The chart changed. Reopen Control curves before applying.".into(),
-                        );
-                        self.inspector.control = Some(draft);
-                    } else {
-                        self.commit_authoring(Command::SetControlCurve {
-                            line: draft.line,
-                            kind: draft.kind,
-                            points,
-                        });
-                        let line = self.line;
-                        self.line = draft.line;
-                        self.open_controls(draft.kind);
-                        self.line = line;
+            egui::ComboBox::from_id_source("control-kind")
+                .selected_text(crate::theme::rows::combo(
+                    ui,
+                    crate::i18n::tr(draft.kind.label()),
+                ))
+                .touch_show_ui(ui, |ui| {
+                    for kind in ControlKind::ALL {
+                        if ui
+                            .selectable_label(draft.kind == kind, crate::i18n::tr(kind.label()))
+                            .clicked()
+                        {
+                            switch = Some(kind);
+                        }
                     }
-                } else {
-                    self.inspector.control = Some(draft);
+                });
+            ui.small(crate::i18n::tr("Distance is in native RPE units, not beats. Easing belongs to the segment arriving at a point."));
+            draw_control(ui, &draft.points);
+            let mut remove = None;
+            for (i, point) in draft.points.iter_mut().enumerate() {
+                ui.push_id(i, |ui| {
+                    ui.vertical(|ui| {
+                        ui.label(format!("#{}", i + 1));
+                        ui.label(crate::i18n::tr("Distance"));
+                        ui.add(crate::numeric::Value::new(&mut point.x).speed(5.));
+                        ui.label(crate::i18n::tr("Value"));
+                        ui.add(crate::numeric::Value::new(&mut point.value).speed(0.01));
+                        if ui.small_button(crate::i18n::tr("Remove")).clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    egui::ComboBox::from_id_source("incoming-easing")
+                        .selected_text(crate::theme::rows::combo(ui, {
+                            let __i18n_arg_0 = &(crate::i18n::tr(
+                                crate::authoring_ui::EASINGS
+                                    .get((point.easing - 1).max(0) as usize)
+                                    .unwrap_or(&"Unknown"),
+                            ));
+                            crate::i18n::format("Incoming: {0}", std::slice::from_ref(__i18n_arg_0))
+                        }))
+                        .touch_show_ui(ui, |ui| {
+                            for (i, label) in crate::authoring_ui::EASINGS.iter().enumerate() {
+                                ui.selectable_value(
+                                    &mut point.easing,
+                                    i as i32 + 1,
+                                    crate::i18n::tr(*label),
+                                );
+                            }
+                        });
+                });
+            }
+            if let Some(i) = remove {
+                draft.points.remove(i);
+            }
+            ui.vertical(|ui| {
+                if crate::theme::rows::enabled_row(ui, "Add point", draft.points.len() < 1024)
+                    .clicked()
+                {
+                    let x = draft.points.iter().map(|p| p.x).fold(-100., f64::max) + 100.;
+                    draft.points.push(ControlPoint {
+                        source: None,
+                        x,
+                        value: 1.,
+                        easing: 1,
+                    });
                 }
+                if crate::theme::rows::row(ui, "Apply curve").clicked() {
+                    action = Some(Some(draft.points.clone()));
+                }
+                if crate::theme::rows::row(ui, "Reset to identity").clicked() {
+                    action = Some(None);
+                }
+                if crate::theme::rows::row(ui, "Reload").clicked() {
+                    switch = Some(draft.kind);
+                }
+            });
+            if let Some(kind) = switch {
+                self.open_controls(kind);
+            } else if let Some(points) = action {
+                if draft.revision != self.editor.revision() {
+                    self.error =
+                        Some("The chart changed. Reopen Control curves before applying.".into());
+                    self.inspector.control = Some(draft);
+                } else {
+                    self.commit_authoring(Command::SetControlCurve {
+                        line: draft.line,
+                        kind: draft.kind,
+                        points,
+                    });
+                    let line = self.line;
+                    self.line = draft.line;
+                    self.open_controls(draft.kind);
+                    self.line = line;
+                }
+            } else {
+                self.inspector.control = Some(draft);
             }
         }
+    }
+    pub(crate) fn groups_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(mut draft) = self.inspector.groups.take() {
             if draft.revision != self.editor.revision() {
                 draft.members.clear();
                 draft.revision = self.editor.revision();
             }
-            let mut open = true;
+
             let mut action = None;
             let names = match self.editor.document().group_names() {
                 Ok(names) => names,
@@ -267,49 +309,144 @@ impl Workbench {
             draft
                 .members
                 .retain(|i| *i < self.editor.document().line_count());
-            window("Judge line groups",ctx).open(&mut open).show(ctx,|ui|{
-                ui.set_enabled(!self.modal_open());egui::ScrollArea::vertical().id_source("group-scroll").max_height(ui.available_height().max(80.)).touch_show(ui,|ui|{
-                    for (i,name) in names.iter().enumerate(){if ui.selectable_label(draft.selected==i,format!("{i} · {name}")).clicked(){draft.selected=i;draft.name=name.clone();}}
-                    ui.text_edit_singleline(&mut draft.name);
-                    ui.horizontal_wrapped(|ui|{
-                        if ui.button(crate::i18n::tr("Add group")).clicked(){action=Some(GroupAction::Add(draft.name.clone()));}
-                        if ui.button(crate::i18n::tr("Rename")).clicked(){action=Some(GroupAction::Rename{index:draft.selected,name:draft.name.clone()});}
-                        if ui.add_enabled(draft.selected>0,egui::Button::new(crate::i18n::tr("Delete group"))).clicked(){action=Some(GroupAction::Delete(draft.selected));}
-                        if ui.add_enabled(draft.selected>1,egui::Button::new(crate::i18n::tr("Up"))).clicked(){action=Some(GroupAction::Move{from:draft.selected,to:draft.selected-1});draft.selected-=1;}
-                        if ui.add_enabled(draft.selected>0&&draft.selected+1<names.len(),egui::Button::new(crate::i18n::tr("Down"))).clicked(){action=Some(GroupAction::Move{from:draft.selected,to:draft.selected+1});draft.selected+=1;}
+
+            for (i, name) in names.iter().enumerate() {
+                if ui
+                    .selectable_label(draft.selected == i, format!("{i} · {name}"))
+                    .clicked()
+                {
+                    draft.selected = i;
+                    draft.name = name.clone();
+                }
+            }
+            ui.text_edit_singleline(&mut draft.name);
+            ui.vertical(|ui| {
+                if crate::theme::rows::row(ui, "Add group").clicked() {
+                    action = Some(GroupAction::Add(draft.name.clone()));
+                }
+                if crate::theme::rows::row(ui, "Rename").clicked() {
+                    action = Some(GroupAction::Rename {
+                        index: draft.selected,
+                        name: draft.name.clone(),
                     });
-                    ui.small(crate::i18n::tr("Deleting a group moves its lines to group 0. Lines and parent links keep their indices."));
-                    ui.separator();ui.strong(crate::i18n::tr("Lines to move"));
-                    for line in self.editor.document().lines(){let mut selected=draft.members.contains(&line.index);let group=self.editor.document().line_group(line.index);if ui.checkbox(&mut selected,{ let __i18n_arg_0 = &(line.index); let __i18n_arg_1 = &(line.name); let __i18n_arg_2 = &(group); crate::i18n::format("L{0} · {1} · group {2}", &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string(), __i18n_arg_2.to_string()]) }).changed(){if selected{draft.members.insert(line.index);}else{draft.members.remove(&line.index);}}}
-                    if ui.button(crate::i18n::tr("Move checked lines to selected group")).clicked(){action=Some(GroupAction::Assign{lines:draft.members.iter().copied().collect(),group:draft.selected});}
-                });
+                }
+                if crate::theme::rows::enabled_row(ui, "Delete group", draft.selected > 0).clicked()
+                {
+                    action = Some(GroupAction::Delete(draft.selected));
+                }
+                if crate::theme::rows::enabled_row(ui, "Up", draft.selected > 1).clicked() {
+                    action = Some(GroupAction::Move {
+                        from: draft.selected,
+                        to: draft.selected - 1,
+                    });
+                    draft.selected -= 1;
+                }
+                if crate::theme::rows::enabled_row(
+                    ui,
+                    "Down",
+                    draft.selected > 0 && draft.selected + 1 < names.len(),
+                )
+                .clicked()
+                {
+                    action = Some(GroupAction::Move {
+                        from: draft.selected,
+                        to: draft.selected + 1,
+                    });
+                    draft.selected += 1;
+                }
             });
+            ui.small(crate::i18n::tr("Deleting a group moves its lines to group 0. Lines and parent links keep their indices."));
+            ui.separator();
+            ui.strong(crate::i18n::tr("Lines to move"));
+            for line in self.editor.document().lines() {
+                let mut selected = draft.members.contains(&line.index);
+                let group = self.editor.document().line_group(line.index);
+                if ui
+                    .checkbox(&mut selected, {
+                        let __i18n_arg_0 = &(line.index);
+                        let __i18n_arg_1 = &(line.name);
+                        let __i18n_arg_2 = &(group);
+                        crate::i18n::format(
+                            "L{0} · {1} · group {2}",
+                            &[
+                                __i18n_arg_0.to_string(),
+                                __i18n_arg_1.to_string(),
+                                __i18n_arg_2.to_string(),
+                            ],
+                        )
+                    })
+                    .changed()
+                {
+                    if selected {
+                        draft.members.insert(line.index);
+                    } else {
+                        draft.members.remove(&line.index);
+                    }
+                }
+            }
+            if crate::theme::rows::row(ui, "Move checked lines to selected group").clicked() {
+                action = Some(GroupAction::Assign {
+                    lines: draft.members.iter().copied().collect(),
+                    group: draft.selected,
+                });
+            }
             if let Some(action) = action {
                 self.commit_authoring(Command::EditGroups(action));
                 draft.revision = self.editor.revision();
             }
-            if open {
-                self.inspector.groups = Some(draft);
-            }
+            self.inspector.groups = Some(draft);
         }
+    }
+    pub(crate) fn sounds_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(mut draft) = self.inspector.sound.take() {
-            let mut open = true;
             let mut apply = false;
             let mut import = false;
             let mut audition = false;
-            window("Hitsounds",ctx).open(&mut open).show(ctx,|ui|{
-                ui.set_enabled(!self.modal_open());egui::ScrollArea::vertical().id_source("sound-scroll").max_height(ui.available_height().max(80.)).touch_show(ui,|ui|{
-                    ui.label({ let __i18n_arg_0 = &(draft.target.ids.len()); crate::i18n::format("{0} selected notes", &[__i18n_arg_0.to_string()]) });
-                    egui::ComboBox::from_id_source("sound-choice").selected_text(if draft.reference.is_empty(){crate::i18n::tr("Default by note type")}else{draft.reference.clone()}).touch_show_ui(ui,|ui|{
-                        ui.selectable_value(&mut draft.reference,String::new(),crate::i18n::tr("Default by note type"));
-                        for (path,label) in [("tap.mp3","Tap / Hold"),("flick.mp3","Flick"),("drag.mp3","Drag")] {ui.selectable_value(&mut draft.reference,path.into(),crate::i18n::tr(label));}
-                        for path in &draft.catalog {ui.selectable_value(&mut draft.reference,path.clone(),path);}
-                    });
-                    ui.add(egui::TextEdit::singleline(&mut draft.reference).hint_text(crate::i18n::tr("Project-relative audio path")));
-                    ui.horizontal_wrapped(|ui|{import=ui.button(crate::i18n::tr("Import from files")).clicked();apply=ui.button(crate::i18n::tr("Apply hitsound")).clicked();audition=ui.button(crate::i18n::tr("Test applied sound")).clicked();});
-                    ui.small(crate::i18n::tr("Custom clips: up to 8 MiB and 10 seconds. Imports are copied into the project and included in package exports."));
-                });
+
+            ui.label({
+                let __i18n_arg_0 = &(draft.target.ids.len());
+                crate::i18n::format("{0} selected notes", &[__i18n_arg_0.to_string()])
             });
+            egui::ComboBox::from_id_source("sound-choice")
+                .selected_text(crate::theme::rows::combo(
+                    ui,
+                    if draft.reference.is_empty() {
+                        crate::i18n::tr("Default by note type")
+                    } else {
+                        draft.reference.clone()
+                    },
+                ))
+                .touch_show_ui(ui, |ui| {
+                    ui.selectable_value(
+                        &mut draft.reference,
+                        String::new(),
+                        crate::i18n::tr("Default by note type"),
+                    );
+                    for (path, label) in [
+                        ("tap.mp3", "Tap / Hold"),
+                        ("flick.mp3", "Flick"),
+                        ("drag.mp3", "Drag"),
+                    ] {
+                        ui.selectable_value(
+                            &mut draft.reference,
+                            path.into(),
+                            crate::i18n::tr(label),
+                        );
+                    }
+                    for path in &draft.catalog {
+                        ui.selectable_value(&mut draft.reference, path.clone(), path);
+                    }
+                });
+            ui.add(
+                egui::TextEdit::singleline(&mut draft.reference)
+                    .hint_text(crate::i18n::tr("Project-relative audio path")),
+            );
+            ui.vertical(|ui| {
+                import = crate::theme::rows::row(ui, "Import from files").clicked();
+                apply = crate::theme::rows::row(ui, "Apply hitsound").clicked();
+                audition = crate::theme::rows::row(ui, "Test applied sound").clicked();
+            });
+            ui.small(crate::i18n::tr("Custom clips: up to 8 MiB and 10 seconds. Imports are copied into the project and included in package exports."));
             if import {
                 if self.asset_root().is_some() {
                     self.inspector.pending_sound = Some(draft.target.clone());
@@ -338,9 +475,7 @@ impl Workbench {
             let target = draft.target.clone();
             let reference =
                 (!draft.reference.trim().is_empty()).then(|| draft.reference.trim().to_owned());
-            if open {
-                self.inspector.sound = Some(draft);
-            }
+            self.inspector.sound = Some(draft);
             if apply {
                 if reference
                     .as_deref()

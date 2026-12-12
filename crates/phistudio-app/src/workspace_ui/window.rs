@@ -28,6 +28,7 @@ impl Workbench {
         let window=crate::i18n::window(title)
             .id(egui::Id::new(if is_versions {"repository-window"}else{"workspace-window"}))
             .open(&mut open).default_pos([24.,48.])
+            .expandable()
             .default_size(if is_versions {[860.,500.]}else{[560.,360.]})
             .min_width(240.)
             .resize(|r|r.max_size([(ctx.screen_rect().width()-40.).max(240.),(ctx.screen_rect().height()-90.).max(100.)]))
@@ -48,7 +49,7 @@ impl Workbench {
                             View::Project(workspace)=>{
                                 ui.label(crate::i18n::tr("Project name in Projects"));
                                 ui.text_edit_singleline(&mut self.workspace.name);
-                                ui.horizontal_wrapped(|ui| {
+                                crate::theme::rows::strip(ui,|ui| {
                                     if ui.button(crate::i18n::tr("Rename")).clicked(){self.workspace_request(WorkspaceJob::Rename{workspace:workspace.clone(),name:self.workspace.name.clone()});}
                                     if ui.button(crate::i18n::tr("Duplicate project")).clicked(){self.workspace_request(WorkspaceJob::Duplicate{workspace:workspace.clone(),name:self.workspace.name.clone()});}
                                     if ui.button(crate::i18n::tr("Versions…")).clicked(){self.open_workspace(View::Versions(workspace.clone()));}
