@@ -2532,7 +2532,6 @@
   "Show participants": "Show participants",
   "Participant lines": "Participant lines",
   "Nicknames": "Nicknames",
-  "Offscreen indicators": "Offscreen indicators",
   "Seek bar markers": "Seek bar markers",
   "Show other judge lines": "Show other judge lines",
   "Line opacity": "Line opacity",
@@ -2557,5 +2556,7 @@
   "The host removed you from the room.": "The host removed you from the room.",
   "Editing permission changed. Local changes kept offline.": "Editing permission changed. Local changes kept offline.",
   "Only room editors can change the chart.": "Only room editors can change the chart.",
-  "Skipped an action that conflicts with another participant’s changes.": "Skipped an action that conflicts with another participant’s changes."
+  "Skipped an action that conflicts with another participant’s changes.": "Skipped an action that conflicts with another participant’s changes.",
+  "Connection interrupted before joining. Keep the host app open and check the invitation.": "Connection interrupted before joining. Keep the host app open and check the invitation.",
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP."
 }

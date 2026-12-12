@@ -46,6 +46,10 @@ impl Default for State {
     }
 }
 impl State {
+    #[cfg(test)]
+    pub(crate) fn take_cues(&mut self) -> BTreeSet<Event> {
+        std::mem::take(&mut self.pending)
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn select_for_probe(&mut self, event: Event) {
         self.selected = event;
@@ -136,6 +140,9 @@ fn priority(event: Event) -> u8 {
 }
 impl Workbench {
     pub(crate) fn sound_ui(&mut self, ctx: &egui::Context, canceled: bool) {
+        // Take the cue baseline after applying peer edits and following a peer.
+        // A local action in this same frame should still produce its usual sound.
+        self.poll_multiplayer(ctx);
         self.sounds.gesture_committed = false;
         let revision = self.editor.revision();
         let session = self.session;
@@ -151,7 +158,7 @@ impl Workbench {
         let playing = self.transport.playing;
         let beat = self.transport.beat;
         let error = self.error.clone();
-        self.ui(ctx, canceled);
+        self.local_ui(ctx, canceled);
         let canceled = canceled
             || ctx.input(|i| {
                 !i.raw.has_focus

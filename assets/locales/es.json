@@ -2532,7 +2532,6 @@
   "Show participants": "Mostrar participantes",
   "Participant lines": "Líneas de participantes",
   "Nicknames": "Apodos",
-  "Offscreen indicators": "Indicadores fuera de pantalla",
   "Seek bar markers": "Marcas en la barra de progreso",
   "Show other judge lines": "Mostrar otras líneas de juicio",
   "Line opacity": "Opacidad de las líneas",
@@ -2557,5 +2556,7 @@
   "The host removed you from the room.": "El anfitrión te ha expulsado de la sala.",
   "Editing permission changed. Local changes kept offline.": "El permiso de edición ha cambiado. Los cambios locales se conservan sin conexión.",
   "Only room editors can change the chart.": "Solo los editores de la sala pueden modificar la partitura.",
-  "Skipped an action that conflicts with another participant’s changes.": "Se omitió una acción por un conflicto con los cambios de otro participante."
+  "Skipped an action that conflicts with another participant’s changes.": "Se omitió una acción por un conflicto con los cambios de otro participante.",
+  "Connection interrupted before joining. Keep the host app open and check the invitation.": "Se interrumpió la conexión antes de entrar. Mantén abierta la aplicación del anfitrión y comprueba la invitación.",
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Se agotó el tiempo de conexión P2P. Inténtalo de nuevo y envía tu dirección al anfitrión. Ambas redes deben permitir UDP."
 }

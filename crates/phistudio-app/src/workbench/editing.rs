@@ -2,6 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn after_external_edit(&mut self, anchor: crate::advanced_ui::Anchor) {
+        self.transport.playing = false;
         self.reset_after_external_edit();
         self.remember_anchor(anchor);
     }
@@ -15,7 +16,6 @@ impl Workbench {
         self.bpm_draft = None;
         self.timeline.cancel_gesture();
         self.preview.drag = None;
-        self.transport.playing = false;
         self.unlink_invalid_xy();
         self.multi_line
             .lines

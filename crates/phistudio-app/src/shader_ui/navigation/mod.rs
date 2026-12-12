@@ -18,20 +18,15 @@ fn combo_label(ui: &egui::Ui, label: String, width: f32) -> egui::WidgetText {
 
 impl Workbench {
     pub(crate) fn grid_beat(&self) -> f64 {
-        if self.advanced.right_mode == RightMode::Shaders {
-            self.shaders
-                .tempo
-                .as_ref()
-                .map_or(self.transport.beat, |tempo| {
-                    tempo.beat_at(
-                        self.editor
-                            .document()
-                            .tempo()
-                            .seconds_at(self.transport.beat),
-                    )
-                })
+        self.chart_to_grid_beat(self.transport.beat)
+    }
+    pub(crate) fn chart_to_grid_beat(&self, beat: f64) -> f64 {
+        if self.advanced.right_mode == RightMode::Shaders
+            && let Some(tempo) = &self.shaders.tempo
+        {
+            tempo.beat_at(self.editor.document().tempo().seconds_at(beat))
         } else {
-            self.transport.beat
+            beat
         }
     }
     pub(crate) fn grid_bpm(&self) -> f64 {

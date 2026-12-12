@@ -69,6 +69,9 @@ pub(super) struct Wire {
 impl Wire {
     pub fn open(mut socket: Channel, key: &[u8; 16], host: bool) -> Result<Self> {
         if let Channel::Tcp(s) = &socket {
+            // Darwin can inherit O_NONBLOCK from the listening socket. The
+            // worker uses blocking read_exact/write_all with bounded timeouts.
+            s.set_nonblocking(false)?;
             s.set_nodelay(true)?;
             s.set_read_timeout(Some(Duration::from_secs(8)))?;
             s.set_write_timeout(Some(Duration::from_secs(15)))?;
@@ -153,4 +156,27 @@ impl Wire {
         bytes.truncate(n);
         Ok(bytes)
     }
+}
+
+#[test]
+fn handshake_waits_for_peer_on_inherited_nonblocking_socket() {
+    use std::net::{TcpListener, TcpStream};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let guest = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (server, _) = listener.accept().unwrap();
+    server.set_nonblocking(true).unwrap();
+    let worker = std::thread::spawn(move || {
+        let mut wire = Wire::open(Channel::Tcp(server), &[1; 16], true).unwrap();
+        assert_eq!(wire.receive::<u32>().unwrap(), 42);
+    });
+    // Wait until the host is reading before letting the guest start its handshake.
+    guest
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut magic = [0; 4];
+    assert!(guest.peek(&mut magic).unwrap() > 0);
+    std::thread::sleep(Duration::from_millis(30));
+    let mut wire = Wire::open(Channel::Tcp(guest), &[1; 16], false).unwrap();
+    wire.send(&42u32).unwrap();
+    worker.join().unwrap();
 }

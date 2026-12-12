@@ -2532,7 +2532,6 @@
   "Show participants": "Показывать участников",
   "Participant lines": "Лайны участников",
   "Nicknames": "Никнеймы",
-  "Offscreen indicators": "Индикаторы за экраном",
   "Seek bar markers": "Позиции на полосе перемотки",
   "Show other judge lines": "Показывать другие Judge Lines",
   "Line opacity": "Непрозрачность лайнов",
@@ -2557,5 +2556,7 @@
   "The host removed you from the room.": "Хост исключил вас из комнаты.",
   "Editing permission changed. Local changes kept offline.": "Права на редактирование изменились. Несинхронизированные правки остались на устройстве.",
   "Only room editors can change the chart.": "У зрителей нет прав на изменение чарта.",
-  "Skipped an action that conflicts with another participant’s changes.": "Действие пропущено из-за конфликта с правками другого участника."
+  "Skipped an action that conflicts with another participant’s changes.": "Действие пропущено из-за конфликта с правками другого участника.",
+  "Connection interrupted before joining. Keep the host app open and check the invitation.": "Соединение прервалось до входа. Оставьте приложение хоста открытым и проверьте приглашение.",
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Время подключения P2P истекло. Повторите попытку и отправьте свой адрес хосту. Обе сети должны пропускать UDP."
 }

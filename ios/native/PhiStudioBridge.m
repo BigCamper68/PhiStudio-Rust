@@ -2,6 +2,29 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <AVFAudio/AVFAudio.h>
 #import <objc/runtime.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <string.h>
+
+// Wi-Fi and wired LAN interfaces can coexist with a cellular or VPN default route.
+uint32_t ps_lan_ipv4(void) {
+    struct ifaddrs *interfaces = NULL;
+    if (getifaddrs(&interfaces) != 0) return 0;
+    uint32_t address = 0;
+    for (struct ifaddrs *it = interfaces; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET ||
+            !(it->ifa_flags & IFF_UP) || (it->ifa_flags & IFF_LOOPBACK) ||
+            strncmp(it->ifa_name, "en", 2) != 0) continue;
+        const struct sockaddr_in *v4 = (const struct sockaddr_in *)it->ifa_addr;
+        uint32_t candidate = ntohl(v4->sin_addr.s_addr);
+        if (!candidate || (candidate >> 16) == 0xa9fe) continue;
+        address = candidate;
+        if (strcmp(it->ifa_name, "en0") == 0) break;
+    }
+    freeifaddrs(interfaces);
+    return address;
+}
 
 extern void phistudio_ios_document(uint64_t token, const char *path,
                                    const char *name, const char *error, int canceled);

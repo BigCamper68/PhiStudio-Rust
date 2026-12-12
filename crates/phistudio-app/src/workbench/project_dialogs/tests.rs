@@ -65,3 +65,49 @@ fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names(
         }
     }
 }
+
+#[test]
+fn join_room_and_plugins_share_the_project_header() {
+    let mut app = Workbench::new(ChartDocument::empty("Header", 120.).unwrap(), None);
+    app.show_projects = true;
+    app.files.project_search = "probe".into();
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    for language in phistudio_core::Language::ALL {
+        app.options.language = language;
+        let _scope = crate::i18n::Scope::enter(language);
+        for width in [375., 568., 873.] {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 320.));
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, false),
+            );
+            let label = |key| {
+                let name = crate::i18n::tr(key);
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.1 {
+                        egui::Shape::Text(t) if t.galley.job.text == name => {
+                            let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                            assert!(
+                                s.0.intersect(screen).contains_rect(rect),
+                                "{language:?} {width} {key} {rect:?}"
+                            );
+                            Some(rect)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{language:?} {width} {key}"))
+            };
+            let join = label("Join room");
+            let plugins = label("Plugins");
+            assert!(
+                join.right() < plugins.left() && (join.center().y - plugins.center().y).abs() < 1.
+            );
+        }
+    }
+}

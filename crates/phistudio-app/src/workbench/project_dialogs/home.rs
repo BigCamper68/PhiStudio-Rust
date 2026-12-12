@@ -89,11 +89,33 @@ impl Workbench {
                         .is_some_and(|library| !library.projects.is_empty());
                 ui.scope(|ui| {
                     ui.set_max_width(content_width);
+                    let gap = ui.spacing().item_spacing.x;
+                    let buttons = button_width(ui, "Plugins").max(76.)
+                        + button_width(ui, "Join room").max(76.)
+                        + 36.
+                        + gap * 2.;
+                    let title = crate::i18n::tr("Projects");
+                    let title_width = ui
+                        .painter()
+                        .layout_no_wrap(
+                            title.clone(),
+                            egui::TextStyle::Heading.resolve(ui.style()),
+                            crate::theme::text(),
+                        )
+                        .size()
+                        .x;
+                    let separate_title = title_width + gap + buttons > content_width;
+                    if separate_title {
+                        ui.heading(&title);
+                    }
+                    let mut inline_search = false;
                     ui.horizontal(|ui| {
-                        ui.heading(crate::i18n::tr("Projects"));
-                        if search && content_width >= 420. {
-                            let available =
-                                ui.available_width() - button_width(ui, "Plugins").max(76.) - 56.;
+                        if !separate_title {
+                            ui.heading(title);
+                        }
+                        let available = ui.available_width() - buttons - gap;
+                        if search && available >= 130. {
+                            inline_search = true;
                             ui.add_enabled_ui(!blocked, |ui| {
                                 query_changed = crate::form::search(
                                     ui,
@@ -124,6 +146,16 @@ impl Workbench {
                                 .clicked()
                             {
                                 self.plugins.open = true;
+                            }
+                            if ui
+                                .add_enabled(
+                                    !blocked && !self.files.recovery_loading,
+                                    egui::Button::new(crate::i18n::tr("Join room"))
+                                        .min_size(egui::vec2(76., 32.)),
+                                )
+                                .clicked()
+                            {
+                                self.multiplayer.open = true;
                             }
                         });
                     });
@@ -180,7 +212,7 @@ impl Workbench {
                         );
                     });
                     ui.add_space(if short { 2. } else { 12. });
-                    if search && content_width < 420. {
+                    if search && !inline_search {
                         ui.horizontal(|ui| {
                             ui.set_enabled(!blocked);
                             query_changed = crate::form::search(
@@ -191,15 +223,6 @@ impl Workbench {
                                 content_width,
                             );
                         });
-                    }
-                    if ui
-                        .add_enabled(
-                            !blocked && !self.files.recovery_loading,
-                            egui::Button::new(crate::i18n::tr("Join room")),
-                        )
-                        .clicked()
-                    {
-                        self.multiplayer.open = true;
                     }
                     ui.separator();
                     if self.files.busy {

@@ -1,4 +1,6 @@
 mod access;
+#[cfg(any(test, target_os = "ios"))]
+mod ios_udp;
 mod media;
 mod network;
 mod presence;
@@ -142,6 +144,7 @@ impl Workbench {
     }
 
     pub(crate) fn poll_multiplayer(&mut self, ctx: &Context) {
+        let _language = crate::i18n::Scope::enter(self.options.language);
         if self.multiplayer.active() && self.show_projects != self.multiplayer.from_home {
             self.multiplayer.stop();
             self.multiplayer.open = false;
@@ -275,6 +278,11 @@ impl Workbench {
                 } else {
                     tr("Multiplayer")
                 };
+                let beat = self.transport.beat;
+                let seconds = self
+                    .transport
+                    .playing
+                    .then(|| self.editor.document().tempo().seconds_at(beat));
                 if self.flush_shader_draft()
                     && if initial {
                         self.editor.join_chart(*edit)
@@ -283,7 +291,14 @@ impl Workbench {
                     }
                 {
                     if initial {
+                        self.transport.playing = false;
                         self.editor.guest_access(&self.multiplayer.lease, true);
+                    } else if let Some(seconds) = seconds {
+                        // Keep the audio position even if a peer changed the tempo map.
+                        let tempo = self.editor.document().tempo();
+                        if tempo.seconds_at(beat) != seconds {
+                            self.transport.beat = tempo.beat_at(seconds);
+                        }
                     }
                     self.reset_after_external_edit();
                     self.status = label;
