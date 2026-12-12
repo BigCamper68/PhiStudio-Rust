@@ -1,0 +1,148 @@
+//! A room invite carries a random 128-bit secret. Both peers contribute fresh
+//! randomness to each connection, with distinct keys per direction.
+use anyhow::{Result, anyhow, ensure};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use ring::{
+    aead, hmac,
+    rand::{SecureRandom, SystemRandom},
+};
+use serde::{Serialize, de::DeserializeOwned};
+use std::{
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream},
+    time::Duration,
+};
+
+const MAX_FRAME: usize = 16 * 1024 * 1024;
+const MAGIC: &[u8; 4] = b"PSM1";
+const AUTH: &str = "Invalid invitation or damaged message";
+
+pub(super) fn secret() -> Result<[u8; 16]> {
+    let mut key = [0; 16];
+    SystemRandom::new()
+        .fill(&mut key)
+        .map_err(|_| anyhow!("Random source unavailable"))?;
+    Ok(key)
+}
+
+pub(super) fn invite(address: SocketAddr, key: &[u8; 16]) -> String {
+    format!("{address}#{}", URL_SAFE_NO_PAD.encode(key))
+}
+
+pub(super) fn parse(text: &str) -> Result<(SocketAddr, [u8; 16])> {
+    let (address, code) = text
+        .trim()
+        .split_once('#')
+        .ok_or_else(|| anyhow!("Invalid invitation"))?;
+    let key = URL_SAFE_NO_PAD
+        .decode(code)
+        .map_err(|_| anyhow!("Invalid invitation"))?
+        .try_into()
+        .map_err(|_| anyhow!("Invalid invitation"))?;
+    Ok((
+        address.parse().map_err(|_| anyhow!("Invalid invitation"))?,
+        key,
+    ))
+}
+
+struct Direction {
+    key: aead::LessSafeKey,
+    sequence: u64,
+}
+
+impl Direction {
+    fn nonce(&mut self) -> Result<aead::Nonce> {
+        self.sequence = self
+            .sequence
+            .checked_add(1)
+            .ok_or_else(|| anyhow!("Sequence exhausted"))?;
+        let mut bytes = [0; 12];
+        bytes[4..].copy_from_slice(&self.sequence.to_be_bytes());
+        Ok(aead::Nonce::assume_unique_for_key(bytes))
+    }
+}
+
+pub(super) struct Wire {
+    socket: TcpStream,
+    tx: Direction,
+    rx: Direction,
+}
+
+impl Wire {
+    pub fn open(mut socket: TcpStream, key: &[u8; 16], host: bool) -> Result<Self> {
+        socket.set_nodelay(true)?;
+        socket.set_read_timeout(Some(Duration::from_secs(8)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(8)))?;
+        let own = secret()?;
+        socket.write_all(MAGIC)?;
+        socket.write_all(&own)?;
+        let mut header = [0; 20];
+        socket.read_exact(&mut header)?;
+        ensure!(&header[..4] == MAGIC, "Incompatible multiplayer version");
+        let other = &header[4..];
+        let (server, guest) = if host {
+            (&own[..], other)
+        } else {
+            (other, &own[..])
+        };
+        let derive = |sender: bool| -> Result<Direction> {
+            let tag = hmac::sign(
+                &hmac::Key::new(hmac::HMAC_SHA256, key),
+                &[MAGIC.as_slice(), server, guest, &[sender as u8]].concat(),
+            );
+            let key = aead::UnboundKey::new(&aead::CHACHA20_POLY1305, tag.as_ref())
+                .map_err(|_| anyhow!(AUTH))?;
+            Ok(Direction {
+                key: aead::LessSafeKey::new(key),
+                sequence: 0,
+            })
+        };
+        let mut wire = Self {
+            socket,
+            tx: derive(host)?,
+            rx: derive(!host)?,
+        };
+        // Prove possession before permitting chart-sized allocations.
+        wire.send(&true)?;
+        ensure!(wire.receive_limit::<bool>(64)?, AUTH);
+        wire.socket
+            .set_read_timeout(Some(Duration::from_secs(60)))?;
+        Ok(wire)
+    }
+
+    pub fn send(&mut self, data: &impl Serialize) -> Result<()> {
+        let mut bytes = serde_json::to_vec(data)?;
+        ensure!(
+            bytes.len() + 16 <= MAX_FRAME,
+            "Multiplayer message exceeds 16 MiB"
+        );
+        let nonce = self.tx.nonce()?;
+        self.tx
+            .key
+            .seal_in_place_append_tag(nonce, aead::Aad::empty(), &mut bytes)
+            .map_err(|_| anyhow!(AUTH))?;
+        self.socket.write_all(&(bytes.len() as u32).to_be_bytes())?;
+        self.socket.write_all(&bytes)?;
+        Ok(())
+    }
+
+    pub fn receive<T: DeserializeOwned>(&mut self) -> Result<T> {
+        self.receive_limit(MAX_FRAME)
+    }
+
+    fn receive_limit<T: DeserializeOwned>(&mut self, limit: usize) -> Result<T> {
+        let mut length = [0; 4];
+        self.socket.read_exact(&mut length)?;
+        let length = u32::from_be_bytes(length) as usize;
+        ensure!((16..=limit).contains(&length), "Invalid multiplayer frame");
+        let mut bytes = vec![0; length];
+        self.socket.read_exact(&mut bytes)?;
+        let nonce = self.rx.nonce()?;
+        let data = self
+            .rx
+            .key
+            .open_in_place(nonce, aead::Aad::empty(), &mut bytes)
+            .map_err(|_| anyhow!(AUTH))?;
+        Ok(serde_json::from_slice(data)?)
+    }
+}

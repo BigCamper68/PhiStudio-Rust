@@ -123,6 +123,17 @@ pub(crate) fn with_bridge<T>(
     }
     result
 }
+pub(crate) fn room_invitation() -> anyhow::Result<String> {
+    with_bridge(|env, class| {
+        let value = env
+            .call_static_method(class, "roomInvitation", "()Ljava/lang/String;", &[])?
+            .l()?;
+        let text = String::from(env.get_string((&value).into())?);
+        env.delete_local_ref(value)?;
+        Ok(text)
+    })
+}
+
 pub struct DocumentResult {
     pub token: u64,
     pub path: Option<PathBuf>,

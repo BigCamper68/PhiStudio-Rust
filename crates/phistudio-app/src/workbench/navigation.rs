@@ -53,7 +53,8 @@ impl Workbench {
             || self.workflow_modal_open_without_curve()
     }
     fn workflow_modal_open_without_curve(&self) -> bool {
-        self.plugins.permissions_open()
+        self.multiplayer.open
+            || self.plugins.permissions_open()
             || self.plugin_provider_modal()
             || self.plugin_file_hook_modal()
             || self.workspace.view.is_some()
@@ -125,6 +126,10 @@ impl Workbench {
     }
 
     pub fn back(&mut self) {
+        if self.multiplayer.open {
+            self.multiplayer.open = false;
+            return;
+        }
         if self.release_notes_back() {
             return;
         }

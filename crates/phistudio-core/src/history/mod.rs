@@ -1,3 +1,4 @@
+pub mod collaboration;
 mod delta;
 mod execute;
 mod navigation;
@@ -168,6 +169,7 @@ struct Entry {
 /// Saved-state identity survives undo, redo and branching correctly.
 #[derive(Debug)]
 pub struct Editor {
+    identity: std::sync::Arc<()>,
     document: ChartDocument,
     history: Vec<Entry>,
     cursor: usize,
@@ -189,6 +191,7 @@ impl Editor {
     pub fn new(document: ChartDocument) -> Self {
         Self {
             document,
+            identity: Default::default(),
             history: Vec::new(),
             cursor: 0,
             state: 0,

@@ -3528,6 +3528,7 @@ dependencies = [
  "phistudio-sdk",
  "pollster",
  "reqwest",
+ "ring",
  "semver",
  "serde",
  "serde_json",

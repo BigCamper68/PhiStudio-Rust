@@ -685,21 +685,7 @@ impl Workbench {
                     });
                 match result {
                     Ok(true) => {
-                        self.line = self.line.min(self.editor.document().line_count() - 1);
-                        self.select(None);
-                        self.inspector = Default::default();
-                        self.windows.dock.discard_inspector_drafts();
-                        self.line_draft = None;
-                        self.bpm_draft = None;
-                        self.timeline.cancel_gesture();
-                        self.preview.drag = None;
-                        self.transport.playing = false;
-                        self.unlink_invalid_xy();
-                        self.remember_anchor(anchor);
-                        self.multi_line
-                            .lines
-                            .retain(|i| *i < self.editor.document().line_count());
-                        self.error = None;
+                        self.after_external_edit(anchor);
                         self.status = label;
                     }
                     Ok(false) => self.status = "No changes".into(),
