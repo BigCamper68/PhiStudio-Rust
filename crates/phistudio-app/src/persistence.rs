@@ -13,6 +13,7 @@ struct Key {
     session: u64,
     revision: u64,
     dirty: bool,
+    room: Option<([u8; 32], Option<u64>)>,
     file: Option<PathBuf>,
 }
 impl Key {
@@ -21,6 +22,11 @@ impl Key {
             session: app.session,
             revision: app.editor.revision(),
             dirty: app.editor.is_dirty(),
+            room: app
+                .multiplayer
+                .checkpoint
+                .as_ref()
+                .map(|r| (r.room, app.multiplayer.synced)),
             file: app.file.clone(),
         }
     }
@@ -80,20 +86,34 @@ impl Checkpoints {
         }
         if key.dirty
             && self.last_attempt.elapsed()
-                < Duration::from_secs(u64::from(app.options.recovery_seconds))
+                < Duration::from_secs(if app.multiplayer.active() {
+                    2
+                } else {
+                    u64::from(app.options.recovery_seconds)
+                })
         {
             return;
         }
-        let value = key.dirty.then(|| snapshot(app));
+        let checkpoint = app.multiplayer.checkpoint.clone();
+        let value = (key.dirty || checkpoint.is_some()).then(|| snapshot(app));
+        let dirty = key.dirty;
         let root = root.clone();
         let (sender, receiver) = mpsc::channel();
         self.pending = Some((key, receiver));
         self.last_attempt = Instant::now();
         std::thread::spawn(move || {
-            let result = match value {
-                Some(value) => save_recovery(&root, &value),
-                None => clear_recovery(&root),
+            let result = match &value {
+                Some(value) if dirty => save_recovery(&root, value),
+                _ => clear_recovery(&root),
             }
+            .and_then(|()| {
+                if let (Some(room), Some(value)) = (checkpoint, value)
+                    && let Some(location) = value.location
+                {
+                    room.save(&root, &location.chart, &value.document)?;
+                }
+                Ok(())
+            })
             .map_err(|e| e.to_string());
             let _ = sender.send(result);
         });
@@ -117,6 +137,10 @@ impl Checkpoints {
             save_recovery(root, &snapshot(app))
         }
         .map_err(|e| e.to_string())?;
+        if !discard && let (Some(room), Some(chart)) = (&app.multiplayer.checkpoint, &app.file) {
+            room.save(root, chart, app.editor.document())
+                .map_err(|e| e.to_string())?;
+        }
         self.written = if discard && key.dirty {
             None
         } else {

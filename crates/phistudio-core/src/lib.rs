@@ -43,6 +43,7 @@ mod source_location;
 pub use source_location::SourceLocation;
 mod recovery;
 pub mod resources;
+pub mod room_assets;
 mod storage;
 pub mod story_tools;
 mod timing;

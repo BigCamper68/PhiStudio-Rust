@@ -359,3 +359,32 @@ impl ArrayBatch {
         }
     }
 }
+
+/// Only expose moves where the rest of the track keeps its relative order.
+/// Full reorderings and newly materialized containers use the general patch.
+impl ArrayEdit {
+    pub(crate) fn peer_change(&self) -> Option<crate::collaboration::TrackChange> {
+        if !self.restore.is_empty()
+            || self
+                .order
+                .as_ref()
+                .is_some_and(|(order, _)| !order.iter().filter(|&&i| i != self.index).is_sorted())
+        {
+            return None;
+        }
+        let mut path = String::new();
+        for part in &self.path {
+            path.push('/');
+            match part {
+                Field(field) => path.push_str(field),
+                Index(i) => path.push_str(&i.to_string()),
+            }
+        }
+        Some(crate::collaboration::TrackChange {
+            path,
+            previous: self.before.as_ref().map(|_| self.index),
+            index: self.after_index,
+            value: self.after.clone(),
+        })
+    }
+}

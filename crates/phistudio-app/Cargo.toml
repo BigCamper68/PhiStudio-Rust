@@ -18,6 +18,8 @@ chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
 tempfile.workspace = true
 anyhow.workspace = true
 ring = "0.17.14"
+quinn = { version = "=0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rcgen = { version = "=0.14.6", default-features = false, features = ["ring"] }
 pollster.workspace = true
 macroquad.workspace = true
 phistudio-core.workspace = true
