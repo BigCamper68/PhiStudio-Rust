@@ -78,13 +78,18 @@ and APK verification do not replace testing an installed app with the device's
 keyboard. The reported device is Realme C21Y (RMX3261), Android 11 / realme UI R
 Edition; that device has not been available for runtime verification here.
 
-## Signed builds in GitHub Actions
+## APK builds in GitHub Actions
 
-Run **Actions → Android signed APK → Run workflow** on `main`. The workflow
+Run **Actions → Android signed APK → Run workflow** and select a branch that contains
+the updated workflow. On `main`, the workflow
 builds an unsigned release APK without signing credentials, then signs it in a
 separate hosted job using the `signing` environment. Download the
 `PhiStudio-Android-signed` artifact for the verified APK. Release attachments are
 not changed automatically.
+
+On other branches, download the `PhiStudio-Android-debug-<commit>` artifact.
+The debug APK uses Android's debug signing key and cannot update an existing
+installation signed with the release key.
 
 The environment contains `ANDROID_KEYSTORE_BASE64` and
 `ANDROID_KEYSTORE_PASSWORD` as secrets, plus `ANDROID_KEY_ALIAS` as a variable.

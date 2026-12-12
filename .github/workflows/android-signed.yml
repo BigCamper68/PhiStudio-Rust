@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-signed-main
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -16,7 +16,6 @@ env:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -46,19 +45,29 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
-      - name: Build unsigned release APK
+      - name: Build APK
         working-directory: android
         env:
           # Maven Central rate limits requests from shared runner IPs.
           PHISTUDIO_MAVEN_CENTRAL_URL: https://maven-central.storage-download.googleapis.com/maven2/
-        run: ./gradlew :app:assembleRelease --no-daemon
+          BUILD_TASK: ${{ github.ref == 'refs/heads/main' && ':app:assembleRelease' || ':app:assembleDebug' }}
+        run: ./gradlew "$BUILD_TASK" --no-daemon
       - name: Upload unsigned build
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PhiStudio-Android-unsigned-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Upload debug APK
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PhiStudio-Android-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
   sign:
     if: github.ref == 'refs/heads/main'
