@@ -2,6 +2,11 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn after_external_edit(&mut self, anchor: crate::advanced_ui::Anchor) {
+        self.reset_after_external_edit();
+        self.remember_anchor(anchor);
+    }
+
+    pub(crate) fn reset_after_external_edit(&mut self) {
         self.line = self.line.min(self.editor.document().line_count() - 1);
         self.select(None);
         self.inspector = Default::default();
@@ -12,7 +17,6 @@ impl Workbench {
         self.preview.drag = None;
         self.transport.playing = false;
         self.unlink_invalid_xy();
-        self.remember_anchor(anchor);
         self.multi_line
             .lines
             .retain(|i| *i < self.editor.document().line_count());
@@ -76,10 +80,6 @@ impl Workbench {
     }
 
     pub(crate) fn history_step_now(&mut self, redo: bool) {
-        if !redo && self.multiplayer.join_state == Some(self.editor.current_state_id()) {
-            self.multiplayer.open = true;
-            return;
-        }
         let anchor = self
             .editor
             .action_id(redo)
@@ -93,6 +93,11 @@ impl Workbench {
         } else {
             self.editor.undo()
         };
+        if self.editor.take_history_conflict() {
+            self.error =
+                Some("Skipped an action that conflicts with another participant’s changes.".into());
+            return;
+        }
         if changed {
             self.sounds.emit(if redo {
                 phistudio_core::EditorSoundEvent::Redo
@@ -114,6 +119,10 @@ impl Workbench {
             }
             self.transport.playing = false;
         }
+        self.line = self.line.min(self.editor.document().line_count() - 1);
+        self.multi_line
+            .lines
+            .retain(|i| *i < self.editor.document().line_count());
         self.select(None);
         if changed
             && self.options.history_jump

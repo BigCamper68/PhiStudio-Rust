@@ -107,7 +107,40 @@ impl HudStyle {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct PresenceOptions {
+    pub enabled: bool,
+    pub lines: bool,
+    pub names: bool,
+    pub offscreen: bool,
+    pub seek_bar: bool,
+    pub other_lines: bool,
+    pub opacity: u8,
+    pub smooth: bool,
+    pub hide_playing: bool,
+    pub idle_seconds: u16,
+}
+
+impl Default for PresenceOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            lines: true,
+            names: true,
+            offscreen: true,
+            seek_bar: true,
+            other_lines: true,
+            opacity: 40,
+            smooth: true,
+            hide_playing: false,
+            idle_seconds: 30,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EditorOptions {
+    pub presence: PresenceOptions,
     pub new_line_defaults: crate::LineCreationDefaults,
     pub new_note_defaults: crate::NoteCreationDefaults,
     pub fullscreen_app: bool,
@@ -193,6 +226,7 @@ fn legacy_hitsound_delays_migrate_and_new_values_round_trip_independently() {
 impl Default for EditorOptions {
     fn default() -> Self {
         Self {
+            presence: Default::default(),
             new_line_defaults: Default::default(),
             new_note_defaults: Default::default(),
             fullscreen_app: false,
@@ -312,6 +346,8 @@ impl Language {
 }
 impl EditorOptions {
     pub fn normalized(mut self) -> Self {
+        self.presence.opacity = self.presence.opacity.min(100);
+        self.presence.idle_seconds = self.presence.idle_seconds.min(300);
         self.new_line_defaults = self.new_line_defaults.normalized();
         self.new_note_defaults = self.new_note_defaults.normalized();
         self.release_notes_seen = self

@@ -80,7 +80,7 @@ pub use package::{
 pub use preferences::{
     AudioGuideOptions, ComboLabel, EditorOptions, EditorPreferences, GradientAnimation,
     GradientAnimationMode, GradientFill, GradientStop, HudStyle, Language, MultiLinePreferences,
-    NumericDragOptions, PreviewAspect, StemSeparation, ThemeColors, ThemeGradient,
+    NumericDragOptions, PresenceOptions, PreviewAspect, StemSeparation, ThemeColors, ThemeGradient,
     load_editor_preferences, save_editor_preferences,
 };
 pub use project_activity::{project_edit_time, record_project_edit_time};

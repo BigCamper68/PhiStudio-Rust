@@ -435,3 +435,35 @@ pub(crate) fn prepare_edits(
         .then(|| (doc.tempo().clone(), after.tempo().clone()));
     Ok(Some(PatchDelta { steps, tempo }))
 }
+
+/// Both endpoints have already passed editor validation. This delta is used
+/// only to reconstruct a previous history boundary during personal navigation.
+pub(crate) fn between(before: &ChartDocument, after: &ChartDocument) -> Option<PatchDelta> {
+    if before.root == after.root {
+        return None;
+    }
+    let mut root = before.root.clone();
+    let mut steps = Vec::new();
+    for op in crate::collaboration::changes(&before.root, &after.root) {
+        match prepare_step(&root, op) {
+            Ok(Some(step)) => {
+                step.apply(&mut root, true);
+                steps.push(step);
+            }
+            Ok(None) => {}
+            Err(_) => {
+                steps = vec![Step {
+                    parent: vec![],
+                    change: Change::Root {
+                        before: before.root.clone(),
+                        after: after.root.clone(),
+                    },
+                }];
+                break;
+            }
+        }
+    }
+    let tempo = (before.root["BPMList"] != after.root["BPMList"])
+        .then(|| (before.tempo().clone(), after.tempo().clone()));
+    Some(PatchDelta { steps, tempo })
+}

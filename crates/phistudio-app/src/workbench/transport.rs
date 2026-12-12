@@ -81,6 +81,7 @@ impl Workbench {
         );
         ui.painter()
             .circle_filled(egui::pos2(x, y), if active { 6. } else { 4. }, accent());
+        self.paint_seek_peers(ui.painter(), track, max);
         response.on_hover_text({
             let __i18n_arg_0 = &(crate::i18n::tr(if self.options.seek_notes_only {
                 "Notes range"

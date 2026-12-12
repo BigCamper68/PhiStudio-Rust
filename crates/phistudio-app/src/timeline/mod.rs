@@ -171,6 +171,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     app.multi_scrollbar(ui, grid, true);
     app.timeline.area = area;
     app.timeline.hover = ui.input(|i| i.pointer.hover_pos());
+    let edges = app.peer_edges(ui, grid, canceled);
     let events = ui.input(|i| i.events.clone());
     let input_area = Rect::from_min_max(pos2(area.left(), grid.rect.top()), area.max);
     if !app.modal_open() {
@@ -181,6 +182,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             input_area,
             |pos| {
                 !resizing_sidebar
+                    && !edges.iter().any(|edge| edge.rect.contains(pos))
                     && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
                     && (pos.x <= grid.rect.right() || pos.x >= grid.event_rect.left())
             },
@@ -231,6 +233,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         }
     }
 
+    app.paint_peer_lines(&grid_painter, grid);
     note_surface::paint(app, &painter, &grid_painter, grid, frame, show_audio_guide);
 
     let original_line = app.line;
@@ -340,6 +343,9 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                 app.pixels_per_point,
             );
         }
+    }
+    for edge in edges {
+        edge.paint(ui);
     }
 }
 

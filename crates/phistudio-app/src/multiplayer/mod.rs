@@ -1,8 +1,11 @@
+mod access;
 mod media;
 mod network;
+mod presence;
 mod session;
 mod wire;
 
+use self::access::{Policy, Role};
 use self::session::{Event, Peer, Session};
 use crate::{i18n::tr, scroll::TouchScroll as _, theme::rows, workbench::Workbench};
 use egui::Context;
@@ -28,13 +31,23 @@ pub(crate) struct State {
     error: Option<String>,
     deferred: Option<Event>,
     cached: Option<phistudio_core::collaboration::Snapshot>,
-    pub(crate) join_state: Option<u64>,
+    lease: std::sync::Arc<()>,
+    policy: Policy,
+    removing: Option<u64>,
+    presence: presence::Presence,
+    activity: u64,
+    resuming: bool,
 }
 
 impl State {
-    pub fn title(&self, name: String) -> String {
+    pub fn title(&self, name: String, viewer: bool) -> String {
         if self.session.is_some() {
-            format!("● {} · {name}", self.peers.len() + 1)
+            let count = self.peers.len() + 1;
+            if viewer {
+                format!("● {count} · {} · {name}", tr("Viewer"))
+            } else {
+                format!("● {count} · {name}")
+            }
         } else {
             name
         }
@@ -53,7 +66,11 @@ impl State {
         self.session = None;
         self.deferred = None;
         self.cached = None;
-        self.join_state = None;
+        self.lease = Default::default();
+        self.policy = Default::default();
+        self.removing = None;
+        self.presence = Default::default();
+        self.resuming = false;
         self.peers.clear();
         self.revision = None;
         self.synced = None;
@@ -66,6 +83,17 @@ impl State {
 impl Workbench {
     fn peer(&self) -> Peer {
         Peer {
+            id: 0,
+            color_slot: 0,
+            role: if self.multiplayer.session.as_ref().is_some_and(|s| s.host) {
+                Role::Host
+            } else if self.editor.read_only() {
+                Role::Viewer
+            } else {
+                Role::Editor
+            },
+            playing: self.transport.playing,
+            activity: self.multiplayer.activity,
             name: self.multiplayer.name.trim().to_owned(),
             line: self.line,
             beat: self.transport.beat,
@@ -88,6 +116,11 @@ impl Workbench {
             if resume { self.file.clone() } else { None },
         ) {
             Ok(session) => {
+                self.multiplayer.resuming = resume;
+                if host {
+                    self.editor.host_access(&self.multiplayer.lease);
+                    session.set_policy(self.multiplayer.policy);
+                }
                 self.multiplayer.from_home = self.show_projects;
                 self.multiplayer.error = None;
                 self.multiplayer.session = Some(session);
@@ -112,6 +145,17 @@ impl Workbench {
         if self.multiplayer.active() && self.show_projects != self.multiplayer.from_home {
             self.multiplayer.stop();
             self.multiplayer.open = false;
+        }
+        if self.multiplayer.active() {
+            if ctx.input(|i| {
+                i.pointer.any_down()
+                    || i.events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::Key { .. } | egui::Event::Scroll(_)))
+            }) {
+                self.multiplayer.activity = self.multiplayer.activity.wrapping_add(1);
+            }
+            self.update_presence(ctx);
         }
         let Some(session) = self.multiplayer.session.as_ref() else {
             return;
@@ -167,6 +211,7 @@ impl Workbench {
                     let location = download.publish();
                     self.replace_document(doc, Some(location.chart), location.assets);
                     self.multiplayer = state;
+                    self.editor.guest_access(&self.multiplayer.lease, true);
                     self.show_projects = false;
                     let _ = reply.send(self.shared_snapshot());
                 }
@@ -182,11 +227,14 @@ impl Workbench {
                 self.multiplayer.open = true;
             }
             Event::Status {
+                role,
                 checkpoint,
                 peers,
                 revision,
                 synced,
             } => {
+                self.editor
+                    .guest_access(&self.multiplayer.lease, role == Role::Viewer);
                 self.multiplayer.checkpoint = Some(*checkpoint);
                 self.multiplayer.retries = 0;
                 self.multiplayer.progress = None;
@@ -209,18 +257,35 @@ impl Workbench {
             }
             Event::Apply {
                 edit,
+                connection,
                 author,
                 reply,
             } => {
-                let host = session.host;
-                let anchor = self.anchor();
-                let label = format!("{} · {author}", tr("Multiplayer"));
-                if self.flush_shader_draft() && self.editor.accept_peer_edit(*edit, label.clone()) {
-                    self.after_external_edit(anchor);
-                    // Never broadcast the pre-join local chart via Undo.
-                    if !host && self.multiplayer.revision.is_none() {
-                        self.multiplayer.join_state = Some(self.editor.current_state_id());
+                // Recheck here as a gesture can defer a prepared edit past revocation.
+                if !session.can_apply(connection) {
+                    let _ = reply.send(None);
+                    return;
+                }
+                let initial = !session.host
+                    && self.multiplayer.revision.is_none()
+                    && !self.multiplayer.resuming
+                    && self.workspace.root.is_none();
+                let label = if session.host {
+                    format!("{} · {author}", tr("Multiplayer"))
+                } else {
+                    tr("Multiplayer")
+                };
+                if self.flush_shader_draft()
+                    && if initial {
+                        self.editor.join_chart(*edit)
+                    } else {
+                        self.editor.accept_peer_edit(*edit)
                     }
+                {
+                    if initial {
+                        self.editor.guest_access(&self.multiplayer.lease, true);
+                    }
+                    self.reset_after_external_edit();
                     self.status = label;
                     let _ = reply.send(Some(self.shared_snapshot()));
                 } else {
@@ -253,6 +318,7 @@ impl Workbench {
                         }
                     });
             });
+        open &= self.multiplayer.open;
         if !open && (self.multiplayer.offer.is_some() || self.multiplayer.from_home) {
             self.multiplayer.stop();
         }
@@ -321,19 +387,22 @@ impl Workbench {
             } else if self.multiplayer.synced != Some(self.editor.revision()) {
                 ui.spinner();
                 ui.label(tr("Waiting for the host to confirm changes…"));
-            } else if self.multiplayer.join_state == Some(self.editor.current_state_id()) {
-                ui.label(tr("Leave the room before undoing the initial sync."));
+            }
+            if host && let Some(s) = &self.multiplayer.session {
+                let mut policy = s.policy();
+                let locked = ui.checkbox(&mut policy.locked, tr("Lock room")).changed();
+                let viewers = ui
+                    .checkbox(&mut policy.viewers, tr("New guests are viewers"))
+                    .changed();
+                if locked || viewers {
+                    s.set_policy(policy);
+                }
             }
             ui.separator();
-            for p in std::iter::once(self.peer()).chain(self.multiplayer.peers.iter().cloned()) {
-                ui.label(format!(
-                    "{} · {} {} · {} {:.2}",
-                    p.name,
-                    tr("Line"),
-                    p.line,
-                    tr("Beat"),
-                    p.beat
-                ));
+            let me = self.peer();
+            ui.strong(format!("{} · {}", me.name, tr(me.role.label())));
+            for p in self.multiplayer.peers.clone() {
+                ui.push_id(p.id, |ui| self.participant_controls(ui, &p, host));
             }
         } else {
             ui.spinner();
@@ -353,6 +422,54 @@ impl Workbench {
         }
         if rows::row(ui, if host { "Close room" } else { "Leave room" }).clicked() {
             self.multiplayer.stop();
+        }
+    }
+
+    fn participant_controls(&mut self, ui: &mut egui::Ui, peer: &Peer, host: bool) {
+        ui.separator();
+        ui.colored_label(
+            peer.color(),
+            format!("{} · {}", peer.name, tr(peer.role.label())),
+        );
+        ui.label(format!(
+            "{} {} · {} {:.2}",
+            tr("Line"),
+            peer.line,
+            tr("Beat"),
+            peer.beat
+        ));
+        self.peer_navigation(ui, peer);
+        if !host {
+            return;
+        }
+        let Some(room) = &self.multiplayer.session else {
+            return;
+        };
+        if self.multiplayer.removing == Some(peer.id) {
+            ui.label(tr("Removing a guest also locks the room."));
+            let [remove, cancel] = rows::pair(ui, ("Remove guest", true), ("Cancel", true));
+            if remove.clicked() {
+                room.change_role(peer.id, None);
+            }
+            if remove.clicked() || cancel.clicked() {
+                self.multiplayer.removing = None;
+            }
+        } else {
+            let viewer = peer.role == Role::Viewer;
+            let [toggle, remove] = rows::pair(
+                ui,
+                (if viewer { "Allow editing" } else { "View only" }, true),
+                ("Remove guest", true),
+            );
+            if toggle.clicked() {
+                room.change_role(
+                    peer.id,
+                    Some(if viewer { Role::Editor } else { Role::Viewer }),
+                );
+            }
+            if remove.clicked() {
+                self.multiplayer.removing = Some(peer.id);
+            }
         }
     }
 
@@ -379,6 +496,10 @@ impl Workbench {
                     }
                 }
             });
+            ui.checkbox(
+                &mut self.multiplayer.policy.viewers,
+                tr("New guests are viewers"),
+            );
             if rows::enabled_row(ui, "Create room", named).clicked() {
                 self.start_multiplayer(true);
             }

@@ -1,15 +1,30 @@
 # Multiplayer
 
-Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM2 protocol is incompatible with PSM1 invitations and RPE Next servers.
+Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM3 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
 
 ## Start and join
 
 1. Open a project, choose **File → Multiplayer**, enter a player name and select **Create room**. To change the network mode first, expand **Connection settings**.
-2. Use **Copy invitation** and share the complete text privately. All holders can read the chart and its referenced media and edit the chart, including embedded data and shader sources. Player names are self-reported.
+2. Use **Copy invitation** and share the complete text privately. Admitted participants receive the chart and its referenced media. Editors can also change embedded data and shader sources. Player names are self-reported.
 3. Guests choose **Join room** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Review the title, available cover preview and total media size before accepting **Download a new project**.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.
 
 Managed storage creates a new local project for each fresh join. The initial download is saved there. Use Save for subsequent edits. A standalone desktop editor without workspace storage keeps the original chart-only flow with local assets. Use a copy of the project in that mode.
+
+## Room management
+
+- The host can select **New guests are viewers** before creating the room or while hosting. Guests start as editors by default. Viewers can navigate, play and save their own copy. Only editors and the host can submit chart edits.
+- In **File → Multiplayer**, the host can grant editing, switch a participant to view only, lock entry or remove a guest. Switching someone to view only also makes new arrivals viewers. Removing a guest requires confirmation and additionally locks entry. Reopening the room admits fresh identities under the selected default role. Use a new invitation to exclude previous invitation holders.
+- The host checks admission before transferring the manifest and media, and checks editing rights again when applying a queued proposal. If access changes while a guest has unconfirmed edits, the guest may leave synchronization with the unsent work kept locally.
+- Permissions use a private random credential for automatic retries. These retries can enter a locked room. Manual joins, including after an app restart, use fresh credentials. A lock keeps new participants out. It cannot revoke downloaded copies.
+
+## Mobile presence
+
+Open **Settings → Multiplayer → Presence**. Participant lines, nicknames, offscreen indicators, seek bar markers, other judge lines and smoothing start enabled. Lines use 40% opacity. Markers stay visible during playback and fade after 30 seconds of inactivity. Set the timeout to zero to keep them visible. Disabling **Show participants** hides the overlays locally while editing and synchronization continue.
+
+The note and event grids show each participant at their current beat on the matching judge line. Multi-line mode uses the visible column. A short ruler tick marks a participant working on another line. Passive overlays leave grid gestures and the seek bar available. Tap the upper or lower indicator to jump to the nearest participant in that direction. A count indicates additional people beyond that edge.
+
+Use **Go to participant** in the room window for a single jump, **Follow** for continuous navigation or **Show on timeline** to control one person's visibility. Manual navigation, local playback, stopping follow and the participant leaving all end following.
 
 ## Connections
 
@@ -25,7 +40,11 @@ The host snapshots media references at room creation. The inventory includes sup
 
 The host orders proposals. Each connection keeps an object table outside RPE JSON. Single native note and supported event/BPM edits use history operations, with IDs retained over insertion and deletion. Complex transactions, newly created containers and history navigation fall back to validated JSON patches. Structural changes can rebuild the table. The chart is still cloned on revision changes for validation and recovery. Each guest polls about every 180 ms. Gestures and modal workflows can delay incoming edits.
 
-Each received batch is an undo step. Undo and Redo change the shared chart, including edits made by other participants. Conflicting edits can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local.
+## Personal Undo and Redo
+
+Only local actions appear in the editor history. Incoming edits keep the redo branch intact. Undo and Redo publish the corresponding local change through the same host ordering as ordinary edits. Each gesture or batch remains atomic. If overlapping changes or ambiguous array positions prevent safe replay, the editor skips that action, displays a warning and leaves the chart unchanged. A subsequent tap can reach the next action. Viewers retain their history while editing is disabled.
+
+A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. Conflicting concurrent edits during synchronization can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local.
 
 ## Recovery
 
@@ -35,4 +54,4 @@ Each received batch is an undo step. Undo and Redo change the shared chart, incl
 
 ## Checks
 
-Run `cargo test --locked -p phistudio-core --lib collaboration` and `cargo test --locked -p phistudio-app --lib multiplayer`. The room tests use loopback without contacting a public server. To explicitly test external address discovery, run `cargo test --locked -p phistudio-app --lib public_binding -- --ignored`.
+Run `cargo test --locked -p phistudio-core --lib history::` and `cargo test --locked -p phistudio-app --lib multiplayer`. The room tests use loopback without contacting a public server. To explicitly test external address discovery, run `cargo test --locked -p phistudio-app --lib public_binding -- --ignored`.
