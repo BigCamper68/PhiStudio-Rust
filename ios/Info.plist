@@ -11,8 +11,8 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>PhiStudio</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.33.0</string>
-    <key>CFBundleVersion</key><string>67</string>
+    <key>CFBundleShortVersionString</key><string>1.34.0</string>
+    <key>CFBundleVersion</key><string>68</string>
     <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
     <key>MinimumOSVersion</key><string>16.0</string>
     <key>LSRequiresIPhoneOS</key><true/>

@@ -31,6 +31,7 @@ phistudio-sdk.workspace = true
 base64 = "0.22"
 image.workspace = true
 semver = "1.0"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls"] }
 phistudio-plugins.workspace = true
 egui = "=0.21.0"

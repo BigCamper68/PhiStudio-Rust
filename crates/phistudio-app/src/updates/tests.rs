@@ -149,7 +149,7 @@ fn first_install_and_upgrade_show_notes_once_and_save_acknowledgement() {
         app.options.release_notes_seen = seen;
         let mut current = release();
         current.version = semver::Version::parse(service::installed_version()).unwrap();
-        app.updates.notes.content = notes::Content::Ready(current);
+        app.updates.notes.content = notes::Content::ready(current);
         app.managed_storage = true;
         app.poll_release_notes();
         assert!(app.updates.notes.requested);
@@ -200,7 +200,7 @@ fn about_cards_fit_phone_width_and_load_the_supplied_avatar() {
         let mut app = app();
         let mut current = release();
         current.version = semver::Version::parse(service::installed_version()).unwrap();
-        app.updates.notes.content = notes::Content::Ready(current);
+        app.updates.notes.content = notes::Content::ready(current);
         let ctx = egui::Context::default();
         let _ = ctx.run(
             egui::RawInput {

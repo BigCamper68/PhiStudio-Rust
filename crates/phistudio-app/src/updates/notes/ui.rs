@@ -73,14 +73,14 @@ impl Workbench {
                             ui.spinner();
                             ui.label(tr("Loading release notes…"));
                         }
-                        Content::Ready(release) => {
+                        Content::Ready(release, document) => {
                             if release.name != release.version.to_string() {
                                 ui.heading(&release.name);
                             }
-                            if release.body.trim().is_empty() {
+                            if document.is_empty() {
                                 ui.label(tr("This release has no release notes."));
                             } else {
-                                release_text(ui, &release.body);
+                                document.show(ui);
                             }
                         }
                         Content::Failed(error) => {
@@ -91,7 +91,7 @@ impl Workbench {
                             }));
                         }
                     });
-                if matches!(self.updates.notes.content, Content::Ready(_)) {
+                if matches!(self.updates.notes.content, Content::Ready(..)) {
                     self.updates.notes.presented();
                 }
                 ui.separator();
@@ -116,28 +116,5 @@ impl Workbench {
         } else if retry {
             self.updates.notes.request(false, true);
         }
-    }
-}
-// GitHub's Markdown stays data: no remote images, HTML or embedded scripts are executed.
-fn release_text(ui: &mut egui::Ui, body: &str) {
-    for paragraph in body.split("\n\n") {
-        for line in paragraph.lines() {
-            let text = line.trim();
-            if let Some(title) = text
-                .strip_prefix("### ")
-                .or_else(|| text.strip_prefix("## "))
-                .or_else(|| text.strip_prefix("# "))
-            {
-                ui.strong(title);
-            } else if let Some(item) = text.strip_prefix("- ").or_else(|| text.strip_prefix("* ")) {
-                ui.horizontal(|ui| {
-                    ui.label("•");
-                    ui.add(egui::Label::new(item).wrap(true));
-                });
-            } else {
-                ui.add(egui::Label::new(text).wrap(true));
-            }
-        }
-        ui.add_space(6.);
     }
 }

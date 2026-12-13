@@ -14,9 +14,14 @@ endpoint, falling back to the unprefixed tag. It never substitutes the latest
 release for the installed version. Exact-version prerelease notes are supported;
 the existing update checker still offers stable releases only.
 
-The window shows release headings and bullet lists using native editor text.
-Other Markdown remains readable text, with the original release available through
-**Open release**. The release body is preserved in a bounded private cache,
+The notes worker parses Markdown for the native editor UI. The window supports
+headings, nested numbered and bulleted lists, task markers, quotes, rules, inline
+emphasis, strikethrough, code spans and fenced code blocks. Table rows wrap as
+text on narrow screens. HTTP and HTTPS links open on tap. Images show their
+alternative text without fetching remote files, and raw HTML is ignored.
+**Open release** shows the original GitHub page.
+
+The release body is preserved in a bounded private cache,
 `release-notes.json`, and a matching cached body works without a network connection.
 The **Refresh release notes** button retries the GitHub request.
 

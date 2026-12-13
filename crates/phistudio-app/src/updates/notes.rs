@@ -1,4 +1,5 @@
 //! Installed-release notes: first-run acknowledgement uses existing preferences.
+mod markdown;
 mod ui;
 use super::service::{self, CheckError, Release};
 use std::{
@@ -12,9 +13,16 @@ pub(super) enum Content {
     #[default]
     Idle,
     Loading,
-    Ready(Release),
+    Ready(Release, markdown::Document),
     Failed(CheckError),
 }
+impl Content {
+    pub(super) fn ready(release: Release) -> Self {
+        let document = markdown::Document::parse(&release.body);
+        Self::Ready(release, document)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Notes {
     pub root: Option<PathBuf>,
@@ -23,7 +31,7 @@ pub(super) struct Notes {
     pub open: bool,
     shown: bool,
     startup_checked: bool,
-    pending: Option<Receiver<Result<Release, CheckError>>>,
+    pending: Option<Receiver<Content>>,
 }
 impl Notes {
     pub fn tick(&mut self, seen: Option<&str>, managed: bool) {
@@ -37,18 +45,15 @@ impl Notes {
             let result = match receiver.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => return,
-                Err(mpsc::TryRecvError::Disconnected) => Err(CheckError::Worker),
+                Err(mpsc::TryRecvError::Disconnected) => Content::Failed(CheckError::Worker),
             };
             self.pending = None;
-            self.content = match result {
-                Ok(release) => Content::Ready(release),
-                Err(error) => Content::Failed(error),
-            };
+            self.content = result;
         }
     }
     pub fn request(&mut self, show: bool, refresh: bool) {
         self.requested |= show && !self.open;
-        if self.pending.is_some() || (!refresh && matches!(self.content, Content::Ready(_))) {
+        if self.pending.is_some() || (!refresh && matches!(self.content, Content::Ready(..))) {
             return;
         }
         let (sender, receiver) = mpsc::channel();
@@ -57,7 +62,11 @@ impl Notes {
         self.shown = false;
         let root = self.root.clone();
         std::thread::spawn(move || {
-            let _ = sender.send(load(root.as_deref(), refresh, service::check_installed));
+            let content = match load(root.as_deref(), refresh, service::check_installed) {
+                Ok(release) => Content::ready(release),
+                Err(error) => Content::Failed(error),
+            };
+            let _ = sender.send(content);
         });
     }
     pub fn ensure_metadata(&mut self) {
@@ -71,12 +80,12 @@ impl Notes {
     pub fn close(&mut self) -> Option<String> {
         self.open = false;
         self.requested = false;
-        let acknowledged = self.shown && matches!(self.content, Content::Ready(_));
+        let acknowledged = self.shown && matches!(self.content, Content::Ready(..));
         self.shown = false;
         acknowledged.then(|| service::installed_build().to_owned())
     }
     pub fn release(&self) -> Option<&Release> {
-        if let Content::Ready(release) = &self.content {
+        if let Content::Ready(release, _) = &self.content {
             Some(release)
         } else {
             None

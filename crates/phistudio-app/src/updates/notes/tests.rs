@@ -14,7 +14,7 @@ fn release() -> Release {
 #[test]
 fn only_presented_ready_content_is_acknowledged() {
     let mut notes = Notes {
-        content: Content::Ready(release()),
+        content: Content::ready(release()),
         open: true,
         ..Default::default()
     };
@@ -84,7 +84,7 @@ fn first_launch_loads_a_cached_body_and_keeps_the_request_until_presented() {
         std::thread::sleep(std::time::Duration::from_millis(5));
         notes.tick(None, true);
     }
-    assert!(matches!(notes.content, Content::Ready(_)));
+    assert!(matches!(notes.content, Content::Ready(..)));
     assert!(notes.requested);
     notes.open = true;
     notes.requested = false;

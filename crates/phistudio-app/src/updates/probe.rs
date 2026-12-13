@@ -17,9 +17,9 @@ pub(crate) async fn run(
         version: semver::Version::parse(service::installed_version())?,
         url: format!("{}/tag/v{}", service::RELEASES,service::installed_version()),
         name: service::installed_version().into(),
-        body: "## Editor improvements\n- Added release notes from GitHub.\n- Added a project and author card.\n\nThis is a cached copy of the installed release notes.".into(),
+        body: "## Editor improvements\n- Added **release notes** from [GitHub](https://github.com/BigCamper68/PhiStudio-Rust).\n- Added a *project* and author card in `Settings`.\n\n> This is a cached copy of the installed release notes.".into(),
     };
-    app.updates.notes.content = notes::Content::Ready(installed.clone());
+    app.updates.notes.content = notes::Content::ready(installed.clone());
     for language in [Language::English, Language::Russian] {
         for (name, status) in [
             (
@@ -82,7 +82,7 @@ pub(crate) async fn run(
         app.options.language = language;
         for (name, ready) in [("notes", true), ("notes-offline", false)] {
             app.updates.notes.content = if ready {
-                notes::Content::Ready(installed.clone())
+                notes::Content::ready(installed.clone())
             } else {
                 notes::Content::Failed(CheckError::Connection)
             };
@@ -114,7 +114,7 @@ pub(crate) async fn run(
         }
     }
     app.options.language = Language::Russian;
-    app.updates.notes.content = notes::Content::Ready(installed.clone());
+    app.updates.notes.content = notes::Content::ready(installed.clone());
     app.updates.status = Status::Current(installed);
     app.windows.settings = true;
     for frame in 0..6 {

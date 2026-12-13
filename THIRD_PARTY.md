@@ -46,6 +46,7 @@ licenses remain applicable. This document does not relicense third-party work.
 | Macroquad | [Mivik/prpr-macroquad](https://github.com/Mivik/prpr-macroquad), revision `2150130` | MIT OR Apache-2.0; consult the pinned source |
 | Miniquad | [Mivik/prpr-miniquad](https://github.com/Mivik/prpr-miniquad), revision `138679c` | MIT OR Apache-2.0; `licenses/Miniquad-LICENSE-MIT.txt` and `licenses/Miniquad-LICENSE-APACHE.txt` |
 | egui / epaint | [emilk/egui](https://github.com/emilk/egui), 0.21.0 | MIT OR Apache-2.0 for code; bundled fonts have separate terms below |
+| pulldown-cmark | [pulldown-cmark](https://github.com/raphlinus/pulldown-cmark), 0.13.6 | MIT, see `licenses/pulldown-cmark-MIT.txt` and `licenses/unicase-MIT.txt` for the unicase dependency |
 | egui-miniquad | 0.14.0, vendored with local changes | MIT OR Apache-2.0; both license texts and `PHISTUDIO-PATCH.md` are in `vendor/egui-miniquad` |
 | glam | [bitshifter/glam-rs](https://github.com/bitshifter/glam-rs), 0.30.10 | MIT OR Apache-2.0; shared pure vector/matrix math, matching Macroquad |
 | RustFFT | [ejmahler/RustFFT](https://github.com/ejmahler/RustFFT), 6.4.1 | MIT OR Apache-2.0; MIT notice in `licenses/RustFFT-MIT.txt` |
@@ -238,6 +239,7 @@ manifests. Regenerate it with `python3 tools/third-party.py`.
 | pollster | 0.4.0 | Apache-2.0/MIT |
 | prpr | 0.8.2 | GPL-3.0-only |
 | prpr-l10n | 0.1.0 | See upstream notices |
+| pulldown-cmark | 0.13.6 | MIT |
 | quinn | 0.11.12 | MIT OR Apache-2.0 |
 | rcgen | 0.14.6 | MIT OR Apache-2.0 |
 | reqwest | 0.12.28 | MIT OR Apache-2.0 |
