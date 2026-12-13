@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "IP роутера для проброса порта по NAT-PMP (необязательно)",
   "The room shares the chart and referenced media with everyone invited.": "Все участники получат чарт и используемые в нём медиафайлы.",
   "Save first. Joining creates a new local project.": "Сначала сохраните изменения. При входе будет создан новый локальный проект.",
-  "If needed, paste the guest address here.": "При необходимости вставьте сюда адрес гостя.",
   "Connect to guest": "Подключиться к гостю",
   "Send this address to the host if the connection stalls.": "Если подключение зависло, отправьте этот адрес хосту.",
   "No matching room checkpoint": "Для этого проекта и приглашения нет точки восстановления",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "Действие сохранено в истории. Повторите попытку после отмены конфликтующей правки.",
   "Waiting for changes": "Ожидает изменений",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "Соединение прервалось до входа. Оставьте приложение хоста открытым и проверьте приглашение.",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Время подключения P2P истекло. Повторите попытку и отправьте свой адрес хосту. Обе сети должны пропускать UDP."
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Время подключения P2P истекло. Повторите попытку и отправьте свой адрес хосту. Обе сети должны пропускать UDP.",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "Нет доступного маршрута IPv6. Попробуйте LAN или интернет P2P.",
+  "Invalid host IPv6 address. Ask for a new invitation.": "Неверный IPv6-адрес хоста. Попросите новое приглашение.",
+  "Connection via {0}": "Подключение через {0}",
+  "Internet P2P": "Интернет P2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "Если вход завис, вставьте адрес гостя, пока он ещё подключается.",
+  "Paste the guest’s public IPv4 address and port.": "Вставьте внешний IPv4-адрес гостя с портом.",
+  "Guest connected.": "Гость подключился.",
+  "Could not send UDP packets. Check your connection.": "Не удалось отправить UDP-пакеты. Проверьте соединение.",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "Нет подтверждения с этого адреса. Попросите гостя повторить вход и прислать новый адрес.",
+  "Waiting for guest… {0} s": "Ждём гостя… {0} с",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "Если доступен локальный адрес, он попадёт в приглашение. Гости автоматически попробуют подключиться по LAN.",
+  "IPv4:port": "IPv4:порт"
 }

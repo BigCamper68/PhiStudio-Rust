@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "IP del router para abrir el puerto con NAT-PMP (opcional)",
   "The room shares the chart and referenced media with everyone invited.": "La sala comparte la partitura y los archivos vinculados con todos los invitados.",
   "Save first. Joining creates a new local project.": "Guarda antes de entrar. Se creará un nuevo proyecto local.",
-  "If needed, paste the guest address here.": "Si es necesario, pega aquí la dirección del invitado.",
   "Connect to guest": "Conectar con el invitado",
   "Send this address to the host if the connection stalls.": "Si la conexión se bloquea, envía esta dirección al anfitrión.",
   "No matching room checkpoint": "No hay un punto de recuperación para esta sala",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "La acción sigue en el historial. Vuelve a intentarlo cuando se deshaga el cambio en conflicto.",
   "Waiting for changes": "En espera de cambios",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "Se interrumpió la conexión antes de entrar. Mantén abierta la aplicación del anfitrión y comprueba la invitación.",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Se agotó el tiempo de conexión P2P. Inténtalo de nuevo y envía tu dirección al anfitrión. Ambas redes deben permitir UDP."
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "Se agotó el tiempo de conexión P2P. Inténtalo de nuevo y envía tu dirección al anfitrión. Ambas redes deben permitir UDP.",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "No hay una ruta IPv6 disponible. Prueba LAN o Internet P2P.",
+  "Invalid host IPv6 address. Ask for a new invitation.": "La dirección IPv6 del anfitrión no es válida. Pide otra invitación.",
+  "Connection via {0}": "Conexión por {0}",
+  "Internet P2P": "Internet P2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "Si la conexión se atasca, pega la dirección del invitado mientras sigue intentando entrar.",
+  "Paste the guest’s public IPv4 address and port.": "Pega la dirección IPv4 pública y el puerto del invitado.",
+  "Guest connected.": "Invitado conectado.",
+  "Could not send UDP packets. Check your connection.": "No se pudieron enviar paquetes UDP. Comprueba tu conexión.",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "No hay confirmación de esta dirección. Pide al invitado que vuelva a intentarlo y envíe su nueva dirección.",
+  "Waiting for guest… {0} s": "Esperando al invitado… {0} s",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "La invitación incluye tu dirección local si está disponible. Los invitados prueban la LAN automáticamente.",
+  "IPv4:port": "IPv4:puerto"
 }

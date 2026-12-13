@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "NAT-PMP 포트 전달용 공유기 IP (선택)",
   "The room shares the chart and referenced media with everyone invited.": "참가자 모두에게 채보와 사용 중인 미디어를 공유합니다.",
   "Save first. Joining creates a new local project.": "먼저 저장하세요. 참가하면 새 로컬 프로젝트가 생성됩니다.",
-  "If needed, paste the guest address here.": "필요하면 여기에 손님 주소를 붙여넣으세요.",
   "Connect to guest": "손님에게 연결",
   "Send this address to the host if the connection stalls.": "연결이 지연되면 이 주소를 호스트에게 보내세요.",
   "No matching room checkpoint": "일치하는 방 복구 데이터 없음",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "작업이 기록에 남아 있습니다. 충돌하는 변경을 취소한 후 다시 시도하세요.",
   "Waiting for changes": "변경 대기 중",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "입장 전에 연결이 끊겼습니다. 호스트 앱을 열어 두고 초대를 확인하세요.",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 연결 시간이 초과되었습니다. 다시 시도하고 호스트에게 내 주소를 보내세요. 양쪽 네트워크 모두 UDP를 허용해야 합니다."
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 연결 시간이 초과되었습니다. 다시 시도하고 호스트에게 내 주소를 보내세요. 양쪽 네트워크 모두 UDP를 허용해야 합니다.",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "사용 가능한 IPv6 경로가 없습니다. LAN 또는 인터넷 P2P를 시도하세요.",
+  "Invalid host IPv6 address. Ask for a new invitation.": "호스트 IPv6 주소가 잘못되었습니다. 새 초대를 요청하세요.",
+  "Connection via {0}": "{0} 연결",
+  "Internet P2P": "인터넷 P2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "연결이 지연되면 게스트가 연결을 시도하는 동안 게스트 주소를 붙여넣으세요.",
+  "Paste the guest’s public IPv4 address and port.": "게스트의 공인 IPv4 주소와 포트를 붙여넣으세요.",
+  "Guest connected.": "게스트가 연결되었습니다.",
+  "Could not send UDP packets. Check your connection.": "UDP 패킷을 보내지 못했습니다. 연결을 확인하세요.",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "이 주소에서 응답이 없습니다. 게스트에게 다시 연결하고 새 주소를 보내 달라고 요청하세요.",
+  "Waiting for guest… {0} s": "게스트 대기 중… {0}초",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "사용 가능한 로컬 주소가 초대에 포함됩니다. 게스트는 자동으로 LAN 연결을 시도합니다.",
+  "IPv4:port": "IPv4:포트"
 }
