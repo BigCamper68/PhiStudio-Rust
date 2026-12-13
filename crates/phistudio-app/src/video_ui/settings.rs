@@ -135,7 +135,6 @@ fn video_range(ui: &mut Ui, s: &mut VideoSettings) {
                 });
             }
         }
-        slider(ui, "Extra tail (seconds)", &mut s.tail, 0. ..=10.);
     });
 }
 

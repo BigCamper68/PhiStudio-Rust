@@ -1,5 +1,4 @@
 use anyhow::Result;
-use phistudio_core::video::VideoPlan;
 use scene_ph_rust::animation::{Clip, ClipMetadata, Timeline};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -14,35 +13,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hud_transitions_use_the_scene_clips_on_the_gameplay_clock() {
+    fn hud_is_settled_before_gameplay_and_stays_hidden_after_exit() {
         let motion = HudMotion::new().unwrap();
-        let plan = VideoPlan {
-            width: 640,
-            height: 360,
-            fps: 60,
-            frames: 300,
-            start: 5.,
-            opening_frames: 30,
-            results_frames: 30,
-        };
-        let end = plan.gameplay_frames();
-        assert_eq!(motion.pose(plan, 0).unwrap().scale_y, 1.1875);
-        assert_eq!(motion.pose(plan, 41).unwrap(), HudPose::default());
-        assert_eq!(motion.pose(plan, end - 41).unwrap(), HudPose::default());
-        let last = motion.pose(plan, end - 1).unwrap();
-        assert!(last.scale_y > 1.1);
-        assert_eq!(last.combo_alpha, 0.);
-        let gameplay_only = VideoPlan {
-            opening_frames: 0,
-            results_frames: 0,
-            frames: end,
-            ..plan
-        };
-        assert_eq!(motion.pose(gameplay_only, 0).unwrap(), HudPose::default());
-        assert_eq!(
-            motion.pose(gameplay_only, end - 1).unwrap(),
-            HudPose::default()
-        );
+        assert_eq!(motion.enter(0.).unwrap().scale_y, 1.1875);
+        assert!(motion.enter(0.3).unwrap().scale_y > 1.);
+        assert_eq!(motion.enter(0.7).unwrap(), HudPose::default());
+        assert_eq!(motion.exit(0.19).unwrap(), HudPose::default());
+        assert!(motion.exit(0.5).unwrap().scale_y > 1.);
+        assert!(motion.exit(0.87).unwrap().hidden);
+        assert!(motion.exit(3.6).unwrap().hidden);
     }
 }
 
@@ -62,6 +41,7 @@ pub(crate) struct HudMotion {
 pub(crate) struct HudPose {
     pub scale_y: f32,
     pub combo_alpha: f32,
+    pub hidden: bool,
 }
 
 impl Default for HudPose {
@@ -69,6 +49,7 @@ impl Default for HudPose {
         Self {
             scale_y: 1.,
             combo_alpha: 1.,
+            hidden: false,
         }
     }
 }
@@ -89,20 +70,23 @@ impl HudMotion {
         })
     }
 
-    pub fn pose(&self, plan: VideoPlan, index: u64) -> Result<HudPose> {
+    pub fn enter(&self, elapsed: f64) -> Result<HudPose> {
         let mut pose = HudPose::default();
-        let fps = f64::from(plan.fps);
-        let elapsed = index as f64 / fps;
-        let remaining = (plan.gameplay_frames() - index) as f64 / fps;
-        let [enter, exit] = &self.source.animations;
-        if plan.opening_frames > 0 && elapsed < enter.metadata.stop_seconds {
-            let sample = self.enter.sample(elapsed, false, Some(&enter.metadata))?;
-            pose.apply(sample);
+        let metadata = &self.source.animations[0].metadata;
+        if elapsed < metadata.stop_seconds {
+            pose.apply(self.enter.sample(elapsed, false, Some(metadata))?);
         }
-        let exit_time = exit.metadata.stop_seconds - remaining;
-        if plan.results_frames > 0 && exit_time >= 0. {
-            let sample = self.exit.sample(exit_time, false, Some(&exit.metadata))?;
-            pose.apply(sample);
+        Ok(pose)
+    }
+
+    pub fn exit(&self, elapsed: f64) -> Result<HudPose> {
+        let mut pose = HudPose::default();
+        let metadata = &self.source.animations[1].metadata;
+        let time = elapsed - 0.2;
+        if time >= metadata.stop_seconds {
+            pose.hidden = true;
+        } else if time >= 0. {
+            pose.apply(self.exit.sample(time, false, Some(metadata))?);
         }
         Ok(pose)
     }
@@ -117,8 +101,7 @@ impl HudPose {
                 channel.values.as_slice(),
             ) {
                 (Some("."), Some("localScale"), [_, y, _]) => {
-                    // The two clips can overlap on a short gameplay range.
-                    self.scale_y = self.scale_y.max(*y as f32);
+                    self.scale_y = *y as f32;
                 }
                 (Some("Canvas (1)/ComboText"), Some("m_Color.a"), [alpha]) => {
                     self.combo_alpha = (*alpha as f32).clamp(0., 1.);

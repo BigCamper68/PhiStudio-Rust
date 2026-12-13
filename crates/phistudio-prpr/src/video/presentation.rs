@@ -185,7 +185,7 @@ impl Preview {
                 let results = scene.results.as_ref().expect("planned results");
                 (&results.stage, i, Some(results))
             }
-            VideoFrame::Gameplay(_) => return Ok(()),
+            VideoFrame::LeadIn(_) | VideoFrame::Gameplay(_) | VideoFrame::Outro(_) => return Ok(()),
         };
         let viewport = self.target_viewport();
         let mut font = scene.regular_font.borrow_mut();

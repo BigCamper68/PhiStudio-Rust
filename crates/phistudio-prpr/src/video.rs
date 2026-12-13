@@ -52,12 +52,34 @@ impl Preview {
         self.offline_step = Some(step);
         self.render(seconds, self.target_viewport());
     }
-    pub fn movie_gameplay_frame(&mut self, plan: VideoPlan, index: u64, step: f32) -> Result<()> {
+    /// Draw only the backdrop and HUD. The first chart frame still owns time zero.
+    pub fn movie_lead_in(&mut self, plan: VideoPlan, index: u64) -> Result<()> {
+        let viewport = self.target_viewport();
+        self.resource.update_size(viewport);
+        self.resource.camera.zoom.y = -self.resource.aspect_ratio;
+        self.resource.time = plan.start;
         if let Some(motion) = &self.movie_hud {
-            self.hud_pose = motion.pose(plan, index)?;
+            self.hud_pose = motion.enter(index as f64 / f64::from(plan.fps))?;
         }
-        self.movie_frame(plan.time(index), step);
+        self.draw_scaled_frame(viewport, 0., false, 0.);
+        self.hud_pose = Default::default();
         Ok(())
+    }
+
+    /// Keep the last chart pose without judging notes beyond the selected range.
+    /// Once the field closes, the backdrop holds until the results card.
+    pub fn movie_outro(&mut self, plan: VideoPlan, index: u64) -> Result<u64> {
+        let elapsed = index as f64 / f64::from(plan.fps);
+        if let Some(motion) = &self.movie_hud {
+            self.hud_pose = motion.exit(elapsed)?;
+        }
+        let width = outro_width(elapsed);
+        self.draw_scaled_frame(self.target_viewport(), 1. / plan.fps as f32, false, width);
+        Ok(if width == 0. {
+            plan.outro_frames - index
+        } else {
+            1
+        })
     }
     pub fn dispose_movie(&mut self) {
         if std::mem::replace(&mut self.movie_disposed, true) {
@@ -66,5 +88,23 @@ impl Preview {
         unsafe { get_internal_gl() }.flush();
         set_default_camera();
         self.target.delete();
+    }
+}
+
+fn outro_width(elapsed: f64) -> f32 {
+    ((1.9 - elapsed) / 0.7).clamp(0., 1.) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_closes_after_hud_and_stays_closed() {
+        assert_eq!(outro_width(0.), 1.);
+        assert_eq!(outro_width(1.2), 1.);
+        assert_eq!(outro_width(1.55), 0.5);
+        assert_eq!(outro_width(1.9), 0.);
+        assert_eq!(outro_width(3.69), 0.);
     }
 }

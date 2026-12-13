@@ -107,10 +107,11 @@ impl MovieAudio {
         out.write_all(&bytes.to_le_bytes())?;
         let fps = u64::from(plan.fps);
         // Keep fractional video boundaries on the integer sample clock.
-        let gameplay_ticks = plan.opening_frames * SAMPLE_RATE;
+        let gameplay_ticks = plan.gameplay_start() * SAMPLE_RATE;
         let results_ticks = (plan.frames - plan.results_frames) * SAMPLE_RATE;
         let first = gameplay_ticks.div_ceil(fps);
-        let last = results_ticks.div_ceil(fps);
+        let last = (plan.gameplay_end() * SAMPLE_RATE).div_ceil(fps);
+        let results = results_ticks.div_ceil(fps);
         write_silence(&mut out, first, cancel)?;
         if self.music.is_none() && self.cues.is_empty() {
             write_silence(&mut out, last - first, cancel)?;
@@ -149,8 +150,9 @@ impl MovieAudio {
                 write_sample(&mut out, sample)?;
             }
         }
+        write_silence(&mut out, results - last, cancel)?;
         if let Some(clip) = results_music {
-            for index in last..plan.audio_frames() {
+            for index in results..plan.audio_frames() {
                 if index.is_multiple_of(4096) {
                     ensure!(!cancel.load(Ordering::Relaxed), "Video export canceled");
                 }
@@ -161,7 +163,7 @@ impl MovieAudio {
                 write_sample(&mut out, sample)?;
             }
         } else {
-            write_silence(&mut out, plan.audio_frames() - last, cancel)?;
+            write_silence(&mut out, plan.audio_frames() - results, cancel)?;
         }
         out.flush()?;
         out.get_ref().sync_all()?;
@@ -214,15 +216,13 @@ mod tests {
         };
         let directory = tempfile::tempdir().unwrap();
         let output = directory.path().join("video.wav");
-        let plan = VideoPlan {
-            width: 64,
-            height: 64,
+        let mut settings = VideoSettings {
             fps: 29,
-            frames: 31,
-            start: 0.,
-            opening_frames: 3,
-            results_frames: 5,
+            ..Default::default()
         };
+        settings.presentation.opening.enabled = true;
+        settings.presentation.results.enabled = true;
+        let plan = settings.plan(0.75).unwrap();
         let cancel = AtomicBool::new(false);
         make_mix(0.5)
             .write_wav_with_results(&output, plan, &cancel, Some(ResultsMusic::At))
@@ -232,11 +232,13 @@ mod tests {
             let at = 44 + 4 * index as usize;
             f64::from(i16::from_le_bytes([pcm[at], pcm[at + 1]])) / 32767.
         };
-        let start = (plan.opening_frames * SAMPLE_RATE).div_ceil(29);
+        let start = ((145 + 44) * SAMPLE_RATE).div_ceil(29);
+        let end = ((145 + 44 + 22) * SAMPLE_RATE).div_ceil(29);
         let results = ((plan.frames - plan.results_frames) * SAMPLE_RATE).div_ceil(29);
         assert_eq!(sample(start - 1), 0.);
         assert!((sample(start) - 0.5).abs() < 0.0001);
-        assert!((sample(results - 1) - 0.5).abs() < 0.0001);
+        assert!((sample(end - 1) - 0.5).abs() < 0.0001);
+        assert!((end..results).all(|i| sample(i) == 0.));
         let elapsed = (results * 29 - (plan.frames - plan.results_frames) * SAMPLE_RATE) as f64
             / (29 * SAMPLE_RATE) as f64;
         let theme = AudioClip::new(
@@ -249,7 +251,7 @@ mod tests {
         let silent = directory.path().join("silent-results.wav");
         make_mix(0.5).write_wav(&silent, plan, &cancel).unwrap();
         let silent = std::fs::read(silent).unwrap();
-        let boundary = 44 + 4 * results as usize;
+        let boundary = 44 + 4 * end as usize;
         assert_ne!(&silent[boundary - 4..boundary], &[0; 4]);
         assert!(silent[boundary..].iter().all(|&byte| byte == 0));
     }
@@ -297,6 +299,8 @@ mod tests {
             frames: 1,
             start: 0.1,
             opening_frames: 0,
+            lead_in_frames: 0,
+            outro_frames: 0,
             results_frames: 0,
         };
         let dir = tempfile::tempdir().unwrap();

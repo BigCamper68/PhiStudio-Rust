@@ -156,10 +156,15 @@ impl MovieJob {
     fn render_frame(&mut self) -> Result<RenderedFrame> {
         let frame = self.plan.frame(self.next);
         let count = match frame {
+            VideoFrame::LeadIn(index) => {
+                self.renderer.movie_lead_in(self.plan, index)?;
+                1
+            }
+            VideoFrame::Outro(index) => self.renderer.movie_outro(self.plan, index)?,
             VideoFrame::Gameplay(index) => {
                 let time = self.plan.time(index);
                 let dt = self.last_time.map_or(0., |t| (time - t) as f32);
-                self.renderer.movie_gameplay_frame(self.plan, index, dt)?;
+                self.renderer.movie_frame(time, dt);
                 self.last_time = Some(time);
                 1
             }
@@ -181,6 +186,11 @@ impl MovieJob {
         if let Some(root) = std::env::var_os("PHISTUDIO_TEST_MOVIE_FRAMES") {
             // Reference captures must evaluate each frame independently.
             let filename = match frame {
+                VideoFrame::LeadIn(i) => format!("lead-in-{i:06}.png"),
+                VideoFrame::Outro(i) => format!("outro-{i:06}.png"),
+                VideoFrame::Gameplay(i) if self.plan.opening_frames > 0 => {
+                    format!("chart-{i:06}.png")
+                }
                 VideoFrame::Gameplay(i) => format!("{:.6}-{i:06}.png", self.plan.start),
                 VideoFrame::Opening(i) => format!("opening-{i:06}.png"),
                 VideoFrame::Results(i) => format!("results-{i:06}.png"),

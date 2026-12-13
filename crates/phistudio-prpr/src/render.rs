@@ -116,7 +116,22 @@ impl Preview {
         dt: f32,
         show_line_guides: bool,
     ) {
-        self.resource.camera.render_target = Some(self.effect_target());
+        self.draw_scaled_frame(viewport, dt, show_line_guides, 1.);
+    }
+
+    pub(crate) fn draw_scaled_frame(
+        &mut self,
+        viewport: (i32, i32, i32, i32),
+        dt: f32,
+        show_line_guides: bool,
+        field_width: f32,
+    ) {
+        let target = if field_width > 0. {
+            self.effect_target()
+        } else {
+            self.target
+        };
+        self.resource.camera.render_target = Some(target);
         let mut clear_camera = self.resource.camera;
         clear_camera.viewport = None;
         set_camera(&clear_camera);
@@ -126,7 +141,7 @@ impl Preview {
             set_camera(&Camera2D {
                 zoom: vec2(1., -aspect),
                 viewport: Some(viewport),
-                render_target: Some(self.effect_target()),
+                render_target: Some(target),
                 ..Default::default()
             });
             let h = 1. / aspect;
@@ -152,49 +167,63 @@ impl Preview {
                 Color::new(0., 0., 0., self.resource.info.background_dim),
             );
         }
-        self.anchors
-            .update(&mut self.chart, &self.resource, &mut ui);
         let active_line = self.anchors.visual_line(self.active_line);
         let highlight = self.playtest.is_none() && self.editor_options.highlight_current_line;
-        let old_color = if highlight {
-            self.chart.lines.get_mut(active_line).map(|line| {
-                std::mem::replace(
-                    &mut line.color,
-                    prpr::core::Anim::fixed(line_guides::ACTIVE_COLOR),
-                )
-            })
-        } else {
-            None
-        };
-        let no_effect = self.resource.no_effect;
-        self.resource.no_effect |= !self.editor_options.preview_shaders;
-        self.chart.render(&mut ui, &mut self.resource);
-        self.resource.no_effect = no_effect;
-        if let Some(color) = old_color {
-            self.chart.lines[active_line].color = color;
-        }
-        self.resource.camera.render_target = Some(
-            self.resource
-                .chart_target
-                .as_ref()
-                .map_or(self.target, |t| t.output()),
-        );
-        set_camera(&self.resource.camera);
-        if let Some(session) = &mut self.playtest {
-            session
-                .bad_notes
-                .retain(|note| note.render(&mut self.resource));
-        }
-        if self.editor_options.preview_particles
-            && (self.transport.playing() || self.playtest.is_some() || self.offline_step.is_some())
-        {
-            self.resource.emitter.draw(dt);
+        if field_width > 0. {
+            if field_width < 1. {
+                // Narrow the viewport so lines extending beyond the screen also close.
+                let (x, y, w, h) = actual;
+                let width = ((w as f32 * field_width).round() as i32).max(1);
+                set_camera(&Camera2D {
+                    viewport: Some((x + (w - width) / 2, y, width, h)),
+                    ..self.resource.camera
+                });
+            }
+            self.anchors
+                .update(&mut self.chart, &self.resource, &mut ui);
+            let old_color = if highlight {
+                self.chart.lines.get_mut(active_line).map(|line| {
+                    std::mem::replace(
+                        &mut line.color,
+                        prpr::core::Anim::fixed(line_guides::ACTIVE_COLOR),
+                    )
+                })
+            } else {
+                None
+            };
+            let no_effect = self.resource.no_effect;
+            // Local post-processing needs a full-sized source viewport.
+            self.resource.no_effect |= !self.editor_options.preview_shaders || field_width < 1.;
+            self.chart.render(&mut ui, &mut self.resource);
+            self.resource.no_effect = no_effect;
+            if let Some(color) = old_color {
+                self.chart.lines[active_line].color = color;
+            }
+            self.resource.camera.render_target = Some(
+                self.resource
+                    .chart_target
+                    .as_ref()
+                    .map_or(self.target, |t| t.output()),
+            );
+            set_camera(&self.resource.camera);
+            if let Some(session) = &mut self.playtest {
+                session
+                    .bad_notes
+                    .retain(|note| note.render(&mut self.resource));
+            }
+            if self.editor_options.preview_particles
+                && (self.transport.playing()
+                    || self.playtest.is_some()
+                    || self.offline_step.is_some())
+            {
+                self.resource.emitter.draw(dt);
+            }
         }
         self.pause_bounds = self.phigros_hud.as_ref().map_or_else(
             || hud::pause_bounds(&self.resource),
             |hud| hud.pause_bounds(self.resource.aspect_ratio),
         );
-        if self.editor_options.preview_hud {
+        if self.editor_options.preview_hud && !self.hud_pose.hidden {
             ui.text_painter = &mut self.text;
             let transform = prpr::core::Matrix::new_nonuniform_scaling(&prpr::core::Vector::new(
                 1.,
@@ -224,13 +253,15 @@ impl Preview {
                 }
             });
         }
-        // Noise Fields composite over the gameplay HUD before global shader passes.
-        self.noise_fields.render(
-            &mut self.resource,
-            viewport,
-            self.editor_options.lightweight_noise_fields,
-        );
-        self.finish_effects(viewport);
+        if field_width > 0. {
+            // Noise Fields composite over the gameplay HUD before global shader passes.
+            self.noise_fields.render(
+                &mut self.resource,
+                viewport,
+                self.editor_options.lightweight_noise_fields,
+            );
+            self.finish_effects(viewport);
+        }
         if show_line_guides && self.editor_options.mark_active_line_id {
             set_camera(&Camera2D {
                 render_target: Some(self.target),

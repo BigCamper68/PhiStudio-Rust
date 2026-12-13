@@ -143,7 +143,6 @@ pub async fn run() -> Result<()> {
         width: 640,
         height: 360,
         fps: 30,
-        tail: 0.1,
         bitrate_mbps: 4,
         hud_style: HudStyle::Phigros,
         ..Default::default()
@@ -225,7 +224,6 @@ pub async fn run() -> Result<()> {
     app.video.settings.whole_song = false;
     app.video.settings.start = 1.25;
     app.video.settings.end = 2.25;
-    app.video.settings.tail = 0.;
     app.video.settings.audio = false;
     app.video.settings.hud = false;
     app.video.settings.particles = false;
@@ -252,11 +250,9 @@ pub async fn run() -> Result<()> {
     // Choose AT music for a chart labeled IN to exercise the explicit selection.
     let native_transitions =
         scenes_only && std::env::var_os("PHISTUDIO_VIDEO_PROBE_NATIVE_TRANSITIONS").is_some();
-    if native_transitions {
-        app.video.settings.hud = true;
-    }
+    app.video.settings.hud = true;
     app.video.settings.audio = true;
-    app.video.settings.music = 0.;
+    app.video.settings.music = 1.;
     app.video.settings.hitsounds = 0.;
     let presentation = &mut app.video.settings.presentation;
     presentation.opening.enabled = true;
@@ -280,7 +276,9 @@ pub async fn run() -> Result<()> {
     let plan = app.video.settings.plan(3.65)?;
     let presentation_frames = [
         plan.opening_frames,
+        plan.lead_in_frames,
         plan.gameplay_frames(),
+        plan.outro_frames,
         plan.results_frames,
     ];
     let begin = Instant::now();
@@ -340,7 +338,7 @@ pub async fn run() -> Result<()> {
     std::fs::write(
         root.join("result.json"),
         serde_json::to_vec_pretty(
-            &serde_json::json!({"passed":true,"ui_ticks":ticks,"elapsed_seconds":start.elapsed().as_secs_f64(),"whole_frames":113,"range_frames":30,"presentation_frames":presentation_frames,"size":[640,360],"fps":30,"unsaved_preserved":true,"source_unchanged":true,"native_shaders":true,"selected_skin":true,"cached_music_and_background":true,"preview_preserved":true,"cancel_ms":cancel.elapsed().as_millis()}),
+            &serde_json::json!({"passed":true,"ui_ticks":ticks,"elapsed_seconds":start.elapsed().as_secs_f64(),"whole_frames":110,"range_frames":30,"presentation_frames":presentation_frames,"size":[640,360],"fps":30,"unsaved_preserved":true,"source_unchanged":true,"native_shaders":true,"selected_skin":true,"cached_music_and_background":true,"preview_preserved":true,"cancel_ms":cancel.elapsed().as_millis()}),
         )?,
     )?;
     println!(
