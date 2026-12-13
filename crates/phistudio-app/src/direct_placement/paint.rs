@@ -144,7 +144,11 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
                 continue;
             }
             let note = gesture_note(app, id, original);
-            if note.end_time.as_f64() < grid.beat - 1e-8 {
+            if note.kind == NoteKind::Hold {
+                if grid.beat >= note.end_time.as_f64() {
+                    continue;
+                }
+            } else if note.end_time.as_f64() < grid.beat - 1e-8 {
                 continue;
             }
             let highlighted = app.options.preview_double_hint && app.note_highlights.contains(&id);
@@ -239,7 +243,7 @@ fn beat_lines(
     last: f64,
 ) -> Vec<BeatLabel> {
     let points = |y| [pos2(grid.rect.left(), y), pos2(grid.rect.right(), y)];
-    let beat_y = |beat| app.note_grid_y(grid, beat, false);
+    let beat_y = |beat| app.placement_distance(grid, beat);
     let division = i64::from(app.timeline.division.max(1));
     let first_tick = (first * division as f64).ceil() as i64;
     let last_tick = (last * division as f64).floor() as i64;
@@ -397,15 +401,7 @@ fn sprite(
         head
     };
     if let Some(skin) = skin {
-        return draw_texture_at(
-            batch,
-            pos2(x, head),
-            end,
-            grid.note_width,
-            note,
-            skin,
-            ghost,
-        );
+        return draw_texture_at(batch, pos2(x, head), end, &grid, note, skin, ghost);
     }
     let width = grid.note_width * grid_input::note_width_scale(note);
     let color = match note.kind {
@@ -414,10 +410,12 @@ fn sprite(
         NoteKind::Flick => flick(),
         NoteKind::Drag => drag(),
     };
-    let rect = Rect::from_min_max(
-        pos2(x - width / 2., end - 4.),
-        pos2(x + width / 2., head + 4.),
-    );
+    let bottom = if grid.active_hold(note, ghost) {
+        head
+    } else {
+        head + 4.
+    };
+    let rect = Rect::from_min_max(pos2(x - width / 2., end - 4.), pos2(x + width / 2., bottom));
     batch.fill_preview(
         rect,
         if ghost {

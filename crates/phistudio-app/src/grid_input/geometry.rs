@@ -71,6 +71,12 @@ impl Grid {
             |scale| f64::from(pixels / scale),
         )
     }
+    pub(crate) fn active_hold(self, note: &Note, ghost: bool) -> bool {
+        self.placement.is_some()
+            && !ghost
+            && note.kind == NoteKind::Hold
+            && self.beat >= note.start_time.as_f64()
+    }
     pub fn note_rect(self, note: &Note) -> Rect {
         let start = self.y(note.start_time.as_f64());
         let end = if note.kind == NoteKind::Hold {

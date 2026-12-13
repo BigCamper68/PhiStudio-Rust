@@ -1,6 +1,6 @@
 use super::*;
 use phistudio_prpr::{SkinStyle, SkinTexture};
-fn style() -> SkinStyle {
+pub(crate) fn style() -> SkinStyle {
     let texture = SkinTexture {
         id: 77,
         size: [100., 20.],
@@ -12,6 +12,8 @@ fn style() -> SkinStyle {
         hold: texture,
         flick: texture,
         drag: texture,
+        hold_keep_head: false,
+        hold_compact: false,
         head: [0., 0., 1., 0.1],
         body: [0., 0.1, 1., 0.9],
         tail: [0., 0.9, 1., 1.],

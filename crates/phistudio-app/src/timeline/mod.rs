@@ -364,4 +364,4 @@ pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&
 // Tiny repeat periods retain the native sampler instead of expanding geometry.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

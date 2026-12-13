@@ -314,6 +314,8 @@ pub struct SkinStyle {
     pub hold: SkinTexture,
     pub flick: SkinTexture,
     pub drag: SkinTexture,
+    pub hold_keep_head: bool,
+    pub hold_compact: bool,
     pub head: [f32; 4],
     pub body: [f32; 4],
     pub tail: [f32; 4],
@@ -322,7 +324,7 @@ pub struct SkinStyle {
     pub body_atlas: Option<SkinTexture>,
 }
 impl SkinStyle {
-    fn new(style: &NoteStyle, width_scale: f32) -> Self {
+    fn new(pack: &ResourcePack, style: &NoteStyle, width_scale: f32) -> Self {
         let uv = |r: macroquad::prelude::Rect| [r.x, r.y, r.x + r.w, r.y + r.h];
         Self {
             width_scale,
@@ -330,6 +332,8 @@ impl SkinStyle {
             hold: SkinTexture::new(&style.hold),
             flick: SkinTexture::new(&style.flick),
             drag: SkinTexture::new(&style.drag),
+            hold_keep_head: pack.info.hold_keep_head,
+            hold_compact: pack.info.hold_compact,
             head: uv(style.hold_head_rect()),
             body: uv(style.hold_body_rect()),
             tail: uv(style.hold_tail_rect()),
@@ -348,8 +352,9 @@ pub struct EditorSkin {
 }
 impl EditorSkin {
     pub(crate) fn new(pack: &ResourcePack) -> Self {
-        let normal = SkinStyle::new(&pack.note_style, 1.);
+        let normal = SkinStyle::new(pack, &pack.note_style, 1.);
         let highlighted = SkinStyle::new(
+            pack,
             &pack.note_style_mh,
             pack.note_style_mh.click.width() / pack.note_style.click.width(),
         );

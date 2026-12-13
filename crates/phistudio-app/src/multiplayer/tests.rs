@@ -4,8 +4,26 @@ use std::time::{Duration, Instant};
 
 fn editor(name: &str) -> Workbench {
     let mut app = Workbench::new(ChartDocument::empty(name, 120.).unwrap(), None);
-    app.multiplayer.name = name.into();
+    app.options.multiplayer_name = name.into();
     app
+}
+
+#[test]
+fn player_name_survives_restart_without_joining_a_room() {
+    let root = tempfile::tempdir().unwrap();
+    let preferences = || crate::settings::Preferences::new(Some(root.path().to_owned()));
+    let mut store = preferences();
+    let mut app = editor("");
+    store.update(&mut app);
+    for name in [" Player One ", "Player Two", ""] {
+        app.options.multiplayer_name = name.into();
+        store.flush(&app).unwrap();
+        app = editor("");
+        store = preferences();
+        store.update(&mut app);
+        assert_eq!(app.options.multiplayer_name, name);
+        assert_eq!(app.peer().name, name.trim());
+    }
 }
 
 fn until(apps: &mut [&mut Workbench], condition: impl Fn(&[&mut Workbench]) -> bool) {
@@ -319,7 +337,7 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
         Some(file.clone()),
     );
     recovered.workspace.root = Some(dst.path().into());
-    recovered.multiplayer.name = "Back".into();
+    recovered.options.multiplayer_name = "Back".into();
     recovered.multiplayer.invite = wire::invite(addr, &key);
     recovered.multiplayer.resume = true;
     recovered.start_multiplayer(false);

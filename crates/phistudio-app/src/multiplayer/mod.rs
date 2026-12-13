@@ -26,7 +26,6 @@ pub(crate) struct State {
     cover: Option<egui::TextureHandle>,
     progress: Option<(u64, u64)>,
     retries: u32,
-    name: String,
     invite: String,
     session: Option<Session>,
     peers: Vec<Peer>,
@@ -103,7 +102,7 @@ impl Workbench {
             },
             playing: self.transport.playing,
             activity: self.multiplayer.activity,
-            name: self.multiplayer.name.trim().to_owned(),
+            name: self.options.multiplayer_name.trim().to_owned(),
             line: self.line,
             beat: self.transport.beat,
         }
@@ -575,8 +574,11 @@ impl Workbench {
 
     fn room_setup(&mut self, ui: &mut egui::Ui) {
         ui.label(tr("Player name"));
-        ui.add(egui::TextEdit::singleline(&mut self.multiplayer.name).desired_width(f32::INFINITY));
-        let named = !self.multiplayer.name.trim().is_empty();
+        ui.add(
+            egui::TextEdit::singleline(&mut self.options.multiplayer_name)
+                .desired_width(f32::INFINITY),
+        );
+        let named = !self.options.multiplayer_name.trim().is_empty();
         if !self.show_projects {
             ui.label(tr(
                 "The room shares the chart and referenced media with everyone invited.",

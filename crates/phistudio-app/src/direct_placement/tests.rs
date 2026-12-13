@@ -343,6 +343,103 @@ fn mirrored_beat_labels_appear_and_leave_at_the_viewport_edges() {
 }
 
 #[test]
+fn minor_grid_lines_reach_the_judgment_line_on_both_sides() {
+    let mut scene = Workspace::new();
+    scene.open();
+    scene.app.timeline.division = 2;
+    scene.app.options.minor_grid = true;
+    scene.app.options.snap_x = false;
+    let rect = scene.app.preview.rect;
+    let plane = Plane::new(scene.line, rect);
+    for beat in [2.4, 2.49, 2.5, 2.51] {
+        scene.app.transport.beat = beat;
+        let frame = scene.frame(vec![]);
+        let y = plane.local(scene.point(0., 2.5, false)).y;
+        assert!(y.abs() < 5.);
+        let strokes = frame.shapes.iter().filter_map(|shape| match &shape.1 {
+            egui::Shape::LineSegment { points, stroke } if shape.0 == rect && stroke.width < 1. => {
+                let [a, b] = points.map(|p| plane.local(p));
+                ((a.y - b.y).abs() < 0.001 && (a.x - b.x).abs() > 10.).then_some(a.y)
+            }
+            _ => None,
+        });
+        for target in [-y, y] {
+            assert_eq!(
+                strokes.clone().any(|at| (at - target).abs() < 0.001),
+                beat <= 2.5,
+                "beat {beat}, target {target}"
+            );
+        }
+    }
+}
+
+#[test]
+fn projected_holds_follow_preview_head_and_end_times() {
+    let mut scene = Workspace::new();
+    scene.open();
+    let style = crate::timeline::tests::style();
+    scene.app.skin = Some(phistudio_prpr::EditorSkin {
+        name: "Fixture".into(),
+        author: String::new(),
+        normal: style.clone(),
+        highlighted: style.clone(),
+        grid: None,
+    });
+    scene.app.options.preview_double_hint = false;
+    for above in [0, 1] {
+        scene.app.execute(phistudio_core::Command::AddNote {
+            line: 0,
+            note: phistudio_core::Note {
+                kind: NoteKind::Hold,
+                start_time: Beat::new(2, 0, 1).unwrap(),
+                end_time: Beat::new(4, 0, 1).unwrap(),
+                above,
+                ..Default::default()
+            },
+        });
+    }
+    let rect = scene.app.preview.rect;
+    let plane = Plane::new(scene.line, rect);
+    for (beat, keep_head, quads) in [
+        (1.99, false, 3),
+        (2., false, 2),
+        (3., false, 2),
+        (3., true, 3),
+        (4., true, 0),
+        (1.99, false, 3),
+    ] {
+        scene.app.skin.as_mut().unwrap().normal.hold_keep_head = keep_head;
+        scene.app.transport.beat = beat;
+        let frame = scene.frame(vec![]);
+        let mut sides = Vec::new();
+        for shape in frame.shapes {
+            if shape.0 == rect
+                && let egui::Shape::Mesh(mesh) = shape.1
+                && mesh.texture_id == egui::TextureId::User(style.hold.id)
+            {
+                assert_eq!(mesh.vertices.len(), quads * 4, "beat {beat}");
+                let mut ys = mesh.vertices.iter().map(|v| plane.local(v.pos).y);
+                let side = ys.clone().sum::<f32>().signum();
+                sides.push(side);
+                if quads == 2 {
+                    assert!(ys.all(|y| y * side >= -0.001));
+                    assert!(
+                        mesh.vertices
+                            .iter()
+                            .any(|v| plane.local(v.pos).y.abs() < 0.001)
+                    );
+                }
+            }
+        }
+        if quads == 0 {
+            assert!(sides.is_empty());
+        } else {
+            assert_eq!(sides, [-1., 1.]);
+        }
+    }
+}
+
+#[test]
 fn approaching_beat_labels_remain_on_their_strokes_until_the_note_disappears() {
     let hit = Beat::new(12, 0, 1).unwrap();
     for rotation in [0., 28., 90., -90.] {

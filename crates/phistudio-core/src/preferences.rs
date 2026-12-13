@@ -138,6 +138,7 @@ impl Default for PresenceOptions {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorOptions {
+    pub multiplayer_name: String,
     pub presence: PresenceOptions,
     pub new_line_defaults: crate::LineCreationDefaults,
     pub new_note_defaults: crate::NoteCreationDefaults,
@@ -224,6 +225,7 @@ fn legacy_hitsound_delays_migrate_and_new_values_round_trip_independently() {
 impl Default for EditorOptions {
     fn default() -> Self {
         Self {
+            multiplayer_name: String::new(),
             presence: Default::default(),
             new_line_defaults: Default::default(),
             new_note_defaults: Default::default(),

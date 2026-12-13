@@ -263,7 +263,7 @@ pub(super) fn draw_texture(
         batch,
         pos2(grid.x(note.x), grid.y(note.start_time.as_f64())),
         grid.y(note.end_time.as_f64()),
-        grid.note_width,
+        grid,
         note,
         skin,
         ghost,
@@ -274,13 +274,13 @@ pub(crate) fn draw_texture_at(
     batch: &mut NoteBatch<'_>,
     head: egui::Pos2,
     end: f32,
-    note_width: f32,
+    grid: &Grid,
     note: &Note,
     skin: &phistudio_prpr::SkinStyle,
     ghost: bool,
 ) -> Rect {
     let (x, y) = (head.x, head.y);
-    let base_width = note_width * skin.width_scale;
+    let base_width = grid.note_width * skin.width_scale;
     let width = base_width * note_width_scale(note);
     let tint = if ghost {
         Color32::from_white_alpha(145)
@@ -325,7 +325,9 @@ pub(crate) fn draw_texture_at(
         }
         let mut cap = |uv: [f32; 4], at: f32, tail: bool| {
             let height = base_width * skin.hold.size[1] / skin.hold.size[0] * (uv[3] - uv[1]);
-            let rect = if tail {
+            let rect = if grid.placement.is_some() && skin.hold_compact {
+                Rect::from_center_size(pos2(x, at), vec2(width, height))
+            } else if tail {
                 Rect::from_min_size(pos2(x - width / 2., at - height), vec2(width, height))
             } else {
                 Rect::from_min_size(pos2(x - width / 2., at), vec2(width, height))
@@ -333,7 +335,9 @@ pub(crate) fn draw_texture_at(
             image(skin.hold, rect, uv);
         };
         cap(skin.tail, end, true);
-        cap(skin.head, y, false);
+        if skin.hold_keep_head || !grid.active_hold(note, ghost) {
+            cap(skin.head, y, false);
+        }
     } else {
         let texture = match note.kind {
             NoteKind::Tap => skin.tap,

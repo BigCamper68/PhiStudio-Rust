@@ -379,18 +379,25 @@ impl Workbench {
     }
 
     pub(crate) fn note_grid_y(&self, grid: Grid, beat: f64, above: bool) -> f32 {
-        let (Some(plane), Some((_, flow))) =
-            (self.preview.placement.plane, &self.preview.placement.clock)
-        else {
-            return grid.y(beat);
-        };
         if grid.placement.is_none() {
             return grid.y(beat);
         }
+        let distance = self.placement_distance(grid, beat).max(0.);
+        if above { -distance } else { distance }
+    }
+
+    // Grid spacing needs the signed position of the previous whole beat,
+    // even after notes at that beat have reached the judgment line.
+    fn placement_distance(&self, grid: Grid, beat: f64) -> f32 {
+        let (Some(plane), Some((_, flow))) =
+            (self.preview.placement.plane, &self.preview.placement.clock)
+        else {
+            return -grid.y(beat);
+        };
         let tempo = self.editor.document().tempo();
         let distance =
             flow.distance(tempo.seconds_at(beat)) - flow.distance(tempo.seconds_at(grid.beat));
-        distance.max(0.) as f32 * plane.distance_scale * if above { -1. } else { 1. }
+        distance as f32 * plane.distance_scale
     }
 
     pub(crate) fn direct_paste_beat(&self) -> Option<Beat> {
