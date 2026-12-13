@@ -4,10 +4,12 @@ mod ios_udp;
 mod media;
 mod network;
 mod presence;
+mod routes;
 mod session;
 mod wire;
 
 use self::access::{Policy, Role};
+use self::routes::{Probe, Route};
 use self::session::{Event, Peer, Session};
 use crate::{i18n::tr, scroll::TouchScroll as _, theme::rows, workbench::Workbench};
 use egui::Context;
@@ -18,6 +20,8 @@ pub(crate) struct State {
     settings: network::Settings,
     from_home: bool,
     answer: String,
+    route: Option<Route>,
+    host_offer: Option<wire::Invitation>,
     offer: Option<(String, u64, std::sync::mpsc::Sender<()>)>,
     cover: Option<egui::TextureHandle>,
     progress: Option<(u64, u64)>,
@@ -60,6 +64,8 @@ impl State {
     }
     pub(crate) fn stop(&mut self) {
         self.answer.clear();
+        self.route = None;
+        self.host_offer = None;
         self.offer = None;
         self.cover = None;
         self.progress = None;
@@ -86,6 +92,7 @@ impl Workbench {
     fn peer(&self) -> Peer {
         Peer {
             id: 0,
+            route: None,
             color_slot: 0,
             role: if self.multiplayer.session.as_ref().is_some_and(|s| s.host) {
                 Role::Host
@@ -188,10 +195,19 @@ impl Workbench {
                 self.multiplayer.open = true;
             }
             Event::Answer(address) => {
-                self.multiplayer.answer = address;
+                self.multiplayer.error = address.is_none().then(|| "STUN unavailable".into());
+                self.multiplayer.answer = address.unwrap_or_default();
                 self.multiplayer.open = true;
             }
+            Event::Connected(route) => {
+                self.multiplayer.error = None;
+                self.multiplayer.route = Some(route);
+                self.multiplayer.answer.clear();
+            }
             Event::Retry(n) => {
+                self.multiplayer.error = None;
+                self.multiplayer.route = None;
+                self.multiplayer.answer.clear();
                 self.multiplayer.retries = n;
                 self.multiplayer.progress = None;
                 self.multiplayer.synced = None;
@@ -225,6 +241,7 @@ impl Workbench {
                 }
             }
             Event::Ready(invite) => {
+                self.multiplayer.host_offer = wire::parse(&invite).ok();
                 self.multiplayer.invite = invite;
                 self.multiplayer.revision = Some(self.editor.revision());
             }
@@ -346,6 +363,12 @@ impl Workbench {
     }
 
     fn room_controls(&mut self, ui: &mut egui::Ui, host: bool) {
+        if let Some(route) = self.multiplayer.route {
+            ui.label(crate::i18n::format(
+                "Connection via {0}",
+                &[tr(route.label())],
+            ));
+        }
         if let Some((title, size, _)) = &self.multiplayer.offer {
             if let Some(texture) = &self.multiplayer.cover {
                 ui.image(texture.id(), egui::vec2(168., 104.));
@@ -377,32 +400,27 @@ impl Workbench {
             ));
             if host {
                 ui.label(tr("Only share the invitation with trusted editors."));
-                ui.label(
-                    self.multiplayer
-                        .invite
-                        .split('~')
-                        .next()
-                        .unwrap_or_default(),
-                );
                 if self.multiplayer.settings.p2p {
-                    ui.label(tr("If needed, paste the guest address here."));
-                    ui.text_edit_singleline(&mut self.multiplayer.answer);
-                    #[cfg(target_os = "android")]
-                    if rows::row(ui, "Paste").clicked()
-                        && let Ok(text) = crate::android::room_invitation()
-                        && text.parse::<std::net::SocketAddr>().is_ok()
+                    // A partial invitation without its certificate cannot be pasted.
+                    let internet = tr("Internet P2P");
+                    if self
+                        .multiplayer
+                        .host_offer
+                        .as_ref()
+                        .is_some_and(|offer| offer.lan.is_some())
                     {
-                        self.multiplayer.answer = text;
+                        ui.label(format!("{internet} + LAN"));
+                    } else {
+                        ui.label(internet);
                     }
-                    if rows::row(ui, "Connect to guest").clicked()
-                        && let Ok(addr) = self.multiplayer.answer.trim().parse()
-                        && let Some(s) = self.multiplayer.session.as_ref()
-                    {
-                        s.punch(addr);
-                    }
+                } else {
+                    ui.label(&self.multiplayer.invite);
                 }
                 if rows::row(ui, "Copy invitation").clicked() {
                     ui.output_mut(|o| o.copied_text = self.multiplayer.invite.clone());
+                }
+                if self.multiplayer.settings.p2p {
+                    self.guest_address_controls(ui);
                 }
             } else if self.multiplayer.synced != Some(self.editor.revision()) {
                 ui.spinner();
@@ -445,6 +463,62 @@ impl Workbench {
         }
     }
 
+    fn guest_address_controls(&mut self, ui: &mut egui::Ui) {
+        let Some(room) = &self.multiplayer.session else {
+            return;
+        };
+        let status = room.probe();
+        let running = matches!(status, Probe::Running { .. });
+        ui.label(tr(
+            "If joining stalls, paste the guest’s address while they are still connecting.",
+        ));
+        if ui
+            .add_enabled(
+                !running,
+                egui::TextEdit::singleline(&mut self.multiplayer.answer)
+                    .hint_text(tr("IPv4:port"))
+                    .desired_width(f32::INFINITY),
+            )
+            .changed()
+        {
+            room.set_probe(Probe::Idle);
+        }
+        let validate =
+            |text: &str| routes::guest_address(text, self.multiplayer.host_offer.as_ref()?.address);
+        #[cfg(target_os = "android")]
+        if rows::enabled_row(ui, "Paste", !running).clicked() {
+            self.multiplayer.answer = crate::android::room_invitation()
+                .ok()
+                .and_then(|text| validate(&text))
+                .map(|address| address.to_string())
+                .unwrap_or_default();
+            room.set_probe(if self.multiplayer.answer.is_empty() {
+                Probe::Invalid
+            } else {
+                Probe::Idle
+            });
+        }
+        if rows::enabled_row(ui, "Connect to guest", !running).clicked() {
+            room.set_probe(
+                validate(&self.multiplayer.answer).map_or(Probe::Invalid, |addr| {
+                    Probe::start(addr, std::time::Instant::now())
+                }),
+            );
+        }
+        match room.probe() {
+            Probe::Idle => return,
+            Probe::Invalid => ui.label(tr("Paste the guest’s public IPv4 address and port.")),
+            Probe::Connected => ui.label(tr("Guest connected.")),
+            Probe::SendFailed => ui.label(tr("Could not send UDP packets. Check your connection.")),
+            Probe::TimedOut => ui.label(tr("No confirmation from this address. Ask the guest to retry and send a fresh address.")),
+            Probe::Running { until, .. } => {
+                let left = until.saturating_duration_since(std::time::Instant::now()).as_secs_f32();
+                ui.add(egui::ProgressBar::new(1.0 - left / routes::PROBE_TIME.as_secs_f32())
+                    .text(crate::i18n::format("Waiting for guest… {0} s", &[left.ceil().to_string()])))
+            }
+        };
+    }
+
     fn participant_controls(&mut self, ui: &mut egui::Ui, peer: &Peer, host: bool) {
         ui.separator();
         ui.colored_label(
@@ -461,6 +535,12 @@ impl Workbench {
         self.peer_navigation(ui, peer);
         if !host {
             return;
+        }
+        if let Some(route) = peer.route {
+            ui.label(crate::i18n::format(
+                "Connection via {0}",
+                &[tr(route.label())],
+            ));
         }
         let Some(room) = &self.multiplayer.session else {
             return;
@@ -506,7 +586,9 @@ impl Workbench {
                 ui.checkbox(&mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
                 ui.label(tr("Port (blank for automatic)"));
                 ui.text_edit_singleline(&mut s.port);
-                if !s.p2p {
+                if s.p2p {
+                    ui.label(tr("The invitation includes your local address when available. Guests try LAN automatically."));
+                } else {
                     ui.checkbox(&mut s.ipv6, "IPv6");
                     ui.label(tr("Public or local IP (optional)"));
                     ui.text_edit_singleline(&mut s.external);

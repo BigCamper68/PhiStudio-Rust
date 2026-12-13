@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "用于 NAT-PMP 端口转发的路由器 IP（可选）",
   "The room shares the chart and referenced media with everyone invited.": "所有参与者都会收到谱面和引用的素材。",
   "Save first. Joining creates a new local project.": "请先保存。加入时会创建新的本地项目。",
-  "If needed, paste the guest address here.": "如有需要，在此粘贴访客地址。",
   "Connect to guest": "连接访客",
   "Send this address to the host if the connection stalls.": "如连接停滞，请将此地址发给房主。",
   "No matching room checkpoint": "没有匹配的房间恢复点",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "操作已保留在历史记录中。请在撤销冲突的更改后重试。",
   "Waiting for changes": "等待更改",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "加入前连接中断。请让房主保持应用在前台，并检查邀请。",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 连接超时。请重试并将你的地址发送给房主。双方网络都需要允许 UDP。"
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 连接超时。请重试并将你的地址发送给房主。双方网络都需要允许 UDP。",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "没有可用的 IPv6 路由。请尝试局域网或互联网 P2P。",
+  "Invalid host IPv6 address. Ask for a new invitation.": "房主的 IPv6 地址无效。请索取新邀请。",
+  "Connection via {0}": "通过 {0} 连接",
+  "Internet P2P": "互联网 P2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "如果连接卡住，请在访客仍在尝试连接时粘贴其地址。",
+  "Paste the guest’s public IPv4 address and port.": "请粘贴访客的公网 IPv4 地址和端口。",
+  "Guest connected.": "访客已连接。",
+  "Could not send UDP packets. Check your connection.": "无法发送 UDP 数据包。请检查网络连接。",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "未收到此地址的确认。请让访客重试并发送新地址。",
+  "Waiting for guest… {0} s": "等待访客… {0} 秒",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "邀请会包含可用的本地地址。访客将自动尝试通过局域网连接。",
+  "IPv4:port": "IPv4:端口"
 }

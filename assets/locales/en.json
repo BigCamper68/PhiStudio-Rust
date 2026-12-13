@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "Router IP for NAT-PMP port forwarding (optional)",
   "The room shares the chart and referenced media with everyone invited.": "The room shares the chart and referenced media with everyone invited.",
   "Save first. Joining creates a new local project.": "Save first. Joining creates a new local project.",
-  "If needed, paste the guest address here.": "If needed, paste the guest address here.",
   "Connect to guest": "Connect to guest",
   "Send this address to the host if the connection stalls.": "Send this address to the host if the connection stalls.",
   "No matching room checkpoint": "No matching room checkpoint",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "Action kept in history. Try again after the conflicting change is undone.",
   "Waiting for changes": "Waiting for changes",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "Connection interrupted before joining. Keep the host app open and check the invitation.",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP."
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "No usable IPv6 route. Try LAN or Internet P2P.",
+  "Invalid host IPv6 address. Ask for a new invitation.": "Invalid host IPv6 address. Ask for a new invitation.",
+  "Connection via {0}": "Connection via {0}",
+  "Internet P2P": "Internet P2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "If joining stalls, paste the guest’s address while they are still connecting.",
+  "Paste the guest’s public IPv4 address and port.": "Paste the guest’s public IPv4 address and port.",
+  "Guest connected.": "Guest connected.",
+  "Could not send UDP packets. Check your connection.": "Could not send UDP packets. Check your connection.",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "No confirmation from this address. Ask the guest to retry and send a fresh address.",
+  "Waiting for guest… {0} s": "Waiting for guest… {0} s",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "The invitation includes your local address when available. Guests try LAN automatically.",
+  "IPv4:port": "IPv4:port"
 }

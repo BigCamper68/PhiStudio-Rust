@@ -1,6 +1,9 @@
 //! Direct TCP, optional NAT-PMP leases and opt-in QUIC hole punching.
 //! STUN only observes a binding request. Users exchange addresses themselves.
-use super::wire;
+use super::{
+    routes::{self, Probe, Route},
+    wire,
+};
 use anyhow::{Result, anyhow, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use quinn::{
@@ -36,27 +39,15 @@ impl Settings {
         })
     }
     pub fn address(&self, port: u16) -> Result<SocketAddr> {
-        let ip = if self.external.trim().is_empty() {
-            #[cfg(target_os = "ios")]
-            if !self.ipv6
-                && let Some(address) = crate::ios::lan_ipv4()
-            {
-                return Ok(SocketAddr::new(address.into(), port));
-            }
-            let (bind, route, fallback) = if self.ipv6 {
-                ("[::]:0", "[2001:db8::1]:80", "::1")
+        let manual = self.external.trim();
+        let ip = match (self.ipv6, manual.is_empty()) {
+            (true, _) => IpAddr::V6(routes::host_ipv6(if manual.is_empty() {
+                None
             } else {
-                ("0.0.0.0:0", "192.0.2.1:80", "127.0.0.1")
-            };
-            UdpSocket::bind(bind)
-                .and_then(|s| {
-                    s.connect(route)?;
-                    s.local_addr()
-                })
-                .map(|s| s.ip())
-                .unwrap_or(fallback.parse()?)
-        } else {
-            self.external.trim().parse::<IpAddr>()?
+                Some(manual.parse().map_err(|_| anyhow!(routes::NO_IPV6))?)
+            })?),
+            (false, true) => routes::local_ipv4().unwrap_or(Ipv4Addr::LOCALHOST).into(),
+            (false, false) => manual.parse::<IpAddr>()?,
         };
         ensure!(ip.is_ipv6() == self.ipv6, "Address family mismatch");
         Ok(SocketAddr::new(ip, port))
@@ -197,14 +188,8 @@ pub(super) struct Internet {
     pub external: SocketAddr,
     pub certificate: Vec<u8>,
     stun: Option<SocketAddr>,
-    probes: Option<GuestProbes>,
+    lan: Option<SocketAddr>,
     refresh: Instant,
-}
-
-struct GuestProbes {
-    address: SocketAddr,
-    next: Instant,
-    until: Instant,
 }
 
 impl Internet {
@@ -216,12 +201,30 @@ impl Internet {
                 .build()?,
         );
         let socket = UdpSocket::bind(("0.0.0.0", port))?;
+        let local_port = socket.local_addr()?.port();
+        let lan = if lookup && certificate.is_none() {
+            routes::local_ipv4()
+                .filter(Ipv4Addr::is_private)
+                .map(|ip| SocketAddr::new(ip.into(), local_port))
+        } else {
+            None
+        };
         let (external, stun) = if lookup {
-            let (a, b) = discover(&socket)?;
-            (a, Some(b))
+            match discover(&socket) {
+                Ok((addr, server)) => (addr, Some(server)),
+                // Only hosts require a public mapping to issue an invitation.
+                Err(_) if certificate.is_some() => {
+                    socket.set_read_timeout(None)?;
+                    (
+                        SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), local_port),
+                        None,
+                    )
+                }
+                Err(e) => return Err(e),
+            }
         } else {
             (
-                SocketAddr::new(Ipv4Addr::LOCALHOST.into(), socket.local_addr()?.port()),
+                SocketAddr::new(Ipv4Addr::LOCALHOST.into(), local_port),
                 None,
             )
         };
@@ -275,19 +278,24 @@ impl Internet {
             socket,
             external,
             certificate: cert,
-            probes: None,
+            lan,
             stun,
             refresh: Instant::now(),
         })
     }
     pub fn offer(&self, key: &[u8; 16]) -> String {
-        format!(
+        let mut offer = format!(
             "{}~{}",
             wire::invite(self.external, key),
             URL_SAFE_NO_PAD.encode(&self.certificate)
-        )
+        );
+        if let Some(local) = self.lan {
+            offer.push('~');
+            offer.push_str(&local.to_string());
+        }
+        offer
     }
-    pub fn maintain(&mut self, peer: Option<SocketAddr>, now: Instant) {
+    pub fn maintain(&mut self, probe: &mut Probe, now: Instant) {
         // A dropped keepalive or a bad return address must not close the room.
         if let Some(stun) = self.stun
             && now.duration_since(self.refresh) >= Duration::from_secs(15)
@@ -296,44 +304,51 @@ impl Internet {
             let _ = self.socket.send_to(&request, stun);
             self.refresh = now;
         }
-        if let Some(peer) = peer
-            && peer.is_ipv4()
-            && peer.port() > 0
-            && !peer.ip().is_multicast()
-            && !peer.ip().is_unspecified()
-            && peer.ip() != Ipv4Addr::BROADCAST
-        {
-            self.probes = Some(GuestProbes {
-                address: peer,
-                next: now,
-                until: now + Duration::from_secs(10),
-            });
-        }
-        if let Some(probes) = &mut self.probes {
-            if now >= probes.until {
-                self.probes = None;
-            } else if now >= probes.next {
-                let _ = self.socket.send_to(b"PSM2", probes.address);
-                probes.next = now + Duration::from_millis(500);
-            }
-        }
+        probe.tick(&self.socket, now);
     }
-    pub fn connect(&self, addr: SocketAddr) -> Result<Channel> {
-        let connection = self.runtime.block_on(async {
-            // Restart the handshake periodically so a late guest-address exchange
-            // does not land in a long retransmission backoff. Keep the STUN port.
-            let mut retries = 3;
+
+    pub fn connect(&self, addr: SocketAddr, lan: Option<SocketAddr>) -> Result<(Channel, Route)> {
+        let (connection, route) = self.runtime.block_on(async {
+            let mut attempts = tokio::task::JoinSet::new();
+            if let Some(local) = lan {
+                let endpoint = self.endpoint.clone();
+                attempts.spawn(async move {
+                    let connecting = endpoint.connect(local, "room.phistudio.invalid")?;
+                    let connection =
+                        tokio::time::timeout(Duration::from_secs(2), connecting).await??;
+                    Ok::<_, anyhow::Error>((connection, Route::Lan))
+                });
+            }
+            let endpoint = self.endpoint.clone();
+            attempts.spawn(async move {
+                if lan.is_some() {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                // Retry on the same STUN port so a late guest-address exchange
+                // does not land in a long retransmission backoff.
+                let mut retries = 3;
+                loop {
+                    let connecting = endpoint.connect(addr, "room.phistudio.invalid")?;
+                    match tokio::time::timeout(Duration::from_secs(15), connecting).await {
+                        Ok(result) => return Ok((result?, Route::Internet)),
+                        Err(_) if retries > 0 => retries -= 1,
+                        Err(e) => return Err(e.into()),
+                    }
+                }
+            });
             loop {
-                let connecting = self.endpoint.connect(addr, "room.phistudio.invalid")?;
-                match tokio::time::timeout(Duration::from_secs(15), connecting).await {
-                    Ok(result) => return result.map_err(anyhow::Error::from),
-                    Err(_) if retries > 0 => retries -= 1,
-                    Err(e) => return Err(e.into()),
+                let result = attempts.join_next().await.expect("at least one route")?;
+                if result.is_ok() || attempts.is_empty() {
+                    return result;
                 }
             }
         })?;
+        // Only the winning authenticated connection opens a room stream.
         let streams = self.runtime.block_on(connection.open_bi())?;
-        Ok(Channel::quic(self.runtime.clone(), connection, streams))
+        Ok((
+            Channel::quic(self.runtime.clone(), connection, streams),
+            route,
+        ))
     }
 }
 
@@ -347,6 +362,13 @@ pub(super) enum Channel {
     },
 }
 impl Channel {
+    pub fn remote(&self) -> Result<SocketAddr> {
+        Ok(match self {
+            Self::Tcp(socket) => socket.peer_addr()?,
+            Self::Quic { _connection, .. } => _connection.remote_address(),
+        })
+    }
+
     pub fn quic(
         runtime: Arc<Runtime>,
         _connection: quinn::Connection,
@@ -397,10 +419,11 @@ mod tests {
             .set_read_timeout(Some(Duration::from_secs(1)))
             .unwrap();
         let now = Instant::now();
-        host.maintain(Some(receiver.local_addr().unwrap()), now);
-        host.maintain(None, now + Duration::from_millis(50));
-        host.maintain(None, now + Duration::from_millis(500));
-        host.maintain(None, now + Duration::from_secs(10));
+        let mut probe = Probe::start(receiver.local_addr().unwrap(), now);
+        host.maintain(&mut probe, now);
+        host.maintain(&mut probe, now + Duration::from_millis(50));
+        host.maintain(&mut probe, now + Duration::from_millis(500));
+        host.maintain(&mut probe, now + Duration::from_secs(10));
         for _ in 0..2 {
             let mut buf = [0; 8];
             let (len, from) = receiver.recv_from(&mut buf).unwrap();
@@ -412,7 +435,7 @@ mod tests {
             receiver.recv_from(&mut [0; 8]).unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock
         );
-        assert!(host.probes.is_none());
+        assert_eq!(probe, Probe::TimedOut);
     }
     #[test]
     fn stun_must_match_transaction() {
@@ -476,5 +499,100 @@ mod mapping_tests {
         assert_eq!(lease.address.port(), 514);
         drop(lease);
         worker.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    #[test]
+    fn invitation_preserves_the_local_port_and_reads_legacy_offers() {
+        let mut host = Internet::new(0, None, false).unwrap();
+        let key = [7; 16];
+        let old = host.offer(&key);
+        let invitation = wire::parse(&old).unwrap();
+        assert_eq!(invitation.lan, None);
+        assert_eq!(invitation.certificate.unwrap(), host.certificate);
+        host.lan = Some("192.168.1.2:5000".parse().unwrap());
+        host.external = "1.1.1.1:6000".parse().unwrap();
+        let invitation = wire::parse(&host.offer(&key)).unwrap();
+        assert_eq!(invitation.address, host.external);
+        assert_eq!(invitation.lan, host.lan);
+        assert_eq!(invitation.key, key);
+        for extra in [
+            "",
+            "127.0.0.1:1",
+            "1.1.1.1:2",
+            "10.0.0.1:0",
+            "10.0.0.1:1~bad",
+        ] {
+            assert!(wire::parse(&format!("{old}~{extra}")).is_err());
+        }
+    }
+
+    fn exchange(local: bool, wrong_cert: bool) {
+        let host = Internet::new(0, None, false).unwrap();
+        let guest = Internet::new(0, Some(&host.certificate), false).unwrap();
+        let other = Internet::new(0, None, false).unwrap();
+        let blackhole = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let bad = if wrong_cert {
+            other.external
+        } else {
+            blackhole.local_addr().unwrap()
+        };
+        let (public, lan) = if local {
+            (bad, host.external)
+        } else {
+            (host.external, bad)
+        };
+        let other_worker = wrong_cert.then(|| {
+            std::thread::spawn(move || {
+                other.runtime.block_on(async {
+                    if let Ok(Some(incoming)) =
+                        tokio::time::timeout(Duration::from_secs(3), other.endpoint.accept()).await
+                    {
+                        let _ = incoming.await;
+                    }
+                });
+            })
+        });
+        let worker = std::thread::spawn(move || {
+            let (mut channel, route) = guest.connect(public, Some(lan)).unwrap();
+            assert_eq!(route, if local { Route::Lan } else { Route::Internet });
+            channel.write_all(&[1]).unwrap();
+            channel.read_exact(&mut [0]).unwrap();
+        });
+        let (connection, streams) = host.runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let connection = host.endpoint.accept().await.unwrap().await.unwrap();
+                let streams = connection.accept_bi().await.unwrap();
+                (connection, streams)
+            })
+            .await
+            .unwrap()
+        });
+        let mut channel = Channel::quic(host.runtime.clone(), connection, streams);
+        channel.read_exact(&mut [0]).unwrap();
+        channel.write_all(&[2]).unwrap();
+        worker.join().unwrap();
+        if let Some(worker) = other_worker {
+            worker.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn lan_connects_without_nat_loopback() {
+        exchange(true, false);
+    }
+
+    #[test]
+    fn an_unreachable_lan_does_not_block_the_public_route() {
+        exchange(false, false);
+    }
+
+    #[test]
+    fn the_wrong_room_on_lan_cannot_win() {
+        exchange(false, true);
     }
 }

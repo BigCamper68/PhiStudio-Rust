@@ -2518,7 +2518,6 @@
   "Router IP for NAT-PMP port forwarding (optional)": "NAT-PMP ポート転送用のルーター IP（任意）",
   "The room shares the chart and referenced media with everyone invited.": "参加者全員に譜面と使用中の素材を共有します。",
   "Save first. Joining creates a new local project.": "先に保存してください。参加すると新しいローカルプロジェクトを作成します。",
-  "If needed, paste the guest address here.": "必要に応じてゲストのアドレスを貼り付けてください。",
   "Connect to guest": "ゲストに接続",
   "Send this address to the host if the connection stalls.": "接続できない場合はこのアドレスをホストに送ってください。",
   "No matching room checkpoint": "一致する復元データがありません",
@@ -2559,5 +2558,17 @@
   "Action kept in history. Try again after the conflicting change is undone.": "操作は履歴に残ります。競合する変更を元に戻してから再試行してください。",
   "Waiting for changes": "変更待ち",
   "Connection interrupted before joining. Keep the host app open and check the invitation.": "参加前に接続が切れました。ホストのアプリを開いたままにして招待を確認してください。",
-  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 接続がタイムアウトしました。再試行してホストに自分のアドレスを送ってください。両方のネットワークで UDP が必要です。"
+  "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP.": "P2P 接続がタイムアウトしました。再試行してホストに自分のアドレスを送ってください。両方のネットワークで UDP が必要です。",
+  "No usable IPv6 route. Try LAN or Internet P2P.": "利用できるIPv6経路がありません。LANまたはインターネットP2Pをお試しください。",
+  "Invalid host IPv6 address. Ask for a new invitation.": "ホストのIPv6アドレスが無効です。新しい招待を依頼してください。",
+  "Connection via {0}": "接続経路　{0}",
+  "Internet P2P": "インターネットP2P",
+  "If joining stalls, paste the guest’s address while they are still connecting.": "接続が進まない場合は、ゲストが接続を試みている間にそのアドレスを貼り付けてください。",
+  "Paste the guest’s public IPv4 address and port.": "ゲストの公開IPv4アドレスとポートを貼り付けてください。",
+  "Guest connected.": "ゲストが接続しました。",
+  "Could not send UDP packets. Check your connection.": "UDPパケットを送信できません。接続を確認してください。",
+  "No confirmation from this address. Ask the guest to retry and send a fresh address.": "このアドレスからの応答がありません。ゲストに再接続と新しいアドレスの送信を依頼してください。",
+  "Waiting for guest… {0} s": "ゲストを待機中… 残り{0}秒",
+  "The invitation includes your local address when available. Guests try LAN automatically.": "ローカルアドレスがあれば招待に含まれます。ゲストは自動でLAN接続を試みます。",
+  "IPv4:port": "IPv4:ポート"
 }

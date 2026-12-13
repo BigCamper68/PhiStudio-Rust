@@ -34,7 +34,11 @@ fn room() -> (Workbench, String) {
     let mut host = editor("Host");
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
-    let (mut addr, key) = wire::parse(&host.multiplayer.invite).unwrap();
+    let wire::Invitation {
+        address: mut addr,
+        key,
+        ..
+    } = wire::parse(&host.multiplayer.invite).unwrap();
     addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
     (host, wire::invite(addr, &key))
 }
@@ -102,7 +106,9 @@ fn three_editors_converge_on_concurrent_notes_and_undo_without_echo() {
 #[test]
 fn bad_key_and_competing_renames_do_not_overwrite_local_work() {
     let (mut host, invite) = room();
-    let (address, mut key) = wire::parse(&invite).unwrap();
+    let wire::Invitation {
+        address, mut key, ..
+    } = wire::parse(&invite).unwrap();
     key[0] ^= 1;
     let mut bad = join("Bad", &wire::invite(address, &key));
     until(&mut [&mut host, &mut bad], |a| {
@@ -204,6 +210,9 @@ fn encrypted_quic_room_exchanges_chart_and_edits() {
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some()
     });
+    assert_eq!(guest.multiplayer.route, Some(Route::Internet));
+    assert_eq!(host.multiplayer.peers[0].route, Some(Route::Internet));
+    assert!(guest.multiplayer.answer.is_empty());
     guest.execute(Command::RenameChart("QUIC".into()));
     until(&mut [&mut host, &mut guest], |a| {
         a[0].editor.document().name() == "QUIC"
@@ -262,7 +271,11 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     fs::write(track.cache_path(dst.path()).unwrap(), &music[..BLOCK]).unwrap();
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
-    let (mut addr, key) = wire::parse(&host.multiplayer.invite).unwrap();
+    let wire::Invitation {
+        address: mut addr,
+        key,
+        ..
+    } = wire::parse(&host.multiplayer.invite).unwrap();
     addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
     let mut guest = editor("Guest");
     guest.multiplayer.invite = wire::invite(addr, &key);
@@ -350,21 +363,22 @@ fn dropped_ack_does_not_duplicate_a_note_when_the_host_edits_again() {
 }
 
 #[test]
-fn direct_ipv6_uses_the_advertised_address() {
-    if std::net::TcpListener::bind("[::1]:0").is_err() {
-        return;
-    }
+fn loopback_ipv6_never_becomes_a_room_invitation() {
     let mut host = editor("IPv6");
     host.multiplayer.settings.ipv6 = true;
     host.multiplayer.settings.external = "::1".into();
     host.start_multiplayer(true);
-    until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
-    assert!(host.multiplayer.invite.starts_with("[::1]:"));
-    let mut guest = join("Guest", &host.multiplayer.invite);
-    until(&mut [&mut host, &mut guest], |a| {
-        a[1].multiplayer.synced.is_some()
-    });
-    assert_eq!(guest.editor.document().name(), "IPv6");
+    until(&mut [&mut host], |a| a[0].multiplayer.error.is_some());
+    assert_eq!(host.multiplayer.error.as_deref(), Some(routes::NO_IPV6));
+    assert!(host.multiplayer.invite.is_empty());
+    assert!(!host.multiplayer.active());
+
+    let mut guest = join(
+        "Guest",
+        &wire::invite("[::1]:8000".parse().unwrap(), &[0; 16]),
+    );
+    until(&mut [&mut guest], |a| a[0].multiplayer.error.is_some());
+    assert!(guest.multiplayer.error.unwrap().contains("IPv6"));
 }
 
 #[test]
@@ -382,6 +396,8 @@ fn viewers_receive_edits_and_retain_permissions_across_a_locked_reconnect() {
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some() && a[0].multiplayer.peers.len() == 1
     });
+    assert_eq!(guest.multiplayer.route, Some(Route::Lan));
+    assert_eq!(host.multiplayer.peers[0].route, Some(Route::Lan));
     let id = host.multiplayer.peers[0].id;
     assert_ne!(id, 0);
     assert!(guest.editor.read_only());

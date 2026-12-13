@@ -8,7 +8,10 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::{net::SocketAddr, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 const MAGIC: &[u8; 4] = b"PSM4";
@@ -26,21 +29,44 @@ pub(super) fn invite(address: SocketAddr, key: &[u8; 16]) -> String {
     format!("{address}#{}", URL_SAFE_NO_PAD.encode(key))
 }
 
-pub(super) fn parse(text: &str) -> Result<(SocketAddr, [u8; 16])> {
-    let text = text.split_once('~').map_or(text, |p| p.0);
-    let (address, code) = text
-        .trim()
-        .split_once('#')
-        .ok_or_else(|| anyhow!("Invalid invitation"))?;
-    let key = URL_SAFE_NO_PAD
-        .decode(code)
-        .map_err(|_| anyhow!("Invalid invitation"))?
-        .try_into()
-        .map_err(|_| anyhow!("Invalid invitation"))?;
-    Ok((
-        address.parse().map_err(|_| anyhow!("Invalid invitation"))?,
-        key,
-    ))
+pub(super) struct Invitation {
+    pub address: SocketAddr,
+    pub key: [u8; 16],
+    pub certificate: Option<Vec<u8>>,
+    pub lan: Option<SocketAddr>,
+}
+
+pub(super) fn parse(text: &str) -> Result<Invitation> {
+    fn decode(text: &str) -> Option<Invitation> {
+        let mut parts = text.trim().split('~');
+        let (address, code) = parts.next()?.split_once('#')?;
+        let address: SocketAddr = address.parse().ok()?;
+        let key = URL_SAFE_NO_PAD.decode(code).ok()?.try_into().ok()?;
+        let certificate = match parts.next() {
+            Some(data) if address.is_ipv4() && !data.is_empty() => {
+                Some(URL_SAFE_NO_PAD.decode(data).ok()?)
+            }
+            Some(_) => return None,
+            None => None,
+        };
+        let lan = if let Some(text) = parts.next() {
+            let local: SocketAddr = text.parse().ok()?;
+            if !matches!(local.ip(), IpAddr::V4(ip) if ip.is_private()) || local.port() == 0 {
+                return None;
+            }
+            Some(local)
+        } else {
+            None
+        };
+        (parts.next().is_none() && address.port() > 0).then_some(Invitation {
+            address,
+            key,
+            certificate,
+            lan,
+        })
+    }
+    ensure!(text.len() <= 2048, "Invalid invitation");
+    decode(text).ok_or_else(|| anyhow!("Invalid invitation"))
 }
 
 struct Direction {
@@ -161,22 +187,28 @@ impl Wire {
 #[test]
 fn handshake_waits_for_peer_on_inherited_nonblocking_socket() {
     use std::net::{TcpListener, TcpStream};
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let guest = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let (server, _) = listener.accept().unwrap();
-    server.set_nonblocking(true).unwrap();
-    let worker = std::thread::spawn(move || {
-        let mut wire = Wire::open(Channel::Tcp(server), &[1; 16], true).unwrap();
-        assert_eq!(wire.receive::<u32>().unwrap(), 42);
-    });
-    // Wait until the host is reading before letting the guest start its handshake.
-    guest
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .unwrap();
-    let mut magic = [0; 4];
-    assert!(guest.peek(&mut magic).unwrap() > 0);
-    std::thread::sleep(Duration::from_millis(30));
-    let mut wire = Wire::open(Channel::Tcp(guest), &[1; 16], false).unwrap();
-    wire.send(&42u32).unwrap();
-    worker.join().unwrap();
+    for address in ["127.0.0.1:0", "[::1]:0"] {
+        let listener = match TcpListener::bind(address) {
+            Ok(listener) => listener,
+            Err(_) if address.starts_with('[') => continue,
+            Err(e) => panic!("{e}"),
+        };
+        let guest = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        server.set_nonblocking(true).unwrap();
+        let worker = std::thread::spawn(move || {
+            let mut wire = Wire::open(Channel::Tcp(server), &[1; 16], true).unwrap();
+            assert_eq!(wire.receive::<u32>().unwrap(), 42);
+        });
+        // Wait until the host is reading before letting the guest start its handshake.
+        guest
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut magic = [0; 4];
+        assert!(guest.peek(&mut magic).unwrap() > 0);
+        std::thread::sleep(Duration::from_millis(30));
+        let mut wire = Wire::open(Channel::Tcp(guest), &[1; 16], false).unwrap();
+        wire.send(&42u32).unwrap();
+        worker.join().unwrap();
+    }
 }

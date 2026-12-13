@@ -1,11 +1,11 @@
 use super::access::{Access, Admission, Policy, Role};
+use super::routes::{self, Probe, Route};
 use super::wire::{self, Wire};
 use super::{
     media,
     network::{Channel, Internet, Lease, Settings},
 };
 use anyhow::{Result, anyhow, ensure};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use phistudio_core::collaboration::{KeyChange, Prepared, Snapshot};
 use phistudio_core::collaboration::{Objects, Operation};
 use phistudio_core::{
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::{
     collections::BTreeMap,
-    net::{Shutdown, SocketAddr, TcpListener, TcpStream},
+    net::{Shutdown, TcpListener, TcpStream},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -33,6 +33,8 @@ const LIMIT: usize = 5;
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Peer {
     pub id: u64,
+    #[serde(skip)]
+    pub route: Option<Route>,
     pub color_slot: u8,
     pub role: Role,
     pub playing: bool,
@@ -86,7 +88,8 @@ pub(super) enum Event {
         expected: u64,
         reply: mpsc::Sender<Snapshot>,
     },
-    Answer(String),
+    Answer(Option<String>),
+    Connected(Route),
     Retry(u32),
     Failed(String),
     Poll {
@@ -114,7 +117,7 @@ struct Connections {
     drop_ack: AtomicBool,
     receipts: Mutex<std::collections::VecDeque<[u8; 16]>>,
     stopped: AtomicBool,
-    punch: Mutex<Option<SocketAddr>>,
+    probe: Mutex<Probe>,
     endpoint: Mutex<Option<quinn::Endpoint>>,
     sockets: Mutex<BTreeMap<u64, TcpStream>>,
     access: Mutex<Access>,
@@ -181,8 +184,11 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub fn punch(&self, addr: SocketAddr) {
-        *self.connections.punch.lock().unwrap() = Some(addr);
+    pub fn probe(&self) -> Probe {
+        *self.connections.probe.lock().unwrap()
+    }
+    pub fn set_probe(&self, status: Probe) {
+        *self.connections.probe.lock().unwrap() = status;
     }
     pub fn start(
         peer: &Peer,
@@ -194,10 +200,6 @@ impl Session {
         resume: Option<PathBuf>,
     ) -> Result<Self> {
         peer.validate()?;
-        let cert = join
-            .and_then(|(i, _)| i.trim().split_once('~'))
-            .map(|(_, c)| URL_SAFE_NO_PAD.decode(c))
-            .transpose()?;
         let target = join
             .map(|(invite, rev)| wire::parse(invite).map(|address| (address, rev)))
             .transpose()?;
@@ -211,9 +213,7 @@ impl Session {
             .name("multiplayer".into())
             .spawn(move || {
                 let result = match target {
-                    Some(((address, key), revision)) => {
-                        guest(&bridge, address, key, revision, root, cert, resume)
-                    }
+                    Some((invite, revision)) => guest(&bridge, invite, revision, root, resume),
                     None => (|| {
                         let snapshot = bridge
                             .poll(None)?
@@ -291,7 +291,13 @@ fn host(bridge: &Bridge, settings: Settings, bundle: Arc<Bundle>) -> Result<()> 
         return internet_host(bridge, key, settings.port()?, bundle);
     }
     let bind = if settings.ipv6 { "::" } else { "0.0.0.0" };
-    let listener = TcpListener::bind((bind, settings.port()?))?;
+    let listener = TcpListener::bind((bind, settings.port()?)).map_err(|error| {
+        if settings.ipv6 && error.kind() != std::io::ErrorKind::AddrInUse {
+            anyhow!(routes::NO_IPV6)
+        } else {
+            error.into()
+        }
+    })?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let mut lease = if settings.router.is_empty() || settings.ipv6 {
@@ -350,7 +356,7 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
     let mut workers: Vec<thread::JoinHandle<()>> = Vec::new();
     while !bridge.connections.stopped.load(Ordering::Acquire) {
         net.maintain(
-            bridge.connections.punch.lock().unwrap().take(),
+            &mut bridge.connections.probe.lock().unwrap(),
             std::time::Instant::now(),
         );
         let Ok(Some(incoming)) = net
@@ -395,6 +401,8 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
 }
 
 fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bundle) -> Result<()> {
+    let remote = socket.remote()?;
+    let route = Route::from_peer(remote, matches!(socket, Channel::Quic { .. }));
     let mut wire = Wire::open(socket, &key, true)?;
     let token = wire.receive()?;
     let admission = bridge.connections.access.lock().unwrap().admit(id, token);
@@ -402,11 +410,13 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
     if !matches!(admission, Admission::Allowed) {
         return Ok(());
     }
+    bridge.connections.probe.lock().unwrap().confirm(remote);
     media::serve(&mut wire, bundle)?;
     let mut last: Option<Snapshot> = None;
     let mut objects = Objects::default();
     loop {
-        let request: Request = wire.receive()?;
+        let mut request: Request = wire.receive()?;
+        request.peer.route = Some(route);
         request.peer.validate()?;
         let (host, mut current) = bridge.poll(last.as_ref())?;
         let mut peers = vec![host];
@@ -527,13 +537,17 @@ fn interrupted(error: &anyhow::Error) -> bool {
 
 fn guest(
     bridge: &Bridge,
-    address: SocketAddr,
-    key: [u8; 16],
+    invite: wire::Invitation,
     starting_revision: u64,
     root: Option<PathBuf>,
-    cert: Option<Vec<u8>>,
     resume: Option<PathBuf>,
 ) -> Result<()> {
+    let wire::Invitation {
+        address,
+        key,
+        certificate: cert,
+        lan,
+    } = invite;
     let token = wire::secret()?;
     let mut state = Guest::default();
     state
@@ -560,16 +574,20 @@ fn guest(
         if bridge.connections.stopped.load(Ordering::Acquire) {
             return Ok(());
         }
+        let mut missing_mapping = false;
         let result = (|| -> Result<()> {
-            let channel = if let Some(cert) = &cert {
+            let (channel, route) = if let Some(cert) = &cert {
                 let net = Internet::new(0, Some(cert), !cfg!(test))?;
                 *bridge.connections.endpoint.lock().unwrap() = Some(net.endpoint.clone());
-                let _ = bridge.tx.send(Event::Answer(net.external.to_string()));
-                net.connect(address)?
+                missing_mapping = net.external.ip().is_unspecified();
+                let answer = (!missing_mapping).then(|| net.external.to_string());
+                let _ = bridge.tx.send(Event::Answer(answer));
+                net.connect(address, lan)?
             } else {
+                routes::check_destination(address)?;
                 let socket = TcpStream::connect_timeout(&address, Duration::from_secs(6))?;
                 bridge.register(0, &socket)?;
-                Channel::Tcp(socket)
+                (Channel::Tcp(socket), Route::from_peer(address, false))
             };
             let mut wire = Wire::open(channel, &key, false)?;
             wire.send(&token)?;
@@ -578,6 +596,7 @@ fn guest(
                 Admission::Removed => anyhow::bail!("The host removed you from the room."),
                 Admission::Allowed => {}
             }
+            let _ = bridge.tx.send(Event::Connected(route));
             state.run(bridge, &mut wire, starting_revision, root.as_deref())
         })();
         let Err(error) = result else { return Ok(()) };
@@ -597,6 +616,9 @@ fn guest(
                         Some(quinn::ConnectionError::TimedOut)
                     ))
             {
+                if missing_mapping {
+                    anyhow::bail!("STUN unavailable");
+                }
                 anyhow::bail!(
                     "P2P connection timed out. Retry and send your address to the host. Both networks must allow UDP."
                 );
