@@ -196,13 +196,9 @@ impl Workbench {
                     }
                     if noise {
                         self.noise_toolbar(ui);
-                        return;
-                    }
-                    if shaders {
+                    } else if shaders {
                         self.shader_toolbar(ui);
-                        return;
-                    }
-                    if ui.button(crate::i18n::tr("Tools")).clicked() {
+                    } else if ui.button(crate::i18n::tr("Tools")).clicked() {
                         self.toggle_panel(Panel::Tools);
                     }
                     if ui

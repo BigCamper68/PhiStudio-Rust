@@ -67,6 +67,9 @@ pub(crate) struct ShaderState {
     selection_clipboard: Vec<(Option<String>, Value)>,
 }
 impl ShaderState {
+    pub(crate) fn selection_len(&self) -> usize {
+        self.selection.len()
+    }
     fn animation_track(&self) -> Option<&str> {
         (self.page == ShaderPage::Animation)
             .then_some(self.track.as_deref())

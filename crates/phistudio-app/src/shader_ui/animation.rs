@@ -110,11 +110,14 @@ impl Workbench {
             });
             apply = button.clicked();
         });
+        ui.small(crate::i18n::tr(
+            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
+        ));
         let name = a.name.clone();
         let index = a.index;
         self.shaders.animation = Some(a);
-        if (next != index || add || apply) && !self.apply_shader_animation() {
-            return;
+        if next != index || add || remove {
+            self.reset_shader_form();
         }
         if let Some(d) = &mut self.shaders.draft {
             if add {
@@ -134,7 +137,7 @@ impl Workbench {
                 if rows.is_empty() {
                     d.raw["vars"][&name] = value;
                     self.shaders.animation = None;
-                    if self.flush_shader_draft() {
+                    if self.apply_shader_draft() {
                         self.refresh_shaders();
                     }
                     return;
@@ -145,7 +148,7 @@ impl Workbench {
                 self.shaders.animation = animation_draft(&d.raw, &name, next);
             }
         }
-        if (apply || add || remove) && self.flush_shader_draft() {
+        if (apply || add || remove) && self.apply_shader_draft() {
             self.refresh_shaders();
         }
     }

@@ -32,7 +32,7 @@ impl PlaytestState {
 }
 impl Workbench {
     fn start_playtest(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         let return_beat = self.transport.beat;

@@ -20,27 +20,18 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                 paint_rows(app, &p, surface, Some(&parameter.name));
             }
         } else {
-            let step = f64::from(
-                surface.rect.width() / (surface.lanes.max(2) - 1) as f32 / layout::EFFECT_WIDTH,
-            );
             let offset = app.shaders.offsets[0];
-            let first = ((offset - 0.5) / step).floor();
-            if app.options.minor_grid {
-                for n in 0..surface.lanes + 2 {
-                    let x = surface.rect.left()
-                        + (((first + n as f64) * step + 0.5 - offset)
-                            * f64::from(layout::EFFECT_WIDTH)) as f32;
-                    p.line_segment(
-                        [pos2(x, surface.rect.top()), pos2(x, surface.rect.bottom())],
-                        Stroke::new(0.5_f32, raised()),
-                    );
-                }
-            }
             let first = offset.floor();
             let count = (surface.rect.width() / layout::EFFECT_WIDTH).ceil() as usize + 2;
             for n in 0..count {
                 let i = first + n as f64;
                 let col = layout::column(app, surface, false, i);
+                if app.options.minor_grid {
+                    p.line_segment(
+                        [col.center_top(), col.center_bottom()],
+                        Stroke::new(0.5_f32, raised()),
+                    );
+                }
                 heading(
                     painter,
                     surface,

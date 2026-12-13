@@ -188,7 +188,7 @@ impl Workbench {
     }
 
     fn open_direct_placement(&mut self) {
-        if !self.preview.in_workspace || !self.flush_shader_draft() {
+        if !self.preview.in_workspace || !self.finish_shader_source() {
             return;
         }
         self.cancel_plugin_input();

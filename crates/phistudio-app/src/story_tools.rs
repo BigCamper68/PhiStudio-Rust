@@ -118,6 +118,9 @@ impl Workbench {
     pub(crate) fn toggle_story(&mut self, id: Option<StoryId>, additive: bool) {
         if !additive {
             self.select_story(id);
+            if id.is_none() {
+                self.reveal_grid_selection(false);
+            }
             return;
         }
         let mut ids = self.story_selection();

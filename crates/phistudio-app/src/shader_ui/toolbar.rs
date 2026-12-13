@@ -27,9 +27,11 @@ impl Workbench {
                 );
             });
         if next != before {
-            if !self.flush_shader_draft() {
+            if !self.finish_shader_source() {
                 return;
             }
+            self.reset_dedicated_form();
+            self.shaders.selection.clear();
             self.advanced.right_mode = next;
             if next.dedicated() {
                 self.open_dedicated_inspector();
@@ -58,16 +60,13 @@ impl Workbench {
         let valid = self.shaders.error.is_none();
         ui.add_enabled_ui(valid, |ui| {
             let keys = self.shaders.animation_track().is_some();
-            if ui
-                .add_enabled(
-                    !keys || self.shaders.selected.is_some(),
-                    egui::Button::new(crate::i18n::tr(if keys {
-                        "Add key at cursor"
-                    } else {
-                        "Add shader at cursor"
-                    })),
-                )
-                .clicked()
+            if keys
+                && ui
+                    .add_enabled(
+                        self.shaders.selected.is_some(),
+                        egui::Button::new(crate::i18n::tr("Add key at cursor")),
+                    )
+                    .clicked()
             {
                 self.add_shader();
             }
@@ -83,11 +82,13 @@ impl Workbench {
             {
                 self.shaders.code_view = !self.shaders.code_view;
             }
+            let page = crate::workbench::Panel::Properties;
+            let visible = self.windows.sidebar && self.windows.dock.current() == Some(page);
             if ui
-                .selectable_label(self.windows.sidebar, crate::i18n::tr("Properties"))
+                .selectable_label(visible, crate::i18n::tr("Properties"))
                 .clicked()
             {
-                self.windows.sidebar = !self.windows.sidebar;
+                self.toggle_panel(page);
             }
         });
     }

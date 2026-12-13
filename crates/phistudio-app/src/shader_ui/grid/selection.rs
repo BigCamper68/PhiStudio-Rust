@@ -162,7 +162,7 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
     {
         return false;
     }
-    if !app.flush_shader_draft() {
+    if !app.finish_shader_source() {
         return true;
     }
     app.refresh_shaders();

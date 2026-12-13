@@ -110,7 +110,7 @@ impl Workbench {
 
     fn start_multiplayer(&mut self, host: bool) {
         let resume = std::mem::take(&mut self.multiplayer.resume);
-        if !self.flush_shader_draft() || (!host && !resume && self.editor.is_dirty()) {
+        if !self.finish_shader_source() || (!host && !resume && self.editor.is_dirty()) {
             return;
         }
         let join = (!host).then_some((self.multiplayer.invite.as_str(), self.editor.revision()));
@@ -304,7 +304,7 @@ impl Workbench {
                     .transport
                     .playing
                     .then(|| self.editor.document().tempo().seconds_at(beat));
-                if self.flush_shader_draft()
+                if self.finish_shader_source()
                     && if initial {
                         self.editor.join_chart(*edit)
                     } else {

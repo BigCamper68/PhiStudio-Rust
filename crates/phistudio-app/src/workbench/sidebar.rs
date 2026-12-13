@@ -25,6 +25,14 @@ impl Workbench {
         self.line = self.line.min(self.editor.document().line_count() - 1);
         let resizing_sidebar = self.windows.sidebar && self.capture_sidebar_resize(ctx, canceled);
         if self.windows.sidebar {
+            let jump = if std::mem::take(&mut self.windows.dock.return_to_preview)
+                && self.windows.dock.current().is_none()
+                && !self.windows.scroll_to_properties
+            {
+                jump.or(Some(Action::Preview))
+            } else {
+                jump
+            };
             if matches!(jump, Some(Action::Preview | Action::Line(_))) {
                 self.windows.dock.home();
             }

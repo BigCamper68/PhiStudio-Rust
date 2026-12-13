@@ -34,15 +34,15 @@ fn animated(app: &mut Workbench) {
     ] {
         draft["vars"][name] = json!([{"startTime":[0,0,1],"endTime":[4,0,1],"start":start,"end":end,"easingType":2,"custom":"keep"}]);
     }
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
 }
 #[test]
-fn left_columns_keep_their_width_and_move_on_the_configurable_grid() {
+fn left_columns_keep_their_width_and_snap_to_numbered_centers() {
     let mut app = app();
     app.add_shader();
     app.shaders.draft.as_mut().unwrap().raw["unknown"] = json!({"retained":true});
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
     let original = app.editor.document().as_json().clone();
     let grid = canvas(&app);
@@ -55,7 +55,7 @@ fn left_columns_keep_their_width_and_move_on_the_configurable_grid() {
     let raw = &app.shaders.source["effects"][0];
     assert_eq!(raw["unknown"], json!({"retained":true}));
     assert_eq!(raw["start"], json!([1, 0, 1]));
-    assert!((surface::lane(raw, 0) - surface::snap(grid, 77. / 52.)).abs() < 0.001);
+    assert_eq!(surface::lane(raw, 0), 1.);
     app.history_step(false);
     assert_eq!(app.editor.document().as_json(), &original);
 }
@@ -213,7 +213,7 @@ fn independent_horizontal_cameras_and_effect_jump_do_not_change_the_document() {
         app.shaders.draft.as_mut().unwrap().raw["vars"][format!("custom{n}")] = json!(0.);
     }
     app.shaders.draft.as_mut().unwrap().raw["phiStudioEditorX"] = json!(100.);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
     let original = app.editor.document().as_json().clone();
     let grid = canvas(&app);
@@ -321,4 +321,43 @@ fn horizontal_shader_navigation_keeps_the_note_camera_and_empty_selection_clears
     );
     assert!(app.shaders.selected.is_none());
     assert!(app.shaders.parameters.is_empty());
+}
+
+#[test]
+fn shader_centers_stay_aligned_across_divider_positions_and_free_placement() {
+    let mut app = app();
+    app.shaders.offsets[0] = -1.25;
+    for split in [0.35, 0.5, 0.7] {
+        app.timeline.split = split;
+        app.options.snap_x = true;
+        let g = canvas(&app);
+        let col = surface::column(&app, g, false, 2.);
+        let point = col.center() + vec2(17., 0.);
+        assert_eq!(surface::at(&app, g, false, point), 2.);
+        app.options.snap_x = false;
+        let g = canvas(&app);
+        let free = surface::at(&app, g, false, point);
+        assert!((surface::column(&app, g, false, free).center().x - point.x).abs() < 0.01);
+    }
+}
+
+#[test]
+fn additive_taps_toggle_effects_and_clear_the_last_selection() {
+    let mut app = app();
+    app.add_shader();
+    app.add_shader();
+    let grid = canvas(&app);
+    let tap = |app: &mut Workbench, index| {
+        let p = pos2(effect_x(app, grid, index), grid.y(2.));
+        route(app, grid, &[pointer(p, true), pointer(p, false)], false);
+    };
+    app.tools.additive = true;
+    tap(&mut app, 0);
+    assert_eq!(app.shaders.selection.len(), 2);
+    tap(&mut app, 1);
+    assert_eq!(app.shaders.selected, Some(0));
+    assert_eq!(app.shaders.selection.len(), 1);
+    tap(&mut app, 0);
+    assert!(app.shaders.selected.is_none());
+    assert!(app.shaders.selection.is_empty());
 }

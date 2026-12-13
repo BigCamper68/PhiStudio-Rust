@@ -189,9 +189,7 @@ pub(crate) fn begin_dual(
     } else {
         app.noise.track
     };
-    if !app.focus_noise(keys, track) {
-        return None;
-    }
+    app.focus_noise(keys, track);
     begin(app, surface, pos, additive)
 }
 pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<Gesture> {
@@ -204,19 +202,15 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         .find(|i| app.noise.selection.contains(i))
         .or_else(|| ids.last().copied());
     if app.timeline.tool == Tool::Erase {
-        if !app.flush_noise_draft() {
-            return None;
-        }
         return Some(Gesture::Noise(Box::new(NoiseGesture::Erase {
             ids: ids.into_iter().collect(),
             grid,
             last: pos,
         })));
     }
-    if app.timeline.tool == Tool::BoxSelect {
-        if !app.flush_noise_draft() {
-            return None;
-        }
+    if app.timeline.tool == Tool::BoxSelect
+        && !found.is_some_and(|i| app.noise.selection.contains(&i))
+    {
         return Some(Gesture::Noise(Box::new(NoiseGesture::Box {
             origin: pos,
             current: pos,
@@ -245,10 +239,6 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
             horizontal: None,
         })));
     }
-    if !app.flush_noise_draft() {
-        return None;
-    }
-    app.refresh_noise();
     let start = grid.beat(pos.y);
     let end = start
         .checked_add(Beat::new(0, 1, grid.division).ok()?)
@@ -301,6 +291,8 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
     };
     let handle = if creating {
         Some(3)
+    } else if app.noise.selection.len() > 1 && app.noise.selection.contains(&index) {
+        None
     } else if app.noise.animation {
         let a = (pos.y - grid.y(range[0].as_f64())).abs();
         let b = (pos.y - grid.y(range[1].as_f64())).abs();
@@ -318,6 +310,8 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         }
     } else {
         let format = noise::format(&raw).ok()?;
+        let grip =
+            ((grid.y(range[0].as_f64()) - grid.y(range[1].as_f64())).abs() * 0.25).clamp(1., 10.);
         noise::PHASES
             .iter()
             .enumerate()
@@ -327,7 +321,7 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
                     .ok()
                     .map(|b| (i, (grid.y(b.as_f64()) - pos.y).abs()))
             })
-            .filter(|(_, distance)| *distance < 10.)
+            .filter(|(_, distance)| *distance < grip)
             .min_by(|a, b| {
                 a.1.total_cmp(&b.1).then_with(|| {
                     usize::from(a.0 == 1 || a.0 == 2).cmp(&usize::from(b.0 == 1 || b.0 == 2))
@@ -444,7 +438,11 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut NoiseGesture, pos: Pos2)
                 }
                 if !d.key && (d.creating || d.handle.is_none()) {
                     let lane = layout::lane(&d.original, d.index);
-                    let next = layout::shifted(app, d.grid, lane, pos.x - d.origin.x);
+                    let next = if d.creating && d.grid.snap_x_enabled {
+                        lane
+                    } else {
+                        layout::shifted(d.grid, lane, pos.x - d.origin.x)
+                    };
                     if d.creating || next != lane {
                         layout::place(&mut value, next);
                     }
@@ -470,8 +468,7 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut NoiseGesture, pos: Pos2)
                     if let Ok(mut value) = shifted {
                         if !d.key {
                             let lane = layout::lane(&d.original, d.index);
-                            let delta =
-                                layout::shifted(app, d.grid, lane, pos.x - d.origin.x) - lane;
+                            let delta = layout::shifted(d.grid, lane, pos.x - d.origin.x) - lane;
                             if delta != 0. {
                                 layout::place(&mut value, layout::lane(original, *index) + delta);
                             }
@@ -559,6 +556,7 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
         }
         NoiseGesture::Edit(d) => {
             if !d.creating && !d.moved {
+                app.reveal_grid_selection(true);
                 if d.hits.len() > 1 {
                     finish(
                         app,
@@ -646,7 +644,7 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
                 }
                 app.noise.selection = selected;
                 app.refresh_noise();
-                app.windows.sidebar = true;
+                app.reveal_grid_selection(true);
             }
         }
         NoiseGesture::Erase { ids, .. } => {
@@ -678,6 +676,7 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
             }
             app.noise.selection.extend(ids);
             let first = app.noise.selection.first().copied();
+            app.reveal_grid_selection(first.is_some());
             if app.noise.animation {
                 app.noise.key_selected = first;
                 app.noise.key_draft = None;

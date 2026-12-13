@@ -94,7 +94,7 @@ pub enum Intent {
     PickNoiseNote(NoteId),
     SelectEvent(Option<EventId>, bool),
     SelectStory(Option<crate::advanced_ui::StoryId>, bool),
-    SelectShader(Option<usize>),
+    SelectShader(Option<usize>, bool),
     Seek,
     Pan,
 }

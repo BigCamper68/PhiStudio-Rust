@@ -25,6 +25,8 @@ pub(crate) enum Panel {
 pub(crate) struct Dock {
     stack: Vec<(Panel, bool)>,
     detached: Vec<Panel>,
+    pub(super) return_to_preview: bool,
+    properties_visible: bool,
 }
 
 impl Dock {
@@ -70,9 +72,44 @@ impl Panel {
 }
 
 impl Workbench {
+    pub(crate) fn reset_dedicated_form(&mut self) {
+        use crate::advanced_ui::RightMode;
+        match self.advanced.right_mode {
+            RightMode::Shaders => self.reset_shader_form(),
+            RightMode::NoiseFields
+                if self.noise.preview_original.is_none() && self.noise.sample_target.is_none() =>
+            {
+                self.reset_noise_form()
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn reveal_grid_selection(&mut self, selected: bool) {
+        self.windows.scroll_to_properties = selected;
+        if selected {
+            self.windows.sidebar = true;
+        } else if self.windows.dock.current() == Some(Panel::Properties) {
+            self.windows.dock.home();
+            self.windows.dock.return_to_preview = true;
+        }
+    }
+
+    fn dedicated_selection_count(&self) -> usize {
+        use crate::advanced_ui::RightMode;
+        match self.advanced.right_mode {
+            RightMode::Shaders => self.shaders.selection_len(),
+            RightMode::NoiseFields => self.noise.selection.len(),
+            _ => 0,
+        }
+    }
+
     pub(super) fn panel_title(&self, page: Panel) -> &'static str {
         if page != Panel::Properties {
             return page.title();
+        }
+        if self.dedicated_selection_count() > 1 {
+            return "Selection";
         }
         use crate::advanced_ui::RightMode;
         match self.advanced.right_mode {
@@ -155,6 +192,10 @@ impl Workbench {
     pub(crate) fn panel_back(&mut self) -> bool {
         if !self.windows.sidebar {
             return false;
+        }
+        if self.windows.dock.current() == Some(Panel::Properties) {
+            self.reset_dedicated_form();
+            self.windows.dock.properties_visible = false;
         }
         self.windows.dock.stack.pop().is_some()
     }
@@ -283,7 +324,11 @@ impl Workbench {
             Panel::Properties => {
                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
                 use crate::advanced_ui::RightMode;
-                if self.advanced.right_mode == RightMode::NoiseFields {
+                let count = self.dedicated_selection_count();
+                if count > 1 {
+                    ui.strong(format!("{} · {count}", tr("Selection properties")));
+                    self.edit_actions(ui);
+                } else if self.advanced.right_mode == RightMode::NoiseFields {
                     self.noise_properties(ui)
                 } else if self.advanced.right_mode == RightMode::Shaders {
                     self.shader_properties(ui)
@@ -351,6 +396,12 @@ impl Workbench {
             self.windows.dock.remove(page);
             self.panel_window(ctx, page);
         }
+        let visible = self.windows.floating_properties
+            || (self.windows.sidebar && self.windows.dock.current() == Some(Panel::Properties));
+        if self.windows.dock.properties_visible && !visible {
+            self.reset_dedicated_form();
+        }
+        self.windows.dock.properties_visible = visible;
     }
 
     fn panel_window(&mut self, ctx: &egui::Context, page: Panel) {

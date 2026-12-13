@@ -225,10 +225,8 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
         assert_eq!(app.shaders.page, ShaderPage::Effect);
         assert!(app.shaders.animation_track().is_none());
         assert!(!app.close_requested);
-        assert!(
-            app.error.is_some(),
-            "Back must preserve the validation error"
-        );
+        assert!(app.error.is_none(), "Back discards unfinished input");
+        assert!(app.shaders.animation.is_none());
         app.history_step(false);
         app.refresh_shaders();
         assert_eq!(app.editor.document().as_json(), &original);
@@ -259,7 +257,7 @@ fn parameter_refresh_keeps_the_selected_keyframe_after_a_commit() {
         {"startTime":[0,0,1],"endTime":[1,0,1],"start":1.,"end":2.,"easingType":1},
         {"startTime":[1,0,1],"endTime":[2,0,1],"start":2.,"end":3.,"easingType":1}
     ]);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
     app.shader_navigate(ShaderPage::Animation, Some("radius".into()));
     app.shaders.animation = app
@@ -268,7 +266,7 @@ fn parameter_refresh_keeps_the_selected_keyframe_after_a_commit() {
         .as_ref()
         .and_then(|d| animation_draft(&d.raw, "radius", 1));
     app.shaders.animation.as_mut().unwrap().raw["end"] = json!(4.);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
     assert_eq!(app.shaders.animation.as_ref().unwrap().index, 1);
     assert_eq!(app.shaders.animation.as_ref().unwrap().raw["end"], 4.);

@@ -3,7 +3,7 @@ mod hit_test;
 use hit_test::{at, hit, hits, interval, row_column, rows, rows_for};
 pub(crate) use hit_test::{cycle_hits, selected_hit};
 mod gestures;
-pub(crate) use gestures::{begin_dual, finish, select, tap, update};
+pub(crate) use gestures::{begin_dual, finish, select, tap, toggle, update};
 mod paint;
 mod selection;
 mod view;
@@ -13,6 +13,7 @@ use crate::{
     workbench::Tool,
 };
 use egui::{Align2, Pos2, Stroke, pos2};
+pub(super) use gestures::select_all;
 pub(crate) use paint::paint;
 use phistudio_core::{StoryEvent, StoryKind};
 pub(super) use selection::{Item, selection_key};

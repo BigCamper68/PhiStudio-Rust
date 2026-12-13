@@ -97,7 +97,7 @@ impl Workbench {
     }
     pub(crate) fn jump_noise_field(&mut self, index: usize, grid: crate::grid_input::Grid) -> bool {
         self.refresh_noise();
-        if index >= self.noise.rows.len() || !self.flush_noise_draft() {
+        if index >= self.noise.rows.len() {
             return false;
         }
         self.noise.animation = false;
@@ -130,14 +130,7 @@ impl Workbench {
         {
             self.open_noise_generator();
         }
-        if ui
-            .button(crate::i18n::tr(if self.noise.animation {
-                "Add key at cursor"
-            } else {
-                "Add field at cursor"
-            }))
-            .clicked()
-        {
+        if self.noise.animation && ui.button(crate::i18n::tr("Add key at cursor")).clicked() {
             self.add_noise();
         }
         if !self.noise.animation
@@ -155,7 +148,6 @@ impl Workbench {
             if ui
                 .checkbox(&mut single, crate::i18n::tr("Single inversion only"))
                 .changed()
-                && self.flush_noise_draft()
             {
                 options["ignoreTripleInversion"] = json!(single);
                 self.noise_actions("Edit Noise Field options", vec![Action::Options(options)]);

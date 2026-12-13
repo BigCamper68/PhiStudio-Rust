@@ -30,7 +30,7 @@ impl Workbench {
     }
 
     pub(super) fn paste_shader_effect_at_cursor(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.refresh_shaders();
@@ -138,10 +138,15 @@ impl Workbench {
         ))
     }
 
-    pub(crate) fn flush_shader_draft(&mut self) -> bool {
-        if self.advanced.right_mode == RightMode::NoiseFields {
-            return self.flush_noise_draft();
-        }
+    // The GLSL editor has its own source buffer. Never commit inspector
+    // fields as a side effect of transport, file or navigation commands.
+    pub(crate) fn finish_shader_source(&mut self) -> bool {
+        self.advanced.right_mode != RightMode::Shaders
+            || self.shaders.code == self.shaders.code_original
+            || self.save_shader_code()
+    }
+
+    pub(super) fn apply_shader_draft(&mut self) -> bool {
         if self.advanced.right_mode != RightMode::Shaders {
             return true;
         }
@@ -172,14 +177,14 @@ impl Workbench {
                 return false;
             }
         }
-        self.shaders.code == self.shaders.code_original || self.save_shader_code()
+        true
     }
 
     pub(crate) fn select_shader(&mut self, index: usize) {
         if self.shaders.selected == Some(index) {
             return;
         }
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.shaders.selected = Some(index);
@@ -193,7 +198,7 @@ impl Workbench {
     }
 
     pub(super) fn add_shader(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.refresh_shaders();
@@ -306,7 +311,7 @@ impl Workbench {
             let Some(index) = self.shaders.animation.as_ref().map(|a| a.index) else {
                 return;
             };
-            if !self.flush_shader_draft() {
+            if !self.finish_shader_source() {
                 return;
             }
             self.refresh_shaders();

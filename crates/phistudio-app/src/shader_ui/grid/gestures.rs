@@ -7,7 +7,12 @@ pub(crate) fn tap(gesture: &ShaderGesture) -> Option<(Grid, Pos2)> {
     }
 }
 
-pub(crate) fn begin_dual(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gesture> {
+pub(crate) fn begin_dual(
+    app: &mut Workbench,
+    grid: Grid,
+    pos: Pos2,
+    additive: bool,
+) -> Option<Gesture> {
     app.refresh_shaders();
     let keys = grid.event_rect.contains(pos);
     let mut surface = if keys {
@@ -32,14 +37,28 @@ pub(crate) fn begin_dual(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<G
     } else {
         None
     };
+    if additive
+        && app.shaders.selection.is_empty()
+        && keys == app.shaders.animation_track().is_some()
+    {
+        let index = if keys {
+            app.shaders.animation.as_ref().map(|a| a.index)
+        } else {
+            app.shaders.selected
+        };
+        if let Some(index) = index {
+            let item = Item::new(app.shaders.animation_track(), index);
+            app.shaders.selection.insert(item);
+        }
+    }
     if !app.focus_shader_grid(parameter) {
         return None;
     }
     surface.camera_x = app.shaders.offsets[usize::from(keys)];
-    begin(app, surface, pos)
+    begin(app, surface, pos, additive)
 }
 
-pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gesture> {
+fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<Gesture> {
     app.refresh_shaders();
     if app.shaders.error.is_some() {
         return None;
@@ -55,7 +74,7 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
     }
     .or_else(|| hit(app, grid, pos));
     if app.timeline.tool == Tool::Erase {
-        if !app.flush_shader_draft() {
+        if !app.finish_shader_source() {
             return None;
         }
         app.refresh_shaders();
@@ -81,7 +100,7 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
             keys: app.shaders.animation_track().is_some(),
             origin: pos,
             current: pos,
-            additive: app.tools.additive,
+            additive,
         })));
     }
     let selected = if app.shaders.animation_track().is_some() {
@@ -89,15 +108,17 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
     } else {
         app.shaders.selected
     };
-    if app.timeline.tool != Tool::Event && !in_group && (found.is_none() || found != selected) {
+    if app.timeline.tool != Tool::Event
+        && (additive || (!in_group && (found.is_none() || found != selected)))
+    {
         return Some(Gesture::Tap {
             origin: pos,
             grid,
-            intent: Intent::SelectShader(found),
+            intent: Intent::SelectShader(found, additive),
             moved: false,
         });
     }
-    if !app.flush_shader_draft() {
+    if !app.finish_shader_source() {
         return None;
     }
     app.refresh_shaders();
@@ -190,13 +211,39 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
     )))))
 }
 
+fn select_group(app: &mut Workbench, ids: BTreeSet<Item>) {
+    if let Some(first) = ids.first() {
+        if !app.focus_shader_grid(first.parameter.clone()) {
+            return;
+        }
+        select(app, Some(first.index));
+    } else {
+        select(app, None);
+    }
+    app.shaders.selection = ids;
+}
+
+pub(in crate::shader_ui) fn select_all(app: &mut Workbench) {
+    let keys = app.shaders.animation_track().is_some();
+    let ids = selection::items(app, keys).map(|(item, _)| item).collect();
+    select_group(app, ids);
+}
+
+pub(crate) fn toggle(app: &mut Workbench, id: Option<usize>) {
+    let Some(index) = id else { return };
+    let item = Item::new(app.shaders.animation_track(), index);
+    let mut ids = std::mem::take(&mut app.shaders.selection);
+    if !ids.remove(&item) {
+        ids.insert(item);
+    }
+    select_group(app, ids);
+}
+
 pub(crate) fn select(app: &mut Workbench, id: Option<usize>) {
     app.transport.playing = false;
     app.shaders.selection.clear();
     if let Some(name) = app.shaders.animation_track().map(str::to_owned) {
-        if !app.apply_shader_animation() {
-            return;
-        }
+        app.reset_shader_form();
         app.shaders.animation = id.and_then(|i| {
             app.shaders
                 .draft
@@ -204,16 +251,19 @@ pub(crate) fn select(app: &mut Workbench, id: Option<usize>) {
                 .and_then(|d| animation_draft(&d.raw, &name, i))
         });
     } else if let Some(index) = id {
-        app.select_shader(index);
-    } else if app.flush_shader_draft() {
+        if app.shaders.selected == Some(index) {
+            app.reset_shader_form();
+        } else {
+            app.select_shader(index);
+        }
+    } else if app.finish_shader_source() {
         app.shaders.selected = None;
         app.shaders.draft = None;
         app.shaders.parameters.clear();
         app.shaders.animation = None;
         app.shaders.track = None;
     }
-    app.windows.sidebar = true;
-    app.windows.scroll_to_properties = true;
+    app.reveal_grid_selection(id.is_some());
 }
 
 pub(crate) fn update(app: &mut Workbench, gesture: &mut ShaderGesture, pos: Pos2) {
@@ -253,16 +303,14 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut ShaderGesture, pos: Pos2
                 };
                 d.current[keys[0]] = json!(d.interval.current[0]);
                 d.current[keys[1]] = json!(d.interval.current[1]);
-                if d.keyframe.is_none()
-                    && d.interval.handle.is_none()
-                    && (pos.x - d.origin.x).abs() > 8.
-                {
-                    let lane = layout::snap(
-                        d.grid,
-                        d.lane + f64::from((pos.x - d.origin.x) / layout::EFFECT_WIDTH),
-                    );
-                    if (lane - d.lane).abs() > f64::EPSILON {
-                        layout::place(&mut d.current, lane);
+                if d.keyframe.is_none() && d.interval.handle.is_none() {
+                    let lane = layout::shifted(d.grid, d.lane, pos.x - d.origin.x);
+                    if (lane - layout::lane(&d.current, d.effect)).abs() > f64::EPSILON {
+                        if lane == d.lane {
+                            layout::restore_position(&mut d.current, &d.original);
+                        } else {
+                            layout::place(&mut d.current, lane);
+                        }
                     }
                 }
             }
@@ -290,6 +338,9 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut ShaderGesture, pos: Pos2
 
 pub(crate) fn finish(app: &mut Workbench, gesture: ShaderGesture) {
     match gesture {
+        ShaderGesture::Navigate {
+            horizontal: None, ..
+        } => select(app, None),
         ShaderGesture::Navigate { .. } => {}
         ShaderGesture::Box {
             grid,
@@ -302,22 +353,11 @@ pub(crate) fn finish(app: &mut Workbench, gesture: ShaderGesture) {
             if additive {
                 ids.extend(app.shaders.selection.iter().cloned());
             }
-            if let Some(id) = ids.first() {
-                if keys {
-                    if app.focus_shader_grid(id.parameter.clone()) {
-                        select(app, Some(id.index));
-                    }
-                } else {
-                    app.select_shader(id.index);
-                }
-            }
-            if ids.is_empty() {
-                select(app, None);
-            }
-            app.shaders.selection = ids;
+            select_group(app, ids);
         }
         ShaderGesture::Edit(d) => {
             if !d.creating && (!d.moved || d.current == d.original) {
+                app.reveal_grid_selection(true);
                 return;
             }
             if d.group.len() > 1 {

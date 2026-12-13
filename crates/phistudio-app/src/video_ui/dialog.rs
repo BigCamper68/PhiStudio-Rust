@@ -2,7 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn open_video(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.transport.playing = false;

@@ -7,16 +7,13 @@ of its animation columns in the right grid. Both surfaces share time, zoom and
 the draggable divider. The mobile inspector can float
 and uses the same touch scrolling and dropdown controls as the other editors.
 
-- Create a field with **+ Field**, or select that tool and draw its lifetime
-  upwards in the left grid. Place normal and subtract fields anywhere along X.
-  Empty-space drags pan horizontally or scrub time; horizontal wheel gestures
-  and Shift+wheel also pan. The left grid extends in both X directions without
-  a boundary and uses the same vertical grid count as Events, configured in
-  **Grid → Vertical grid lines**. This adjusts only the thin grid and X snapping
-  step. Numbered X columns and field widths stay fixed; labels begin at X1.
-  Creation and moves snap to the fine vertical grid and beat divisions. The Grid
-  window also controls X/time snapping. Changing density never moves existing
-  fields or resizes their numbered columns. The first controls above the
+- Select **+ Field** and draw its lifetime upwards in the left grid.
+  Empty-space drags pan horizontally or scrub time. Horizontal wheel gestures
+  and Shift+wheel also pan. The left grid extends in both X directions.
+  With X snapping enabled, fields and shader effects snap to the centers of
+  the numbered columns. Resizing the panes and changing the note grid density
+  leave the column spacing unchanged. Disable X snapping for free placement.
+  Time snapping follows the beat divisions. The first controls above the
   left grid, **< X >**, can jump to distant columns. All animation columns fit the right
   grid's width, like Events, with horizontal navigation disabled. The workspace
   selector is first above the right grid, followed by the field list. Choosing
@@ -38,8 +35,9 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   **Apply field** commits the full-screen session as one Undo entry; Cancel,
   Escape or Back restores the inspector's original draft. Interrupted touch
   gestures restore the current drag without discarding earlier staged edits.
-  **Apply field** in the inspector commits its pending edits;
-  Save, playback, export and workspace navigation also apply valid pending edits.
+  In the inspector, use **Apply field** or **Apply keyframe** to commit
+  changes in one Undo step. Leaving properties or changing the selection
+  discards unapplied changes. Playback, saving and export use committed values.
 - The right grid exposes native Move/Scale/Rotate point keys, or Next
   Activation/Move X/Move Y/Scale X/Scale Y/Rotate interval tracks, plus Color.
   With the placement tool active, drawing in a column creates that track's key.
@@ -70,11 +68,9 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   shared RGB palette for static colors and both key endpoints.
 - Select, cycle overlapping intervals, box-select, drag/resize, erase, reorder,
   copy/cut/paste, duplicate, select all, and Undo/Redo use the project history.
-  **+ Field** / **+ Keyframe** select the drawing tool. **Add field at cursor** /
-  **Add key at cursor** immediately insert at the transport position. Cursor
-  field creation places field #N exactly in XN, bypassing fine X snapping and
-  current panning. If that column is offscreen, it is revealed immediately;
-  the transport position is preserved. Visible columns keep their camera position. A timeline
+  **+ Field** / **+ Keyframe** select the drawing tool. **Add key at cursor**
+  inserts a key at the transport position. Selecting several items opens
+  **Selection** with actions for the entire group. A timeline
   drag, including a group move or paired native endpoints, creates one history entry. Canceling
   touch input discards the gesture. New keys begin at the current channel value.
 

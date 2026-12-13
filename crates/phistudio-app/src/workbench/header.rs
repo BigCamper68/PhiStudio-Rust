@@ -48,7 +48,7 @@ impl Workbench {
                                     ui.close_menu();
                                 }
                                 if ui.button(crate::i18n::tr("Export project…")).clicked()
-                                    && self.flush_shader_draft()
+                                    && self.finish_shader_source()
                                 {
                                     self.files.request =
                                         Some(crate::files::FileRequest::ExportCurrent);

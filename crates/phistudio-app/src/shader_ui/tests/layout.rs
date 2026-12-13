@@ -8,7 +8,7 @@ fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
         for index in 0..8 {
             app.shaders.draft.as_mut().unwrap().raw["vars"][format!("uniform{index}")] = json!(1.);
         }
-        assert!(app.flush_shader_draft());
+        assert!(app.apply_shader_draft());
         app.refresh_shaders();
         let ctx = egui::Context::default();
         ctx.set_style(crate::theme::style());
@@ -94,15 +94,24 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
         frame(&mut app, &ctx, size, vec![]);
     }
     let out = frame(&mut app, &ctx, size, vec![]);
-    click(
+    assert!(!out.shapes.iter().any(
+        |s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "Add shader at cursor")
+    ));
+    click(&mut app, &ctx, size, text_position(&out, "+ Shader"));
+    let g = crate::grid_input::geometry(app.timeline.area, &app);
+    let at = pos2(g.rect.left() + 40., g.y(2.5));
+    let end = pos2(at.x, g.y(4.5));
+    frame(&mut app, &ctx, size, vec![pointer(at, true)]);
+    frame(
         &mut app,
         &ctx,
         size,
-        text_position(&out, "Add shader at cursor"),
+        vec![egui::Event::PointerMoved(end), pointer(end, false)],
     );
+    assert_eq!(surface::lane(&app.shaders.source["effects"][0], 0), 0.);
     let effect = &app.shaders.effects[0];
     assert_eq!(effect.start, Beat::new(2, 1, 2).unwrap());
-    assert_eq!(effect.end, Beat::new(6, 1, 2).unwrap());
+    assert_eq!(effect.end, Beat::new(4, 1, 2).unwrap());
 
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     let out = frame(&mut app, &ctx, size, vec![]);

@@ -47,7 +47,7 @@ fn tap(gesture: &Gesture) -> Option<(Grid, Pos2, Surface)> {
                 Intent::Select(_, false) => Surface::Notes,
                 Intent::SelectEvent(_, false) => Surface::Events,
                 Intent::SelectStory(_, false) => Surface::Story,
-                Intent::SelectShader(_) => Surface::Shaders,
+                Intent::SelectShader(_, false) => Surface::Shaders,
                 _ => return None,
             };
             Some((*grid, *origin, surface))
@@ -269,8 +269,17 @@ mod tests {
         click(&mut app, p);
         click(&mut app, p);
         assert_eq!(app.selected.unwrap().index, 1);
+        app.open_panel(crate::workbench::Panel::Properties);
         click(&mut app, pos2(g.x(0.), g.y(5.)));
         assert!(app.selected.is_none());
+        assert_eq!(app.windows.dock.current(), None);
+        assert!(!app.windows.scroll_to_properties);
+        app.open_panel(crate::workbench::Panel::Edit);
+        click(&mut app, pos2(g.x(0.), g.y(5.)));
+        assert_eq!(
+            app.windows.dock.current(),
+            Some(crate::workbench::Panel::Edit)
+        );
         click(&mut app, p);
         assert_eq!(app.selected.unwrap().index, 2);
         events(

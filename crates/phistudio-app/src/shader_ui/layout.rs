@@ -3,7 +3,9 @@ use super::*;
 use crate::grid_input::Grid;
 use egui::{Pos2, pos2};
 
-pub(super) const EFFECT_WIDTH: f32 = 52.;
+pub(super) use crate::timeline::paired::{
+    COLUMN_WIDTH as EFFECT_WIDTH, shifted_column as shifted, snap_column as snap,
+};
 const POSITION: &str = "phiStudioEditorX";
 
 pub(super) fn lane(raw: &Value, index: usize) -> f64 {
@@ -14,6 +16,13 @@ pub(super) fn lane(raw: &Value, index: usize) -> f64 {
 }
 pub(super) fn place(raw: &mut Value, lane: f64) {
     raw[POSITION] = json!(lane);
+}
+pub(super) fn restore_position(raw: &mut Value, original: &Value) {
+    if let Some(position) = original.get(POSITION) {
+        raw[POSITION] = position.clone();
+    } else if let Some(obj) = raw.as_object_mut() {
+        obj.shift_remove(POSITION);
+    }
 }
 pub(super) fn width(app: &Workbench, grid: Grid, keys: bool) -> f32 {
     if keys {
@@ -35,14 +44,6 @@ pub(super) fn at(app: &Workbench, grid: Grid, keys: bool, pos: Pos2) -> f64 {
     let x = f64::from((pos.x - grid.rect.left()) / width(app, grid, keys))
         + app.shaders.offsets[usize::from(keys)];
     if keys { x.floor() } else { snap(grid, x - 0.5) }
-}
-pub(super) fn snap(grid: Grid, lane: f64) -> f64 {
-    if grid.snap_x_enabled {
-        let step = f64::from(grid.rect.width() / (grid.lanes.max(2) - 1) as f32 / EFFECT_WIDTH);
-        (lane / step).round() * step
-    } else {
-        lane
-    }
 }
 pub(super) fn parameter_at(app: &Workbench, grid: Grid, pos: Pos2) -> Option<String> {
     let index = at(app, grid, true, pos);
@@ -86,10 +87,13 @@ impl Workbench {
         if self.shaders.page == page && (parameter.is_none() || self.shaders.track == parameter) {
             return true;
         }
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return false;
         }
-        self.refresh_shaders();
+        self.reset_shader_form();
+        if self.shaders.animation_track().is_some() != parameter.is_some() {
+            self.shaders.selection.clear();
+        }
         self.shaders.page = page;
         self.shaders.track = parameter;
         self.shaders.animation = None;
@@ -101,6 +105,9 @@ impl Workbench {
         if self.shaders.selected != Some(index) {
             return;
         }
+        self.shaders.selection.clear();
+        self.focus_shader_grid(None);
+        self.reveal_grid_selection(true);
         let lane = lane(&self.shaders.source["effects"][index], index);
         self.shaders.offsets[0] = centered_offset(grid, lane);
         self.shaders.offsets[1] = 0.;

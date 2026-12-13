@@ -60,7 +60,7 @@ fn shader_keyframe_grid_preserves_the_independent_clock_and_unknown_fields() {
     app.shaders.draft.as_mut().unwrap().raw["vars"]["power"] = json!([
         {"startTime":[0,0,1],"endTime":[4,0,1],"start":0.2,"end":0.8,"easingType":2,"custom":"keep"}
     ]);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.refresh_shaders();
     app.shaders.track = Some("power".into());
     app.shaders.page = ShaderPage::Animation;

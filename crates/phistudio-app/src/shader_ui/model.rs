@@ -75,7 +75,19 @@ impl Workbench {
         }
     }
 
-    pub(super) fn load_shader_draft(&mut self, index: usize) {
+    pub(crate) fn reset_shader_form(&mut self) {
+        self.refresh_shaders();
+        if let Some(index) = self.shaders.selected {
+            self.restore_effect(index);
+            if let Some(a) = &self.shaders.animation {
+                self.shaders.animation =
+                    animation_draft(&self.shaders.source["effects"][index], &a.name, a.index);
+            }
+        }
+        self.shaders.tempo_rows = None;
+    }
+
+    fn restore_effect(&mut self, index: usize) {
         let e = &self.shaders.effects[index];
         self.shaders.draft = Some(EffectDraft {
             index,
@@ -83,7 +95,11 @@ impl Workbench {
             start: e.start.to_string(),
             end: e.end.to_string(),
         });
-        let name = e.shader.clone();
+    }
+
+    pub(super) fn load_shader_draft(&mut self, index: usize) {
+        self.restore_effect(index);
+        let name = self.shaders.effects[index].shader.clone();
         self.shaders.animation = None;
         match self.shader_source_text(&name) {
             Ok(code) => {

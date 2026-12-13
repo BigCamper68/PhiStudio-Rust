@@ -430,7 +430,7 @@ impl Workbench {
             }
             EditorAction::SetTool { tool } => self.set_tool_now(tool.into()),
             EditorAction::SetPlayback { playing } => {
-                if !flush_draft || self.flush_shader_draft() {
+                if !flush_draft || self.finish_shader_source() {
                     self.transport.playing = playing;
                 }
             }

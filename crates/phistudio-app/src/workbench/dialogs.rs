@@ -250,13 +250,19 @@ impl Workbench {
                     .max_height((screen.height() - 80.).max(40.))
                     .touch_show(ui, |ui| {
                         ui.style_mut().wrap = Some(true);
-                        ui.label(tr("Vertical grid lines"));
-                        grid_choices(ui, &mut self.timeline.lanes, &[3, 5, 7, 9, 11, 13, 17, 21, 25, 33]);
-                        ui.separator();
+                        let mode = self.advanced.right_mode;
+                        if mode != RightMode::Shaders {
+                            if mode == RightMode::NoiseFields {
+                                ui.label(format!("{} · {}", tr("Field preview grid"), tr("Vertical grid lines")));
+                            } else {
+                                ui.label(tr("Vertical grid lines"));
+                            }
+                            grid_choices(ui, &mut self.timeline.lanes, &[3, 5, 7, 9, 11, 13, 17, 21, 25, 33]);
+                            ui.separator();
+                        }
                         ui.label(tr("Horizontal grid lines per beat"));
                         grid_choices(ui, &mut self.timeline.division, &[1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]);
                         ui.separator();
-                        let mode = self.advanced.right_mode;
                         ui.checkbox(&mut self.options.snap_time, tr("Snap time to grid"));
                         ui.checkbox(&mut self.options.snap_x, tr(match mode {
                             RightMode::Shaders => "Snap shader X to grid",
@@ -273,6 +279,8 @@ impl Workbench {
                         }
                         ui.small(tr(if mode == RightMode::Shaders {
                             "Pinch to zoom. Swipe to scrub time. Draw upwards with + Shader or + Keyframe."
+                        } else if mode == RightMode::NoiseFields {
+                            "Choose + Field and draw its lifetime upwards, or select an existing field."
                         } else {
                             "Pinch to zoom and pan. Swipe to scroll. Tap to place a note."
                         }));

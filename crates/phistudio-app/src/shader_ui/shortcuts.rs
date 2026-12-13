@@ -2,7 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(super) fn shader_keyframe_shortcut(&mut self, key: egui::Key) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.refresh_shaders();
@@ -19,7 +19,8 @@ impl Workbench {
             let Some(a) = &self.shaders.animation else {
                 return;
             };
-            self.shaders.keyframe_clipboard = Some(a.raw.clone());
+            self.shaders.keyframe_clipboard =
+                Some(self.shaders.source["effects"][effect_index]["vars"][&name][a.index].clone());
             if key == egui::Key::C {
                 return;
             }
@@ -109,9 +110,10 @@ impl Workbench {
                 Key::Z => self.history_step(false),
                 Key::Y => self.history_step(true),
                 Key::S => self.save_action(),
+                Key::A => grid::select_all(self),
                 Key::C | Key::X | Key::D => {
                     self.shaders.selection_clipboard.clear();
-                    if !self.flush_shader_draft() {
+                    if !self.finish_shader_source() {
                         return true;
                     }
                     self.refresh_shaders();
@@ -140,7 +142,7 @@ impl Workbench {
         } else if modifiers.matches(Modifiers::NONE) {
             match key {
                 Key::Space => {
-                    if self.flush_shader_draft() {
+                    if self.finish_shader_source() {
                         self.transport.playing = !self.transport.playing;
                     }
                 }

@@ -2,6 +2,25 @@
 use super::*;
 use crate::grid_input;
 use egui::{Align2, FontId, Rect, Sense, Stroke, pos2, vec2};
+pub(crate) const COLUMN_WIDTH: f32 = 52.;
+
+pub(crate) fn snap_column(grid: grid_input::Grid, lane: f64) -> f64 {
+    if grid.snap_x_enabled {
+        lane.round()
+    } else {
+        lane
+    }
+}
+
+pub(crate) fn shifted_column(grid: grid_input::Grid, lane: f64, pixels: f32) -> f64 {
+    // Keep imported fractional positions intact on vertical drags.
+    if pixels.abs() <= 8. {
+        lane
+    } else {
+        snap_column(grid, lane + f64::from(pixels) / f64::from(COLUMN_WIDTH))
+    }
+}
+
 pub(crate) fn show(
     app: &mut Workbench,
     ui: &mut egui::Ui,

@@ -53,6 +53,9 @@ impl Workbench {
         self.tools.scope = Scope::Notes;
         if !additive {
             self.select(id);
+            if id.is_none() {
+                self.reveal_grid_selection(false);
+            }
             return;
         }
         if let Some(id) = id {
@@ -70,6 +73,9 @@ impl Workbench {
         self.tools.scope = Scope::Events;
         if !additive {
             self.select_event(id);
+            if id.is_none() {
+                self.reveal_grid_selection(false);
+            }
             return;
         }
         if let Some(id) = id {

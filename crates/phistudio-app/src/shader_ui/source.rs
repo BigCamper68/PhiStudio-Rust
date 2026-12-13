@@ -19,7 +19,7 @@ impl Workbench {
     }
 
     pub(super) fn new_shader_code(&mut self, source: String) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         self.shaders.code = source;
@@ -63,12 +63,7 @@ impl Workbench {
             source: source.clone(),
         }];
         if let Some(index) = self.shaders.selected {
-            let mut effect = self
-                .shaders
-                .draft
-                .as_ref()
-                .map(|d| d.raw.clone())
-                .unwrap_or_else(|| self.shaders.source["effects"][index].clone());
+            let mut effect = self.shaders.source["effects"][index].clone();
             effect["shader"] = json!(format!("/{path}"));
             commands.push(Command::EditShader {
                 baseline: self.shaders.source.clone(),
@@ -127,7 +122,7 @@ impl Workbench {
             ui.label(crate::i18n::tr("Project path"));
             ui.add(egui::TextEdit::singleline(&mut self.shaders.code_path).desired_width(220.));
             if ui.button(crate::i18n::tr("Apply source")).clicked()
-                && self.flush_shader_draft()
+                && self.finish_shader_source()
                 && (self.shaders.code_target == format!("/{}", self.shaders.code_path.trim())
                     || self.save_shader_code())
             {

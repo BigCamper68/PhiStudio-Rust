@@ -35,7 +35,6 @@ impl Workbench {
             ));
             return;
         }
-        self.apply_shader_animation();
         let Some(mut d) = self.shaders.draft.take() else {
             ui.label(crate::i18n::tr(
                 "Select an effect on the timeline or in the effect list above.",
@@ -64,43 +63,19 @@ impl Workbench {
         for (response, target) in order.into_iter().zip(targets) {
             if response.clicked()
                 && let Some(target) = target
+                && self.shader_command(ShaderAction::Move {
+                    from: d.index,
+                    to: target,
+                })
             {
-                // Staged values are applied before changing pass order.
-                self.shaders.draft = Some(EffectDraft {
-                    index: d.index,
-                    raw: d.raw.clone(),
-                    start: d.start.clone(),
-                    end: d.end.clone(),
-                });
-                if self.flush_shader_draft()
-                    && self.shader_command(ShaderAction::Move {
-                        from: d.index,
-                        to: target,
-                    })
-                {
-                    self.shaders.selected = Some(target);
-                    self.refresh_shaders();
-                    if let Some(next) = self.shaders.draft.take() {
-                        d = next;
-                    }
-                }
+                self.shaders.selected = Some(target);
+                self.refresh_shaders();
+                return;
             }
         }
         if crate::theme::rows::row(ui, "Copy").clicked() {
-            match d
-                .start
-                .parse::<Beat>()
-                .and_then(|start| d.end.parse::<Beat>().map(|end| (start, end)))
-            {
-                Ok((start, end)) => {
-                    let mut copy = d.raw.clone();
-                    copy["start"] = json!(start);
-                    copy["end"] = json!(end);
-                    self.shaders.clipboard = Some(copy);
-                    self.shaders.selection_clipboard.clear();
-                }
-                Err(error) => self.error = Some(error.to_string()),
-            }
+            self.shaders.clipboard = Some(self.shaders.source["effects"][d.index].clone());
+            self.shaders.selection_clipboard.clear();
         }
         let paste = crate::theme::rows::enabled_row(
             ui,
@@ -152,7 +127,6 @@ impl Workbench {
             });
         if d.raw["shader"].as_str() != Some(&shader) {
             d.raw["shader"] = json!(shader);
-            apply = true;
         }
         ui.separator();
         let mut open_parameters = false;
@@ -171,21 +145,20 @@ impl Workbench {
                 apply = true;
             }
             if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.shaders.key = None;
-                self.refresh_shaders();
+                self.reset_shader_form();
             }
             if crate::theme::rows::row(ui, "Source ↗").clicked() {
                 self.shaders.code_view = true;
             }
         });
-        if apply && self.flush_shader_draft() {
+        if apply && self.apply_shader_draft() {
             self.refresh_shaders();
         }
         if open_parameters {
             self.shader_navigate(ShaderPage::Parameters, None);
         }
         ui.small(crate::i18n::tr(
-            "Apply commits one Undo step. Switching effect or workspace also applies valid edits.",
+            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
         ));
     }
 
@@ -204,9 +177,6 @@ impl Workbench {
             }
         } else if let Some(d) = &mut self.shaders.draft {
             d.raw["vars"][name] = json!(rgba);
-        }
-        if self.flush_shader_draft() {
-            self.refresh_shaders();
         }
     }
 }

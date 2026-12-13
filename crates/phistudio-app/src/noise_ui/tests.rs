@@ -179,7 +179,10 @@ fn activation_and_color_tracks_are_editable_and_palette_apply_has_undo() {
     let mut app = app();
     app.noise.format = Format::Next;
     app.add_noise();
+    let revision = app.editor.revision();
     app.apply_noise_color(None, [0, 255, 0]);
+    assert_eq!(app.editor.revision(), revision);
+    assert!(app.flush_noise_draft());
     assert_eq!(
         noise::fields(app.editor.document()).unwrap()[0][noise::COLOR],
         json!([0, 255, 0])
@@ -187,7 +190,10 @@ fn activation_and_color_tracks_are_editable_and_palette_apply_has_undo() {
     app.noise.animation = true;
     app.noise.track = Track::Color;
     app.add_noise();
+    let revision = app.editor.revision();
     app.apply_noise_color(Some((0, true)), [0, 0, 255]);
+    assert_eq!(app.editor.revision(), revision);
+    assert!(app.flush_noise_draft());
     assert_eq!(
         noise::fields(app.editor.document()).unwrap()[0][noise::COLOR_EVENTS][0]["end"],
         json!([0, 0, 255])
@@ -200,7 +206,10 @@ fn activation_and_color_tracks_are_editable_and_palette_apply_has_undo() {
     app.refresh_noise();
     app.noise.key_draft.as_mut().unwrap().raw["inst"] = json!(1);
     assert!(app.flush_noise_draft());
+    let revision = app.editor.revision();
     app.apply_noise_color(Some((0, false)), [255, 255, 0]);
+    assert_eq!(app.editor.revision(), revision);
+    assert!(app.flush_noise_draft());
     let key = &noise::fields(app.editor.document()).unwrap()[0][noise::COLOR_EVENTS][0];
     assert_eq!(key["start"], json!([255, 255, 0]));
     assert_eq!(key["end"], key["start"]);
@@ -447,7 +456,7 @@ fn horizontal_field_layout_is_unbounded_and_does_not_change_playable_geometry() 
     );
     let row = &app.editor.document().as_json()[noise::LIST][0];
     let lane = layout::lane(row, 0);
-    let step = f64::from(layout::grid_step(g));
+    let step = f64::from(w);
     assert!((lane * f64::from(w) / step - (lane * f64::from(w) / step).round()).abs() < 1e-5);
     assert!((lane * f64::from(w) - f64::from(w) * 1.75).abs() <= step / 2.);
     let mut without_position = row.clone();
@@ -495,7 +504,7 @@ fn native_point_keys_hit_their_outgoing_intervals_without_reordering_source() {
         }]
     ));
     app.refresh_noise();
-    assert!(app.focus_noise(true, Track::Move));
+    app.focus_noise(true, Track::Move);
     let g = crate::grid_input::geometry(Rect::from_min_max(pos2(0., 80.), pos2(900., 700.)), &app);
     let col = layout::column(&app, g.events(), layout::View::focus(&app), 0.);
     assert_eq!(
@@ -505,7 +514,7 @@ fn native_point_keys_hit_their_outgoing_intervals_without_reordering_source() {
     assert!(grid::hits(&app, g.events(), pos2(col.center().x, g.y(3.))).contains(&0));
     assert!(grid::hits(&app, g.events(), pos2(col.center().x, g.y(3.5))).is_empty());
     let saved = app.editor.document().as_json().clone();
-    assert!(app.focus_noise(false, Track::Move));
+    app.focus_noise(false, Track::Move);
     assert_eq!(app.editor.document().as_json(), &saved);
 }
 
@@ -597,9 +606,9 @@ fn field_list_jump_reveals_distant_fields_in_both_axes_without_editing_the_chart
         assert_eq!(app.grid_beat(), 321.);
         let offset = app.noise.offset;
         app.noise.draft.as_mut().unwrap().times[0] = "unfinished".into();
-        assert!(!app.jump_noise_field(0, after));
-        assert_eq!(app.noise.selected, Some(1));
-        assert_eq!(app.noise.offset, offset);
+        assert!(app.jump_noise_field(0, after));
+        assert_eq!(app.noise.selected, Some(0));
+        assert_ne!(app.noise.offset, offset);
         assert_eq!(app.editor.document().as_json(), &saved);
     }
 }
@@ -713,11 +722,6 @@ fn field_gestures_snap_both_axes_at_each_configurable_grid_density_and_undo_exac
             let g = crate::grid_input::geometry(area, &app);
             let w = layout::width(&app, g, false);
             assert_eq!(w, layout::FIELD_WIDTH);
-            let fine = f64::from(layout::grid_step(g));
-            let on_grid = |lane: f64| {
-                let position = lane * f64::from(w) / fine;
-                assert!((position - position.round()).abs() < 1e-5);
-            };
             let x = g.rect.left() + 1.76 * w;
             let a = pos2(x, g.y(1.13));
             let b = pos2(x, g.y(4.88));
@@ -729,8 +733,7 @@ fn field_gestures_snap_both_axes_at_each_configurable_grid_density_and_undo_exac
             let source = app.editor.document().as_json().clone();
             let raw = &source[noise::LIST][0];
             let created_lane = layout::lane(raw, 0);
-            on_grid(created_lane);
-            assert!(((created_lane - 1.26) * f64::from(w)).abs() <= fine / 2. + 0.001);
+            assert_eq!(created_lane, 1.);
             assert_eq!(
                 noise::beat(raw, "appearTime", format, app.editor.document().tempo()).unwrap(),
                 Beat::new(1, 1, 4).unwrap()
@@ -754,8 +757,7 @@ fn field_gestures_snap_both_axes_at_each_configurable_grid_density_and_undo_exac
             );
             let raw = &app.editor.document().as_json()[noise::LIST][0];
             let moved_lane = layout::lane(raw, 0);
-            on_grid(moved_lane);
-            assert!(((moved_lane - created_lane - 1.7) * f64::from(w)).abs() <= fine / 2. + 0.001);
+            assert_eq!(moved_lane, 3.);
             assert_eq!(
                 noise::beat(raw, "appearTime", format, app.editor.document().tempo()).unwrap(),
                 Beat::new(1, 3, 4).unwrap()
@@ -769,7 +771,10 @@ fn field_gestures_snap_both_axes_at_each_configurable_grid_density_and_undo_exac
             let resized = crate::grid_input::geometry(area, &app);
             let after = layout::column(&app, resized, layout::View::focus(&app), created_lane);
             assert_eq!(col, after);
-            assert_ne!(layout::grid_step(g), layout::grid_step(resized));
+            assert_eq!(
+                layout::at(&app, resized, false, after.center()),
+                created_lane
+            );
             assert_eq!(app.editor.document().as_json(), &stable);
         }
     }
@@ -806,7 +811,7 @@ fn disabling_field_grid_snapping_preserves_free_positions_and_fine_times() {
 }
 
 #[test]
-fn grid_density_changes_only_fine_lines_and_snapping_not_numbered_columns_or_fields() {
+fn divider_and_note_density_keep_field_centers_aligned_after_panning() {
     let mut app = app();
     app.add_noise();
     app.noise.offset = 4.25;
@@ -817,17 +822,20 @@ fn grid_density_changes_only_fine_lines_and_snapping_not_numbered_columns_or_fie
     let columns: Vec<_> = (-2..14)
         .map(|lane| layout::column(&app, g, layout::View::focus(&app), lane as f64))
         .collect();
-    let base_lines: Vec<_> = layout::grid_lines(g, app.noise.offset).collect();
+
     for count in [3, 5, 7, 9, 11, 13, 17, 21, 25, 33] {
         app.timeline.lanes = count;
+        app.timeline.split = if count % 3 == 0 { 0.35 } else { 0.7 };
         let changed = crate::grid_input::geometry(area, &app);
         let after: Vec<_> = (-2..14)
             .map(|lane| layout::column(&app, changed, layout::View::focus(&app), lane as f64))
             .collect();
         assert_eq!(after, columns);
-        let fine: Vec<_> = layout::grid_lines(changed, app.noise.offset).collect();
-        if count != g.lanes {
-            assert_ne!(fine, base_lines);
+        for (i, col) in after.iter().enumerate() {
+            assert_eq!(
+                layout::at(&app, changed, false, col.center()),
+                i as f64 - 2.
+            );
         }
         assert_eq!(app.editor.document().as_json(), &source);
         assert!(!app.editor.is_dirty());
@@ -857,7 +865,7 @@ fn dense_native_animation_captions_follow_events_and_do_not_overlap() {
     ));
     app.refresh_noise();
     app.select_noise(Some(0), false);
-    assert!(app.focus_noise(true, Track::Scale));
+    app.focus_noise(true, Track::Scale);
     app.editor.mark_saved();
     let source = app.editor.document().as_json().clone();
     for width in [500., 900.] {
@@ -981,4 +989,28 @@ fn new_projects_default_to_next_without_converting_existing_fields() {
     assert_eq!(app.noise.format, Format::Next);
     assert_eq!(app.noise.rows[0], next);
     assert_eq!(noise::format(&app.noise.rows[1]).unwrap(), Format::Native);
+}
+
+#[test]
+fn field_and_keyframe_drafts_are_discarded_on_back_and_never_saved_by_playback() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    app.noise.format = Format::Next;
+    app.add_noise();
+    app.open_panel(Panel::Properties);
+    let original = app.editor.document().as_json().clone();
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Draft");
+    app.noise_key(egui::Key::Space, Modifiers::NONE);
+    app.panel_back();
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert_eq!(app.noise.draft.as_ref().unwrap().raw, app.noise.rows[0]);
+    app.focus_noise(true, Track::Color);
+    app.add_noise();
+    app.open_panel(Panel::Properties);
+    let key = app.noise.key_draft.as_ref().unwrap().raw.clone();
+    let revision = app.editor.revision();
+    app.apply_noise_color(Some((0, false)), [1, 2, 3]);
+    app.panel_back();
+    assert_eq!(app.noise.key_draft.as_ref().unwrap().raw, key);
+    assert_eq!(app.editor.revision(), revision);
 }

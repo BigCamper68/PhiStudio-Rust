@@ -9,7 +9,7 @@ fn overlapping_keyframes_cycle_without_history_and_drag_the_selected_lower_row()
         {"startTime":[2,0,1],"endTime":[4,0,1],"start":0.3,"end":0.4,"easingType":1,"custom":1},
         {"startTime":[2,0,1],"endTime":[4,0,1],"start":0.5,"end":0.6,"easingType":1,"custom":2}
     ]);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     app.shaders.animation = None;
     app.editor.mark_saved();
@@ -113,7 +113,7 @@ fn first_keyframe_can_be_drawn_from_float_or_rgba_constants() {
         app.shaders.preset = 9;
         app.add_shader();
         app.shaders.draft.as_mut().unwrap().raw["vars"][name] = value.clone();
-        assert!(app.flush_shader_draft());
+        assert!(app.apply_shader_draft());
         app.refresh_shaders();
         let original = app.editor.document().as_json().clone();
         app.shader_navigate(ShaderPage::Animation, Some(name.into()));

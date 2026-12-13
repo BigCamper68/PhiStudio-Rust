@@ -117,7 +117,11 @@ pub(super) fn finish(app: &mut Workbench) {
             if additive {
                 stories.extend(app.story_selection());
             }
+            let empty = selection.is_empty() && stories.is_empty();
             app.set_object_selection(selection, stories);
+            if empty {
+                app.reveal_grid_selection(false);
+            }
             app.transport.playing = false;
         }
         Some(Gesture::Erase {
@@ -170,7 +174,8 @@ pub(super) fn finish(app: &mut Workbench) {
                 app.finish_noise_note_pick(Some(id));
             }
             Intent::SelectEvent(id, additive) => app.toggle_event(id, additive),
-            Intent::SelectShader(id) => crate::shader_ui::grid::select(app, id),
+            Intent::SelectShader(id, true) => crate::shader_ui::grid::toggle(app, id),
+            Intent::SelectShader(id, false) => crate::shader_ui::grid::select(app, id),
             Intent::SelectStory(id, additive) => {
                 app.transport.playing = false;
                 app.toggle_story(id, additive);

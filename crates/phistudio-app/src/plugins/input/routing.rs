@@ -299,7 +299,7 @@ impl Workbench {
                 ) {
                     crate::grid_input::Intent::SelectEvent(None, false)
                 } else if kind == InputSurfaceKind::ShaderEffects {
-                    crate::grid_input::Intent::SelectShader(None)
+                    crate::grid_input::Intent::SelectShader(None, false)
                 } else {
                     crate::grid_input::Intent::Pan
                 };

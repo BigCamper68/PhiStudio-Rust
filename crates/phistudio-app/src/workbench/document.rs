@@ -216,7 +216,7 @@ impl Workbench {
     }
 
     pub(crate) fn save_action(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         if self.files.busy {
@@ -230,7 +230,7 @@ impl Workbench {
     }
 
     pub(crate) fn open_package_action(&mut self) {
-        if !self.flush_shader_draft() {
+        if !self.finish_shader_source() {
             return;
         }
         if self.files.busy {

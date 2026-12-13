@@ -71,7 +71,7 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         && (grid.rect.contains(pos) || grid.event_rect.contains(pos))
         && app.advanced.right_mode == crate::advanced_ui::RightMode::Shaders
     {
-        app.timeline.drag = crate::shader_ui::grid::begin_dual(app, grid, pos);
+        app.timeline.drag = crate::shader_ui::grid::begin_dual(app, grid, pos, additive);
         return;
     }
     if grid.placement.is_none() && app.advanced.right_mode.dedicated() && pos.x >= grid.rect.left()

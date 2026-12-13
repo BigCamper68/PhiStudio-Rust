@@ -129,15 +129,6 @@ fn tint(track: Track) -> egui::Color32 {
 }
 fn paint_surface(app: &Workbench, painter: &egui::Painter, grid: Grid, view: View) {
     let active = View::focus(app) == view || (!view.keys && !app.noise.animation);
-    if !view.keys {
-        let p = painter.with_clip_rect(grid.rect);
-        for x in layout::grid_lines(grid, app.noise.offset) {
-            p.line_segment(
-                [pos2(x, grid.rect.top()), pos2(x, grid.rect.bottom())],
-                Stroke::new(0.5_f32, border().gamma_multiply(0.55)),
-            );
-        }
-    }
     let w = layout::width(app, grid, view.keys);
     let first = if view.keys {
         0
@@ -161,6 +152,12 @@ fn paint_surface(app: &Workbench, painter: &egui::Painter, grid: Grid, view: Vie
     for lane in columns {
         let col = layout::column(app, grid, view, lane as f64);
         let p = painter.with_clip_rect(grid.rect);
+        if !view.keys && app.options.minor_grid {
+            p.line_segment(
+                [col.center_top(), col.center_bottom()],
+                Stroke::new(0.5_f32, raised()),
+            );
+        }
         p.line_segment(
             [col.left_top(), col.left_bottom()],
             Stroke::new(1_f32, border()),

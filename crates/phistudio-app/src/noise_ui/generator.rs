@@ -467,7 +467,7 @@ impl Workbench {
             self.open_media_picker(kind);
         } else if pick_note {
             self.begin_noise_note_pick();
-        } else if prepare && self.flush_noise_draft() {
+        } else if prepare {
             if let Err(error) = self.prepare_noise_generation() {
                 self.noise.generator.error = Some(error.to_string());
             }
@@ -610,9 +610,7 @@ impl Workbench {
     }
 
     fn apply_noise_generation(&mut self) {
-        if self.noise.generator.stamp != Some(self.noise_generation_stamp())
-            || !self.flush_noise_draft()
-        {
+        if self.noise.generator.stamp != Some(self.noise_generation_stamp()) {
             return;
         }
         if self.noise.generator.stamp != Some(self.noise_generation_stamp()) {

@@ -10,7 +10,7 @@ fn edit_paste_moves_shader_intervals_and_uniform_keys_to_the_fx_cursor() {
     app.shaders.draft.as_mut().unwrap().raw["vars"]["power"] = json!([
         {"startTime":[3,0,1],"endTime":[4,0,1],"start":0.2,"end":0.8,"easingType":2,"custom":"keep"}
     ]);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.set_grid_beat(8.);
     app.add_shader();
     let original = app.editor.document().as_json().clone();
@@ -92,7 +92,7 @@ fn selection_and_inspection_do_not_materialize_override_or_dirty_history() {
     for _ in 0..3 {
         frame(&mut app, &ctx, vec2(873., 393.), vec![]);
     }
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     assert!(!app.editor.is_dirty());
     assert!(app.editor.document().as_json().get(EXTRA_KEY).is_none());
 }
@@ -102,7 +102,7 @@ fn source_edit_is_atomic_and_hidden_note_shortcuts_cannot_edit_chart() {
     let mut app = app();
     let notes = app.editor.document().as_json()["judgeLineList"].clone();
     app.new_shader_code(TEMPLATE.into());
-    assert!(app.flush_shader_draft());
+    assert!(app.save_shader_code());
     app.refresh_shaders();
     assert_eq!(app.shaders.effects.len(), 1);
     assert_eq!(app.editor.history_rows().len(), 1);
@@ -128,10 +128,10 @@ fn pending_effect_values_save_and_invalid_interval_is_not_committed() {
     app.add_shader();
     let saved = app.editor.document().as_json().clone();
     app.shaders.draft.as_mut().unwrap().end = "-1".into();
-    assert!(!app.flush_shader_draft());
+    assert!(!app.apply_shader_draft());
     assert_eq!(app.editor.document().as_json(), &saved);
     app.shaders.draft.as_mut().unwrap().end = "8".into();
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     assert_eq!(
         app.editor.document().as_json()[EXTRA_KEY]["effects"][0]["end"],
         json!([8, 0, 1])
@@ -141,7 +141,7 @@ fn pending_effect_values_save_and_invalid_interval_is_not_committed() {
 }
 
 #[test]
-fn interval_drag_commits_once_and_keeps_pending_uniform_changes() {
+fn interval_drag_commits_once_without_applying_pending_uniform_changes() {
     let mut app = app();
     let ctx = egui::Context::default();
     let size = vec2(1194., 834.);
@@ -174,11 +174,11 @@ fn interval_drag_commits_once_and_keeps_pending_uniform_changes() {
     );
     assert_eq!(app.editor.history_rows().len(), count + 1);
     assert_eq!(app.shaders.effects[0].start, Beat::ONE);
-    assert_eq!(app.shaders.effects[0].vars["power"], json!(0.25));
+    assert!(!app.shaders.effects[0].vars.contains_key("power"));
     app.history_step(false);
     app.refresh_shaders();
     assert_eq!(app.shaders.effects[0].start, Beat::ZERO);
-    assert_eq!(app.shaders.effects[0].vars["power"], json!(0.25));
+    assert!(!app.shaders.effects[0].vars.contains_key("power"));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn shader_vertical_resize_and_erase_are_single_reversible_gestures() {
     assert_eq!(app.editor.document().as_json(), &original);
     app.add_shader();
     app.shaders.draft.as_mut().unwrap().raw["phiStudioEditorX"] = json!(0.);
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     let erase_original = app.editor.document().as_json().clone();
     let count = app.editor.history_rows().len();
     app.set_tool(crate::workbench::Tool::Erase);
@@ -243,7 +243,7 @@ fn shader_rgba_uses_shared_palette_with_apply_cancel_and_undo() {
         "uniform float amount;",
         "uniform vec4 tint; // %1,1,1,1%\nuniform float amount;",
     ));
-    assert!(app.flush_shader_draft());
+    assert!(app.save_shader_code());
     app.refresh_shaders();
     let before = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
@@ -256,6 +256,7 @@ fn shader_rgba_uses_shared_palette_with_apply_cancel_and_undo() {
     let apply = text_position(&out, "Apply color");
     click(&mut app, &ctx, size, apply);
     assert!(app.palette.is_none());
+    assert_eq!(app.editor.document().as_json(), &before);
     assert_eq!(
         app.shaders.draft.as_ref().unwrap().raw["vars"]["tint"],
         json!([30, 40, 50, 128])
@@ -266,7 +267,69 @@ fn shader_rgba_uses_shared_palette_with_apply_cancel_and_undo() {
         app.shaders.draft.as_ref().unwrap().raw["vars"]["tint"],
         json!([30, 40, 50, 128])
     );
-    assert!(app.flush_shader_draft());
+    assert!(app.apply_shader_draft());
     app.history_step(false);
     assert_eq!(app.editor.document().as_json(), &before);
+}
+
+#[test]
+fn closing_properties_discards_global_and_apply_commits_it_once() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    app.add_shader();
+    app.open_panel(Panel::Properties);
+    let initial = app.editor.document().as_json().clone();
+    let history = app.editor.history_rows().len();
+    app.shaders.draft.as_mut().unwrap().raw["global"] = json!(true);
+    app.shader_key(egui::Key::Space, egui::Modifiers::NONE);
+    assert_eq!(app.editor.document().as_json(), &initial);
+    app.panel_back();
+    app.open_panel(Panel::Properties);
+    assert_eq!(
+        app.shaders.draft.as_ref().unwrap().raw["global"],
+        initial[EXTRA_KEY]["effects"][0]["global"]
+    );
+    assert_eq!(app.editor.history_rows().len(), history);
+    app.shaders.draft.as_mut().unwrap().raw["global"] = json!(true);
+    assert!(app.apply_shader_draft());
+    app.panel_back();
+    app.open_panel(Panel::Properties);
+    assert_eq!(app.shaders.draft.as_ref().unwrap().raw["global"], true);
+    assert_eq!(app.editor.history_rows().len(), history + 1);
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &initial);
+}
+
+#[test]
+fn both_dedicated_inspectors_show_group_actions_and_return_home_on_clear() {
+    for mode in [RightMode::Shaders, RightMode::NoiseFields] {
+        let mut app = app();
+        app.advanced.right_mode = mode;
+        let ctx = egui::Context::default();
+        let size = vec2(1194., 834.);
+        if mode == RightMode::Shaders {
+            app.add_shader();
+            app.add_shader();
+            assert!(app.shader_key(egui::Key::A, egui::Modifiers::COMMAND));
+        } else {
+            app.add_noise();
+            app.add_noise();
+            assert!(app.noise_key(egui::Key::A, egui::Modifiers::COMMAND));
+        }
+        let revision = app.editor.revision();
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        text_position(&out, "Selection properties · 2");
+        assert!(
+            !out.shapes
+                .iter()
+                .any(|s| matches!(&s.1, egui::Shape::Text(t)
+            if matches!(t.galley.job.text.as_str(), "Apply effect" | "Apply field")))
+        );
+        click(&mut app, &ctx, size, text_position(&out, "Clear selection"));
+        assert_eq!(app.windows.dock.current(), None);
+        assert_eq!(app.editor.revision(), revision);
+    }
 }

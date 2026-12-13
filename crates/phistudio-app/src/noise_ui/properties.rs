@@ -65,6 +65,9 @@ impl Workbench {
         };
         if self.noise.animation {
             self.noise_key_properties(ui);
+            if self.noise.key_selected.is_some() {
+                ui.small(crate::i18n::tr("Apply saves edits in one Undo step. Leaving properties discards unapplied changes."));
+            }
             return;
         }
         let Some(mut d) = self.noise.draft.take() else {
@@ -213,14 +216,15 @@ impl Workbench {
                 self.refresh_noise();
             }
             if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.noise.cache = None;
-                self.refresh_noise();
+                self.reset_noise_form();
             }
-            if crate::theme::rows::row(ui, "Edit animation").clicked() && self.flush_noise_draft() {
-                self.noise.animation = true;
-                self.noise.selection.clear();
+            if crate::theme::rows::row(ui, "Edit animation").clicked() {
+                self.focus_noise(true, self.noise.track);
             }
         });
+        ui.small(crate::i18n::tr(
+            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
+        ));
         ui.vertical(|ui| {
             let [earlier, later] = crate::theme::rows::pair(
                 ui,
@@ -228,7 +232,6 @@ impl Workbench {
                 ("Later", index + 1 < self.noise.rows.len()),
             );
             if earlier.clicked()
-                && self.flush_noise_draft()
                 && self.noise_actions(
                     "Reorder Noise Fields",
                     vec![Action::Move {
@@ -240,7 +243,6 @@ impl Workbench {
                 self.remap_noise_order(index, index - 1);
             }
             if later.clicked()
-                && self.flush_noise_draft()
                 && self.noise_actions(
                     "Reorder Noise Fields",
                     vec![Action::Move {
@@ -532,8 +534,7 @@ impl Workbench {
                 self.refresh_noise();
             }
             if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.noise.cache = None;
-                self.refresh_noise();
+                self.reset_noise_form();
             }
             if crate::theme::rows::row(ui, "Delete keyframe").clicked() {
                 self.delete_noise();
@@ -553,9 +554,6 @@ impl Workbench {
             }
         } else if let Some(d) = &mut self.noise.draft {
             d.raw[noise::COLOR] = json!(rgb);
-        }
-        if self.flush_noise_draft() {
-            self.refresh_noise();
         }
     }
 }

@@ -67,14 +67,11 @@ impl Workbench {
             .cloned()
     }
     pub(super) fn shader_navigate(&mut self, page: ShaderPage, parameter: Option<String>) {
-        // Back must remain usable even with an unfinished numeric field.
-        // Discard only invalid, unapplied form data; history is never rewound.
-        if !self.flush_shader_draft() {
-            self.shaders.key = None;
-            self.shaders.animation = None;
-            self.status = "Discarded invalid, unapplied shader edits".into();
+        if !self.finish_shader_source() {
+            return;
         }
-        self.refresh_shaders();
+        self.reset_shader_form();
+        self.shaders.selection.clear();
         self.shaders.page = page;
         if let Some(parameter) = parameter {
             self.shaders.track = Some(parameter);

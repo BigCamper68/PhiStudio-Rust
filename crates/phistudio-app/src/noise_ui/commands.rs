@@ -51,21 +51,24 @@ impl Workbench {
             let Some(draft) = &self.noise.draft else {
                 return Ok(vec![]);
             };
-            let mut value = draft.raw.clone();
-            let f = noise::format(&value)?;
-            for (i, key) in noise::PHASES.iter().enumerate() {
-                if f == Format::Next && (i == 1 || i == 2) {
-                    continue;
+            let f = noise::format(&draft.raw)?;
+            if !self.noise.animation {
+                let mut value = draft.raw.clone();
+                for (i, key) in noise::PHASES.iter().enumerate() {
+                    if f == Format::Next && (i == 1 || i == 2) {
+                        continue;
+                    }
+                    noise::put_beat(
+                        &mut value,
+                        key,
+                        draft.times[i].parse()?,
+                        f,
+                        self.editor.document().tempo(),
+                    )?;
                 }
-                noise::put_beat(
-                    &mut value,
-                    key,
-                    draft.times[i].parse()?,
-                    f,
-                    self.editor.document().tempo(),
-                )?;
+                return Ok(vec![Action::Update { index, value }]);
             }
-            let mut actions = vec![Action::Update { index, value }];
+            let mut actions = Vec::new();
             if let (Some(key_index), Some(d)) = (self.noise.key_selected, &self.noise.key_draft) {
                 let mut key = d.raw.clone();
                 let native = self.noise.track.native(f);
@@ -112,10 +115,10 @@ impl Workbench {
         }
     }
     pub(crate) fn select_noise(&mut self, index: Option<usize>, additive: bool) {
-        if !self.flush_noise_draft() {
+        self.refresh_noise();
+        if additive && index.is_none() {
             return;
         }
-        self.refresh_noise();
         if self.noise.animation {
             self.noise.key_selected = index;
             self.noise.key_draft = None;
@@ -146,14 +149,10 @@ impl Workbench {
                 self.noise.selection.insert(i);
             }
         }
-        self.windows.sidebar = true;
-        self.windows.scroll_to_properties = true;
+        self.reveal_grid_selection(!self.noise.selection.is_empty());
         self.transport.playing = false;
     }
     pub(crate) fn add_noise(&mut self) {
-        if !self.flush_noise_draft() {
-            return;
-        }
         self.refresh_noise();
         let a = Beat::from_grid(self.transport.beat, self.timeline.division).unwrap_or(Beat::ZERO);
         let b = a
@@ -186,6 +185,7 @@ impl Workbench {
                                 })
                                 .collect(),
                         ) {
+                            self.reveal_grid_selection(true);
                             self.noise.key_selected = Some(i);
                             self.noise.selection = [i].into();
                             self.refresh_noise();
@@ -262,9 +262,6 @@ impl Workbench {
         }
     }
     fn copy_noise(&mut self) -> bool {
-        if !self.flush_noise_draft() {
-            return false;
-        }
         self.refresh_noise();
         let mut ids = self.noise.selection.clone();
         if ids.is_empty()
@@ -314,9 +311,6 @@ impl Workbench {
         true
     }
     pub(crate) fn paste_noise(&mut self, at_cursor: bool) {
-        if !self.flush_noise_draft() {
-            return;
-        }
         self.refresh_noise();
         let Some(clip) = self.noise.clipboard.clone() else {
             return;
@@ -434,16 +428,16 @@ impl Workbench {
                 }
                 Key::V => self.paste_noise(true),
                 Key::A => {
-                    self.noise.selection = (0..self.noise_count()).collect();
+                    let count = self.noise_count();
+                    self.select_noise((count > 0).then_some(0), false);
+                    self.noise.selection = (0..count).collect();
                 }
                 _ => return false,
             }
         } else if modifiers.matches(Modifiers::NONE) {
             match key {
                 Key::Space => {
-                    if self.flush_noise_draft() {
-                        self.transport.playing = !self.transport.playing;
-                    }
+                    self.transport.playing = !self.transport.playing;
                 }
                 Key::Delete | Key::Backspace => self.delete_noise(),
                 Key::Escape => self.back(),

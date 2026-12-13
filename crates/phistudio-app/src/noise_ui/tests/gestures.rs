@@ -228,7 +228,7 @@ fn real_toolbar_and_touch_creation_work_on_first_and_repeated_drags() {
         .filter(|(text, _)| text == "+ Field")
         .collect();
     assert_eq!(buttons.len(), 1);
-    assert!(labels.iter().any(|(text, _)| text == "Add field at cursor"));
+    assert!(!labels.iter().any(|(text, _)| text == "Add field at cursor"));
     let pos = buttons[0].1;
     frame(
         &mut app,

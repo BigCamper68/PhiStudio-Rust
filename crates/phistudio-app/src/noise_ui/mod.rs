@@ -107,8 +107,6 @@ impl Workbench {
             self.noise = Default::default();
         }
         self.noise.cache = Some(cache);
-        self.noise.draft = None;
-        self.noise.key_draft = None;
         match noise::fields(self.editor.document()) {
             Ok(rows) => {
                 self.noise.rows = rows.to_vec();
@@ -122,10 +120,17 @@ impl Workbench {
         self.noise.selected = self.noise.selected.filter(|i| *i < self.noise.rows.len());
         let count = self.noise_count();
         self.noise.selection.retain(|i| *i < count);
+        self.reset_noise_form();
+    }
+    pub(crate) fn reset_noise_form(&mut self) {
+        self.noise.draft = None;
+        self.noise.key_draft = None;
         let Some(index) = self.noise.selected else {
             return;
         };
-        let raw = self.noise.rows[index].clone();
+        let Some(raw) = self.noise.rows.get(index).cloned() else {
+            return;
+        };
         let f = match noise::format(&raw) {
             Ok(f) => f,
             Err(e) => {
@@ -146,7 +151,9 @@ impl Workbench {
                 .unwrap_or_default();
         }
         self.noise.draft = Some(Draft { raw, times });
-        self.load_noise_key();
+        if self.noise.animation {
+            self.load_noise_key();
+        }
     }
     fn noise_count(&self) -> usize {
         if self.noise.animation {
@@ -226,14 +233,11 @@ impl Workbench {
             self.close_expanded_preview();
             return true;
         }
-        if !self.flush_noise_draft() {
-            self.noise.cache = None;
-            self.noise.key_draft = None;
-            self.error = None;
-            self.refresh_noise();
-        }
+        self.reset_noise_form();
         if self.noise.animation {
             self.noise.animation = false;
+            self.noise.key_selected = None;
+            self.noise.key_draft = None;
             self.noise.selection.clear();
         } else {
             self.advanced.right_mode = RightMode::Events;
