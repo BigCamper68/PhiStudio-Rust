@@ -1,12 +1,14 @@
 use super::*;
+use crate::text_composition_ui::ImportedFont;
 use crate::{form::Form, workbench::Panel};
 use crate::{
     i18n::{format as text, tr},
     media::{MediaFile, MediaKind},
 };
 use phistudio_core::noise_fields::generation::{self, Activation, Mask, Pattern, Pose, Reveal};
+use phistudio_core::text_composition::Font;
 use phistudio_core::{LineSummary, NoteId};
-use std::{io::Read, sync::mpsc};
+use std::sync::mpsc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -35,6 +37,7 @@ impl Source {
 struct Inputs {
     source: Source,
     text: String,
+    font: Font,
     first: String,
     last: String,
     lifetime: String,
@@ -63,6 +66,7 @@ impl Default for Inputs {
         Self {
             source: Source::Text,
             text: "PhiStudio".into(),
+            font: Font::Phira,
             first: "0".into(),
             last: "4".into(),
             lifetime: "4".into(),
@@ -170,7 +174,7 @@ pub(super) struct Generator {
     picking_from: Option<RightMode>,
     stamp: Option<Stamp>,
     image: Option<MediaFile>,
-    font: Option<MediaFile>,
+    font: ImportedFont,
     worker: Option<mpsc::Receiver<Reply>>,
     trace: Option<TraceJob>,
     plan: Option<Plan>,
@@ -298,7 +302,7 @@ impl Workbench {
         if kind == MediaKind::NoiseImage {
             generator.image = Some(file);
         } else {
-            generator.font = Some(file);
+            generator.font.import(file);
         }
     }
 
@@ -348,8 +352,9 @@ impl Workbench {
         generator.set_group(group);
         ui.separator();
         let before = generator.input.clone();
+        let imported = generator.font.selected;
         generator_controls(ui, generator, &lines, &mut pick, &mut pick_note);
-        if before != generator.input {
+        if before != generator.input || imported != generator.font.selected {
             generator.discard();
         }
         if let Some(plan) = &generator.plan {
@@ -500,17 +505,8 @@ impl Workbench {
                     let mask = if input.source == Source::Image {
                         image_mask(&image.unwrap(), &input)?
                     } else {
-                        let mut data = Vec::new();
-                        let font = if let Some(font) = font {
-                            std::fs::File::open(font.path())?
-                                .take(32 * 1024 * 1024 + 1)
-                                .read_to_end(&mut data)?;
-                            anyhow::ensure!(data.len() <= 32 * 1024 * 1024, "Font exceeds 32 MiB");
-                            &data[..]
-                        } else {
-                            include_bytes!("../../../../assets/fonts/phira.ttf")
-                        };
-                        generation::text_mask(&input.text, font, input.resolution)?
+                        let font = font.bytes(input.font)?;
+                        generation::text_mask(&input.text, &font, input.resolution)?
                     };
                     Ok(Plan::build(
                         generation::pattern(&mask, spec, &tempo)?,
@@ -720,16 +716,8 @@ fn generator_controls(
     if data.source.group() == Group::Pattern {
         if data.source == Source::Text {
             ui.add(egui::TextEdit::multiline(&mut data.text).desired_rows(2));
-            if ui.button(tr("Choose font…")).clicked() {
+            if state.font.picker(ui, &mut data.font) {
                 *pick = Some(MediaKind::NoiseFont);
-            }
-            if let Some(font) = &state.font {
-                ui.label(font.name());
-                if ui.button(tr("Reset")).clicked() {
-                    state.font = None;
-                    state.plan = None;
-                    state.worker = None;
-                }
             }
         } else {
             if ui.button(tr("Choose image…")).clicked() {

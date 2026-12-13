@@ -16,6 +16,7 @@ pub(crate) enum MediaKind {
     Stem,
     NoiseImage,
     NoiseFont,
+    TextFont,
     HitSound,
     Illustration,
     MovieAvatar,
@@ -27,7 +28,7 @@ impl MediaKind {
             Self::Resource | Self::LineTexture => "Checking project resource…",
             Self::Skin => "Checking skin…",
             Self::Audio | Self::Stem => "Checking audio…",
-            Self::NoiseImage | Self::NoiseFont => "Checking project resource…",
+            Self::NoiseImage | Self::NoiseFont | Self::TextFont => "Checking project resource…",
             Self::HitSound => "Checking hitsound…",
             Self::EditorSound(_) => "Checking editor sound…",
             Self::SoundPack => "Importing sound pack…",
@@ -44,7 +45,7 @@ impl MediaKind {
             Self::Audio => "Audio",
             Self::Stem => "Audio stem",
             Self::NoiseImage => "Image / texture",
-            Self::NoiseFont => "Font",
+            Self::NoiseFont | Self::TextFont => "Font",
             Self::HitSound => "Hitsound",
             Self::EditorSound(_) => "Editor sound",
             Self::SoundPack => "Sound pack",
@@ -63,7 +64,7 @@ impl MediaKind {
             Self::Skin => "skin",
             Self::Audio | Self::Stem => "audio",
             Self::NoiseImage => "line-texture",
-            Self::NoiseFont => "resource",
+            Self::NoiseFont | Self::TextFont => "resource",
             Self::HitSound | Self::EditorSound(_) => "hitsound",
             Self::Illustration | Self::MovieAvatar => "illustration",
         }
@@ -194,7 +195,7 @@ impl MediaFile {
                     return Err("Choose an audio file".into());
                 }
             }
-            MediaKind::NoiseImage | MediaKind::NoiseFont => {
+            MediaKind::NoiseImage | MediaKind::NoiseFont | MediaKind::TextFont => {
                 let expected = if kind == MediaKind::NoiseImage {
                     phistudio_core::resources::ResourceKind::Image
                 } else {

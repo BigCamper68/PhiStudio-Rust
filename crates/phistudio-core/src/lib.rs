@@ -63,7 +63,7 @@ pub use export::{
     prepare_project_export_with_plugin_data, prepare_project_export_with_plugin_data_checked,
 };
 pub use groups::GroupAction;
-pub use history::{Command, Editor, NoteId};
+pub use history::{Command, Editor, NoteId, TrackChanges};
 pub use library::{
     ProjectLibrary, ProjectSummary, create_project, list_projects, open_project,
     refresh_project_record, rename_project,

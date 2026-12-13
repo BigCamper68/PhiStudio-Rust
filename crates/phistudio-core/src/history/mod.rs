@@ -1,5 +1,7 @@
 pub mod collaboration;
 mod delta;
+mod tracks;
+pub use tracks::TrackChanges;
 mod execute;
 pub(crate) mod identity;
 mod navigation;
@@ -195,6 +197,7 @@ pub struct Editor {
     next_state: u64,
     revision: u64,
     last_record_revision: u64,
+    local_change: Option<(u64, usize)>,
 }
 
 impl Editor {
@@ -222,6 +225,7 @@ impl Editor {
             next_state: 1,
             revision: 0,
             last_record_revision: 0,
+            local_change: None,
         }
     }
     pub fn document(&self) -> &ChartDocument {

@@ -30,50 +30,59 @@ pub(crate) fn source_map(doc: &ChartDocument, chart: &prpr::core::Chart) -> Vec<
     let mut result = Vec::new();
     let mut bpm = chart.bpm_list.borrow_mut();
     for (line, parsed) in chart.lines.iter().enumerate() {
-        let mut sources: BTreeMap<_, VecDeque<_>> = BTreeMap::new();
-        for (index, n) in doc.iter_notes(line) {
-            let kind = match n.kind {
-                phistudio_core::NoteKind::Tap => 1,
-                phistudio_core::NoteKind::Hold => 2,
-                phistudio_core::NoteKind::Flick => 3,
-                phistudio_core::NoteKind::Drag => 4,
-            };
-            let speed = n.speed as f32;
-            let y = n.y_offset as f32 * 2. / 900. * speed;
-            let k = key(
-                bpm.time_beats(n.start_time.as_f64()),
-                kind,
-                n.x as f32 / 675.,
-                speed,
-                n.above == 1,
-                n.is_fake != 0,
-                y,
-            );
-            sources
-                .entry(k)
-                .or_default()
-                .push_back(NoteId { line, index });
-        }
-        for n in &parsed.notes {
-            let kind = match n.kind {
-                prpr::core::NoteKind::Click => 1,
-                prpr::core::NoteKind::Hold { .. } => 2,
-                prpr::core::NoteKind::Flick => 3,
-                prpr::core::NoteKind::Drag => 4,
-            };
-            let k = key(
-                n.time,
-                kind,
-                n.object.translation.0.now(),
-                n.speed as f32,
-                n.above,
-                n.fake,
-                n.object.translation.1.now(),
-            );
-            result.push(sources.get_mut(&k).and_then(VecDeque::pop_front));
-        }
+        map_line(doc, line, parsed, &mut bpm, &mut result);
     }
     result
+}
+pub(crate) fn map_line(
+    doc: &ChartDocument,
+    line: usize,
+    parsed: &prpr::core::JudgeLine,
+    bpm: &mut prpr::core::BpmList,
+    result: &mut Vec<Option<NoteId>>,
+) {
+    let mut sources: BTreeMap<_, VecDeque<_>> = BTreeMap::new();
+    for (index, n) in doc.iter_notes(line) {
+        let kind = match n.kind {
+            phistudio_core::NoteKind::Tap => 1,
+            phistudio_core::NoteKind::Hold => 2,
+            phistudio_core::NoteKind::Flick => 3,
+            phistudio_core::NoteKind::Drag => 4,
+        };
+        let speed = n.speed as f32;
+        let y = n.y_offset as f32 * 2. / 900. * speed;
+        let k = key(
+            bpm.time_beats(n.start_time.as_f64()),
+            kind,
+            n.x as f32 / 675.,
+            speed,
+            n.above == 1,
+            n.is_fake != 0,
+            y,
+        );
+        sources
+            .entry(k)
+            .or_default()
+            .push_back(NoteId { line, index });
+    }
+    for n in &parsed.notes {
+        let kind = match n.kind {
+            prpr::core::NoteKind::Click => 1,
+            prpr::core::NoteKind::Hold { .. } => 2,
+            prpr::core::NoteKind::Flick => 3,
+            prpr::core::NoteKind::Drag => 4,
+        };
+        let k = key(
+            n.time,
+            kind,
+            n.object.translation.0.now(),
+            n.speed as f32,
+            n.above,
+            n.fake,
+            n.object.translation.1.now(),
+        );
+        result.push(sources.get_mut(&k).and_then(VecDeque::pop_front));
+    }
 }
 impl Preview {
     pub fn pick_note(&mut self, point: [f32; 2], radius: [f32; 2]) -> Result<Option<NoteId>> {

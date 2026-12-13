@@ -87,6 +87,10 @@ impl Workbench {
             }
             return;
         }
+        if kind == MediaKind::TextFont {
+            self.text_composition.import_font(file);
+            return;
+        }
         if matches!(kind, MediaKind::NoiseImage | MediaKind::NoiseFont) {
             self.accept_noise_source(kind, file);
             return;
@@ -107,6 +111,7 @@ impl Workbench {
                 | MediaKind::Stem
                 | MediaKind::NoiseImage
                 | MediaKind::NoiseFont
+                | MediaKind::TextFont
                 | MediaKind::Skin
                 | MediaKind::MovieAvatar => {
                     unreachable!()

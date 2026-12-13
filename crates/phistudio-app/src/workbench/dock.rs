@@ -169,12 +169,17 @@ impl Workbench {
         self.close_noise_generator();
     }
 
-    pub(crate) fn open_dedicated_inspector(&mut self) {
-        // FX and noise have independent clipboards and editing commands.
-        // Back must not expose actions targeting notes hidden by the new grid.
-        self.windows.dock.home();
+    pub(crate) fn retain_dedicated_panels(&mut self) {
+        self.windows.scroll_to_properties = false;
+        // Edit dispatches to the active workspace. Its note-specific subpages
+        // must not be reachable through Back or a detached window.
+        self.windows.dock.stack.retain(|(page, _)| {
+            matches!(
+                page,
+                Panel::Properties | Panel::Edit | Panel::Notes | Panel::Lines
+            )
+        });
         for page in [
-            Panel::Edit,
             Panel::Paste,
             Panel::Selection,
             Panel::Clipboard,
@@ -182,7 +187,6 @@ impl Workbench {
         ] {
             self.set_floating(page, false);
         }
-        self.open_panel(Panel::Properties);
     }
 
     pub(crate) fn toggle_panel(&mut self, page: Panel) {
@@ -486,6 +490,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dedicated_workspaces_retain_shared_pages_and_sidebar_visibility() {
+        let mut app = Workbench::new(ChartDocument::empty("Inspector", 120.).unwrap(), None);
+        for page in [
+            None,
+            Some(Panel::Properties),
+            Some(Panel::Notes),
+            Some(Panel::Lines),
+            Some(Panel::Edit),
+        ] {
+            if let Some(page) = page {
+                app.open_panel(page);
+            }
+            for visible in [true, false] {
+                app.windows.sidebar = visible;
+                app.windows.scroll_to_properties = true;
+                app.retain_dedicated_panels();
+                assert_eq!(app.windows.dock.current(), page);
+                assert_eq!(app.windows.sidebar, visible);
+                assert!(!app.windows.scroll_to_properties);
+            }
+        }
+    }
+
+    #[test]
     fn changing_workspaces_clears_note_edit_routes_and_detached_paste() {
         let mut app = Workbench::new(ChartDocument::empty("Inspector", 120.).unwrap(), None);
         app.open_panel(Panel::Edit);
@@ -493,8 +521,8 @@ mod tests {
         app.set_floating(Panel::Paste, true);
         app.open_panel(Panel::Selection);
         app.advanced.right_mode = crate::advanced_ui::RightMode::Shaders;
-        app.open_dedicated_inspector();
-        assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
+        app.retain_dedicated_panels();
+        assert_eq!(app.windows.dock.current(), Some(Panel::Edit));
         assert!(app.panel_back());
         assert_eq!(app.windows.dock.current(), None);
         assert!(!app.close_detached_panel());

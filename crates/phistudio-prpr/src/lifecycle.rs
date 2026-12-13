@@ -63,7 +63,7 @@ impl Preview {
             hud_pose: Default::default(),
             phigros_hud: None,
             audition_music: None,
-            speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
+            track_ends: crate::speed_curve::clock::TrackEnds::new(document),
             extension_effects: Default::default(),
             noise_fields,
             anchors,
@@ -137,16 +137,26 @@ impl Preview {
             .replace_sources(picking::source_map(document, &chart));
         self.anchors = anchors::Anchors::install(document, &mut chart);
         self.judge = Judge::new(&chart);
-        effects::replace(self, &mut chart, document, asset_root).await;
-        self.speed_curve_horizon = crate::speed_curve::clock::native_horizon(document);
+        chart.extra = std::mem::take(&mut self.chart.extra);
+        self.track_ends = crate::speed_curve::clock::TrackEnds::new(document);
         self.chart = chart;
         self.hitsound_audition = Default::default();
+        self.finish_edit(document, asset_root, options).await;
+        Ok(())
+    }
+
+    pub(super) async fn finish_edit(
+        &mut self,
+        document: &ChartDocument,
+        asset_root: Option<&Path>,
+        options: &ProjectOptions,
+    ) {
+        effects::refresh(self, document, asset_root).await;
         self.configure_effects();
         self.apply_options(document, asset_root, options).await;
         self.last_time = f64::NEG_INFINITY;
         self.needs_seek = true;
         self.clear_particles = true;
-        Ok(())
     }
 
     pub(super) async fn apply_options(

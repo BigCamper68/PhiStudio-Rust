@@ -81,8 +81,9 @@ opens the same controls in a floating window. The **Pattern**
 group offers **Text** and **Image**, which turn a silhouette into ordinary
 rectangular Next fields. Set the
 resolution, placement, reveal order and timing, then prepare a preview. Image
-input offers a luminance threshold and light or dark foreground. Text uses a
-bundled font or a local OTF/TTF. The merge option joins rectangular runs while
+input offers a luminance threshold and light or dark foreground. Both **Text** and
+**Text from notes / lines** offer Phira and Phigros fonts. **Import font…**
+selects a local OTF or TTF for that tool. The merge option joins rectangular runs while
 retaining holes. A plan can contain up to 1024 fields.
 
 In **Tracking**, choose **Track judge line** and pick a line from the list, or

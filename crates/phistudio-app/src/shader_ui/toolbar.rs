@@ -32,7 +32,7 @@ impl Workbench {
             self.shaders.selection.clear();
             self.advanced.right_mode = next;
             if next.dedicated() {
-                self.open_dedicated_inspector();
+                self.retain_dedicated_panels();
             }
             self.select(None);
             self.timeline.cancel_gesture();

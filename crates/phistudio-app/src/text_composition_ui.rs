@@ -1,10 +1,78 @@
+use crate::{
+    i18n::tr,
+    media::{MediaFile, MediaKind},
+};
 use crate::{scroll::TouchCombo as _, theme::*, workbench::Workbench};
 use phistudio_core::text_composition::{self, Font, Mode, Plan, Spec};
-use std::sync::mpsc;
+use std::{borrow::Cow, io::Read, sync::mpsc};
+
+#[derive(Clone, Default)]
+pub(crate) struct ImportedFont {
+    file: Option<MediaFile>,
+    pub selected: bool,
+}
+
+impl ImportedFont {
+    pub fn import(&mut self, file: MediaFile) {
+        self.file = Some(file);
+        self.selected = true;
+    }
+
+    pub fn picker(&mut self, ui: &mut egui::Ui, builtin: &mut Font) -> bool {
+        let mut choice = (!self.selected).then_some(*builtin);
+        let caption = match choice {
+            Some(Font::Phira) => tr("Phira font"),
+            Some(Font::Phigros) => tr("Phigros font"),
+            None => self
+                .file
+                .as_ref()
+                .map(|f| f.name().to_owned())
+                .unwrap_or_default(),
+        };
+        egui::ComboBox::from_id_source("generator-font")
+            .selected_text(crate::theme::rows::combo(ui, caption))
+            .touch_show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, Some(Font::Phira), tr("Phira font"));
+                ui.selectable_value(&mut choice, Some(Font::Phigros), tr("Phigros font"));
+                if let Some(file) = &self.file {
+                    ui.selectable_value(
+                        &mut choice,
+                        None,
+                        crate::theme::rows::combo(ui, file.name()),
+                    );
+                }
+            });
+        self.selected = choice.is_none();
+        if let Some(font) = choice {
+            *builtin = font;
+        }
+        crate::theme::rows::row(ui, "Import font…").clicked()
+    }
+
+    pub fn bytes(&self, builtin: Font) -> anyhow::Result<Cow<'static, [u8]>> {
+        if self.selected
+            && let Some(file) = &self.file
+        {
+            const LIMIT: u64 = 32 * 1024 * 1024;
+            let mut data = Vec::new();
+            std::fs::File::open(file.path())?
+                .take(LIMIT + 1)
+                .read_to_end(&mut data)?;
+            anyhow::ensure!(data.len() as u64 <= LIMIT, "Font exceeds 32 MiB");
+            return Ok(Cow::Owned(data));
+        }
+        Ok(Cow::Borrowed(match builtin {
+            Font::Phira => phistudio_prpr::TEXT_FONT_BYTES,
+            Font::Phigros => include_bytes!("../../../assets/fonts/phigros.ttf"),
+        }))
+    }
+}
+
 type Key = (u64, Spec);
 type Reply = (Key, Result<Plan, String>);
 pub(crate) struct TextState {
     pub spec: Spec,
+    font: ImportedFont,
     start: String,
     end: String,
     worker: Option<mpsc::Receiver<Reply>>,
@@ -17,6 +85,7 @@ impl Default for TextState {
             start: spec.start.to_string(),
             end: spec.end.to_string(),
             spec,
+            font: Default::default(),
             worker: None,
             preview: None,
         }
@@ -27,6 +96,13 @@ impl TextState {
         self.start = spec.start.to_string();
         self.end = spec.end.to_string();
         self.spec = spec;
+        self.font.selected = false;
+        self.worker = None;
+        self.preview = None;
+    }
+    pub fn import_font(&mut self, file: MediaFile) {
+        self.font.import(file);
+        self.worker = None;
         self.preview = None;
     }
 }
@@ -82,27 +158,14 @@ impl Workbench {
                     ui.selectable_value(&mut state.spec.mode, mode, crate::i18n::tr(label));
                 }
             });
-        egui::ComboBox::from_id_source("text-composition-font")
-            .selected_text(crate::theme::rows::combo(
-                ui,
-                crate::i18n::tr(if state.spec.font == Font::Phira {
-                    "Phira font"
-                } else {
-                    "Phigros font"
-                }),
-            ))
-            .touch_show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut state.spec.font,
-                    Font::Phira,
-                    crate::i18n::tr("Phira font"),
-                );
-                ui.selectable_value(
-                    &mut state.spec.font,
-                    Font::Phigros,
-                    crate::i18n::tr("Phigros font"),
-                );
-            });
+        let before = (state.spec.font, state.font.selected);
+        if state.font.picker(ui, &mut state.spec.font) {
+            self.open_media_picker(MediaKind::TextFont);
+        }
+        if before != (state.spec.font, state.font.selected) {
+            state.preview = None;
+            state.worker = None;
+        }
         for (label, value) in [
             ("Start beat", &mut state.start),
             ("End beat", &mut state.end),
@@ -148,14 +211,12 @@ impl Workbench {
             let tempo = self.editor.document().tempo().clone();
             let key = key.clone();
             state.worker = Some(rx);
+            let font = state.font.clone();
             std::thread::spawn(move || {
-                let font = if spec.font == Font::Phira {
-                    phistudio_prpr::TEXT_FONT_BYTES
-                } else {
-                    include_bytes!("../../../assets/fonts/phigros.ttf")
-                };
-                let result =
-                    text_composition::prepare(spec, font, &tempo).map_err(|e| e.to_string());
+                let result = font
+                    .bytes(spec.font)
+                    .and_then(|bytes| Ok(text_composition::prepare(spec, &bytes, &tempo)?))
+                    .map_err(|e| e.to_string());
                 let _ = tx.send((key, result));
             });
         }
@@ -245,5 +306,51 @@ impl Workbench {
             self.presets.remember(v);
         }
         self.text_composition = state;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phistudio_core::{ChartDocument, noise_fields::generation};
+
+    #[test]
+    fn both_generators_use_selected_bytes_and_import_replaces_pending_preview() {
+        let doc = ChartDocument::empty("Font selection", 120.).unwrap();
+        let mut state = TextState::default();
+        for font in [Font::Phira, Font::Phigros] {
+            let bytes = state.font.bytes(font).unwrap();
+            let spec = Spec {
+                font,
+                text: "A".into(),
+                ..Spec::default()
+            };
+            text_composition::prepare(spec, &bytes, doc.tempo()).unwrap();
+            generation::text_mask("A", &bytes, 64).unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("import.ttf");
+        let bytes = state.font.bytes(Font::Phigros).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        state.worker = Some(receiver);
+        state.preview = Some(((0, Spec::default()), Err("old result".into())));
+        let file = MediaFile::new(path.clone(), "import.ttf".into(), true);
+        state.import_font(file.validate(MediaKind::TextFont).unwrap());
+        assert!(
+            sender
+                .send(((0, Spec::default()), Err("late result".into())))
+                .is_err()
+        );
+        assert!(state.preview.is_none());
+        assert_eq!(
+            state.font.bytes(Font::Phira).unwrap().as_ref(),
+            bytes.as_ref()
+        );
+        state.load(Spec::default());
+        assert!(!state.font.selected);
+        assert!(state.font.bytes(Font::Phira).unwrap().as_ref() == phistudio_prpr::TEXT_FONT_BYTES);
+        drop(state);
+        assert!(!path.exists());
     }
 }
