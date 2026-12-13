@@ -3,15 +3,6 @@ use super::*;
 impl Workbench {
     pub fn event_rows(&mut self) -> Arc<Vec<(EventId, LineEvent)>> {
         let revision = self.editor.revision();
-        if let Some(first) = self.events.cache.values().next()
-            && first.revision != revision
-            && let Some(changes) = self.editor.track_changes_since(first.revision)
-        {
-            self.events.cache.retain(|(line, _), cache| {
-                cache.revision = revision;
-                !changes.events.contains_key(line)
-            });
-        }
         if self
             .events
             .cache
@@ -201,34 +192,5 @@ impl Workbench {
         if self.events.layer > 3 {
             ui.small(RichText::new(crate::i18n::tr("Read only")).color(muted()));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use phistudio_core::{ChartDocument, Note};
-
-    #[test]
-    fn edits_keep_unaffected_grid_rows_and_invalidate_changed_lines() {
-        let mut app = Workbench::new(ChartDocument::empty("Caches", 120.).unwrap(), None);
-        let events = app.event_rows();
-        let notes = app.notes();
-        app.editor
-            .execute(Command::AddNote {
-                line: 0,
-                note: Note::default(),
-            })
-            .unwrap();
-        assert!(Arc::ptr_eq(&events, &app.event_rows()));
-        let edited = app.notes();
-        assert!(!Arc::ptr_eq(&notes, &edited));
-        app.editor
-            .execute(Command::DeleteEvent(events[0].0))
-            .unwrap();
-        assert_eq!(app.event_rows().len(), events.len() - 1);
-        assert!(Arc::ptr_eq(&edited, &app.notes()));
-        assert!(app.editor.undo());
-        assert_eq!(app.event_rows().len(), events.len());
     }
 }

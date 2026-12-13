@@ -99,21 +99,7 @@ impl Default for LineProperties {
 }
 impl LineProperties {
     fn read(raw: &Value) -> Result<Self, ChartError> {
-        // Never copy a line's note, event or extension arrays to read its header.
-        let mut value = json!({});
-        for key in [
-            "Name",
-            "Texture",
-            "Group",
-            "bpmfactor",
-            "father",
-            "isCover",
-            "zOrder",
-        ] {
-            if let Some(field) = raw.get(key) {
-                value[key] = field.clone();
-            }
-        }
+        let mut value = raw.clone();
         value["anchor"] = json!([
             raw["anchor"][0].as_f64().unwrap_or(0.5),
             raw["anchor"][1].as_f64().unwrap_or(0.5)

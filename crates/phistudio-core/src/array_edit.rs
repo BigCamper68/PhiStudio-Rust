@@ -1,7 +1,6 @@
 //! Reversible edits store one changed element and a permutation, not snapshots.
 //! Materialized missing/null containers are restored exactly on undo.
 use crate::{Beat, ChartError};
-use serde::Deserialize;
 use serde_json::Value;
 
 #[derive(Clone, Debug)]
@@ -25,7 +24,7 @@ enum Restore {
 
 #[derive(Debug)]
 pub(crate) struct ArrayEdit {
-    pub(crate) path: Vec<Segment>,
+    path: Vec<Segment>,
     index: usize,
     before: Option<Value>,
     after: Option<Value>,
@@ -169,7 +168,7 @@ impl ArrayEdit {
             }
             let keys: Vec<Beat> = items
                 .iter()
-                .map(|v| Beat::deserialize(&v["startTime"]).map_err(ChartError::from))
+                .map(|v| serde_json::from_value(v["startTime"].clone()).map_err(ChartError::from))
                 .collect::<Result<_, _>>()?;
             let mut order: Vec<usize> = (0..items.len()).collect();
             order.sort_by_key(|&i| keys[i]);
@@ -231,7 +230,7 @@ impl ArrayEdit {
 /// memory are linear in the track size, rather than sorting once per insertion.
 #[derive(Debug)]
 pub(crate) struct ArrayBatch {
-    pub(crate) path: Vec<Segment>,
+    path: Vec<Segment>,
     removed: Vec<(usize, Value)>,
     added: Vec<Value>,
     order: Option<(Vec<usize>, Vec<usize>)>,
@@ -300,7 +299,7 @@ impl ArrayBatch {
         if sort {
             let keys: Vec<Beat> = kept
                 .iter()
-                .map(|v| Beat::deserialize(&v["startTime"]).map_err(ChartError::from))
+                .map(|v| serde_json::from_value(v["startTime"].clone()).map_err(ChartError::from))
                 .collect::<Result<_, _>>()?;
             order.sort_by_key(|i| keys[*i]);
         }

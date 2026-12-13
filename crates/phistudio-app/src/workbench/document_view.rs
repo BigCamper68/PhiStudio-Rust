@@ -17,24 +17,7 @@ pub(super) struct DocumentView {
 impl DocumentView {
     fn refresh(&mut self, editor: &Editor, session: u64) {
         let key = (session, editor.revision());
-        if let Some((old_session, revision)) = self.key
-            && old_session == session
-            && revision != key.1
-            && let Some(changes) = editor.track_changes_since(revision)
-        {
-            self.key = Some(key);
-            if !changes.notes.is_empty() {
-                self.notes.retain(|line, _| !changes.notes.contains(line));
-                self.last_note = None;
-            }
-            if !changes.lines.is_empty() || !changes.notes.is_empty() {
-                self.lines = None;
-            }
-            if !changes.notes.is_empty() || !changes.events.is_empty() || !changes.lines.is_empty()
-            {
-                self.counts = None;
-            }
-        } else if self.key != Some(key) {
+        if self.key != Some(key) {
             *self = Self {
                 key: Some(key),
                 ..Self::default()

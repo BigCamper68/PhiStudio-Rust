@@ -57,19 +57,27 @@ pub(crate) async fn load(
         ),
     }
 }
-pub(crate) async fn refresh(preview: &mut Preview, document: &ChartDocument, root: Option<&Path>) {
+pub(crate) async fn replace(
+    preview: &mut Preview,
+    chart: &mut prpr::core::Chart,
+    document: &ChartDocument,
+    root: Option<&Path>,
+) {
     if let Ok(next) = key(document, root)
         && preview.shader_key.as_ref() == Some(&next)
     {
+        chart.extra = std::mem::take(&mut preview.chart.extra);
         return;
     }
     let (extra, warning, key) = load(document, root).await;
     let failed = warning.is_some();
     preview.shader_warning = warning;
     preview.shader_key = key;
-    if !failed {
-        preview.chart.extra = extra;
-    }
+    chart.extra = if failed {
+        std::mem::take(&mut preview.chart.extra)
+    } else {
+        extra
+    };
 }
 impl Preview {
     pub(crate) fn configure_effects(&mut self) {

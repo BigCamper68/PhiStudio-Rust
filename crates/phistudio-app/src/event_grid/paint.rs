@@ -61,15 +61,6 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             painter.line_segment([col.right_top(), col.right_bottom()], separator);
         }
     }
-    let linked = match &app.timeline.drag {
-        Some(Gesture::Event(EventGesture::Edit { id, current, .. })) if app.options.xy_link => app
-            .editor
-            .document()
-            .xy_pair(*id)
-            .ok()
-            .map(|pair| (pair, current.start_time, current.end_time)),
-        _ => None,
-    };
     for (id, event) in app.event_rows().iter() {
         if let Some(Gesture::Erase { selection, .. }) = &app.timeline.drag
             && selection.events.binary_search(id).is_ok()
@@ -92,12 +83,18 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             }
             _ => None,
         };
-        if let Some((pair, start, end)) = linked
-            && pair == *id
+        if app.options.xy_link
+            && let Some(Gesture::Event(EventGesture::Edit {
+                id: drag_id,
+                current,
+                ..
+            })) = &app.timeline.drag
+            && *drag_id != *id
+            && app.editor.document().xy_pair(*drag_id).ok() == Some(*id)
         {
             let mut paired = event.clone();
-            paired.start_time = start;
-            paired.end_time = end;
+            paired.start_time = current.start_time;
+            paired.end_time = current.end_time;
             group_preview = Some(paired);
         }
         let visual = match &app.timeline.drag {

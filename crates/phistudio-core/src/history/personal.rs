@@ -113,7 +113,6 @@ impl Editor {
             self.state = if redo { entry.after } else { entry.before };
             self.cursor = index + usize::from(redo);
             self.revision += 1;
-            self.local_change = Some((self.revision, index));
             true
         };
         if changed {

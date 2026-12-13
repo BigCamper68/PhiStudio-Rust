@@ -398,15 +398,9 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             if key.0 != rendered.0 || key.3 != rendered.3 {
                 preview.invalidate_resources();
             }
-            let previous = (key.0 == rendered.0
-                && key.2 == rendered.2
-                && key.3 == rendered.3
-                && app.render_error.is_none())
-            .then_some(rendered.1);
             app.render_error = preview
-                .sync_editor(
-                    &app.editor,
-                    previous,
+                .replace_chart(
+                    app.editor.document(),
                     app.asset_root(),
                     &app.project_options,
                 )

@@ -38,7 +38,6 @@ impl Editor {
             self.floor = self.floor.saturating_sub(1);
             self.cursor -= 1;
         }
-        self.local_change = Some((self.revision, self.cursor - 1));
     }
 
     pub fn undo(&mut self) -> bool {
