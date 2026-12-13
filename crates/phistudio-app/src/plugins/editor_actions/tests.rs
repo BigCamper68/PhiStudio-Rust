@@ -462,7 +462,7 @@ fn action_hooks_are_readonly_even_with_editor_control_and_service_permissions() 
         Decision::ControlFromHook,
         None,
     );
-    scene.app.request_editor_playback(true, false);
+    scene.app.request_editor_playback(true);
     scene.settle();
     assert!(scene.app.transport.playing);
     assert_eq!(scene.app.transport.beat, 0.);

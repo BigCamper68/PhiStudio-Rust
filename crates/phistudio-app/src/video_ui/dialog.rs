@@ -2,9 +2,6 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn open_video(&mut self) {
-        if !self.finish_shader_source() {
-            return;
-        }
         self.transport.playing = false;
         self.timeline.cancel_gesture();
         self.transport.scrubbing = false;

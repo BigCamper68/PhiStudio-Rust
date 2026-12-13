@@ -223,14 +223,14 @@ impl Workbench {
             self.windows.edit = false;
             return;
         }
-        if self.close_detached_panel() {
+        if self.close_shader_source()
+            || self.finish_noise_note_pick(None)
+            || self.close_detached_panel()
+        {
             return;
         }
         if self.audio_notes.show {
             self.audio_notes.close();
-            return;
-        }
-        if self.noise_generator_back() {
             return;
         }
         if self.tools.show {

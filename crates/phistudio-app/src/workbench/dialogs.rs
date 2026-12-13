@@ -57,7 +57,9 @@ impl Workbench {
         self.advanced_windows(ctx);
         self.audio_guide_window(ctx);
         self.audio_notes_window(ctx);
-        self.noise_generator_window(ctx);
+        if !self.windows.dock.contains(Panel::NoiseGenerator) {
+            self.close_noise_generator();
+        }
         self.multi_line_window(ctx);
         self.settings_window(ctx);
         if !self.show_projects

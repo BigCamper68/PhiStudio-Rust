@@ -115,12 +115,16 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
 
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     let out = frame(&mut app, &ctx, size, vec![]);
-    click(
-        &mut app,
-        &ctx,
-        size,
-        text_position(&out, "Add key at cursor"),
+    assert!(
+        !out.shapes.iter().any(
+            |s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "Add key at cursor")
+        )
     );
+    click(&mut app, &ctx, size, text_position(&out, "+ Keyframe"));
+    let g = crate::grid_input::geometry(app.timeline.area, &app);
+    let at = pos2(parameter_x(&app, g, "power"), g.y(2.5));
+    click(&mut app, &ctx, size, at);
+    app.set_tool(crate::workbench::Tool::Select);
     let key = &app.shaders.effects[0].vars["power"][0];
     assert_eq!(key["startTime"], json!([2, 1, 2]));
     assert_eq!(key["endTime"], json!([2, 3, 4]));
@@ -137,7 +141,7 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
             .rect;
         assert!(!out.shapes.iter().any(|s| matches!(&s.1,
             egui::Shape::Text(t) if toolbar.contains(t.pos)
-                && ["Duplicate", "Copy", "Paste", "Delete"].contains(&t.galley.job.text.as_str())
+                && ["Duplicate", "Copy", "Paste", "Delete", "Properties", "Add key at cursor", "New GLSL", "GLSL"].contains(&t.galley.job.text.as_str())
         )));
         let before = app.editor.document().as_json().clone();
         click(&mut app, &ctx, size, text_position(&out, "Edit"));

@@ -292,3 +292,45 @@ fn shader_projection_orders_keys_uses_latest_duplicate_and_handles_empty_default
     assert_eq!(effect["vars"]["param"][0], key(9, 5.));
     assert_eq!(effect["vars"]["param"][2], key(6, 2.));
 }
+
+#[test]
+fn deleting_shader_sources_respects_embedded_and_sidecar_references_and_history() {
+    let doc = ChartDocument::empty("Library", 120.).unwrap();
+    let empty = default_shader_extra(&doc);
+    let path = "shaders/custom.glsl";
+    let mut row = effect("kept");
+    row["shader"] = json!(format!("/{path}"));
+    let sidecar = json!({"bpm":120,"effects":[row.clone()]});
+    let delete = |baseline: &serde_json::Value| Command::DeleteShaderSource {
+        path: path.into(),
+        baseline: baseline.clone(),
+    };
+    let mut editor = Editor::new(doc);
+    editor
+        .execute(Command::SetShaderSource {
+            path: path.into(),
+            source: "void main() {}".into(),
+        })
+        .unwrap();
+    let original = editor.document().as_json().clone();
+    assert!(editor.execute(delete(&sidecar)).is_err());
+    assert_eq!(editor.document().as_json(), &original);
+    editor
+        .execute(command(
+            &empty,
+            ShaderAction::Insert {
+                index: 0,
+                effect: row,
+            },
+        ))
+        .unwrap();
+    assert!(editor.execute(delete(&empty)).is_err());
+    editor.undo();
+    assert!(editor.execute(delete(&empty)).unwrap());
+    assert!(editor.document().as_json().get(SOURCES_KEY).is_none());
+    assert!(editor.execute(delete(&empty)).is_err());
+    editor.undo();
+    assert_eq!(editor.document().as_json(), &original);
+    editor.redo();
+    assert!(editor.document().as_json().get(SOURCES_KEY).is_none());
+}

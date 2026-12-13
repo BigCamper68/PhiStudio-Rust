@@ -109,24 +109,13 @@ impl Workbench {
         ui.small(crate::i18n::tr("Local effects run before the HUD; global effects include it. Order is significant within each pass."));
         let mut shader = d.raw["shader"].as_str().unwrap_or("grayscale").to_owned();
         egui::ComboBox::from_id_source("effect-shader")
-            .selected_text(crate::theme::rows::combo(ui, &shader))
-            .touch_show_ui(ui, |ui| {
-                for preset in PRESETS {
-                    ui.selectable_value(&mut shader, preset.into(), preset);
-                }
-                if let Ok(sources) = shader_sources(self.editor.document()) {
-                    for name in sources.keys() {
-                        ui.selectable_value(&mut shader, format!("/{name}"), name);
-                    }
-                }
-                for e in &self.shaders.effects {
-                    if e.shader.starts_with('/') {
-                        ui.selectable_value(&mut shader, e.shader.clone(), &e.shader);
-                    }
-                }
-            });
+            .selected_text(crate::theme::rows::combo(
+                ui,
+                shader.trim_start_matches('/'),
+            ))
+            .touch_show_ui(ui, |ui| self.shaders.shader_choices(ui, &mut shader));
         if d.raw["shader"].as_str() != Some(&shader) {
-            d.raw["shader"] = json!(shader);
+            d.raw["shader"] = json!(&shader);
         }
         ui.separator();
         let mut open_parameters = false;
@@ -147,8 +136,10 @@ impl Workbench {
             if crate::theme::rows::row(ui, "Reset edits").clicked() {
                 self.reset_shader_form();
             }
-            if crate::theme::rows::row(ui, "Source ↗").clicked() {
-                self.shaders.code_view = true;
+            if crate::theme::rows::enabled_row(ui, "Source ↗", self.shaders.code.is_none())
+                .clicked()
+            {
+                self.open_shader_source(&shader);
             }
         });
         if apply && self.apply_shader_draft() {

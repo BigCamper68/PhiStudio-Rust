@@ -157,9 +157,6 @@ impl Workbench {
         self.status = "Project deleted".into();
     }
     pub fn open_projects(&mut self) {
-        if !self.finish_shader_source() {
-            return;
-        }
         if self.preview.expanded() {
             self.close_expanded_preview();
         }

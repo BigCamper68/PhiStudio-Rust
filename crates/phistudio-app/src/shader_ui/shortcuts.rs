@@ -2,9 +2,6 @@ use super::*;
 
 impl Workbench {
     pub(super) fn shader_keyframe_shortcut(&mut self, key: egui::Key) {
-        if !self.finish_shader_source() {
-            return;
-        }
         self.refresh_shaders();
         if matches!(key, egui::Key::C | egui::Key::X | egui::Key::D) {
             self.shaders.selection_clipboard.clear();
@@ -86,6 +83,9 @@ impl Workbench {
 
     pub(crate) fn shader_key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> bool {
         use egui::{Key, Modifiers};
+        if self.shaders.code.is_some() {
+            return key == Key::Escape && self.close_shader_source();
+        }
         self.refresh_shaders();
         if (modifiers.matches(Modifiers::COMMAND)
             && matches!(key, Key::C | Key::X | Key::D | Key::V)
@@ -113,9 +113,6 @@ impl Workbench {
                 Key::A => grid::select_all(self),
                 Key::C | Key::X | Key::D => {
                     self.shaders.selection_clipboard.clear();
-                    if !self.finish_shader_source() {
-                        return true;
-                    }
                     self.refresh_shaders();
                     if let Some(i) = self.shaders.selected {
                         let mut effect = self.shaders.source["effects"][i].clone();
@@ -142,9 +139,7 @@ impl Workbench {
         } else if modifiers.matches(Modifiers::NONE) {
             match key {
                 Key::Space => {
-                    if self.finish_shader_source() {
-                        self.transport.playing = !self.transport.playing;
-                    }
+                    self.transport.playing = !self.transport.playing;
                 }
                 Key::Delete => self.shader_delete(),
                 Key::Escape => self.back(),

@@ -32,9 +32,6 @@ impl PlaytestState {
 }
 impl Workbench {
     fn start_playtest(&mut self) {
-        if !self.finish_shader_source() {
-            return;
-        }
         let return_beat = self.transport.beat;
         let start_beat = if self.options.playtest_from_cursor {
             self.transport.beat

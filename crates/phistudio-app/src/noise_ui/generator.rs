@@ -1,5 +1,5 @@
 use super::*;
-use crate::scroll::TouchScroll as _;
+use crate::{form::Form, workbench::Panel};
 use crate::{
     i18n::{format as text, tr},
     media::{MediaFile, MediaKind},
@@ -213,6 +213,7 @@ impl Generator {
 
 impl Workbench {
     pub(super) fn open_noise_generator(&mut self) {
+        self.open_panel(Panel::NoiseGenerator);
         if self.noise.generator.open {
             return;
         }
@@ -239,15 +240,11 @@ impl Workbench {
         };
     }
 
-    pub(crate) fn noise_generator_back(&mut self) -> bool {
-        if self.finish_noise_note_pick(None) {
-            return true;
+    pub(crate) fn close_noise_generator(&mut self) {
+        if self.noise.generator.open {
+            self.finish_noise_note_pick(None);
+            self.noise.generator = Generator::default();
         }
-        let open = std::mem::take(&mut self.noise.generator.open);
-        if open {
-            self.noise.generator.discard();
-        }
-        open
     }
 
     fn noise_generation_stamp(&self) -> Stamp {
@@ -305,13 +302,18 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn noise_generator_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn noise_generator_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         if self.show_projects || !self.noise.generator.open {
             return;
         }
         let stamp = self.noise_generation_stamp();
         if self.noise.generator.picking_from.is_some() {
             if self.noise_note_picker_active() && self.noise.generator.stamp == Some(stamp) {
+                ui.label(tr("Choose a source note"));
+                if crate::theme::rows::row(ui, "Cancel").clicked() {
+                    self.finish_noise_note_pick(None);
+                }
                 return;
             }
             self.finish_noise_note_pick(None);
@@ -332,138 +334,94 @@ impl Workbench {
                 receive(generator, reply);
             }
         }
-        let mut open = true;
-        let mut prepare = false;
-        let mut apply = false;
         let mut pick = None;
         let mut pick_note = false;
-        let enabled = !self.modal_open();
         let tempo = self.editor.document().tempo();
-        let generator = &mut self.noise.generator;
-        let screen = ctx.screen_rect();
-        crate::i18n::window("Noise Field generators")
-            .id(egui::Id::new("noise-field-generators"))
-            .open(&mut open)
-            .default_width((screen.width() - 32.).clamp(170., 430.))
-            .default_height((screen.height() - 112.).clamp(150., 560.))
-            .resize(|r| {
-                r.max_size([
-                    (screen.width() - 32.).max(170.),
-                    (screen.height() - 94.).max(150.),
-                ])
-            })
-            .default_pos([54., 56.])
-            .show(ctx, |ui| {
-                ui.set_enabled(enabled);
-                let mut group = generator.input.source.group();
-                crate::theme::rows::strip(ui, |ui| {
-                    ui.label(tr("Tool group"));
-                    crate::toolkit::choice(
-                        ui,
-                        "noise-generator-group",
-                        &mut group,
-                        &[(Group::Pattern, "Pattern"), (Group::Tracking, "Tracking")],
-                    );
-                });
-                generator.set_group(group);
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_source(("noise-generator-controls", group as u8))
-                    .max_height(ui.available_height().min(screen.height() - 180.).max(24.))
-                    .touch_show_y(ui, |ui| {
-                        let before = generator.input.clone();
-                        generator_controls(ui, generator, &lines, &mut pick, &mut pick_note);
-                        if before != generator.input {
-                            generator.discard();
-                        }
-                        if let Some(plan) = &generator.plan {
-                            ui.label(text(
-                                "Generated fields: {0}",
-                                &[plan.values.len().to_string()],
-                            ));
-                            let tracking =
-                                matches!(generator.input.source, Source::Line | Source::Note);
-                            crate::theme::rows::strip(ui, |ui| {
-                                if ui
-                                    .button(tr(if generator.playing { "Pause" } else { "Play" }))
-                                    .clicked()
-                                {
-                                    generator.playing = !generator.playing;
-                                    generator.full_pattern = false;
-                                    if generator.preview_beat >= plan.beats[1] - 1e-6 {
-                                        generator.preview_beat = plan.beats[0];
-                                    }
-                                }
-                                if !tracking
-                                    && ui
-                                        .checkbox(
-                                            &mut generator.full_pattern,
-                                            tr("Show complete pattern"),
-                                        )
-                                        .changed()
-                                {
-                                    generator.playing = false;
-                                }
-                            });
-                            if generator.playing {
-                                let seconds = tempo.seconds_at(generator.preview_beat)
-                                    + f64::from(ctx.input(|i| i.stable_dt).clamp(0., 0.1));
-                                generator.preview_beat = tempo.beat_at(seconds).min(plan.beats[1]);
-                                generator.playing = generator.preview_beat < plan.beats[1];
-                                ctx.request_repaint();
-                            }
-                            if ui
-                                .add(
-                                    egui::Slider::new(
-                                        &mut generator.preview_beat,
-                                        plan.beats[0]..=plan.beats[1],
-                                    )
-                                    .max_decimals(3),
-                                )
-                                .changed()
-                            {
-                                generator.full_pattern = false;
-                            }
-                            paint_plan(
-                                ui,
-                                plan,
-                                tempo,
-                                generator.preview_beat,
-                                generator.full_pattern && !tracking,
-                            );
-                        }
-                        if let Some(error) = &generator.error {
-                            ui.colored_label(ui.visuals().error_fg_color, tr(error));
-                        }
-                    });
-                let busy = generator.worker.is_some() || generator.trace.is_some();
-                crate::theme::rows::strip(ui, |ui| {
-                    prepare = ui
-                        .add_enabled(
-                            !busy
-                                && (generator.input.source != Source::Note
-                                    || generator.input.note.is_some()),
-                            egui::Button::new(tr("Prepare preview")),
-                        )
-                        .clicked();
-                    apply = ui
-                        .add_enabled(
-                            generator.plan.is_some(),
-                            egui::Button::new(tr("Generate Noise Fields")),
-                        )
-                        .clicked();
-                    if busy && ui.button(tr("Cancel")).clicked() {
-                        generator.discard();
+        let mut group = generator.input.source.group();
+        ui.label(tr("Tool group"));
+        crate::toolkit::choice(
+            ui,
+            "noise-generator-group",
+            &mut group,
+            &[(Group::Pattern, "Pattern"), (Group::Tracking, "Tracking")],
+        );
+        generator.set_group(group);
+        ui.separator();
+        let before = generator.input.clone();
+        generator_controls(ui, generator, &lines, &mut pick, &mut pick_note);
+        if before != generator.input {
+            generator.discard();
+        }
+        if let Some(plan) = &generator.plan {
+            ui.label(text(
+                "Generated fields: {0}",
+                &[plan.values.len().to_string()],
+            ));
+            let tracking = matches!(generator.input.source, Source::Line | Source::Note);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button(tr(if generator.playing { "Pause" } else { "Play" }))
+                    .clicked()
+                {
+                    generator.playing = !generator.playing;
+                    generator.full_pattern = false;
+                    if generator.preview_beat >= plan.beats[1] - 1e-6 {
+                        generator.preview_beat = plan.beats[0];
                     }
-                });
-                if busy {
-                    ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                }
+                if !tracking
+                    && ui
+                        .checkbox(&mut generator.full_pattern, tr("Show complete pattern"))
+                        .changed()
+                {
+                    generator.playing = false;
                 }
             });
-        if !open {
-            self.noise.generator.open = false;
-            self.noise.generator.discard();
-        } else if let Some(kind) = pick {
+            if generator.playing {
+                let seconds = tempo.seconds_at(generator.preview_beat)
+                    + f64::from(ctx.input(|i| i.stable_dt).clamp(0., 0.1));
+                generator.preview_beat = tempo.beat_at(seconds).min(plan.beats[1]);
+                generator.playing = generator.preview_beat < plan.beats[1];
+                ctx.request_repaint();
+            }
+            if ui
+                .add(
+                    egui::Slider::new(&mut generator.preview_beat, plan.beats[0]..=plan.beats[1])
+                        .max_decimals(3),
+                )
+                .changed()
+            {
+                generator.full_pattern = false;
+            }
+            paint_plan(
+                ui,
+                plan,
+                tempo,
+                generator.preview_beat,
+                generator.full_pattern && !tracking,
+            );
+        }
+        if let Some(error) = &generator.error {
+            ui.colored_label(ui.visuals().error_fg_color, tr(error));
+        }
+        ui.separator();
+        let busy = generator.worker.is_some() || generator.trace.is_some();
+        let prepare = crate::theme::rows::enabled_row(
+            ui,
+            "Prepare preview",
+            !busy && (generator.input.source != Source::Note || generator.input.note.is_some()),
+        )
+        .clicked();
+        let apply =
+            crate::theme::rows::enabled_row(ui, "Generate Noise Fields", generator.plan.is_some())
+                .clicked();
+        if busy {
+            if crate::theme::rows::row(ui, "Cancel").clicked() {
+                generator.discard();
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        if let Some(kind) = pick {
             self.open_media_picker(kind);
         } else if pick_note {
             self.begin_noise_note_pick();
@@ -611,9 +569,6 @@ impl Workbench {
 
     fn apply_noise_generation(&mut self) {
         if self.noise.generator.stamp != Some(self.noise_generation_stamp()) {
-            return;
-        }
-        if self.noise.generator.stamp != Some(self.noise_generation_stamp()) {
             self.noise.generator.discard();
             return;
         }
@@ -691,17 +646,22 @@ fn image_mask(source: &MediaFile, input: &Inputs) -> anyhow::Result<Mask> {
     })
 }
 
-fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, name: &str, value: &mut N, low: N, high: N) {
-    crate::theme::rows::strip(ui, |ui| {
-        ui.label(tr(name));
+fn number<N: egui::emath::Numeric>(
+    form: &Form,
+    ui: &mut egui::Ui,
+    name: &str,
+    value: &mut N,
+    low: N,
+    high: N,
+) {
+    form.field(ui, name, |ui| {
         ui.add(crate::numeric::Value::new(value).clamp_range(low..=high));
     });
 }
 
-fn beat(ui: &mut egui::Ui, name: &str, value: &mut String) {
-    crate::theme::rows::strip(ui, |ui| {
-        ui.label(tr(name));
-        ui.add(egui::TextEdit::singleline(value).desired_width(86.));
+fn beat(form: &Form, ui: &mut egui::Ui, name: &str, value: &mut String) {
+    form.field(ui, name, |ui| {
+        ui.text_edit_singleline(value);
     });
 }
 
@@ -720,7 +680,7 @@ fn generator_controls(
             (Source::Note, "Track note"),
         ],
     };
-    crate::theme::rows::strip(ui, |ui| {
+    ui.horizontal_wrapped(|ui| {
         for (source, label) in sources {
             ui.selectable_value(&mut data.source, source, tr(label));
         }
@@ -737,41 +697,27 @@ fn generator_controls(
                 )
             },
         ));
-        *pick_note = ui.button(tr("Use selected note")).clicked();
+        *pick_note = crate::theme::rows::row(ui, "Use selected note").clicked();
     }
-    beat(ui, "From beat", &mut data.first);
-    beat(ui, "To beat", &mut data.last);
-    number(ui, "Width", &mut data.size[0], 1., 2700.);
-    if matches!(data.source, Source::Line | Source::Note) {
-        number(ui, "Height", &mut data.size[1], 1., 2700.);
-        number(ui, "Samples per beat", &mut data.samples_per_beat, 1, 64);
-        ui.checkbox(&mut data.rotate, tr("Follow rotation"));
-    } else {
-        beat(ui, "Lifetime (beats)", &mut data.lifetime);
-        number(ui, "Center X", &mut data.center[0], -100_000., 100_000.);
-        number(ui, "Center Y", &mut data.center[1], -100_000., 100_000.);
-        number(ui, "Rotate", &mut data.angle, -3600., 3600.);
-        number(ui, "Pattern resolution", &mut data.resolution, 16, 512);
-        ui.checkbox(&mut data.merge, tr("Merge adjacent cells"));
-        let orders = [
-            "Left to right",
-            "Right to left",
-            "Top to bottom",
-            "Bottom to top",
-            "Center outward",
-            "Random",
-        ];
-        egui::ComboBox::from_id_source("pattern-order")
-            .selected_text(tr(orders[data.order]))
-            .touch_show_ui(ui, |ui| {
-                for (index, label) in orders.into_iter().enumerate() {
-                    ui.selectable_value(&mut data.order, index, tr(label));
-                }
-            });
-        if data.order == 5 {
-            number(ui, "Random seed", &mut data.seed, 0, u32::MAX);
-        }
-        number(ui, "Easing", &mut data.easing, 1, 29);
+    let form = Form::new(
+        ui,
+        &[
+            "From beat",
+            "To beat",
+            "Width",
+            "Height",
+            "Samples per beat",
+            "Lifetime (beats)",
+            "Center X",
+            "Center Y",
+            "Rotate",
+            "Pattern resolution",
+            "Random seed",
+            "Easing",
+            "Threshold",
+        ],
+    );
+    if data.source.group() == Group::Pattern {
         if data.source == Source::Text {
             ui.add(egui::TextEdit::multiline(&mut data.text).desired_rows(2));
             if ui.button(tr("Choose font…")).clicked() {
@@ -792,13 +738,97 @@ fn generator_controls(
             if let Some(image) = &state.image {
                 ui.label(image.name());
             }
-            number(ui, "Threshold", &mut data.threshold, 0., 1.);
+            number(&form, ui, "Threshold", &mut data.threshold, 0., 1.);
             ui.checkbox(&mut data.invert_image, tr("Use dark foreground"));
         }
     }
-    beat(ui, "Activation delay (beats)", &mut data.active_delay);
-    beat(ui, "Activation duration (beats)", &mut data.active_length);
+    ui.separator();
+    beat(&form, ui, "From beat", &mut data.first);
+    beat(&form, ui, "To beat", &mut data.last);
+    number(&form, ui, "Width", &mut data.size[0], 1., 2700.);
+    if matches!(data.source, Source::Line | Source::Note) {
+        number(&form, ui, "Height", &mut data.size[1], 1., 2700.);
+        number(
+            &form,
+            ui,
+            "Samples per beat",
+            &mut data.samples_per_beat,
+            1,
+            64,
+        );
+        ui.checkbox(&mut data.rotate, tr("Follow rotation"));
+    } else {
+        beat(&form, ui, "Lifetime (beats)", &mut data.lifetime);
+        number(
+            &form,
+            ui,
+            "Center X",
+            &mut data.center[0],
+            -100_000.,
+            100_000.,
+        );
+        number(
+            &form,
+            ui,
+            "Center Y",
+            &mut data.center[1],
+            -100_000.,
+            100_000.,
+        );
+        number(&form, ui, "Rotate", &mut data.angle, -3600., 3600.);
+        number(
+            &form,
+            ui,
+            "Pattern resolution",
+            &mut data.resolution,
+            16,
+            512,
+        );
+        ui.checkbox(&mut data.merge, tr("Merge adjacent cells"));
+        let orders = [
+            "Left to right",
+            "Right to left",
+            "Top to bottom",
+            "Bottom to top",
+            "Center outward",
+            "Random",
+        ];
+        egui::ComboBox::from_id_source("pattern-order")
+            .width(ui.available_width())
+            .selected_text(crate::theme::rows::combo(ui, tr(orders[data.order])))
+            .touch_show_ui(ui, |ui| {
+                for (index, label) in orders.into_iter().enumerate() {
+                    ui.selectable_value(&mut data.order, index, tr(label));
+                }
+            });
+        if data.order == 5 {
+            number(&form, ui, "Random seed", &mut data.seed, 0, u32::MAX);
+        }
+        number(&form, ui, "Easing", &mut data.easing, 1, 29);
+    }
+    ui.separator();
+    let form = Form::new(
+        ui,
+        &[
+            "Activation delay (beats)",
+            "Activation duration (beats)",
+            "Ready flash (seconds)",
+        ],
+    );
+    beat(
+        &form,
+        ui,
+        "Activation delay (beats)",
+        &mut data.active_delay,
+    );
+    beat(
+        &form,
+        ui,
+        "Activation duration (beats)",
+        &mut data.active_length,
+    );
     number(
+        &form,
         ui,
         "Ready flash (seconds)",
         &mut data.ready_seconds,
@@ -905,15 +935,16 @@ mod tests {
         app.advanced.right_mode = RightMode::NoiseFields;
         app.timeline.tool = Tool::Erase;
         app.open_noise_generator();
+        assert_eq!(app.windows.dock.current(), Some(Panel::NoiseGenerator));
         let ctx = egui::Context::default();
         let frame = |app: &mut Workbench, events| {
             ctx.run(
                 egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(380., 780.))),
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(940., 780.))),
                     events,
                     ..Default::default()
                 },
-                |ctx| app.noise_generator_window(ctx),
+                |ctx| app.ui(ctx, false),
             )
         };
         let click = |app: &mut Workbench, label: &str| {

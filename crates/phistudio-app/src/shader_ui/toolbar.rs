@@ -27,9 +27,7 @@ impl Workbench {
                 );
             });
         if next != before {
-            if !self.finish_shader_source() {
-                return;
-            }
+            self.close_workspace_panels();
             self.reset_dedicated_form();
             self.shaders.selection.clear();
             self.advanced.right_mode = next;
@@ -57,40 +55,14 @@ impl Workbench {
 
     pub(crate) fn shader_toolbar(&mut self, ui: &mut egui::Ui) {
         self.refresh_shaders();
-        let valid = self.shaders.error.is_none();
-        ui.add_enabled_ui(valid, |ui| {
-            let keys = self.shaders.animation_track().is_some();
-            if keys
-                && ui
-                    .add_enabled(
-                        self.shaders.selected.is_some(),
-                        egui::Button::new(crate::i18n::tr("Add key at cursor")),
-                    )
-                    .clicked()
-            {
-                self.add_shader();
-            }
-            if ui.button(crate::i18n::tr("Import GLSL")).clicked() {
-                self.open_media_picker(MediaKind::Shader);
-            }
-            if ui.button(crate::i18n::tr("New GLSL")).clicked() {
-                self.new_shader_code(TEMPLATE.into());
-            }
-            if ui
-                .selectable_label(self.shaders.code_view, crate::i18n::tr("GLSL"))
-                .clicked()
-            {
-                self.shaders.code_view = !self.shaders.code_view;
-            }
-            let page = crate::workbench::Panel::Properties;
-            let visible = self.windows.sidebar && self.windows.dock.current() == Some(page);
-            if ui
-                .selectable_label(visible, crate::i18n::tr("Properties"))
-                .clicked()
-            {
-                self.toggle_panel(page);
-            }
-        });
+        let page = crate::workbench::Panel::ShaderLibrary;
+        let visible = self.windows.sidebar && self.windows.dock.current() == Some(page);
+        if ui
+            .selectable_label(visible, crate::i18n::tr("GLSL library"))
+            .clicked()
+        {
+            self.toggle_panel(page);
+        }
     }
 
     pub(crate) fn shader_edit_availability(&mut self) -> (bool, bool) {

@@ -5,6 +5,14 @@ mod tempo;
 use super::*;
 use crate::grid_input::Grid;
 
+fn short_shader_name(reference: &str) -> &str {
+    reference
+        .rsplit('/')
+        .next()
+        .unwrap_or(reference)
+        .trim_end_matches(".glsl")
+}
+
 fn combo_label(ui: &egui::Ui, label: String, width: f32) -> egui::WidgetText {
     let spacing = ui.spacing();
     let text_width =
@@ -67,9 +75,6 @@ impl Workbench {
             .cloned()
     }
     pub(super) fn shader_navigate(&mut self, page: ShaderPage, parameter: Option<String>) {
-        if !self.finish_shader_source() {
-            return;
-        }
         self.reset_shader_form();
         self.shaders.selection.clear();
         self.shaders.page = page;
@@ -94,7 +99,6 @@ impl Workbench {
         if page == ShaderPage::Tempo {
             self.shaders.tempo_rows = None;
         }
-        self.shaders.code_view = false;
         self.timeline.cancel_gesture();
         self.set_tool_now(crate::workbench::Tool::Select);
         self.windows.sidebar = true;
@@ -103,10 +107,6 @@ impl Workbench {
     pub(crate) fn shader_back(&mut self) -> bool {
         if self.advanced.right_mode != RightMode::Shaders {
             return false;
-        }
-        if self.shaders.code_view {
-            self.shaders.code_view = false;
-            return true;
         }
         match self.shaders.page {
             ShaderPage::Animation => self.shader_navigate(ShaderPage::Parameters, None),
@@ -147,17 +147,20 @@ impl Workbench {
                 self.shaders.offsets[0] = x - 1.;
                 self.timeline.cancel_gesture();
             }
+            let mut selected = self.shaders.placement().to_owned();
+            let caption =
+                crate::i18n::format("New: {0}", &[short_shader_name(&selected).to_owned()]);
+            let width = ui.available_width().clamp(138., 220.);
             egui::ComboBox::from_id_source("shader-placement-preset")
-                .width(110.)
-                .selected_text(crate::i18n::format(
-                    "New: {0}",
-                    &[PRESETS[self.shaders.preset].to_owned()],
-                ))
-                .touch_show_ui(ui, |ui| {
-                    for (i, preset) in PRESETS.iter().enumerate() {
-                        ui.selectable_value(&mut self.shaders.preset, i, *preset);
-                    }
-                });
+                .width(width)
+                .selected_text(combo_label(ui, caption, width))
+                .touch_show_ui(ui, |ui| self.shaders.shader_choices(ui, &mut selected));
+            if let Some(index) = PRESETS.iter().position(|name| *name == selected) {
+                self.shaders.preset = index;
+                self.shaders.custom_placement = None;
+            } else {
+                self.shaders.custom_placement = Some(selected);
+            }
         });
     }
     pub(super) fn shader_page_selector(&mut self, ui: &mut egui::Ui) {
@@ -210,16 +213,16 @@ impl Workbench {
                     self.shaders
                         .effects
                         .get(i)
-                        .map(|e| format!("#{} · {}", i + 1, e.shader))
+                        .map(|e| format!("#{} · {}", i + 1, short_shader_name(&e.shader)))
                 })
                 .unwrap_or_else(|| crate::i18n::tr("Select effect"));
             let parameter_width = 80.;
-            let effect_width = if self.shaders.parameters.is_empty() {
-                104.
+            let remaining = if self.shaders.parameters.is_empty() {
+                ui.available_width()
             } else {
-                (ui.available_width() - parameter_width - ui.spacing().item_spacing.x)
-                    .clamp(56., 104.)
+                ui.available_width() - parameter_width - ui.spacing().item_spacing.x
             };
+            let effect_width = remaining.clamp(56., 160.);
             let mut jump = false;
             egui::ComboBox::from_id_source("shader-effect-list")
                 .width(effect_width)

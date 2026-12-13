@@ -51,9 +51,7 @@ pub(crate) fn begin_dual(
             app.shaders.selection.insert(item);
         }
     }
-    if !app.focus_shader_grid(parameter) {
-        return None;
-    }
+    app.focus_shader_grid(parameter);
     surface.camera_x = app.shaders.offsets[usize::from(keys)];
     begin(app, surface, pos, additive)
 }
@@ -74,10 +72,6 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
     }
     .or_else(|| hit(app, grid, pos));
     if app.timeline.tool == Tool::Erase {
-        if !app.finish_shader_source() {
-            return None;
-        }
-        app.refresh_shaders();
         return Some(Gesture::Shader(Box::new(ShaderGesture::Erase {
             ids: selection::box_hits(
                 app,
@@ -118,10 +112,6 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
             moved: false,
         });
     }
-    if !app.finish_shader_source() {
-        return None;
-    }
-    app.refresh_shaders();
     let creating = app.timeline.tool == Tool::Event;
     let keyframe = app
         .shaders
@@ -213,9 +203,7 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
 
 fn select_group(app: &mut Workbench, ids: BTreeSet<Item>) {
     if let Some(first) = ids.first() {
-        if !app.focus_shader_grid(first.parameter.clone()) {
-            return;
-        }
+        app.focus_shader_grid(first.parameter.clone());
         select(app, Some(first.index));
     } else {
         select(app, None);
@@ -256,7 +244,7 @@ pub(crate) fn select(app: &mut Workbench, id: Option<usize>) {
         } else {
             app.select_shader(index);
         }
-    } else if app.finish_shader_source() {
+    } else {
         app.shaders.selected = None;
         app.shaders.draft = None;
         app.shaders.parameters.clear();

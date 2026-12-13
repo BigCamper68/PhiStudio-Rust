@@ -162,9 +162,6 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
     {
         return false;
     }
-    if !app.finish_shader_source() {
-        return true;
-    }
     app.refresh_shaders();
     let values = items(app, keys)
         .filter(|(id, _)| app.shaders.selection.contains(id))

@@ -68,15 +68,16 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   shared RGB palette for static colors and both key endpoints.
 - Select, cycle overlapping intervals, box-select, drag/resize, erase, reorder,
   copy/cut/paste, duplicate, select all, and Undo/Redo use the project history.
-  **+ Field** / **+ Keyframe** select the drawing tool. **Add key at cursor**
-  inserts a key at the transport position. Selecting several items opens
+  **+ Field** / **+ Keyframe** select the drawing tool. Tap the desired
+  column or drag upwards to draw an interval. Selecting several items opens
   **Selection** with actions for the entire group. A timeline
   drag, including a group move or paired native endpoints, creates one history entry. Canceling
   touch input discards the gesture. New keys begin at the current channel value.
 
 ## Generators
 
-Open **Noise Field generators** from the Noise Fields toolbar. The **Pattern**
+Open **Noise Field generators** from the toolbar to use the sidebar. The arrow
+opens the same controls in a floating window. The **Pattern**
 group offers **Text** and **Image**, which turn a silhouette into ordinary
 rectangular Next fields. Set the
 resolution, placement, reveal order and timing, then prepare a preview. Image

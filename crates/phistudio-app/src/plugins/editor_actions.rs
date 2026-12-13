@@ -70,7 +70,6 @@ struct Pending {
     snapshot: Snapshot,
     expected: Vec<Origin>,
     source: Source,
-    flush_draft: bool,
 }
 impl Pending {
     fn context_current(&self, app: &Workbench) -> bool {
@@ -171,14 +170,10 @@ impl Workbench {
         }
     }
     pub(crate) fn request_editor_action(&mut self, action: EditorAction) {
-        self.begin_editor_action(action, Source::User, false);
+        self.begin_editor_action(action, Source::User);
     }
-    pub(crate) fn request_editor_playback(&mut self, playing: bool, flush_draft: bool) {
-        self.begin_editor_action(
-            EditorAction::SetPlayback { playing },
-            Source::User,
-            flush_draft,
-        );
+    pub(crate) fn request_editor_playback(&mut self, playing: bool) {
+        self.request_editor_action(EditorAction::SetPlayback { playing });
     }
     fn reject_editor_action(&mut self, source: Source, message: &str, canceled: bool) {
         match source {
@@ -213,9 +208,9 @@ impl Workbench {
             }
         }
     }
-    fn begin_editor_action(&mut self, action: EditorAction, source: Source, flush_draft: bool) {
+    fn begin_editor_action(&mut self, action: EditorAction, source: Source) {
         if self.plugins.editor_actions.applying {
-            self.run_editor_action_now(action, source, flush_draft);
+            self.run_editor_action_now(action, source);
             return;
         }
         if let Err(error) = action.validate() {
@@ -242,7 +237,7 @@ impl Workbench {
             }).cloned()
         }).collect();
         if expected.is_empty() {
-            self.run_editor_action_now(action, source, flush_draft);
+            self.run_editor_action_now(action, source);
             return;
         }
         let payload = ActionIntercept {
@@ -281,7 +276,6 @@ impl Workbench {
                     snapshot,
                     expected,
                     source,
-                    flush_draft,
                 });
             }
             Err(error) => {
@@ -380,9 +374,9 @@ impl Workbench {
             self.reject_editor_action(pending.source, "Editor action hook was revoked", true);
             return;
         }
-        self.run_editor_action_now(payload.action, pending.source, pending.flush_draft);
+        self.run_editor_action_now(payload.action, pending.source);
     }
-    fn run_editor_action_now(&mut self, action: EditorAction, source: Source, flush_draft: bool) {
+    fn run_editor_action_now(&mut self, action: EditorAction, source: Source) {
         if let Source::Service(call, reveal) = &source {
             let authorized = self
                 .plugins
@@ -430,9 +424,7 @@ impl Workbench {
             }
             EditorAction::SetTool { tool } => self.set_tool_now(tool.into()),
             EditorAction::SetPlayback { playing } => {
-                if !flush_draft || self.finish_shader_source() {
-                    self.transport.playing = playing;
-                }
+                self.transport.playing = playing;
             }
             EditorAction::Seek { beat } => self.transport.beat = beat,
         }
@@ -484,11 +476,9 @@ impl Workbench {
                     Ok((request, action))
                 });
             match parsed {
-                Ok((request, action)) => self.begin_editor_action(
-                    action,
-                    Source::Service(Box::new(call), Some(request)),
-                    false,
-                ),
+                Ok((request, action)) => {
+                    self.begin_editor_action(action, Source::Service(Box::new(call), Some(request)))
+                }
                 Err(error) => {
                     self.reply_plugin_service(call, ServiceOutcome::error("reveal_rejected", error))
                 }
@@ -532,7 +522,7 @@ impl Workbench {
         if let Err(error) = authorized {
             self.reply_plugin_service(call, ServiceOutcome::error("action_rejected", error));
         } else if let Some(action) = action {
-            self.begin_editor_action(action, Source::Service(Box::new(call), None), false);
+            self.begin_editor_action(action, Source::Service(Box::new(call), None));
         } else {
             let outcome = ServiceOutcome::Success {
                 value: json!(self.editor_status()),

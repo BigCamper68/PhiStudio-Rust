@@ -264,9 +264,6 @@ impl Workbench {
     fn noise_key_properties(&mut self, ui: &mut egui::Ui) {
         ui.label(crate::i18n::tr(self.noise.track.label()));
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Add key at cursor").clicked() {
-                self.add_noise();
-            }
             if crate::theme::rows::row(ui, "Back to field").clicked() {
                 self.noise_back();
             }

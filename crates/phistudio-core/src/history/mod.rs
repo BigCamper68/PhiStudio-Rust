@@ -23,6 +23,10 @@ pub enum Command {
         baseline: Value,
         action: crate::shaders::ShaderAction,
     },
+    DeleteShaderSource {
+        path: String,
+        baseline: Value,
+    },
     SetShaderSource {
         path: String,
         source: String,

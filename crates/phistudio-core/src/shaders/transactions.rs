@@ -109,7 +109,30 @@ pub(crate) fn prepare_source(
     Ok(Some(ShaderDelta::Source {
         path,
         before,
-        after,
-        container: doc.root.get(SOURCES_KEY).map(|_| json!({})),
+        after: Some(after),
+        had_sources: doc.root.get(SOURCES_KEY).is_some(),
     }))
+}
+
+pub(crate) fn delete_source(
+    doc: &ChartDocument,
+    path: String,
+    baseline: &Value,
+) -> Result<ShaderDelta, ChartError> {
+    let extra = doc.root.get(EXTRA_KEY).unwrap_or(baseline);
+    if shader_effects(extra)?
+        .iter()
+        .any(|e| e.shader.strip_prefix('/') == Some(&path))
+    {
+        return Err(invalid("Shader source is still in use"));
+    }
+    let before = shader_sources(doc)?
+        .shift_remove(&path)
+        .ok_or_else(|| invalid("Shader source no longer exists"))?;
+    Ok(ShaderDelta::Source {
+        path,
+        before: Some(before),
+        after: None,
+        had_sources: true,
+    })
 }

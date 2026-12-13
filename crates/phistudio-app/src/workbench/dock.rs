@@ -6,6 +6,8 @@ use crate::{creation_defaults_ui::Defaults, i18n::tr, toolkit::Page};
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Panel {
     Properties,
+    ShaderLibrary,
+    NoiseGenerator,
     Edit,
     Paste,
     Selection,
@@ -33,6 +35,9 @@ impl Dock {
     pub(crate) fn current(&self) -> Option<Panel> {
         self.stack.last().map(|entry| entry.0)
     }
+    pub(crate) fn contains(&self, page: Panel) -> bool {
+        self.stack.iter().any(|entry| entry.0 == page) || self.detached.contains(&page)
+    }
     pub(super) fn pinned(&self) -> bool {
         self.stack.last().is_some_and(|entry| entry.1)
     }
@@ -54,6 +59,8 @@ impl Panel {
     fn title(self) -> &'static str {
         match self {
             Self::Properties => "Properties",
+            Self::ShaderLibrary => "GLSL library",
+            Self::NoiseGenerator => "Noise Field generators",
             Self::Edit => "Edit",
             Self::Paste => "Paste options",
             Self::Selection => "Selection",
@@ -146,8 +153,20 @@ impl Workbench {
         let dock = &mut self.windows.dock;
         if dock.current() != Some(page) {
             dock.remove(page);
-            dock.stack.push((page, !matches!(page, Panel::Properties)));
+            dock.stack.push((
+                page,
+                !matches!(page, Panel::Properties | Panel::ShaderLibrary),
+            ));
         }
+    }
+
+    pub(crate) fn close_workspace_panels(&mut self) {
+        for page in [Panel::ShaderLibrary, Panel::NoiseGenerator] {
+            self.windows.dock.remove(page);
+            self.set_floating(page, false);
+        }
+        self.close_shader_source();
+        self.close_noise_generator();
     }
 
     pub(crate) fn open_dedicated_inspector(&mut self) {
@@ -192,6 +211,11 @@ impl Workbench {
     pub(crate) fn panel_back(&mut self) -> bool {
         if !self.windows.sidebar {
             return false;
+        }
+        if self.windows.dock.current() == Some(Panel::NoiseGenerator)
+            && self.finish_noise_note_pick(None)
+        {
+            return true;
         }
         if self.windows.dock.current() == Some(Panel::Properties) {
             self.reset_dedicated_form();
@@ -345,6 +369,8 @@ impl Workbench {
                     self.properties(ui)
                 }
             }
+            Panel::ShaderLibrary => self.shader_library_ui(ui),
+            Panel::NoiseGenerator => self.noise_generator_ui(ui),
             Panel::Edit => self.edit_actions(ui),
             Panel::Paste => self.paste_actions(ui),
             Panel::Selection => self.selection_actions(ui),

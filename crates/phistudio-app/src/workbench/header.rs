@@ -47,9 +47,7 @@ impl Workbench {
                                     self.open_package_action();
                                     ui.close_menu();
                                 }
-                                if ui.button(crate::i18n::tr("Export project…")).clicked()
-                                    && self.finish_shader_source()
-                                {
+                                if ui.button(crate::i18n::tr("Export project…")).clicked() {
                                     self.files.request =
                                         Some(crate::files::FileRequest::ExportCurrent);
                                     ui.close_menu();
@@ -222,7 +220,7 @@ impl Workbench {
                         .on_hover_text(crate::i18n::tr("Play / pause · Space"))
                         .clicked()
                     {
-                        self.request_editor_playback(!self.transport.playing, true);
+                        self.request_editor_playback(!self.transport.playing);
                     }
                     let dirty = self.editor.is_dirty();
                     let save = if compact {

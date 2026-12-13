@@ -301,7 +301,7 @@ impl Workbench {
                 self.close_expanded_preview();
             }
             if !self.modal_open() && i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
-                self.request_editor_playback(!self.transport.playing, false);
+                self.request_editor_playback(!self.transport.playing);
             }
         });
     }

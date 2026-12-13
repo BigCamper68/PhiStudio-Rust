@@ -152,6 +152,7 @@ impl Workbench {
         self.reveal_grid_selection(!self.noise.selection.is_empty());
         self.transport.playing = false;
     }
+    #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
     pub(crate) fn add_noise(&mut self) {
         self.refresh_noise();
         let a = Beat::from_grid(self.transport.beat, self.timeline.division).unwrap_or(Beat::ZERO);

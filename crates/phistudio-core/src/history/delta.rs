@@ -49,6 +49,10 @@ impl Delta {
                 return crate::shaders::prepare(doc, baseline, action)
                     .map(|v| v.map(|(d, label)| (Self::Shader(d), label)));
             }
+            Command::DeleteShaderSource { path, baseline } => {
+                let delta = crate::shaders::delete_source(doc, path, &baseline)?;
+                (Self::Shader(delta), "Delete shader source")
+            }
             Command::SetShaderSource { path, source } => {
                 return crate::shaders::prepare_source(doc, path, source)
                     .map(|v| v.map(|d| (Self::Shader(d), "Edit shader source")));

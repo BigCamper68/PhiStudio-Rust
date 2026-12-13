@@ -130,9 +130,6 @@ impl Workbench {
         {
             self.open_noise_generator();
         }
-        if self.noise.animation && ui.button(crate::i18n::tr("Add key at cursor")).clicked() {
-            self.add_noise();
-        }
         if !self.noise.animation
             && self
                 .noise

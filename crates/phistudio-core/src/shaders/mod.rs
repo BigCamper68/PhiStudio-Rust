@@ -1,7 +1,7 @@
 //! Phira extra.json is retained verbatim; edits live in the working chart and
 //! export as a standard sidecar. History never snapshots the note document.
 mod transactions;
-pub(crate) use transactions::{prepare, prepare_source};
+pub(crate) use transactions::{delete_source, prepare, prepare_source};
 mod curves;
 mod extra;
 pub use curves::{project_shader_extra, with_shader_curve};
@@ -190,8 +190,8 @@ pub(crate) enum ShaderDelta {
     Source {
         path: String,
         before: Option<Value>,
-        after: Value,
-        container: Option<Value>,
+        after: Option<Value>,
+        had_sources: bool,
     },
 }
 

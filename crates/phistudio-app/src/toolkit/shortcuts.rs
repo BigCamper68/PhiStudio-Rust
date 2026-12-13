@@ -34,7 +34,11 @@ impl Workbench {
 
     pub(crate) fn default_tool_key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> bool {
         use egui::Key;
-        if key == Key::Escape && (self.finish_noise_note_pick(None) || self.panel_escape()) {
+        if key == Key::Escape
+            && (self.close_shader_source()
+                || self.finish_noise_note_pick(None)
+                || self.panel_escape())
+        {
             return true;
         }
         if self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
@@ -67,7 +71,7 @@ impl Workbench {
             }
         } else if modifiers.matches(egui::Modifiers::NONE) {
             match key {
-                Key::Space => self.request_editor_playback(!self.transport.playing, false),
+                Key::Space => self.request_editor_playback(!self.transport.playing),
                 Key::Delete => self.delete_selected(),
                 Key::Escape => {
                     self.timeline.cancel_gesture();

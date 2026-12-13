@@ -6,6 +6,13 @@ impl Workbench {
         if self.shaders.key == Some(key) {
             return;
         }
+        if self
+            .shaders
+            .key
+            .is_some_and(|(session, _)| session != self.session)
+        {
+            self.shaders = Default::default();
+        }
         let selected = self.shaders.selected;
         let animation_index = self.shaders.animation.as_ref().map_or(0, |a| a.index);
         self.shaders.key = Some(key);
@@ -13,6 +20,12 @@ impl Workbench {
         self.shaders.draft = None;
         self.shaders.animation = None;
 
+        self.shaders.library.clear();
+        if let Some(sources) = self.editor.document().as_json()[SOURCES_KEY].as_object() {
+            self.shaders
+                .library
+                .extend(sources.keys().map(|path| (format!("/{path}"), 0)));
+        }
         let result =
             load_shader_extra(self.editor.document(), self.asset_root()).and_then(|source| {
                 let effects = shader_effects(&source)?;
@@ -21,6 +34,23 @@ impl Workbench {
             });
         match result {
             Ok((source, effects, tempo)) => {
+                for effect in &effects {
+                    if effect.shader.starts_with('/') {
+                        *self
+                            .shaders
+                            .library
+                            .entry(effect.shader.clone())
+                            .or_default() += 1;
+                    }
+                }
+                if self
+                    .shaders
+                    .custom_placement
+                    .as_ref()
+                    .is_some_and(|name| !self.shaders.library.contains_key(name))
+                {
+                    self.shaders.custom_placement = None;
+                }
                 self.shaders.source = source;
                 self.shaders.effects = effects;
                 self.shaders.tempo = Some(tempo);
@@ -104,21 +134,9 @@ impl Workbench {
         match self.shader_source_text(&name) {
             Ok(code) => {
                 self.shaders.parameters = shader_parameters(&code);
-                self.shaders.code = code.clone();
-                self.shaders.code_original = code;
-                self.shaders.code_path = if name.starts_with('/') {
-                    name.trim_start_matches('/').into()
-                } else {
-                    format!("shaders/{name}-custom.glsl")
-                };
-                self.shaders.code_target = name;
             }
             Err(e) => {
                 self.shaders.parameters.clear();
-                self.shaders.code.clear();
-                self.shaders.code_original.clear();
-                self.shaders.code_target = name.clone();
-                self.shaders.code_path = name.trim_start_matches('/').into();
                 self.error = Some(e);
             }
         }

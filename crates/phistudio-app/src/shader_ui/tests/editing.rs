@@ -103,9 +103,11 @@ fn source_edit_is_atomic_and_hidden_note_shortcuts_cannot_edit_chart() {
     let notes = app.editor.document().as_json()["judgeLineList"].clone();
     app.new_shader_code(TEMPLATE.into());
     assert!(app.save_shader_code());
+    assert!(app.shaders.effects.is_empty());
+    app.add_shader();
     app.refresh_shaders();
     assert_eq!(app.shaders.effects.len(), 1);
-    assert_eq!(app.editor.history_rows().len(), 1);
+    assert_eq!(app.editor.history_rows().len(), 2);
     app.select_shader(0);
     assert!(app.shaders.parameters.iter().any(|p| p.name == "amount"));
     app.shader_key(egui::Key::D, egui::Modifiers::COMMAND);
@@ -115,6 +117,7 @@ fn source_edit_is_atomic_and_hidden_note_shortcuts_cannot_edit_chart() {
     app.refresh_shaders();
     assert_eq!(app.shaders.effects.len(), 1);
     assert_eq!(app.editor.document().as_json()["judgeLineList"], notes);
+    app.history_step(false);
     app.history_step(false);
     app.history_step(false);
     app.history_step(false);
@@ -244,6 +247,8 @@ fn shader_rgba_uses_shared_palette_with_apply_cancel_and_undo() {
         "uniform vec4 tint; // %1,1,1,1%\nuniform float amount;",
     ));
     assert!(app.save_shader_code());
+    assert!(app.shaders.effects.is_empty());
+    app.add_shader();
     app.refresh_shaders();
     let before = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
@@ -332,4 +337,72 @@ fn both_dedicated_inspectors_show_group_actions_and_return_home_on_clear() {
         assert_eq!(app.windows.dock.current(), None);
         assert_eq!(app.editor.revision(), revision);
     }
+}
+
+#[test]
+fn library_create_discard_apply_delete_and_undo_use_the_real_sidebar() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let size = vec2(1194., 834.);
+    let press = |app: &mut Workbench, label: &str| {
+        for _ in 0..3 {
+            frame(app, &ctx, size, vec![]);
+        }
+        let out = frame(app, &ctx, size, vec![]);
+        click(app, &ctx, size, text_position(&out, label));
+    };
+    let original = app.editor.document().as_json().clone();
+    press(&mut app, "GLSL library");
+    assert_eq!(app.windows.dock.current(), Some(Panel::ShaderLibrary));
+    press(&mut app, "New GLSL");
+    assert!(app.shaders.code.is_some());
+    press(&mut app, "Discard edits");
+    assert!(app.shaders.code.is_none());
+    frame(&mut app, &ctx, size, vec![]);
+    let center = crate::grid_input::geometry(app.timeline.area, &app)
+        .rect
+        .center();
+    click(&mut app, &ctx, size, center);
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(!app.editor.is_dirty());
+    press(&mut app, "New GLSL");
+    press(&mut app, "Apply source");
+    assert_eq!(app.shaders.placement(), "/shaders/custom-1.glsl");
+    assert_eq!(app.shaders.library.len(), 1);
+    assert!(app.shaders.effects.is_empty());
+    let saved = app.editor.document().as_json().clone();
+    press(&mut app, "Delete");
+    assert!(app.shaders.library.is_empty());
+    assert_eq!(app.editor.document().as_json(), &original);
+    app.history_step(false);
+    app.refresh_shaders();
+    assert_eq!(app.editor.document().as_json(), &saved);
+    assert_eq!(app.shaders.library.len(), 1);
+}
+
+#[test]
+fn shader_choices_deduplicate_references_and_new_sources_do_not_retarget_selection() {
+    let mut app = app();
+    app.new_shader_code(TEMPLATE.into());
+    assert!(app.save_shader_code());
+    app.add_shader();
+    app.add_shader();
+    let reference = "/shaders/custom-1.glsl";
+    assert_eq!(app.shaders.library.len(), 1);
+    assert_eq!(app.shaders.library[reference], 2);
+    let before = app.editor.document().as_json()[EXTRA_KEY].clone();
+    app.new_shader_code(TEMPLATE.into());
+    app.back();
+    assert!(app.shaders.code.is_none());
+    app.select_shader(0);
+    assert_eq!(app.shaders.library.len(), 1);
+    app.new_shader_code(TEMPLATE.into());
+    assert!(app.save_shader_code());
+    assert_eq!(app.shaders.library.len(), 2);
+    assert_eq!(app.shaders.selected, Some(0));
+    assert_eq!(app.editor.document().as_json()[EXTRA_KEY], before);
+    app.open_shader_source(reference);
+    assert!(app.save_shader_code());
+    assert_eq!(app.editor.document().as_json()[EXTRA_KEY], before);
 }

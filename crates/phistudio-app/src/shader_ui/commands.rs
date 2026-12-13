@@ -30,9 +30,6 @@ impl Workbench {
     }
 
     pub(super) fn paste_shader_effect_at_cursor(&mut self) {
-        if !self.finish_shader_source() {
-            return;
-        }
         self.refresh_shaders();
         if let Some(mut effect) = self.shaders.clipboard.clone() {
             let shifted = (|| {
@@ -138,14 +135,6 @@ impl Workbench {
         ))
     }
 
-    // The GLSL editor has its own source buffer. Never commit inspector
-    // fields as a side effect of transport, file or navigation commands.
-    pub(crate) fn finish_shader_source(&mut self) -> bool {
-        self.advanced.right_mode != RightMode::Shaders
-            || self.shaders.code == self.shaders.code_original
-            || self.save_shader_code()
-    }
-
     pub(super) fn apply_shader_draft(&mut self) -> bool {
         if self.advanced.right_mode != RightMode::Shaders {
             return true;
@@ -184,9 +173,6 @@ impl Workbench {
         if self.shaders.selected == Some(index) {
             return;
         }
-        if !self.finish_shader_source() {
-            return;
-        }
         self.shaders.selected = Some(index);
         self.shaders.selection.clear();
         self.shaders.offsets[1] = 0.;
@@ -197,10 +183,8 @@ impl Workbench {
         self.windows.sidebar = true;
     }
 
+    #[cfg(test)]
     pub(super) fn add_shader(&mut self) {
-        if !self.finish_shader_source() {
-            return;
-        }
         self.refresh_shaders();
         if self.shaders.error.is_some() {
             return;
@@ -248,7 +232,7 @@ impl Workbench {
 
     pub(super) fn new_shader_effect(&self, start: Beat, end: Beat, lane: f64) -> Value {
         let mut raw = json!(ShaderEffect::new(start, end));
-        raw["shader"] = json!(PRESETS[self.shaders.preset]);
+        raw["shader"] = json!(self.shaders.placement());
         layout::place(&mut raw, lane);
         raw
     }
@@ -311,9 +295,6 @@ impl Workbench {
             let Some(index) = self.shaders.animation.as_ref().map(|a| a.index) else {
                 return;
             };
-            if !self.finish_shader_source() {
-                return;
-            }
             self.refresh_shaders();
             let Some(effect_index) = self.shaders.selected else {
                 return;

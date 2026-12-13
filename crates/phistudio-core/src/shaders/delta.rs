@@ -28,23 +28,20 @@ impl ShaderDelta {
                 path,
                 before,
                 after,
-                container,
+                had_sources,
             } => {
-                if !forward && container.is_none() {
-                    root.as_object_mut().unwrap().shift_remove(SOURCES_KEY);
-                } else {
+                if let Some(value) = if forward { after } else { before } {
                     if !root[SOURCES_KEY].is_object() {
                         root[SOURCES_KEY] = json!({});
                     }
-                    let map = root[SOURCES_KEY].as_object_mut().unwrap();
-                    if let Some(value) = if forward {
-                        Some(after)
-                    } else {
-                        before.as_ref()
-                    } {
-                        map.insert(path.clone(), value.clone());
-                    } else {
-                        map.shift_remove(path);
+                    root[SOURCES_KEY]
+                        .as_object_mut()
+                        .unwrap()
+                        .insert(path.clone(), value.clone());
+                } else if let Some(map) = root[SOURCES_KEY].as_object_mut() {
+                    map.shift_remove(path);
+                    if map.is_empty() && (forward || !had_sources) {
+                        root.as_object_mut().unwrap().shift_remove(SOURCES_KEY);
                     }
                 }
             }

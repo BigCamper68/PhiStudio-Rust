@@ -78,17 +78,14 @@ pub(super) fn max_offset(app: &Workbench, grid: Grid) -> f64 {
         .max(0.)
 }
 impl Workbench {
-    pub(super) fn focus_shader_grid(&mut self, parameter: Option<String>) -> bool {
+    pub(super) fn focus_shader_grid(&mut self, parameter: Option<String>) {
         let page = if parameter.is_some() {
             ShaderPage::Animation
         } else {
             ShaderPage::Effect
         };
         if self.shaders.page == page && (parameter.is_none() || self.shaders.track == parameter) {
-            return true;
-        }
-        if !self.finish_shader_source() {
-            return false;
+            return;
         }
         self.reset_shader_form();
         if self.shaders.animation_track().is_some() != parameter.is_some() {
@@ -98,7 +95,6 @@ impl Workbench {
         self.shaders.track = parameter;
         self.shaders.animation = None;
         self.timeline.input.cycle = None;
-        true
     }
     pub(super) fn jump_shader(&mut self, index: usize, grid: Grid) {
         self.select_shader(index);
