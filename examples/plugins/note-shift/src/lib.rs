@@ -17,6 +17,11 @@ impl NoteShift {
                     max: 1350.,
                 },
                 Widget::Button {
+                    id: "preview".into(),
+                    text: "Preview".into(),
+                    enabled: true,
+                },
+                Widget::Button {
                     id: "apply".into(),
                     text: "Move notes on active line".into(),
                     enabled: true,
@@ -103,6 +108,18 @@ impl Plugin for NoteShift {
                 arguments,
                 context,
             } if id == "shift" => self.move_notes(context, arguments),
+            Request::Ui { event, context } if event.widget == "preview" => {
+                let mut reply = self.move_notes(context, &Value::Null);
+                reply.effects = reply
+                    .effects
+                    .into_iter()
+                    .map(|e| match e {
+                        Effect::Edit { transaction } => Effect::PreviewEdit { transaction },
+                        other => other,
+                    })
+                    .collect();
+                reply
+            }
             Request::Ui { event, context } if event.widget == "apply" => {
                 self.move_notes(context, &Value::Null)
             }

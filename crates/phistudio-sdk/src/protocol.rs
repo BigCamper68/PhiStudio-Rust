@@ -276,6 +276,9 @@ pub enum Effect {
         operation: u64,
         message: String,
     },
+    PreviewEdit {
+        transaction: Transaction,
+    },
     Edit {
         transaction: Transaction,
     },

@@ -2574,5 +2574,7 @@
   "No confirmation from this address. Ask the guest to retry and send a fresh address.": "このアドレスからの応答がありません。ゲストに再接続と新しいアドレスの送信を依頼してください。",
   "Waiting for guest… {0} s": "ゲストを待機中… 残り{0}秒",
   "The invitation includes your local address when available. Guests try LAN automatically.": "ローカルアドレスがあれば招待に含まれます。ゲストは自動でLAN接続を試みます。",
-  "IPv4:port": "IPv4:ポート"
+  "IPv4:port": "IPv4:ポート",
+  "Plugin diagnostics": "プラグイン診断",
+  "Operations": "操作"
 }

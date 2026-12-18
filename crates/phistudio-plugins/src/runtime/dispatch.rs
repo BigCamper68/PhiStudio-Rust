@@ -238,7 +238,7 @@ impl Worker {
                     output.cancelled = Some(message.clone());
                     break;
                 }
-                Effect::Edit { .. } if !budget.editable => {
+                Effect::Edit { .. } | Effect::PreviewEdit { .. } if !budget.editable => {
                     return Err("Document edits are not allowed in this callback chain".into());
                 }
                 Effect::SelectTool { .. } if !budget.editable => {

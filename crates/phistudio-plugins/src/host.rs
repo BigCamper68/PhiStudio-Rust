@@ -763,7 +763,7 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
     if response
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::Edit { .. }))
+        .filter(|e| matches!(e, Effect::Edit { .. } | Effect::PreviewEdit { .. }))
         .count()
         > 1
     {
@@ -871,7 +871,12 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                     return Err("Invalid provider failure".into());
                 }
             }
-            Effect::Edit { transaction } => {
+            Effect::Edit { transaction } | Effect::PreviewEdit { transaction } => {
+                if matches!(effect, Effect::PreviewEdit { .. })
+                    && !matches!(request, Request::Command { .. } | Request::Ui { .. })
+                {
+                    return Err("Edit previews require a command or panel action".into());
+                }
                 grant(slot, Capability::DocumentEdit)?;
                 phistudio_sdk::validate_plugin_data_owner(
                     &transaction.operations,

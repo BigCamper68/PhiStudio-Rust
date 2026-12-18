@@ -2574,5 +2574,7 @@
   "No confirmation from this address. Ask the guest to retry and send a fresh address.": "이 주소에서 응답이 없습니다. 게스트에게 다시 연결하고 새 주소를 보내 달라고 요청하세요.",
   "Waiting for guest… {0} s": "게스트 대기 중… {0}초",
   "The invitation includes your local address when available. Guests try LAN automatically.": "사용 가능한 로컬 주소가 초대에 포함됩니다. 게스트는 자동으로 LAN 연결을 시도합니다.",
-  "IPv4:port": "IPv4:포트"
+  "IPv4:port": "IPv4:포트",
+  "Plugin diagnostics": "플러그인 진단",
+  "Operations": "작업"
 }

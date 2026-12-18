@@ -211,3 +211,30 @@ CPU limit or a full profiler. Existing native execution privileges remain intact
 
 See [SDK Lab](../examples/plugins/sdk-lab/README.md) and the
 [main SDK reference](../crates/phistudio-sdk/README.md) for examples and ABI details.
+
+## Editing previews and developer tools (1.37)
+
+With DocumentEdit and host feature `editor.preview_edit`, return one
+`Effect::PreviewEdit { transaction }` from a command or panel action.
+The host validates a copy on a worker. It displays the plugin, operation count,
+up to 32 affected paths and a miniature of the active line's candidate notes.
+The ordinary single-line timeline shows candidate note outlines. The mini
+view plots the first 4096 notes and the timeline draws up to 20000.
+These are note positions, not a replacement playback renderer.
+Cancel or Back discards the candidate. Rerun after changing parameters.
+Apply rechecks ownership, session and revision, then creates one history entry.
+Use the Note Shift example to compare Preview with immediate editing.
+
+The Projects plugin manager exposes filterable callback diagnostics with
+timings, failure counts and available Wasm memory figures. Payloads are omitted.
+The CLI now supports `phistudio-plugin docs` and
+`phistudio-plugin check <package> <editor-version>` alongside new, inspect,
+validate and pack. Check validates the package and minimum editor requirement.
+The template command uses the SDK in this checkout.
+
+For desktop development create an empty signal file and set
+`PHISTUDIO_PLUGIN_RELOAD` to its absolute path before launching the editor.
+After rebuilding a trusted development package in the installed plugin folder,
+touch the signal file. The editor runs the normal Reload operation on the next
+idle poll. This reloads all plugins, drops transient views and preserves the
+usual consent checks. Leave this variable unset in normal use.

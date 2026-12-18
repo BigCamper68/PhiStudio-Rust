@@ -5,6 +5,8 @@ use phistudio_sdk::{Backend, Contribution};
 
 impl Workbench {
     pub(crate) fn plugin_windows(&mut self, ctx: &egui::Context) {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        self.poll_plugin_reload(ctx);
         if self
             .plugins
             .runtime
@@ -42,6 +44,7 @@ impl Workbench {
             self.plugins.open = open;
         }
         self.plugin_permission_window(ctx);
+        self.plugin_edit_preview(ctx);
         let panels: Vec<_> = self
             .plugins
             .registry
@@ -210,6 +213,37 @@ impl Workbench {
                     .to_string_lossy()
                     .into_owned();
                 self.install_plugin(MediaFile::new(path, name, false));
+            }
+        });
+        ui.collapsing(crate::i18n::tr("Plugin diagnostics"), |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.plugins.filter)
+                    .hint_text(crate::i18n::tr("Search"))
+                    .desired_width(ui.available_width()),
+            );
+            let filter = self.plugins.filter.to_lowercase();
+            for entry in &self.plugins.registry.plugins {
+                let d = &entry.diagnostics;
+                let id = &entry.manifest.id;
+                ui.strong(id);
+                ui.small(format!(
+                    "{} × · Σ {} µs · max {} µs · ⚠ {}",
+                    d.calls, d.total_microseconds, d.maximum_microseconds, d.failures
+                ));
+                for call in d.recent.iter().rev().filter(|c| {
+                    format!("{id} {}", c.callback)
+                        .to_lowercase()
+                        .contains(&filter)
+                }) {
+                    let marker = if call.failed { "⚠" } else { "✓" };
+                    ui.monospace(format!(
+                        "{marker} {} · {} µs",
+                        call.callback, call.microseconds
+                    ));
+                    if let Some(bytes) = call.execution.memory_bytes {
+                        ui.small(format!("{} KiB", bytes / 1024));
+                    }
+                }
             }
         });
         let diagnostics = self.plugins.registry.diagnostics.clone();

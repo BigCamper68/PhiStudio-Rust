@@ -1,6 +1,8 @@
 //! Application adapter for the worker-owned extension host.
 mod audio;
 mod context;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod development;
 mod dialogs;
 mod drawing;
 mod editor_actions;
@@ -14,6 +16,7 @@ mod permissions;
 mod preview_effects;
 mod providers;
 mod rendering;
+mod staging;
 #[cfg(test)]
 mod tests;
 mod tracks;
@@ -39,6 +42,10 @@ pub(crate) struct Panel {
 #[derive(Default)]
 pub(crate) struct State {
     pub open: bool,
+    staged: Option<staging::Preview>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    watch: development::Watch,
+    filter: String,
     permission_review: Option<permissions::Review>,
     dialog: Option<dialogs::Dialog>,
     closed_dialogs: Vec<(Origin, String)>,
@@ -109,6 +116,9 @@ impl State {
     }
     pub fn close_top(&mut self, editor: bool) -> bool {
         if self.permission_review.take().is_some() {
+            return true;
+        }
+        if editor && self.staged.take().is_some() {
             return true;
         }
         if editor && self.dismiss_dialog() {
@@ -670,6 +680,7 @@ impl Workbench {
                     },
                 );
             }
+            Effect::PreviewEdit { .. } => self.stage_plugin_edit(owned),
             Effect::Edit { transaction } => {
                 let anchor = self.anchor();
                 let label = transaction.label.clone();

@@ -69,6 +69,7 @@ impl Worker {
                 "editor.context_menu",
                 "timeline.embedded",
                 "ui.docking",
+                "editor.preview_edit",
                 "editor.workspace",
                 "editor.context_menu.extended",
             ]

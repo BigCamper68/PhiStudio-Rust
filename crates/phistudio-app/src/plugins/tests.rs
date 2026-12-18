@@ -540,3 +540,47 @@ impl Workbench {
         self.plugin_action(Action::Enable(id));
     }
 }
+
+#[test]
+fn preview_cancel_apply_and_stale_results_keep_one_undo_boundary() {
+    let mut app = app(None);
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    let effect = OwnedEffect {
+        origin: app.plugins.panels[&("test.ui".into(), "controls".into())]
+            .origin
+            .clone(),
+        required: vec![],
+        interaction: None,
+        operation: None,
+        invocation: None,
+        effect: Effect::PreviewEdit {
+            transaction: Transaction {
+                version: app.plugin_version(),
+                label: "Preview rename".into(),
+                operations: vec![PatchOperation::Replace {
+                    path: "/META/name".into(),
+                    value: json!("Previewed"),
+                }],
+            },
+        },
+    };
+    app.apply_plugin_effect(effect.clone());
+    assert!(app.plugins.close_top(true));
+    assert!(!app.editor.can_undo());
+    app.apply_plugin_effect(effect.clone());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !app.plugins.staged.as_ref().is_some_and(|p| p.ready()) {
+        assert!(Instant::now() < deadline, "{:?}", app.error);
+        let _ = ctx.run(Default::default(), |ctx| app.plugin_edit_preview(ctx));
+        std::thread::yield_now();
+    }
+    assert_eq!(app.editor.document().name(), "Original");
+    let p = app.plugins.staged.take().unwrap();
+    app.confirm_preview(p);
+    assert_eq!(app.editor.document().name(), "Previewed");
+    assert!(app.editor.undo());
+    assert!(!app.editor.can_undo());
+    app.apply_plugin_effect(effect);
+    assert!(app.plugins.staged.is_none());
+}

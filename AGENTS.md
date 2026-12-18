@@ -21,6 +21,8 @@ Keep this section accurate when responsibilities or directories change. The othe
 - `android/`, `ios/`, `desktop/` — platform-specific integration and packaging. Android `app/src/main/java/com/phistudio/rust/KeyboardController.java` owns pending IME requests, focus handoff and cancellation; `android/tests/` checks this policy on a plain JVM. Android `WindowLayoutPolicy.java` owns fullscreen cutout/system inset padding with JVM coverage. Consult the platform-specific documentation before changing builds or native bridges.
 - `assets/` — bundled fonts, icons, skins, locale catalogs, demo data, sampled editor sounds and GLSL presets. Sound cue provenance is in `assets/editor-sounds/SOURCE.json`. `tools/` — build, validation, and smoke-test scripts. `.github/workflows/` — CI workflows.
 
+- SDK `authoring.rs` builds API 1 edits and reads workspace metadata. App `plugins/staging.rs` owns the temporary transaction preview and confirmation. App `plugins/development.rs` polls the optional desktop reload signal.
+
 ## Engineering principles
 
 - Write clean, restrained, idiomatic Rust. Optimize for clarity, consistency, and maintainability rather than cleverness or minimum line count.

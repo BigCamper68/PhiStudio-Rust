@@ -2574,5 +2574,7 @@
   "No confirmation from this address. Ask the guest to retry and send a fresh address.": "Нет подтверждения с этого адреса. Попросите гостя повторить вход и прислать новый адрес.",
   "Waiting for guest… {0} s": "Ждём гостя… {0} с",
   "The invitation includes your local address when available. Guests try LAN automatically.": "Если доступен локальный адрес, он попадёт в приглашение. Гости автоматически попробуют подключиться по LAN.",
-  "IPv4:port": "IPv4:порт"
+  "IPv4:port": "IPv4:порт",
+  "Plugin diagnostics": "Диагностика плагинов",
+  "Operations": "Операции"
 }

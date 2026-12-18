@@ -2574,5 +2574,7 @@
   "No confirmation from this address. Ask the guest to retry and send a fresh address.": "未收到此地址的确认。请让访客重试并发送新地址。",
   "Waiting for guest… {0} s": "等待访客… {0} 秒",
   "The invitation includes your local address when available. Guests try LAN automatically.": "邀请会包含可用的本地地址。访客将自动尝试通过局域网连接。",
-  "IPv4:port": "IPv4:端口"
+  "IPv4:port": "IPv4:端口",
+  "Plugin diagnostics": "插件诊断",
+  "Operations": "操作"
 }

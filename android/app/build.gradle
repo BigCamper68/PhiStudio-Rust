@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 
-def editorVersionCode = 71
-def editorVersionName = '1.36.0'
+def editorVersionCode = 72
+def editorVersionName = '1.37.0'
 def nativeOutput = layout.buildDirectory.dir('rustJni')
 def ndkRoot = providers.environmentVariable('ANDROID_NDK_HOME')
 def noticesOutput = layout.buildDirectory.dir('generated/thirdPartyAssets')

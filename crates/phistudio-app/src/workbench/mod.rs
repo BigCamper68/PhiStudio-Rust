@@ -337,6 +337,7 @@ impl Workbench {
                     self.workspace_preview(ui, workspace_was_open && !resizing_sidebar, canceled);
                 } else {
                     self.plugin_timeline(ui, canceled, resizing_sidebar);
+                    self.paint_staged_notes(ui);
                 }
             });
     }

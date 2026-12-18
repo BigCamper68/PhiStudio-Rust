@@ -2574,5 +2574,7 @@
   "No confirmation from this address. Ask the guest to retry and send a fresh address.": "No confirmation from this address. Ask the guest to retry and send a fresh address.",
   "Waiting for guest… {0} s": "Waiting for guest… {0} s",
   "The invitation includes your local address when available. Guests try LAN automatically.": "The invitation includes your local address when available. Guests try LAN automatically.",
-  "IPv4:port": "IPv4:port"
+  "IPv4:port": "IPv4:port",
+  "Plugin diagnostics": "Plugin diagnostics",
+  "Operations": "Operations"
 }
