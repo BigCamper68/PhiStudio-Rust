@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod authoring_tests;
 mod cover;
+mod incremental;
+pub use incremental::PreviewEdit;
 mod inspection;
 mod lifecycle;
 mod line_audio;
@@ -92,7 +94,8 @@ pub struct Preview {
     phigros_hud: Option<phigros_hud::PhigrosHud>,
     audition_music: Option<usize>,
     note_audition: Option<note_audition::NoteAudition>,
-    speed_curve_horizon: f64,
+    note_ends: Vec<Option<f64>>,
+    clock: speed_curve::clock::NativeClock,
     extension_effects: extension_effects::ExtensionEffects,
     noise_fields: noise_fields::NoiseFields,
     anchors: anchors::Anchors,

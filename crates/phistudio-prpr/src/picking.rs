@@ -26,56 +26,113 @@ fn key(time: f64, kind: u64, x: f32, speed: f32, above: bool, fake: bool, y: f32
         y.to_bits() as u64,
     ]
 }
-pub(crate) fn source_map(doc: &ChartDocument, chart: &prpr::core::Chart) -> Vec<Option<NoteId>> {
-    let mut result = Vec::new();
-    let mut bpm = chart.bpm_list.borrow_mut();
-    for (line, parsed) in chart.lines.iter().enumerate() {
-        let mut sources: BTreeMap<_, VecDeque<_>> = BTreeMap::new();
-        for (index, n) in doc.iter_notes(line) {
-            let kind = match n.kind {
-                phistudio_core::NoteKind::Tap => 1,
-                phistudio_core::NoteKind::Hold => 2,
-                phistudio_core::NoteKind::Flick => 3,
-                phistudio_core::NoteKind::Drag => 4,
-            };
-            let speed = n.speed as f32;
-            let y = n.y_offset as f32 * 2. / 900. * speed;
-            let k = key(
-                bpm.time_beats(n.start_time.as_f64()),
-                kind,
-                n.x as f32 / 675.,
-                speed,
-                n.above == 1,
-                n.is_fake != 0,
-                y,
-            );
-            sources
-                .entry(k)
-                .or_default()
-                .push_back(NoteId { line, index });
-        }
-        for n in &parsed.notes {
-            let kind = match n.kind {
-                prpr::core::NoteKind::Click => 1,
-                prpr::core::NoteKind::Hold { .. } => 2,
-                prpr::core::NoteKind::Flick => 3,
-                prpr::core::NoteKind::Drag => 4,
-            };
-            let k = key(
-                n.time,
-                kind,
-                n.object.translation.0.now(),
-                n.speed as f32,
-                n.above,
-                n.fake,
-                n.object.translation.1.now(),
-            );
-            result.push(sources.get_mut(&k).and_then(VecDeque::pop_front));
-        }
+fn source_key(n: &phistudio_core::Note, bpm: &mut prpr::core::BpmList) -> [u64; 7] {
+    let kind = match n.kind {
+        phistudio_core::NoteKind::Tap => 1,
+        phistudio_core::NoteKind::Hold => 2,
+        phistudio_core::NoteKind::Flick => 3,
+        phistudio_core::NoteKind::Drag => 4,
+    };
+    let speed = n.speed as f32;
+    let y = n.y_offset as f32 * 2. / 900. * speed;
+    key(
+        bpm.time_beats(n.start_time.as_f64()),
+        kind,
+        n.x as f32 / 675.,
+        speed,
+        n.above == 1,
+        n.is_fake != 0,
+        y,
+    )
+}
+
+pub(super) fn native_key(n: &prpr::core::Note) -> [u64; 7] {
+    let kind = match n.kind {
+        prpr::core::NoteKind::Click => 1,
+        prpr::core::NoteKind::Hold { .. } => 2,
+        prpr::core::NoteKind::Flick => 3,
+        prpr::core::NoteKind::Drag => 4,
+    };
+    key(
+        n.time,
+        kind,
+        n.object.translation.0.now(),
+        n.speed as f32,
+        n.above,
+        n.fake,
+        n.object.translation.1.now(),
+    )
+}
+
+// Stable native sorting leaves all old IDs in the same relative order.
+// Ambiguous and unmatched keys use the full per-line FIFO mapping below.
+pub(super) fn appended_source(
+    doc: &ChartDocument,
+    line: usize,
+    parsed: &prpr::core::JudgeLine,
+    bpm: &mut prpr::core::BpmList,
+    added: [u64; 7],
+) -> Option<(usize, NoteId, f64)> {
+    let index = parsed.notes.len().checked_sub(1)?;
+    let note = doc.note(line, index).ok()?;
+    if source_key(&note, bpm) != added {
+        return None;
     }
-    result
+    let mut matched = parsed
+        .notes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| native_key(n) == added);
+    let pos = matched.next()?.0;
+    if matched.next().is_some() {
+        return None;
+    }
+    let end = note.end_time.as_f64().max(note.start_time.as_f64());
+    Some((pos, NoteId { line, index }, end))
+}
+
+pub(crate) fn source_map(
+    doc: &ChartDocument,
+    chart: &prpr::core::Chart,
+) -> (Vec<Option<NoteId>>, Vec<Option<f64>>) {
+    let mut ids = Vec::new();
+    let mut ends = Vec::with_capacity(doc.line_count());
+    let mut bpm = chart.bpm_list.borrow_mut();
+    for (line, parsed) in chart.lines.iter().take(doc.line_count()).enumerate() {
+        ends.push(line_sources(doc, line, parsed, &mut bpm, &mut ids));
+    }
+    (ids, ends)
+}
+pub(super) fn line_sources(
+    doc: &ChartDocument,
+    line: usize,
+    parsed: &prpr::core::JudgeLine,
+    bpm: &mut prpr::core::BpmList,
+    result: &mut Vec<Option<NoteId>>,
+) -> Option<f64> {
+    let mut last: Option<f64> = None;
+    let mut sources: BTreeMap<_, VecDeque<_>> = BTreeMap::new();
+    for (index, n) in doc.iter_notes(line) {
+        let end = n.end_time.as_f64().max(n.start_time.as_f64());
+        last = Some(last.map_or(end, |v| v.max(end)));
+        let k = source_key(&n, bpm);
+        sources
+            .entry(k)
+            .or_default()
+            .push_back(NoteId { line, index });
+    }
+    for n in &parsed.notes {
+        let k = native_key(n);
+        result.push(sources.get_mut(&k).and_then(VecDeque::pop_front));
+    }
+    last
 }
 impl Preview {
+    /// Reuse the source times decoded for picking when sizing the editor seek bar.
+    pub fn last_note_beat(&self) -> Option<f64> {
+        self.note_ends.iter().copied().flatten().reduce(f64::max)
+    }
+
     pub fn pick_note(&mut self, point: [f32; 2], radius: [f32; 2]) -> Result<Option<NoteId>> {
         let direct = self.pick_unshaded(point, radius)?;
         if self.resource.no_effect

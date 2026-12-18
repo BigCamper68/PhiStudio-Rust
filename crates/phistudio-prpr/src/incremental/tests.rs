@@ -1,0 +1,229 @@
+use super::*;
+use phistudio_core::{Command, LineEvent, Note, NoteKind, tools};
+
+fn full(doc: &ChartDocument, modern: bool) -> Chart {
+    let source = compatibility::render_source(doc).unwrap();
+    let mut fs = assets::ChartAssets::new(None).unwrap();
+    pollster::block_on(prpr::parse::parse_rpe(
+        &source,
+        &mut fs,
+        ChartExtra::default(),
+        modern,
+    ))
+    .unwrap()
+}
+
+fn fixture() -> Editor {
+    let mut root = ChartDocument::empty("Layers", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    root["META"]["RPEVersion"] = json!(170);
+    root["BPMList"] = json!([{"startTime":[4,0,1],"bpm":84.},{"startTime":[0,0,1],"bpm":120.}]);
+    let mut other = root["judgeLineList"][0].clone();
+    other["eventLayers"][0]["alphaEvents"][0]["endTime"] = json!([24, 0, 1]);
+    root["judgeLineList"].as_array_mut().unwrap().push(other);
+    Editor::new(ChartDocument::from_value(root).unwrap())
+}
+
+#[test]
+fn native_layer_edits_match_full_parse_for_linked_insert_undo_and_redo() {
+    let mut editor = fixture();
+    let mut chart = full(editor.document(), false);
+    for step in 0..4 {
+        let revision = editor.revision();
+        match step {
+            0 | 1 => {
+                let start = if step == 0 { 7 } else { 2 };
+                let event = LineEvent {
+                    start_time: Beat::new(start, 0, 1).unwrap(),
+                    end_time: Beat::new(start + 2, 0, 1).unwrap(),
+                    start: 20.,
+                    end: 200.,
+                    easing_type: 4,
+                    ..Default::default()
+                };
+                tools::create_event(editor.document(), 0, 2, EventType::MoveX, event, true)
+                    .unwrap()
+                    .apply_linked(&mut editor)
+                    .unwrap();
+            }
+            2 => assert!(editor.undo()),
+            _ => assert!(editor.redo()),
+        }
+        let doc = editor.document();
+        let mut reference = full(doc, false);
+        let changes = editor.track_changes_since(revision).unwrap();
+        assert_eq!(changes.len(), 2);
+        for change in changes {
+            let Track::Events(line, layer, kind) = change.track else {
+                panic!()
+            };
+            assert!(local(&change, Beat::new(24, 0, 1).unwrap()));
+            let anim = channel(&mut chart.lines[line], kind);
+            anim.set_time(1.5);
+            pollster::block_on(edit_channel(
+                doc,
+                &doc.as_json()["judgeLineList"][line]["eventLayers"],
+                layer,
+                kind,
+                &change,
+                anim,
+            ))
+            .unwrap();
+            let expected = channel(&mut reference.lines[line], kind);
+            for t in [1.5, 0., 0.9, 1.25, 2., 4.7, 8.] {
+                anim.set_time(t);
+                expected.set_time(t);
+                assert_eq!(anim.now(), expected.now());
+            }
+        }
+    }
+    assert!(editor.track_changes_since(0).is_none());
+    editor
+        .execute(Command::RenameLine {
+            line: 0,
+            name: "New".into(),
+        })
+        .unwrap();
+    assert!(editor.track_changes_since(editor.revision() - 1).is_none());
+}
+
+#[test]
+fn projection_preserves_global_clock_hold_heights_and_cross_line_hints() {
+    let mut editor = fixture();
+    for line in 0..2 {
+        editor
+            .execute(Command::AddNote {
+                line,
+                note: Note {
+                    kind: NoteKind::Hold,
+                    start_time: Beat::new(3, 0, 1).unwrap(),
+                    end_time: Beat::new(8, 0, 1).unwrap(),
+                    is_fake: line as u8,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+    }
+    editor
+        .execute(Command::AddEvent {
+            line: 0,
+            layer: 1,
+            kind: EventType::Speed,
+            event: LineEvent {
+                start: 2.,
+                end: 8.,
+                easing_type: 4,
+                bezier: 1,
+                bezier_points: [0.2, 0.1, 0.8, 0.6],
+                end_time: Beat::new(4, 0, 1).unwrap(),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    let doc = editor.document();
+    let terminal = speed_curve::clock::NativeClock::new(doc).terminal;
+    let change = editor.track_changes_since(editor.revision() - 1).unwrap();
+    // prpr builds speed Beziers from local control points. Visual Beziers
+    // share a chart-wide lookup table, so they require a full refresh.
+    assert!(local(&change[0], terminal));
+    assert!(!local(
+        &TrackChange {
+            track: tools::Track::Events(0, 1, EventType::Alpha),
+            before: None,
+            after: change[0].after,
+        },
+        terminal
+    ));
+    for modern in [false, true] {
+        let mut chart = full(doc, modern);
+        let mut line = pollster::block_on(parse_notes(
+            doc,
+            0,
+            terminal,
+            modern,
+            &doc.as_json()["judgeLineList"][0]["notes"],
+        ))
+        .unwrap();
+        assert_eq!(line.notes[0].height, chart.lines[0].notes[0].height);
+        let hold_end = |l: &JudgeLine| match l.notes[0].kind {
+            prpr::core::NoteKind::Hold {
+                end_time,
+                end_height,
+            } => (end_time, end_height),
+            _ => panic!(),
+        };
+        assert_eq!(hold_end(&line), hold_end(&chart.lines[0]));
+        for t in [0., 1., 3., 5., 12., 25.] {
+            line.height.set_time(t);
+            chart.lines[0].height.set_time(t);
+            assert_eq!(line.height.now(), chart.lines[0].height.now());
+        }
+        chart.lines[0] = line;
+        refresh_hints(&mut chart);
+        assert!(chart.lines.iter().all(|l| l.notes[0].multiple_hint));
+        chart.lines[0].notes.clear();
+        refresh_hints(&mut chart);
+        assert!(!chart.lines[1].notes[0].multiple_hint);
+    }
+    let revision = editor.revision();
+    let end = Beat::new(25, 0, 1).unwrap();
+    editor
+        .execute(Command::AddNote {
+            line: 0,
+            note: Note {
+                start_time: end,
+                end_time: end,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    assert!(!local(
+        &editor.track_changes_since(revision).unwrap()[0],
+        terminal
+    ));
+}
+
+#[test]
+fn appended_ids_follow_native_order_and_defer_ambiguous_notes_to_the_line_map() {
+    let mut editor = fixture();
+    let mut chart = full(editor.document(), false);
+    let mut ids = Vec::new();
+    for (index, beat) in [5, 1, 3, 1].into_iter().enumerate() {
+        let start = Beat::new(beat, 0, 1).unwrap();
+        editor
+            .execute(Command::AddNote {
+                line: 0,
+                note: Note {
+                    start_time: start,
+                    end_time: start,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+        let doc = editor.document();
+        let mut partial = pollster::block_on(parse_notes(
+            doc,
+            0,
+            speed_curve::clock::NativeClock::new(doc).terminal,
+            false,
+            &json!([doc.as_json()["judgeLineList"][0]["notes"][index]]),
+        ))
+        .unwrap();
+        let key = picking::native_key(&partial.notes[0]);
+        let line = &mut chart.lines[0];
+        line.notes.append(&mut partial.notes);
+        line.cache = prpr::core::JudgeLineCache::new(&mut line.notes);
+        let change = picking::appended_source(doc, 0, line, &mut chart.bpm_list.borrow_mut(), key);
+        if index == 3 {
+            assert!(change.is_none());
+            break;
+        }
+        let (position, id, end) = change.unwrap();
+        assert_eq!(end, start.as_f64());
+        ids.insert(position, Some(id));
+        let reference = full(doc, false);
+        assert_eq!(ids, picking::source_map(doc, &reference).0);
+    }
+}

@@ -38,7 +38,7 @@ impl Preview {
         .await?;
         curves.install(&mut chart)?;
         compatibility::apply(document, &mut chart);
-        let source_ids = picking::source_map(document, &chart);
+        let (source_ids, note_ends) = picking::source_map(document, &chart);
         let anchors = anchors::Anchors::install(document, &mut chart);
         let font = FontArc::try_from_slice(TEXT_FONT_BYTES)?;
         let emoji_font = FontArc::try_from_slice(EMOJI_FONT_BYTES)?;
@@ -63,7 +63,8 @@ impl Preview {
             hud_pose: Default::default(),
             phigros_hud: None,
             audition_music: None,
-            speed_curve_horizon: crate::speed_curve::clock::native_horizon(document),
+            note_ends,
+            clock: speed_curve::clock::NativeClock::new(document),
             extension_effects: Default::default(),
             noise_fields,
             anchors,
@@ -133,12 +134,13 @@ impl Preview {
         // Keep the last valid chart if parsing fails, and let the UI report it.
         compatibility::apply(document, &mut chart);
         self.sound_schedule.ready = false;
-        self.picking
-            .replace_sources(picking::source_map(document, &chart));
+        let (source_ids, note_ends) = picking::source_map(document, &chart);
+        self.note_ends = note_ends;
+        self.picking.replace_sources(source_ids);
         self.anchors = anchors::Anchors::install(document, &mut chart);
         self.judge = Judge::new(&chart);
         effects::replace(self, &mut chart, document, asset_root).await;
-        self.speed_curve_horizon = crate::speed_curve::clock::native_horizon(document);
+        self.clock = speed_curve::clock::NativeClock::new(document);
         self.chart = chart;
         self.hitsound_audition = Default::default();
         self.configure_effects();
@@ -253,18 +255,7 @@ impl Preview {
             }
             self.music_key = Some(key);
         }
-        self.resource.track_length = self.music_length.unwrap_or_else(|| {
-            self.chart
-                .lines
-                .iter()
-                .flat_map(|line| &line.notes)
-                .map(|note| match note.kind {
-                    prpr::core::NoteKind::Hold { end_time, .. } => end_time,
-                    _ => note.time,
-                })
-                .fold(0., f64::max)
-                + 1.
-        });
+        self.update_track_length();
         self.resource.extra_sfxs.clear();
         if self.audio_available {
             for (name, clip) in &self.chart.hitsounds {
@@ -284,6 +275,21 @@ impl Preview {
             }
         }
         self.refresh_warning();
+    }
+
+    pub(super) fn update_track_length(&mut self) {
+        self.resource.track_length = self.music_length.unwrap_or_else(|| {
+            self.chart
+                .lines
+                .iter()
+                .flat_map(|line| &line.notes)
+                .map(|note| match note.kind {
+                    prpr::core::NoteKind::Hold { end_time, .. } => end_time,
+                    _ => note.time,
+                })
+                .fold(0., f64::max)
+                + 1.
+        });
     }
 
     pub(super) fn refresh_warning(&mut self) {

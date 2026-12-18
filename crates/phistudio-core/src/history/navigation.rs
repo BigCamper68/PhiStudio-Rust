@@ -38,6 +38,7 @@ impl Editor {
             self.floor = self.floor.saturating_sub(1);
             self.cursor -= 1;
         }
+        self.last_step = Some((self.revision, self.cursor - 1, true));
     }
 
     pub fn undo(&mut self) -> bool {
@@ -46,5 +47,48 @@ impl Editor {
 
     pub fn redo(&mut self) -> bool {
         self.navigate(true)
+    }
+}
+
+/// A single row insertion, removal or move. All other rows retain their order.
+#[derive(Debug)]
+pub struct TrackChange<'a> {
+    pub track: crate::tools::Track,
+    pub before: Option<(usize, &'a Value)>,
+    pub after: Option<(usize, &'a Value)>,
+}
+
+impl Editor {
+    /// Only expose adjacent, local changes. Consumers must refresh from the
+    /// document after a skipped revision, peer rebase or structural edit.
+    pub fn track_changes_since(&self, revision: u64) -> Option<Vec<TrackChange<'_>>> {
+        let (step, index, forward) = self.last_step?;
+        if step != self.revision || revision.checked_add(1) != Some(step) {
+            return None;
+        }
+        let mut changes = match &self.history.get(index)?.delta {
+            Delta::Note {
+                id, before, after, ..
+            } => vec![TrackChange {
+                track: crate::tools::Track::Notes(id.line),
+                before: before.as_ref().map(|value| (id.index, value)),
+                after: after.as_ref().map(|value| (id.index, value)),
+            }],
+            Delta::Authoring(crate::authoring::AuthoringDelta::Array { edit, .. }) => {
+                vec![edit.track_change()?]
+            }
+            Delta::Tools(tool) => tool
+                .arrays
+                .iter()
+                .map(|edit| edit.track_change())
+                .collect::<Option<Vec<_>>>()?,
+            _ => return None,
+        };
+        if !forward {
+            for change in &mut changes {
+                std::mem::swap(&mut change.before, &mut change.after);
+            }
+        }
+        Some(changes)
     }
 }

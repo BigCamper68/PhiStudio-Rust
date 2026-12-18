@@ -195,13 +195,14 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     let mut files = files::FileManager::new(storage_root);
     app.preview.texture = Some(egui::TextureId::User(preview.texture_id()));
     app.skin = Some(preview.editor_skin());
-    app.note_highlights = preview.highlighted_notes();
+    app.sync_preview_notes(&preview);
     let mut rendered = (
         app.session,
         app.editor.revision(),
         app.file.clone(),
         app.asset_revision,
     );
+    let mut rendered_options = app.project_options.clone();
     let mut noise_override = None;
     let mut applied_skin: Option<String> = None;
     #[cfg(not(target_os = "ios"))]
@@ -398,17 +399,34 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             if key.0 != rendered.0 || key.3 != rendered.3 {
                 preview.invalidate_resources();
             }
-            app.render_error = preview
-                .replace_chart(
-                    app.editor.document(),
-                    app.asset_root(),
-                    &app.project_options,
-                )
-                .await
-                .err()
-                .map(|e| format!("{e:#}"));
-            app.resource_warning = preview.resource_warning().map(str::to_owned);
-            app.note_highlights = preview.highlighted_notes();
+            let incremental = if app.render_error.is_none()
+                && key.0 == rendered.0
+                && key.2 == rendered.2
+                && key.3 == rendered.3
+                && app.project_options == rendered_options
+            {
+                preview
+                    .try_apply_edit(&app.editor, rendered.1, &app.project_options)
+                    .await
+            } else {
+                None
+            };
+            if incremental.is_none() {
+                app.render_error = preview
+                    .replace_chart(
+                        app.editor.document(),
+                        app.asset_root(),
+                        &app.project_options,
+                    )
+                    .await
+                    .err()
+                    .map(|e| format!("{e:#}"));
+                app.resource_warning = preview.resource_warning().map(str::to_owned);
+                rendered_options = app.project_options.clone();
+            }
+            if incremental != Some(phistudio_prpr::PreviewEdit::Events) {
+                app.sync_preview_notes(&preview);
+            }
             rendered = key;
         }
         if let Err(error) = app.sync_noise_preview(&mut preview, &mut noise_override, chart_changed)

@@ -25,12 +25,10 @@ pub struct EventState {
     pub layer: usize,
     pub selected: Option<EventId>,
     draft: Option<EventDraft>,
-    cache: std::collections::BTreeMap<(usize, usize), EventCache>,
+    cache_revision: u64,
+    cache: std::collections::BTreeMap<(usize, usize), EventRows>,
 }
-struct EventCache {
-    revision: u64,
-    rows: Arc<Vec<(EventId, LineEvent)>>,
-}
+type EventRows = Arc<Vec<(EventId, LineEvent)>>;
 struct EventDraft {
     id: EventId,
     revision: u64,

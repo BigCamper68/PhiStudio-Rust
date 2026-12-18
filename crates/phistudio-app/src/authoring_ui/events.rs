@@ -1,52 +1,101 @@
 use super::*;
 
-impl Workbench {
-    pub fn event_rows(&mut self) -> Arc<Vec<(EventId, LineEvent)>> {
-        let revision = self.editor.revision();
-        if self
-            .events
-            .cache
-            .get(&(self.line, self.events.layer))
-            .is_none_or(|v| v.revision != revision)
-        {
-            let mut rows = Vec::new();
-            for kind in EventType::ALL {
-                match self
-                    .editor
-                    .document()
-                    .events(self.line, self.events.layer, kind)
+use phistudio_core::{Editor, TrackChange, tools::Track};
+
+impl EventState {
+    fn refresh(&mut self, editor: &Editor) {
+        if self.cache_revision == editor.revision() {
+            return;
+        }
+        if let Some(changes) = editor.track_changes_since(self.cache_revision) {
+            for change in changes {
+                if let Track::Events(line, layer, kind) = change.track
+                    && let Some(rows) = self.cache.get_mut(&(line, layer))
+                    && !update_rows(rows, line, layer, kind, change)
                 {
-                    Ok(events) => rows.extend(events.into_iter().map(|(index, e)| {
-                        (
-                            EventId {
-                                line: self.line,
-                                layer: self.events.layer,
-                                kind,
-                                index,
-                            },
-                            e,
-                        )
-                    })),
-                    Err(e) => self.error = Some(e.to_string()),
+                    self.cache.remove(&(line, layer));
                 }
             }
-            self.events.cache.retain(|_, v| v.revision == revision);
-            self.events.cache.insert(
-                (self.line, self.events.layer),
-                EventCache {
-                    revision,
-                    rows: Arc::new(rows),
-                },
-            );
+        } else {
+            self.cache.clear();
         }
-        Arc::clone(
-            &self
-                .events
-                .cache
-                .get(&(self.line, self.events.layer))
-                .unwrap()
-                .rows,
-        )
+        self.cache_revision = editor.revision();
+    }
+}
+
+// Rows are grouped by kind in source order. Only the edited track can shift
+// indices. Outstanding snapshots used by an in-progress gesture stay immutable.
+fn update_rows(
+    rows: &mut EventRows,
+    line: usize,
+    layer: usize,
+    kind: EventType,
+    change: TrackChange<'_>,
+) -> bool {
+    let first = rows.partition_point(|(id, _)| id.kind < kind);
+    let end = rows.partition_point(|(id, _)| id.kind <= kind);
+    let rows = Arc::make_mut(rows);
+    if let Some((index, _)) = change.before {
+        if index >= end - first {
+            return false;
+        }
+        rows.remove(first + index);
+    }
+    let mut count = end - first - usize::from(change.before.is_some());
+    if let Some((index, raw)) = change.after {
+        let Ok(event) = LineEvent::read(kind, raw) else {
+            return false;
+        };
+        if index > count {
+            return false;
+        }
+        rows.insert(
+            first + index,
+            (
+                EventId {
+                    line,
+                    layer,
+                    kind,
+                    index,
+                },
+                event,
+            ),
+        );
+        count += 1;
+    }
+    for (index, (id, _)) in rows[first..first + count].iter_mut().enumerate() {
+        id.index = index;
+    }
+    true
+}
+
+impl Workbench {
+    pub fn event_rows(&mut self) -> EventRows {
+        self.events.refresh(&self.editor);
+        let key = (self.line, self.events.layer);
+        if let Some(rows) = self.events.cache.get(&key) {
+            return Arc::clone(rows);
+        }
+        let mut rows = Vec::new();
+        for kind in EventType::ALL {
+            match self.editor.document().events(key.0, key.1, kind) {
+                Ok(events) => rows.extend(events.into_iter().map(|(index, e)| {
+                    (
+                        EventId {
+                            line: key.0,
+                            layer: key.1,
+                            kind,
+                            index,
+                        },
+                        e,
+                    )
+                })),
+                Err(e) => self.error = Some(e.to_string()),
+            }
+        }
+        let rows = Arc::new(rows);
+        self.events.cache.insert(key, Arc::clone(&rows));
+        rows
     }
 
     pub fn select_event(&mut self, id: Option<EventId>) {

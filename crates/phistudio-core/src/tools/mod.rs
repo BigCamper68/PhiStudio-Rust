@@ -115,7 +115,7 @@ fn bounds(items: &[Object]) -> Result<(Beat, Beat), ChartError> {
     ))
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-enum Track {
+pub enum Track {
     Notes(usize),
     Events(usize, usize, EventType),
 }

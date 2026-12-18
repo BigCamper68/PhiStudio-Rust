@@ -1,6 +1,6 @@
 //! Revision-scoped read models. A new document/session invalidates them together.
 use crate::note_index::NoteIndex;
-use phistudio_core::{Editor, LineSummary, Note};
+use phistudio_core::{Editor, LineSummary, Note, tools::Track};
 use std::{collections::BTreeMap, sync::Arc};
 struct Notes {
     values: Arc<Vec<(usize, Note)>>,
@@ -17,7 +17,23 @@ pub(super) struct DocumentView {
 impl DocumentView {
     fn refresh(&mut self, editor: &Editor, session: u64) {
         let key = (session, editor.revision());
-        if self.key != Some(key) {
+        if self.key == Some(key) {
+            return;
+        }
+        if let Some((old_session, revision)) = self.key
+            && old_session == session
+            && let Some(changes) = editor.track_changes_since(revision)
+        {
+            for change in changes {
+                if let Track::Notes(line) = change.track {
+                    self.notes.remove(&line);
+                    self.last_note = None;
+                    self.lines = None;
+                }
+            }
+            self.counts = None;
+            self.key = Some(key);
+        } else {
             *self = Self {
                 key: Some(key),
                 ..Self::default()
@@ -77,6 +93,16 @@ impl DocumentView {
         ((last + 8.) / 16.).ceil().max(4.) * 16.
     }
 }
+impl super::Workbench {
+    pub(crate) fn sync_preview_notes(&mut self, preview: &phistudio_prpr::Preview) {
+        self.note_highlights = preview.highlighted_notes();
+        if self.render_error.is_none() {
+            self.view.refresh(&self.editor, self.session);
+            self.view.last_note = Some(preview.last_note_beat());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

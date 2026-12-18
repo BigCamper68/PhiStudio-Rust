@@ -363,13 +363,13 @@ impl ArrayBatch {
 /// Only expose moves where the rest of the track keeps its relative order.
 /// Full reorderings and newly materialized containers use the general patch.
 impl ArrayEdit {
+    fn preserves_other_rows(&self) -> bool {
+        self.order
+            .as_ref()
+            .is_none_or(|(order, _)| order.iter().filter(|&&i| i != self.index).is_sorted())
+    }
     pub(crate) fn peer_change(&self) -> Option<crate::collaboration::TrackChange> {
-        if !self.restore.is_empty()
-            || self
-                .order
-                .as_ref()
-                .is_some_and(|(order, _)| !order.iter().filter(|&&i| i != self.index).is_sorted())
-        {
+        if !self.restore.is_empty() || !self.preserves_other_rows() {
             return None;
         }
         Some(crate::collaboration::TrackChange {
@@ -434,5 +434,63 @@ impl ArrayBatch {
         if let Some((order, _)) = &self.order {
             *ids = order.iter().map(|&i| ids[i]).collect();
         }
+    }
+}
+
+fn track(path: &[Segment]) -> Option<crate::tools::Track> {
+    use crate::tools::Track;
+    match path {
+        [Field("judgeLineList"), Index(line), Field("notes")] => Some(Track::Notes(*line)),
+        [
+            Field("judgeLineList"),
+            Index(line),
+            Field("eventLayers"),
+            Index(layer),
+            Field(key),
+        ] => {
+            let kind = crate::EventType::ALL
+                .into_iter()
+                .find(|kind| kind.key() == *key)?;
+            Some(Track::Events(*line, *layer, kind))
+        }
+        _ => None,
+    }
+}
+
+impl ArrayEdit {
+    pub(crate) fn track_change(&self) -> Option<crate::TrackChange<'_>> {
+        if !self.preserves_other_rows() {
+            return None;
+        }
+        Some(crate::TrackChange {
+            track: track(&self.path)?,
+            before: self.before.as_ref().map(|value| (self.index, value)),
+            after: self.after.as_ref().map(|value| (self.after_index, value)),
+        })
+    }
+}
+
+impl ArrayBatch {
+    pub(crate) fn track_change(&self) -> Option<crate::TrackChange<'_>> {
+        if self.removed.len() > 1 || self.added.len() > 1 {
+            return None;
+        }
+        // Added rows are appended before the final stable permutation.
+        if self.order.as_ref().is_some_and(|(order, _)| {
+            !order
+                .iter()
+                .filter(|&&i| i < order.len() - self.added.len())
+                .is_sorted()
+        }) {
+            return None;
+        }
+        Some(crate::TrackChange {
+            track: track(&self.path)?,
+            before: self.removed.first().map(|(i, value)| (*i, value)),
+            after: self
+                .added
+                .first()
+                .map(|value| (self.added_indices[0], value)),
+        })
     }
 }

@@ -3,6 +3,7 @@ mod delta;
 mod execute;
 pub(crate) mod identity;
 mod navigation;
+pub use navigation::TrackChange;
 mod personal;
 use crate::{
     BpmChange, ChartDocument, ChartError, EditTarget, EventId, EventType, LineEvent,
@@ -195,6 +196,7 @@ pub struct Editor {
     next_state: u64,
     revision: u64,
     last_record_revision: u64,
+    last_step: Option<(u64, usize, bool)>,
 }
 
 impl Editor {
@@ -222,6 +224,7 @@ impl Editor {
             next_state: 1,
             revision: 0,
             last_record_revision: 0,
+            last_step: None,
         }
     }
     pub fn document(&self) -> &ChartDocument {

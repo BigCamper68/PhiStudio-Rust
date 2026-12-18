@@ -283,3 +283,66 @@ fn app_linked_event_resize_preserves_other_axis_value_and_undoes_together() {
     }
     assert_eq!(app.editor.document().as_json(), &raw);
 }
+
+#[test]
+fn track_caches_follow_placement_reordering_and_history_without_mutating_snapshots() {
+    use phistudio_core::{EventType, LineEvent, tools};
+    let mut app = Workbench::new(ChartDocument::empty("Tracks", 120.).unwrap(), None);
+    let initial = app.event_rows();
+    app.place_note_with_defaults(0, NoteKind::Tap, Beat::ONE, Beat::ONE, 12.);
+    assert!(Arc::ptr_eq(&initial, &app.event_rows()));
+    let notes = app.notes();
+    assert_eq!(notes.len(), 1);
+
+    let event = |beat| LineEvent {
+        start_time: Beat::new(beat, 0, 1).unwrap(),
+        end_time: Beat::new(beat + 1, 0, 1).unwrap(),
+        ..Default::default()
+    };
+    let check = |app: &mut Workbench| {
+        let cached = app.event_rows();
+        let count = EventType::ALL
+            .into_iter()
+            .map(|kind| app.editor.document().events(0, 0, kind).unwrap().len())
+            .sum::<usize>();
+        assert_eq!(cached.len(), count);
+        assert!(cached.iter().map(|(id, _)| *id).is_sorted());
+        for (id, event) in cached.iter() {
+            assert_eq!(app.editor.document().event(*id).unwrap(), *event);
+        }
+    };
+    tools::create_event(
+        app.editor.document(),
+        0,
+        0,
+        EventType::MoveX,
+        event(5),
+        true,
+    )
+    .unwrap()
+    .apply_linked(&mut app.editor)
+    .unwrap();
+    check(&mut app);
+    assert!(Arc::ptr_eq(&notes, &app.notes()));
+    let linked = app.event_rows();
+    assert_eq!(linked.len(), initial.len() + 2);
+    app.execute(Command::AddEvent {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        event: event(2),
+    });
+    check(&mut app);
+    assert_eq!(linked.len(), initial.len() + 2);
+    assert!(app.editor.undo());
+    assert_eq!(app.event_rows(), linked);
+    assert!(app.editor.redo());
+    check(&mut app);
+
+    assert!(app.editor.undo());
+    assert!(app.editor.undo());
+    assert_eq!(app.event_rows(), initial);
+    assert!(app.editor.undo());
+    assert!(app.notes().is_empty());
+    assert!(!app.editor.is_dirty());
+}
