@@ -1,4 +1,4 @@
-//! Anonymous, size-limited reads from the moderator-controlled mirror.
+//! Anonymous, size-limited reads from the plugin catalog.
 use super::{Listing, Listings};
 use crate::plugins::catalog;
 use phistudio_sdk::{Backend, Manifest};

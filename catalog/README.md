@@ -1,8 +1,7 @@
-# Community plugins have moved
+# PhiStudio plugins
 
-The live catalog, [submission form](https://github.com/BigCamper68/PhiStudio-Plugins/issues/new?template=plugin.yml)
-and [moderation workflow](https://github.com/BigCamper68/PhiStudio-Plugins/actions/workflows/moderate.yml)
-now live in [PhiStudio-Plugins](https://github.com/BigCamper68/PhiStudio-Plugins).
+Open **Projects → Plugins → Catalog** in PhiStudio to browse and install plugins.
 
-This directory preserves the last published snapshot for builds that still read the old address.
-The UI layout probe uses the same fixed data for offline testing. Publish new entries in PhiStudio-Plugins.
+Visit [PhiStudio Plugins](https://github.com/BigCamper68/PhiStudio-Plugins) for the current catalog
+or [submit a plugin](https://github.com/BigCamper68/PhiStudio-Plugins/issues/new?template=plugin.yml).
+This directory is a snapshot for older builds.

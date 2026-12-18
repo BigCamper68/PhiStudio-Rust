@@ -61,21 +61,13 @@ and available settings. The close button returns to the filtered list.
 **More…** opens a menu with shortcuts to the plugin page, permissions and
 removal. Removal requires confirmation.
 
-The [online catalog](https://github.com/BigCamper68/PhiStudio-Plugins) provides
-Chart Linter, the nine Studio Tools and community packages. The first catalog
-load and each new installation require network access.
-Opening **Catalog** checks GitHub at most once every ten minutes. **Refresh**
-checks immediately. The last valid list and README snapshots remain available
-offline. Search also matches a community plugin's repository, authors and README.
-Open the repository link on its page to inspect the reviewed commit.
-Installing or updating a plugin from the catalog downloads the mirrored Wasm module
-and checks its SHA-256. Updates require a newer plugin version and explicit
-user action. **Submit a plugin** opens the submission form in PhiStudio-Plugins.
-Moderators can publish, hide and restore entries through the
-[Manage plugins workflow](https://github.com/BigCamper68/PhiStudio-Plugins/actions/workflows/moderate.yml).
+Open **Catalog** to browse the [online catalog](https://github.com/BigCamper68/PhiStudio-Plugins).
+Use **Refresh** to check for changes. The first visit, installations and updates
+require internet access. You can browse the last saved list and plugin descriptions
+offline. Installed plugins remain available under **Installed**.
 
-Hiding removes the listing on the next successful refresh. Installed copies
-and their permissions remain available in **Installed**.
+The editor verifies each download before installation. **Submit a plugin**
+opens the [submission form](https://github.com/BigCamper68/PhiStudio-Plugins/issues/new?template=plugin.yml).
 
 **Import** opens the package picker on mobile or the path field on desktop.
 **Diagnostics** shows per-plugin failures, timings and expandable recent calls.
