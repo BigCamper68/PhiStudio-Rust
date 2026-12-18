@@ -34,11 +34,12 @@ then review permissions and enable the replacement.
 
 Run `python3 tools/plugin-catalog.py` from the repository root with Python
 3.11+, Cargo and the wasm32-unknown-unknown target. Add `--examples` to
-refresh every example's local plugin.wasm. The two bundled modules and the
+refresh every example's local plugin.wasm. The two release modules and the
 source hash record live under assets/plugin-catalog. Use `--check` to compare
 the recorded inputs and bytes. Rebuild before committing changes to either
-plugin or the SDK. The catalog is shipped with the editor. It does not fetch
-unreviewed packages or automatically enable upgrades.
+plugin or the SDK. Publish reviewed revisions through the
+[online catalog](https://github.com/BigCamper68/PhiStudio-Plugins).
+The editor downloads a module when you select Install or Update.
 
 The desktop layout probe exercises the manager using an isolated temporary library.
 Build `cargo build -p phistudio-app --example ui-layout-probe --locked` and run

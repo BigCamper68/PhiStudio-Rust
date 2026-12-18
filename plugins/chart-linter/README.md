@@ -10,8 +10,8 @@ Use the PhiStudio build supplied with this plugin: it includes the document
 projection, project metadata, object navigation and native inspection services.
 Earlier builds of the draft API may not recognize the `long_running` capability.
 
-Open **Projects → Plugins → Install plugin**, choose `chart-linter-0.1.1.zip`,
-and enable **Chart Linter**. In the editor, open **File → Chart Linter**.
+Open **Projects → Plugins → Catalog**, install **Chart Linter**, review its
+permissions and enable it. You can also import the ZIP manually. In the editor, open **File → Chart Linter**.
 Enable and Reload keep plugin windows closed. The loader only installs,
 enables/disables, reloads and removes plugins.
 
