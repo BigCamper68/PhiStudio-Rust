@@ -1,6 +1,6 @@
 {
   "api": 1,
-  "minimum_editor": ">=1.37.0",
+  "minimum_editor": ">=1.35.0",
   "id": "example.note-shift",
   "name": "Note shift example",
   "version": "0.1.0",

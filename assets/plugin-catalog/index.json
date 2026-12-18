@@ -6,7 +6,7 @@
       "id": "studio.pattern",
       "name": "Pattern Studio",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Create a wave of Tap notes at quarter-beat intervals on the current line.",
       "backend": {
         "kind": "wasm",
@@ -25,7 +25,7 @@
       "id": "studio.motion",
       "name": "Motion Designer",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Write four beats of sinusoidal Move X events on the active layer.",
       "backend": {
         "kind": "wasm",
@@ -46,7 +46,7 @@
       "id": "studio.hands",
       "name": "Hand Analyzer",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Estimate rapid horizontal reaches and simultaneous notes using a two-finger model on one line.",
       "backend": {
         "kind": "wasm",
@@ -66,7 +66,7 @@
       "id": "studio.difficulty",
       "name": "Difficulty Analyzer",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Compare playable note counts in four-beat intervals on the active line.",
       "backend": {
         "kind": "wasm",
@@ -86,7 +86,7 @@
       "id": "studio.easing",
       "name": "Easing Lab",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Draw a piecewise linear curve and sample it into four beats of Move X events.",
       "backend": {
         "kind": "wasm",
@@ -107,7 +107,7 @@
       "id": "studio.particles",
       "name": "Particle Studio",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Create a burst of decorative fake notes with varying speed and opacity.",
       "backend": {
         "kind": "wasm",
@@ -126,7 +126,7 @@
       "id": "studio.image",
       "name": "Image to Chart",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Convert a monochrome PBM image or a pixel grid into decorative notes.",
       "backend": {
         "kind": "wasm",
@@ -145,7 +145,7 @@
       "id": "studio.optimizer",
       "name": "Chart Optimizer",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Preview removal of identical duplicate notes on the active line.",
       "backend": {
         "kind": "wasm",
@@ -166,7 +166,7 @@
       "id": "studio.beat",
       "name": "Beat Analyzer",
       "version": "0.1.0",
-      "minimum_editor": ">=1.37.0",
+      "minimum_editor": ">=1.35.0",
       "description": "Find musical accents using the editor audio analysis and list timestamps and frequency bands.",
       "backend": {
         "kind": "wasm",

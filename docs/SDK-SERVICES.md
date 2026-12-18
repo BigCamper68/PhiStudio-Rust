@@ -212,7 +212,7 @@ CPU limit or a full profiler. Existing native execution privileges remain intact
 See [SDK Lab](../examples/plugins/sdk-lab/README.md) and the
 [main SDK reference](../crates/phistudio-sdk/README.md) for examples and ABI details.
 
-## Editing previews and developer tools (1.37)
+## Editing previews and developer tools (1.35)
 
 With DocumentEdit and host feature `editor.preview_edit`, return one
 `Effect::PreviewEdit { transaction }` from a command or panel action.

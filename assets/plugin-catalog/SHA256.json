@@ -1,5 +1,5 @@
 {
-  "assets/plugin-catalog/index.json": "1ddc7508e75140f06c1ff567d9b23ec060da33fef974d339e18f5d0eeeddd233",
+  "assets/plugin-catalog/index.json": "d03d3ec3f330ea8adf4c822ece0af84a63c070953bd54ce87c30e18913095ac9",
   "assets/plugin-catalog/linter.wasm": "d592f2502a6c585d48ce3586b3751c8fc707b9ec5dbd0b23b28f8325902968c8",
   "assets/plugin-catalog/tools.wasm": "5bce2d5bfef8b74e13a2cf72deb4f2054c9c4ec9e69f1a0af2fd28bf3a6cac6d",
   "crates/phistudio-sdk/Cargo.toml": "184cb87c41aa5ea0d466caa2b487a81942db580d915f70e27b0ffb422ca2f2b1",
@@ -30,9 +30,9 @@
   "crates/phistudio-sdk/src/transaction.rs": "40a76e53fa19573e7a90c8d49278a224a758a90e2287a49325d8a1d7d3573754",
   "crates/phistudio-sdk/src/ui.rs": "ad31fd543873dcf05c684431dd0ff8d598b3ff8c7dba143be55d98b953ea71cd",
   "crates/phistudio-sdk/src/websocket.rs": "8aea205b7b4861fff142a5aa171c843cb058fc8b245faf45d20c49488a039362",
-  "plugins/chart-linter/Cargo.lock": "9b88e7aa96d4a555b67ba6978809cf95abe9b34297cdd5c1cb68cb877654bc8d",
+  "plugins/chart-linter/Cargo.lock": "ef1f39ea337d3db9ed9e6e82ad836380f9b0dc661c76599f5f7055401340275a",
   "plugins/chart-linter/Cargo.toml": "de071716090587b9062090dede8f9568b12cdd2535dd3862949923d123676570",
-  "plugins/chart-linter/manifest.json": "784a75a914fefc71e1e1964201db6b8d6078a88726533ead8fd473e2f8caf6e0",
+  "plugins/chart-linter/manifest.json": "5f87375bb9103ee96daeaa9cac7217aaf1bed9fa28be66bc1601d5a3ab568cc8",
   "plugins/chart-linter/src/lib.rs": "45ed98edeee7b11f5e158371ab5402c6f6115d11f26a8e3ca4dc96f56dd877b1",
   "plugins/chart-linter/src/lint.rs": "41fc0c062697a5be04e5b0931f15908b042a9d2a72ed9adaa1def2f867b9f247",
   "plugins/chart-linter/src/resources.rs": "fa841f74b53e4e61f5854f887fd8cf950474e644dd2a94ca3a0e3aa5fe9c9ed7",
@@ -40,7 +40,7 @@
   "plugins/chart-linter/src/scan/auxiliary.rs": "9b1710fa1b6347d69b33aa3a8c541944af342b948fb879866af437ee89b304dd",
   "plugins/chart-linter/src/tests.rs": "28997b0ed6a757becece3ab7b827d18b39b06701dd2a50fc3b2452191ec6412b",
   "plugins/chart-linter/src/ui.rs": "c22d0bbd55d03397c8555d017c312c4bcd663b6ae3ae83f6da8236f4bf9d6376",
-  "plugins/studio-tools/Cargo.lock": "08e768a99ff5d7f1fa3cae351f43c31e50dd9a412b73941238ac120eb108b971",
+  "plugins/studio-tools/Cargo.lock": "f0b523d49b7d5f74fd717772c07df7a498c312b81f777f6d42765c290c64beae",
   "plugins/studio-tools/Cargo.toml": "97be5537c7f4426f5c4d0e2d3856652e7e230e0a57c93b0119304a3709df17a4",
   "plugins/studio-tools/src/lib.rs": "2cf18f6cc098de81e019c1d76b70c92a43cf01713fc0a9f2ed1ce4ed882e9a0f",
   "plugins/studio-tools/src/scan.rs": "9225aa5f58b3bcd13ed3d6c8b7a09097cb123a9370b35b8b2a13e155b4f8e82f"

@@ -778,7 +778,7 @@ must catch exceptions inside their callbacks. The
 [`note-shift` example](../../examples/plugins/note-shift) exports both backends
 from the same implementation and provides native packaging instructions.
 
-## Editor integration since 1.36
+## Editor integration since 1.35
 
 Read `context.workspace()` on command and UI requests. It returns None on
 older hosts. The workspace includes the paired grid mode, active layer, zoom,
@@ -792,7 +792,7 @@ supports note placement, horizontal position, line names, tempo, event layers
 and extended tracks. Target arrays must exist. Shader sidecar files are separate
 from chart edits.
 
-Check host features or require minimum_editor >=1.36.0 before registering
+Check host features or require minimum_editor >=1.35.0 before registering
 event, event_layer, bpm, storyboard, shader, noise_field, custom_easing,
 timeline or preview context menus or using the new group, curve and gradient
 widgets. Curve emits normalized point pairs on release. Gradient emits RGBA8
