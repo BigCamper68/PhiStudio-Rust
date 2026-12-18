@@ -2619,5 +2619,11 @@
   "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.": "X移動のトラックで空いた4拍を探します。曲線の点をドラッグしてステップ数を指定します。",
   "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 \u00d7 64 pixels.": "0と1を並べて各行を / で区切るか、64 × 64ピクセル以下のP1画像を貼り付けます。",
   "Choose the start beat, particle count and gradient. The generated notes are decorative.": "開始拍、粒子数、グラデーションを選びます。生成されるノーツは装飾用です。",
-  "Run a scan, select a warning and jump to the affected object before making changes.": "スキャンして警告を選び、該当するオブジェクトに移動してから編集します。"
+  "Run a scan, select a warning and jump to the affected object before making changes.": "スキャンして警告を選び、該当するオブジェクトに移動してから編集します。",
+  "Other": "その他",
+  "Submit a plugin": "プラグインを申請",
+  "Catalog offline": "カタログはオフラインです",
+  "Downloading\u2026": "ダウンロード中…",
+  "Plugin state changed. Try again.": "プラグインの状態が変わりました。もう一度お試しください。",
+  "Could not download or verify the plugin.": "プラグインのダウンロードまたは検証に失敗しました。"
 }

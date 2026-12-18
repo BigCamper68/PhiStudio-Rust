@@ -2619,5 +2619,11 @@
   "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.": "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.",
   "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 \u00d7 64 pixels.": "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 × 64 pixels.",
   "Choose the start beat, particle count and gradient. The generated notes are decorative.": "Choose the start beat, particle count and gradient. The generated notes are decorative.",
-  "Run a scan, select a warning and jump to the affected object before making changes.": "Run a scan, select a warning and jump to the affected object before making changes."
+  "Run a scan, select a warning and jump to the affected object before making changes.": "Run a scan, select a warning and jump to the affected object before making changes.",
+  "Other": "Other",
+  "Submit a plugin": "Submit a plugin",
+  "Catalog offline": "Catalog offline",
+  "Downloading\u2026": "Downloading…",
+  "Plugin state changed. Try again.": "Plugin state changed. Try again.",
+  "Could not download or verify the plugin.": "Could not download or verify the plugin."
 }

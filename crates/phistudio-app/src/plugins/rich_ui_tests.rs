@@ -321,7 +321,7 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
     legacy.capabilities.remove(&Capability::Services);
     app.plugin_action(Action::Catalog {
         manifest: Box::new(legacy),
-        module: entry.module,
+        module: entry.module.into(),
         update: false,
     });
     settle(&mut app);

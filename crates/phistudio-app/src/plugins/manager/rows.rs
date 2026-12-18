@@ -25,7 +25,14 @@ impl Workbench {
                     let visuals = ui.style().interact(&response);
                     ui.painter()
                         .rect_filled(rect, visuals.rounding, visuals.bg_fill);
-                    identity(ui, rect, m, info, false);
+                    identity(
+                        ui,
+                        rect,
+                        m,
+                        info,
+                        false,
+                        self.plugins.community.find(&m.id).as_deref(),
+                    );
                 }
                 if response.clicked() {
                     self.plugins.manager.page = Some(m.id.clone());
@@ -77,21 +84,32 @@ impl Workbench {
             Some(p) => catalog::update_for(&p.manifest),
             None => catalog::find(&m.id),
         };
-        let title = match (info, entry) {
+        let community = &self.plugins.community;
+        let online = community
+            .find(&m.id)
+            .filter(|e| info.is_none_or(|p| e.upgrades(&p.manifest)));
+        let install = entry.is_some() || online.is_some();
+        let title = match (info, install) {
+            _ if community.downloading.as_ref() == Some(&m.id) => "Downloading…",
             (None, _) => "Install plugin",
-            (_, Some(_)) => "Update plugin",
+            (_, true) => "Update plugin",
             _ if enabled => "Disable plugin",
             _ => "Enable plugin",
         };
-        let color = if enabled && entry.is_none() {
+        let color = if enabled && !install {
             theme::text()
         } else {
             theme::accent()
         };
         let button = egui::Button::new(RichText::new(tr(title)).color(color)).min_size(size);
-        if ui.add_enabled(!self.plugins.busy(), button).clicked() {
+        let ready = !self.plugins.busy() && (online.is_none() || !community.busy());
+        if ui.add_enabled(ready, button).clicked() {
             if let Some(entry) = entry {
                 self.install_catalog_entry(entry, info);
+            } else if let Some(online) = online {
+                self.plugins
+                    .community
+                    .download(online, info.map(|p| &p.manifest));
             } else if let Some(info) = info {
                 self.toggle_plugin(info);
             }
@@ -176,7 +194,14 @@ impl Workbench {
     }
 }
 
-pub(super) fn identity(ui: &Ui, rect: Rect, m: &Manifest, info: Option<&PluginInfo>, page: bool) {
+pub(super) fn identity(
+    ui: &Ui,
+    rect: Rect,
+    m: &Manifest,
+    info: Option<&PluginInfo>,
+    page: bool,
+    online: Option<&community::Listing>,
+) {
     let painter = ui.painter_at(rect);
     let mut left = rect.left() + 10.;
     if rect.width() > 180. {
@@ -219,6 +244,8 @@ pub(super) fn identity(ui: &Ui, rect: Rect, m: &Manifest, info: Option<&PluginIn
     if right - left > 35. {
         let text = if page {
             m.id.clone()
+        } else if let Some(entry) = online {
+            format!("{} · {}", tr(&entry.category), entry.repository)
         } else if let Some(entry) = catalog::find(&m.id) {
             tr(&entry.category)
         } else {

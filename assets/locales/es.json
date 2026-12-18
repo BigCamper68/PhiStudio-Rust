@@ -2619,5 +2619,11 @@
   "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.": "Busca cuatro pulsos libres en la pista X. Arrastra los puntos de la curva y elige los pasos.",
   "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 \u00d7 64 pixels.": "Escribe ceros y unos separando filas con / o pega un mapa P1 de hasta 64 × 64 píxeles.",
   "Choose the start beat, particle count and gradient. The generated notes are decorative.": "Elige el pulso inicial, la cantidad de partículas y el degradado. Las notas son decorativas.",
-  "Run a scan, select a warning and jump to the affected object before making changes.": "Inicia el análisis, elige una advertencia y ve al objeto señalado antes de editarlo."
+  "Run a scan, select a warning and jump to the affected object before making changes.": "Inicia el análisis, elige una advertencia y ve al objeto señalado antes de editarlo.",
+  "Other": "Otros",
+  "Submit a plugin": "Proponer un complemento",
+  "Catalog offline": "Catálogo sin conexión",
+  "Downloading\u2026": "Descargando…",
+  "Plugin state changed. Try again.": "El estado del complemento ha cambiado. Vuelve a intentarlo.",
+  "Could not download or verify the plugin.": "No se pudo descargar o verificar el complemento."
 }

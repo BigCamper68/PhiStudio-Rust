@@ -94,14 +94,23 @@ impl Workbench {
         entry: &Entry,
         installed: Option<&phistudio_plugins::PluginInfo>,
     ) {
+        self.install_catalog_package(&entry.manifest, entry.module.into(), installed);
+    }
+
+    pub(super) fn install_catalog_package(
+        &mut self,
+        manifest: &Manifest,
+        module: std::borrow::Cow<'static, [u8]>,
+        installed: Option<&phistudio_plugins::PluginInfo>,
+    ) {
         if let Some(info) = installed
             && info.status != phistudio_plugins::Status::Disabled
         {
             self.plugin_action(Action::Disable(info.manifest.id.clone()));
         }
         self.plugin_action(Action::Catalog {
-            manifest: Box::new(entry.manifest.clone()),
-            module: entry.module,
+            manifest: Box::new(manifest.clone()),
+            module,
             update: installed.is_some(),
         });
     }
@@ -139,7 +148,7 @@ mod tests {
             let entry = entries().iter().find(|e| e.manifest.id == id).unwrap();
             app.plugin_action(Action::Catalog {
                 manifest: Box::new(entry.manifest.clone()),
-                module: entry.module,
+                module: entry.module.into(),
                 update: false,
             });
             super::super::tests::settle(&mut app);
@@ -180,7 +189,7 @@ mod tests {
             let update = app.plugins.registry.plugins.len() == entries().len();
             app.plugin_action(Action::Catalog {
                 manifest: Box::new(entry.manifest.clone()),
-                module: entry.module,
+                module: entry.module.into(),
                 update,
             });
             super::super::tests::settle(&mut app);

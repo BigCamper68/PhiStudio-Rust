@@ -2619,5 +2619,11 @@
   "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.": "X 이동 트랙에서 빈 4박을 찾으세요. 곡선의 점을 끌고 단계 수를 정하세요.",
   "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 \u00d7 64 pixels.": "0과 1을 입력하고 행을 /로 구분하거나 최대 64 × 64픽셀의 P1 이미지를 붙여 넣으세요.",
   "Choose the start beat, particle count and gradient. The generated notes are decorative.": "시작 박자와 입자 수, 그라데이션을 선택하세요. 생성된 노트는 장식용입니다.",
-  "Run a scan, select a warning and jump to the affected object before making changes.": "검사를 실행하고 경고를 선택해 해당 개체로 이동한 뒤 수정하세요."
+  "Run a scan, select a warning and jump to the affected object before making changes.": "검사를 실행하고 경고를 선택해 해당 개체로 이동한 뒤 수정하세요.",
+  "Other": "기타",
+  "Submit a plugin": "플러그인 제출",
+  "Catalog offline": "카탈로그 오프라인",
+  "Downloading\u2026": "다운로드 중…",
+  "Plugin state changed. Try again.": "플러그인 상태가 변경되었습니다. 다시 시도하세요.",
+  "Could not download or verify the plugin.": "플러그인 다운로드 또는 검증에 실패했습니다."
 }

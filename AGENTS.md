@@ -23,7 +23,7 @@ Keep this section accurate when responsibilities or directories change. The othe
 
 - SDK `authoring.rs` builds API 1 edits and reads workspace metadata. App `plugins/staging.rs` owns the temporary transaction preview and confirmation. App `plugins/development.rs` polls the optional desktop reload signal.
 
-- App `plugins/manager.rs` owns the Projects plugin manager. Its `manager/` modules draw list rows, icons and individual plugin pages. `plugins/catalog.rs` loads the offline catalog and installation metadata. `plugins/studio-tools/` provides nine separately granted tools. `tools/plugin-catalog.py` rebuilds and checks the bundled Wasm modules in `assets/plugin-catalog/`. The `ui-layout-probe` catalog mode checks the manager with a temporary library.
+- App `plugins/manager.rs` owns the Projects plugin manager. Its `manager/` modules draw list rows, icons and individual plugin pages. `plugins/catalog.rs` loads the offline catalog and installation metadata. App `plugins/community.rs` fetches the moderated index and verified modules in `catalog/`. Use `tools/community-catalog.py` to stage and check publications. Shared `markdown.rs` renders release notes and plugin descriptions. `plugins/studio-tools/` provides nine separately granted tools. `tools/plugin-catalog.py` rebuilds and checks the bundled Wasm modules in `assets/plugin-catalog/`. The `ui-layout-probe` catalog mode checks the manager with a temporary library.
 
 ## Engineering principles
 

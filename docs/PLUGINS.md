@@ -61,6 +61,15 @@ and available settings. The close button returns to the filtered list.
 **More…** opens a menu with shortcuts to the plugin page, permissions and
 removal. Removal requires confirmation.
 
+The catalog combines bundled tools with [reviewed community packages](../catalog/README.md).
+Opening **Catalog** checks GitHub at most once every ten minutes. **Refresh**
+checks immediately. The last valid list and README snapshots remain available
+offline. Search also matches a community plugin's repository, authors and README.
+Open the repository link on its page to inspect the reviewed commit.
+Installing or updating a community plugin downloads the mirrored Wasm module
+and checks its SHA-256. Updates require a newer plugin version and explicit
+user action. **Submit a plugin** opens a GitHub issue draft for review.
+
 **Import** opens the package picker on mobile or the path field on desktop.
 **Diagnostics** shows per-plugin failures, timings and expandable recent calls.
 A package starts disabled. **Update plugin** also works

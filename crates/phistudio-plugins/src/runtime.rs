@@ -77,7 +77,7 @@ pub enum Action {
     Install(Box<dyn PackageSource>),
     Catalog {
         manifest: Box<Manifest>,
-        module: &'static [u8],
+        module: std::borrow::Cow<'static, [u8]>,
         update: bool,
     },
     Enable(String),
@@ -963,7 +963,7 @@ impl Worker {
                 update,
             } => {
                 let library = self.library()?;
-                let source = crate::install::catalog_source(&manifest, module)?;
+                let source = crate::install::catalog_source(&manifest, &module)?;
                 if !update {
                     return self.run(Action::Install(Box::new(source)), registry);
                 }

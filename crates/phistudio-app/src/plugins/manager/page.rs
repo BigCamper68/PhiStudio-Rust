@@ -12,10 +12,15 @@ impl Workbench {
             .find(|p| p.manifest.id == id)
             .cloned();
         let entry = catalog::find(id);
+        let online = self.plugins.community.find(id).filter(|e| {
+            info.as_ref()
+                .is_none_or(|p| e.manifest == p.manifest || e.upgrades(&p.manifest))
+        });
         let Some(m) = info
             .as_ref()
             .map(|p| &p.manifest)
             .or_else(|| entry.map(|e| &e.manifest))
+            .or_else(|| online.as_ref().map(|e| &e.manifest))
         else {
             self.plugins.manager.page = None;
             self.plugins.manager.removing = false;
@@ -30,7 +35,7 @@ impl Workbench {
                 ),
                 egui::Sense::hover(),
             );
-            rows::identity(ui, rect, m, info.as_ref(), true);
+            rows::identity(ui, rect, m, info.as_ref(), true, online.as_deref());
             if close_button(ui) {
                 self.plugins.manager.page = None;
                 self.plugins.manager.removing = false;
@@ -64,7 +69,9 @@ impl Workbench {
                     }
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width());
-                        about(ui, m, entry);
+                        let listed = online.as_ref().map_or(m, |e| &e.manifest);
+                        let current = info.as_ref().filter(|p| p.manifest == *listed);
+                        about(ui, listed, entry, online.as_deref());
                         if let Some(info) = &info {
                             self.plugin_errors(ui, info);
                             if !m.settings.is_empty() {
@@ -74,16 +81,13 @@ impl Workbench {
                                 });
                             }
                         }
-                        if !m.capabilities.is_empty() {
+                        if !listed.capabilities.is_empty() {
                             card(ui, "access", |ui| {
                                 ui.heading(tr("Requested permissions"));
                                 ui.horizontal_wrapped(|ui| {
-                                    for capability in &m.capabilities {
+                                    for capability in &listed.capabilities {
                                         let text = tr(capability.title());
-                                        if info
-                                            .as_ref()
-                                            .is_some_and(|p| p.granted.contains(capability))
-                                        {
+                                        if current.is_some_and(|p| p.granted.contains(capability)) {
                                             ui.colored_label(theme::accent(), format!("✓ {text}"));
                                         } else {
                                             ui.label(text);
@@ -91,7 +95,7 @@ impl Workbench {
                                         ui.add_space(8.);
                                     }
                                 });
-                                for origin in &m.network.origins {
+                                for origin in &listed.network.origins {
                                     ui.small(origin);
                                 }
                             });
@@ -128,7 +132,13 @@ impl Workbench {
         }
         self.plugin_primary(ui, m, info, size);
         if let Some(info) = info.filter(|p| !matches!(p.manifest.backend, Backend::Builtin)) {
-            if catalog::update_for(m).is_some() {
+            if catalog::update_for(m).is_some()
+                || self
+                    .plugins
+                    .community
+                    .find(&m.id)
+                    .is_some_and(|e| e.upgrades(m))
+            {
                 ui.small(tr("Review permissions after updating."));
                 let label = if info.status == Status::Enabled {
                     "Disable plugin"
@@ -165,10 +175,26 @@ impl Workbench {
     }
 }
 
-fn about(ui: &mut Ui, m: &Manifest, entry: Option<&catalog::Entry>) {
+fn about(
+    ui: &mut Ui,
+    m: &Manifest,
+    entry: Option<&catalog::Entry>,
+    online: Option<&community::Listing>,
+) {
     card(ui, "about", |ui| {
         ui.heading(tr("About plugin"));
-        if !m.description.is_empty() {
+        if let Some(online) = online {
+            ui.style_mut().wrap = Some(true);
+            ui.hyperlink_to(
+                format!("{} · v{}", online.repository, m.version),
+                &online.url,
+            );
+            if online.doc.is_empty() {
+                ui.label(&m.description);
+            } else {
+                online.doc.show(ui);
+            }
+        } else if !m.description.is_empty() {
             ui.label(tr(&m.description));
         }
         if let Some(entry) = entry {

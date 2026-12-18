@@ -115,7 +115,7 @@ pub(super) async fn catalog(
         let m = &entry.manifest;
         app.plugin_action(Action::Catalog {
             manifest: Box::new(m.clone()),
-            module: entry.module,
+            module: entry.module.into(),
             update: false,
         });
         settle(gui, app, preview).await?;
@@ -135,6 +135,14 @@ pub(super) async fn catalog(
             m.id
         );
     }
+    let snapshot = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../catalog/index.json"
+    ))?;
+    ensure!(
+        app.plugins.community.load_snapshot(&snapshot),
+        "Invalid community catalog"
+    );
     use crate::plugins::manager::Tab;
     app.show_projects = true;
     app.plugins.open = true;
@@ -142,11 +150,21 @@ pub(super) async fn catalog(
     for (name, tab) in [
         ("installed", Tab::Installed),
         ("catalog", Tab::Catalog),
+        ("community", Tab::Catalog),
         ("diagnostics", Tab::Diagnostics),
         ("plugin", Tab::Installed),
         ("permissions", Tab::Installed),
     ] {
         app.plugins.manager.tab = tab;
+        app.plugins.manager.page = None;
+        if name == "community" {
+            app.plugins.manager.page = app
+                .plugins
+                .community
+                .entries
+                .first()
+                .map(|e| e.manifest.id.clone());
+        }
         if name == "plugin" {
             app.plugins.manager.page = Some("studio.difficulty".into());
         }

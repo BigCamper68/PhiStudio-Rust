@@ -56,6 +56,16 @@ pub(super) fn matches_filter(m: &Manifest, filter: &str) -> bool {
 impl Workbench {
     pub(crate) fn plugin_manager_page(&mut self, ctx: &egui::Context) {
         self.start_plugins(self.workspace.root.clone());
+        if self.managed_storage {
+            self.plugins.community.check(
+                self.workspace.root.as_deref(),
+                self.plugins.manager.tab == Tab::Catalog,
+                false,
+            );
+        }
+        if self.plugins.community.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         let background = ctx.available_rect();
         let short = background.height() < 400.;
         let gradient = &self.options.theme_gradient;
@@ -220,7 +230,11 @@ impl Workbench {
             ),
             (
                 Tab::Catalog,
-                format!("{}  {}", tr("Catalog"), catalog::entries().len()),
+                format!(
+                    "{}  {}",
+                    tr("Catalog"),
+                    catalog::entries().len() + self.plugins.community.entries.len()
+                ),
             ),
             (Tab::Diagnostics, tr("Diagnostics")),
         ];
@@ -293,10 +307,35 @@ impl Workbench {
     fn plugin_list(&mut self, ui: &mut egui::Ui, tab: Tab, filter: &str) {
         let mut found = false;
         if tab == Tab::Catalog {
+            ui.horizontal_wrapped(|ui| {
+                let community = &mut self.plugins.community;
+                if ui
+                    .add_enabled(!community.busy(), egui::Button::new(tr("Refresh")))
+                    .clicked()
+                {
+                    community.check(self.workspace.root.as_deref(), true, true);
+                }
+                if community.busy() {
+                    ui.spinner();
+                } else if community.offline {
+                    ui.colored_label(theme::flick(), tr("Catalog offline"));
+                }
+                ui.add_space(ui.spacing().item_spacing.x);
+                ui.hyperlink_to(tr("Submit a plugin"), SUBMIT_URL);
+            });
             let category = self.plugins.manager.category;
-            for entry in catalog::entries() {
-                if (category != 0 && CATEGORIES[category] != entry.category)
-                    || !matches_filter(&entry.manifest, filter)
+            let online = self.plugins.community.entries.clone();
+            let listings = online
+                .iter()
+                .map(|e| (&e.manifest, &e.category, e.search.as_str()))
+                .chain(
+                    catalog::entries()
+                        .iter()
+                        .map(|e| (&e.manifest, &e.category, "")),
+                );
+            for (manifest, group, extra) in listings {
+                if (category != 0 && CATEGORIES[category] != group)
+                    || !(matches_filter(manifest, filter) || extra.contains(filter))
                 {
                     continue;
                 }
@@ -305,9 +344,9 @@ impl Workbench {
                     .registry
                     .plugins
                     .iter()
-                    .find(|p| p.manifest.id == entry.manifest.id)
+                    .find(|p| p.manifest.id == manifest.id)
                     .cloned();
-                self.plugin_row(ui, &entry.manifest, info.as_ref());
+                self.plugin_row(ui, manifest, info.as_ref());
                 found = true;
             }
         } else {
@@ -320,7 +359,7 @@ impl Workbench {
             }
         }
         if !found && !self.plugins.busy() {
-            ui.label(tr(if filter.is_empty() {
+            ui.label(tr(if tab == Tab::Installed && filter.is_empty() {
                 "No plugins installed"
             } else {
                 "No matching plugins"
@@ -422,7 +461,19 @@ impl Workbench {
     }
 }
 
-const CATEGORIES: [&str; 4] = ["All categories", "Analysis", "Generation", "Maintenance"];
+const SUBMIT_URL: &str = concat!(
+    "https://github.com/BigCamper68/PhiStudio-Rust/issues/new?title=%5BCatalog%5D%20",
+    "&body=Repository%3A%20%0ACommit%20SHA%3A%20%0APackage%20directory%3A%20",
+    "%0ABuild%20instructions%3A%20%0APermissions%3A%20",
+);
+
+const CATEGORIES: [&str; 5] = [
+    "All categories",
+    "Analysis",
+    "Generation",
+    "Maintenance",
+    "Other",
+];
 
 fn button_width(ui: &egui::Ui, key: &str) -> f32 {
     ui.painter()

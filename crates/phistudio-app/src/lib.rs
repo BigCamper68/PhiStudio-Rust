@@ -23,6 +23,7 @@ mod inspector;
 mod layout_regressions;
 mod line_activity;
 mod line_tools;
+mod markdown;
 mod media;
 mod noise_ui;
 mod note_creation;

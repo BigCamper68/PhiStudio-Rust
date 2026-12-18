@@ -1,10 +1,10 @@
-//! Parse release text on the notes worker. Resolve fonts and colors with the current UI theme.
+//! Parse Markdown on a worker. Resolve fonts and colors with the current UI theme.
 use egui::{RichText, TextStyle, Ui};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use std::sync::Arc;
 
 #[derive(Default)]
-pub(in crate::updates) struct Document(Vec<Block>);
+pub(crate) struct Document(Vec<Block>);
 
 #[derive(Default)]
 struct Block {

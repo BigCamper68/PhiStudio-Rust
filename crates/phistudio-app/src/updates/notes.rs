@@ -1,5 +1,5 @@
 //! Installed-release notes: first-run acknowledgement uses existing preferences.
-mod markdown;
+use crate::markdown;
 mod ui;
 use super::service::{self, CheckError, Release};
 use std::{

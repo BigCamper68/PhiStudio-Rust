@@ -1,6 +1,7 @@
 //! Application adapter for the worker-owned extension host.
 mod audio;
 pub(crate) mod catalog;
+pub(crate) mod community;
 mod context;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod development;
@@ -48,6 +49,7 @@ pub(crate) struct State {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     watch: development::Watch,
     pub(crate) manager: manager::Manager,
+    pub(crate) community: community::Community,
     permission_review: Option<permissions::Review>,
     dialog: Option<dialogs::Dialog>,
     closed_dialogs: Vec<(Origin, String)>,
@@ -275,6 +277,7 @@ impl Workbench {
         }
     }
     pub(crate) fn poll_plugins(&mut self) {
+        self.poll_community();
         self.sync_plugin_project();
         let mut completed = vec![];
         if let Some(runtime) = &self.plugins.runtime {

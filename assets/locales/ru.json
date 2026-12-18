@@ -2619,5 +2619,11 @@
   "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps.": "Найдите четыре свободных бита на дорожке X. Перетащите точки кривой и задайте число шагов.",
   "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 \u00d7 64 pixels.": "Введите сетку из нулей и единиц, разделяя строки знаком /, или вставьте изображение P1 до 64 × 64 пикселей.",
   "Choose the start beat, particle count and gradient. The generated notes are decorative.": "Выберите начальный бит, число частиц и градиент. Созданные ноты служат для оформления.",
-  "Run a scan, select a warning and jump to the affected object before making changes.": "Запустите проверку, выберите предупреждение и перейдите к указанному объекту перед внесением правок."
+  "Run a scan, select a warning and jump to the affected object before making changes.": "Запустите проверку, выберите предупреждение и перейдите к указанному объекту перед внесением правок.",
+  "Other": "Прочее",
+  "Submit a plugin": "Предложить плагин",
+  "Catalog offline": "Каталог недоступен",
+  "Downloading\u2026": "Загрузка…",
+  "Plugin state changed. Try again.": "Состояние плагина изменилось. Повторите попытку.",
+  "Could not download or verify the plugin.": "Не удалось загрузить плагин или проверить его целостность."
 }
