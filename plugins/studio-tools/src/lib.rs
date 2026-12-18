@@ -3,9 +3,13 @@ use phistudio_sdk::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod scan;
+use scan::Scan;
+
 #[derive(Default)]
-struct Tool {
+pub struct Tool {
     id: String,
+    scan: Scan,
     size: f64,
     image: String,
     curve: Vec<[f32; 2]>,
@@ -83,13 +87,10 @@ impl Tool {
             widgets,
         }
     }
-    fn analyze(&self, notes: &[Value]) -> String {
-        let mut rows: Vec<_> = notes
-            .iter()
-            .filter(|n| n["isFake"] != 1)
-            .map(|n| (beat(&n["startTime"]), n["positionX"].as_f64().unwrap_or(0.)))
-            .collect();
-        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    fn analyze(&self, mut rows: Vec<(f64, f64)>) -> String {
+        if rows.is_empty() {
+            return "No playable notes on this line".into();
+        }
         if self.id == "difficulty" {
             let mut buckets = BTreeMap::new();
             for (b, _) in rows {
@@ -102,8 +103,10 @@ impl Tool {
                 .collect::<Vec<_>>()
                 .join("\n");
         }
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut hands = [(-100., -340.), (-100., 340.)];
         let mut warnings = vec![];
+        let mut count = 0;
         for (t, x) in rows {
             let cost = |(last, px): (f64, f64)| {
                 if t - last < 0.00001 {
@@ -114,14 +117,17 @@ impl Tool {
             };
             let i = usize::from(cost(hands[1]) < cost(hands[0]));
             if cost(hands[i]) > 1800. {
-                warnings.push(format!("{t:.3} · x {x:.0}"));
+                count += 1;
+                if count <= 64 {
+                    warnings.push(format!("{t:.3} · x {x:.0}"));
+                }
             }
             hands[i] = (t, x);
         }
         format!(
             "{} rapid reaches or chords over two fingers\n{}",
-            warnings.len(),
-            warnings.into_iter().take(64).collect::<Vec<_>>().join("\n")
+            count,
+            warnings.join("\n")
         )
     }
     fn run(&mut self, c: &EditorContext) -> Result<Option<Effect>, String> {
@@ -134,13 +140,28 @@ impl Tool {
                 }),
             )));
         }
-        let doc = c.chart.as_ref().ok_or("Chart snapshot unavailable")?;
-        let line = &doc["judgeLineList"][c.line];
-        let notes = line["notes"]
-            .as_array()
-            .ok_or("Select a line with a notes array")?;
+        self.scan = Scan::default();
+        if matches!(
+            self.id.as_str(),
+            "motion" | "easing" | "optimizer" | "difficulty" | "hands"
+        ) {
+            self.message = "Reading active line…".into();
+            return Ok(Some(self.scan.query(&self.id, c)));
+        }
+        self.finish(c)
+    }
+    fn page(&mut self, c: &EditorContext, value: &Value) -> Result<Option<Effect>, String> {
+        let page: DocumentItems =
+            serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if self.scan.read(&self.id, c, page)? {
+            return Ok(Some(self.scan.query(&self.id, c)));
+        }
+        self.finish(c)
+    }
+    fn finish(&mut self, c: &EditorContext) -> Result<Option<Effect>, String> {
+        let scan = std::mem::take(&mut self.scan);
         if matches!(self.id.as_str(), "difficulty" | "hands") {
-            self.message = self.analyze(notes);
+            self.message = self.analyze(scan.notes);
             return Ok(None);
         }
         let n = self.size.round().clamp(2., 128.) as usize;
@@ -152,29 +173,14 @@ impl Tool {
         let base = format!("/judgeLineList/{}", c.line);
         match self.id.as_str() {
             "optimizer" => {
-                let mut seen = BTreeSet::new();
-                for (i, n) in notes.iter().enumerate() {
-                    if !seen.insert(n.to_string()) {
-                        tx.operations.push(PatchOperation::Remove {
-                            path: format!("{base}/notes/{i}"),
-                        });
-                    }
+                for i in scan.duplicates.into_iter().rev() {
+                    tx.operations.push(PatchOperation::Remove {
+                        path: format!("{base}/notes/{i}"),
+                    });
                 }
-                tx.operations.reverse();
             }
             "motion" | "easing" => {
-                let layer = c.workspace().map_or(0, |w| w.layer);
-                let path = format!("{base}/eventLayers/{layer}/moveXEvents");
-                let events = doc
-                    .pointer(&path)
-                    .and_then(Value::as_array)
-                    .ok_or("Choose a layer with a Move X track")?;
-                if events
-                    .iter()
-                    .any(|e| beat(&e["endTime"]) > c.beat && beat(&e["startTime"]) < c.beat + 4.)
-                {
-                    return Err("Choose four empty beats on Move X".into());
-                }
+                let path = scan::track(c);
                 let f = |i: usize| {
                     let x = i as f64 / n as f64;
                     if self.id == "motion" {
@@ -189,10 +195,7 @@ impl Tool {
                     }
                     y * 600. - 300.
                 };
-                let index = events
-                    .iter()
-                    .position(|e| beat(&e["startTime"]) >= c.beat + 4.)
-                    .unwrap_or(events.len());
+                let index = scan.insertion;
                 for i in 0..n {
                     let value = json!({"startTime":time(c.beat+4.*i as f64/n as f64),"endTime":time(c.beat+4.*(i+1) as f64/n as f64),"start":f(i),"end":f(i+1),"easingType":1});
                     tx.operations.push(PatchOperation::Add {
@@ -311,7 +314,7 @@ impl Plugin for Tool {
                     id: "tool".into(),
                     title: manifest.name.clone(),
                     location: PanelLocation::Window,
-                    snapshot: self.id != "beat",
+                    snapshot: false,
                 });
             }
             Request::Ui { event, context } => match event.widget.as_str() {
@@ -333,7 +336,24 @@ impl Plugin for Tool {
                 _ => return Ok(r),
             },
             Request::ServiceResult { reply, context } => match &reply.outcome {
-                ServiceOutcome::Error { message, .. } => self.message = message.clone(),
+                ServiceOutcome::Error { message, .. } => {
+                    self.scan = Scan::default();
+                    self.message = message.clone();
+                }
+                ServiceOutcome::Success { value } if reply.service.id == "document" => {
+                    match self.page(context, value) {
+                        Ok(Some(effect @ Effect::Call { .. })) => {
+                            r.effects.push(effect);
+                            return Ok(r);
+                        }
+                        Ok(Some(effect)) => r.effects.push(effect),
+                        Err(error) => {
+                            self.scan = Scan::default();
+                            self.message = error;
+                        }
+                        Ok(None) => {}
+                    }
+                }
                 ServiceOutcome::Success { value } if reply.request_id == "analyze" => {
                     let info: AudioInfo =
                         serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
@@ -371,7 +391,7 @@ impl Plugin for Tool {
         Ok(r)
     }
 }
-export_plugin!(|| Tool::default());
+export_plugin!(Tool::default);
 
 #[cfg(test)]
 mod tests {
@@ -389,11 +409,7 @@ mod tests {
             id: "hands".into(),
             ..Default::default()
         };
-        let note = json!({"startTime":[1,0,1],"positionX":30});
-        assert!(
-            tool.analyze(&[note.clone(), note.clone(), note])
-                .starts_with("1 rapid")
-        );
+        assert!(tool.analyze(vec![(1., 30.); 3]).starts_with("1 rapid"));
     }
     #[test]
     fn optimizer_removes_duplicate_indices_from_the_end() {
@@ -401,11 +417,25 @@ mod tests {
             id: "optimizer".into(),
             ..Default::default()
         };
-        let ctx = EditorContext {
-            chart: Some(json!({"judgeLineList":[{"notes":[{"type":1},{"type":1},{"type":1}]}]})),
-            ..Default::default()
+        let ctx = EditorContext::default();
+        tool.run(&ctx).unwrap();
+        let data = |offset, items| {
+            json!(DocumentItems {
+                version: ctx.version,
+                offset,
+                total: 3,
+                next_offset: if offset == 0 { Some(1) } else { None },
+                items
+            })
         };
-        let Some(Effect::PreviewEdit { transaction }) = tool.run(&ctx).unwrap() else {
+        let note = json!({"type":1});
+        assert!(matches!(
+            tool.page(&ctx, &data(0, vec![note.clone()])).unwrap(),
+            Some(Effect::Call { .. })
+        ));
+        let Some(Effect::PreviewEdit { transaction }) =
+            tool.page(&ctx, &data(1, vec![note.clone(), note])).unwrap()
+        else {
             panic!("expected a preview")
         };
         assert_eq!(

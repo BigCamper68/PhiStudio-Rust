@@ -216,6 +216,9 @@ See [SDK Lab](../examples/plugins/sdk-lab/README.md) and the
 
 With DocumentEdit and host feature `editor.preview_edit`, return one
 `Effect::PreviewEdit { transaction }` from a command or panel action.
+The same action can also return the preview in its `host/document`
+service reply handler after a paged read. The callback chain must remain
+interactive and editable, and the transaction must match its document version.
 The host validates a copy on a worker. It displays the plugin, operation count,
 up to 32 affected paths and a miniature of the active line's candidate notes.
 For Move X edits on the active layer it plots segment endpoints instead. The ordinary single-line timeline shows candidate note outlines. The mini

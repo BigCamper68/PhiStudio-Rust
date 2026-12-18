@@ -301,3 +301,80 @@ fn manager_touch_consent_can_deny_access_and_revoke_an_enabled_external_package(
     assert!(!app.plugins.permissions_open() && app.plugins.open);
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Update", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().to_owned());
+    app.start_plugins(app.workspace.root.clone());
+    settle(&mut app);
+    let entry = catalog::entries()
+        .iter()
+        .find(|e| e.manifest.id == "studio.hands")
+        .unwrap();
+    let mut legacy = entry.manifest.clone();
+    legacy.capabilities.remove(&Capability::Services);
+    app.plugin_action(Action::Catalog {
+        manifest: Box::new(legacy),
+        module: entry.module,
+        update: false,
+    });
+    settle(&mut app);
+    app.enable_test_plugin(entry.manifest.id.clone());
+    settle(&mut app);
+    app.show_projects = true;
+    app.plugins.open = true;
+    let ctx = egui::Context::default();
+    let mut touch = TouchRouter::default();
+    tap(&mut app, &ctx, &mut touch, "Update plugin");
+    settle(&mut app);
+    let info = &app.plugins.registry.plugins[0];
+    assert_eq!(info.manifest, entry.manifest);
+    assert_eq!(info.status, phistudio_plugins::Status::Disabled);
+    assert!(info.granted.is_empty());
+    assert!(catalog::update_for(&info.manifest).is_none());
+    tap(&mut app, &ctx, &mut touch, "Enable plugin");
+    assert!(app.plugins.permissions_open());
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let modal = egui::Id::new("plugin-permissions-modal");
+    let title = text_at(&frame(&mut app, &ctx, vec![]), "Plugin permissions").unwrap();
+    let center = ctx.screen_rect().center();
+    assert!((title.x - center.x).abs() < 1.);
+    assert_eq!(ctx.layer_id_at(center).unwrap().id, modal);
+    for (phase, pos, time) in [
+        (egui::TouchPhase::Start, title, 0.3),
+        (egui::TouchPhase::Move, title + egui::vec2(140., 80.), 0.4),
+        (egui::TouchPhase::End, title + egui::vec2(140., 80.), 0.5),
+    ] {
+        frame(
+            &mut app,
+            &ctx,
+            touch.event_with_context(&ctx, phase, 1, pos, time).0,
+        );
+    }
+    assert_eq!(
+        text_at(&frame(&mut app, &ctx, vec![]), "Plugin permissions"),
+        Some(title)
+    );
+    tap(&mut app, &ctx, &mut touch, "Apply and enable");
+    settle(&mut app);
+    assert!(
+        app.plugins.registry.plugins[0]
+            .granted
+            .contains(&Capability::Services)
+    );
+    tap(&mut app, &ctx, &mut touch, "Diagnostics");
+    let out = frame(&mut app, &ctx, vec![]);
+    assert!(text_at(&out, "studio.hands").is_some());
+    tap(
+        &mut app,
+        &ctx,
+        &mut touch,
+        &format!("Catalog  {}", catalog::entries().len()),
+    );
+    assert!(text_at(&frame(&mut app, &ctx, vec![]), "All categories").is_some());
+    app.plugins.shutdown().unwrap();
+}

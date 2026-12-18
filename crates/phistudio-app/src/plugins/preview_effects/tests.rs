@@ -181,6 +181,9 @@ fn ui_frame(
         },
         |ctx| {
             app.poll_plugins();
+            if app.show_projects && app.plugins.open {
+                app.plugin_manager_page(ctx);
+            }
             app.plugin_windows(ctx);
         },
     )

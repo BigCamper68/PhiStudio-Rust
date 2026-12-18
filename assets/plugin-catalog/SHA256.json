@@ -1,7 +1,7 @@
 {
-  "assets/plugin-catalog/index.json": "497f5827a95410a23856ab9a0b4360d3ae8b4fd0404d1c19e5c1bc2114931fed",
+  "assets/plugin-catalog/index.json": "1ddc7508e75140f06c1ff567d9b23ec060da33fef974d339e18f5d0eeeddd233",
   "assets/plugin-catalog/linter.wasm": "d592f2502a6c585d48ce3586b3751c8fc707b9ec5dbd0b23b28f8325902968c8",
-  "assets/plugin-catalog/tools.wasm": "cc15631380cf73035c2874ae80e22f1346d7b87740e01cb4f1b26bb218d6f00f",
+  "assets/plugin-catalog/tools.wasm": "5bce2d5bfef8b74e13a2cf72deb4f2054c9c4ec9e69f1a0af2fd28bf3a6cac6d",
   "crates/phistudio-sdk/Cargo.toml": "184cb87c41aa5ea0d466caa2b487a81942db580d915f70e27b0ffb422ca2f2b1",
   "crates/phistudio-sdk/src/assets.rs": "183b0f8c86d38944aec6bee5d06138a7e7c364de71ffe094668bfa9d892db075",
   "crates/phistudio-sdk/src/audio.rs": "fdde501da6b25d17f4a30eeba6f4715f22d7742b9a15a48cf30a11e7dd441845",
@@ -42,5 +42,6 @@
   "plugins/chart-linter/src/ui.rs": "c22d0bbd55d03397c8555d017c312c4bcd663b6ae3ae83f6da8236f4bf9d6376",
   "plugins/studio-tools/Cargo.lock": "08e768a99ff5d7f1fa3cae351f43c31e50dd9a412b73941238ac120eb108b971",
   "plugins/studio-tools/Cargo.toml": "97be5537c7f4426f5c4d0e2d3856652e7e230e0a57c93b0119304a3709df17a4",
-  "plugins/studio-tools/src/lib.rs": "95e9dc1d292f70bcb2b677476aac0dcd7ea68a582e703cf04a5252d991c3e39b"
+  "plugins/studio-tools/src/lib.rs": "2cf18f6cc098de81e019c1d76b70c92a43cf01713fc0a9f2ed1ce4ed882e9a0f",
+  "plugins/studio-tools/src/scan.rs": "9225aa5f58b3bcd13ed3d6c8b7a09097cb123a9370b35b8b2a13e155b4f8e82f"
 }

@@ -874,6 +874,8 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
             Effect::Edit { transaction } | Effect::PreviewEdit { transaction } => {
                 if matches!(effect, Effect::PreviewEdit { .. })
                     && !matches!(request, Request::Command { .. } | Request::Ui { .. })
+                    && !matches!(request, Request::ServiceResult { reply, .. }
+                        if reply.service.provider == "host" && reply.service.id == "document")
                 {
                     return Err("Edit previews require a command or panel action".into());
                 }

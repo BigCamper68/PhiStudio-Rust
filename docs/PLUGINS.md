@@ -54,10 +54,17 @@ central editor. **Back to timeline** restores the chart. Plugins share their
 widget state across window, workspace and sidebar. The editor owns navigation
 and input routing. An active preview workspace takes precedence.
 
-**Projects → Plugins → Plugin catalog** lists packaged Wasm extensions. Search
-by ID, name or description and filter by category. Expand Preview to see the
-real editor panel. The catalog shows requested capabilities before installation.
-A package starts disabled. Review permissions before enabling. For a newer
-catalog entry, disable the old package and choose Update plugin. The replacement
-uses the normal installation checks and requires a fresh permission decision.
+Open **Projects → Plugins** to manage extensions. **Installed** lists the
+activation state, permission controls and updates. Expand **Details** to see
+the package ID and description or confirm removal. **Import** opens the
+package picker on mobile or the path field on desktop. **Diagnostics** shows
+per-plugin failures, timings and expandable recent calls.
+
+In **Catalog**, search by ID, name or description and filter by category.
+Expand **Preview** to see the editor panel. Review the requested capabilities
+before installing. A package starts disabled. **Update plugin** also works
+when the bundled version is unchanged but the requested capabilities have
+changed. The editor disables the old instance, checks the replacement and
+requires a fresh permission decision. Choose **Enable plugin** to review
+the permissions and **Apply and enable** to activate the replacement.
 See [Studio Tools](../plugins/studio-tools/README.md) for scope and build steps.

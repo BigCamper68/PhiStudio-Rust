@@ -238,6 +238,11 @@ impl Worker {
                     output.cancelled = Some(message.clone());
                     break;
                 }
+                Effect::PreviewEdit { .. }
+                    if !budget.interactive || budget.interaction.is_some() =>
+                {
+                    return Err("Edit previews require a command or panel action".into());
+                }
                 Effect::Edit { .. } | Effect::PreviewEdit { .. } if !budget.editable => {
                     return Err("Document edits are not allowed in this callback chain".into());
                 }

@@ -14,7 +14,6 @@
       },
       "capabilities": [
         "ui",
-        "document_read",
         "document_edit"
       ]
     }
@@ -35,7 +34,8 @@
       "capabilities": [
         "ui",
         "document_read",
-        "document_edit"
+        "document_edit",
+        "services"
       ]
     }
   },
@@ -54,7 +54,8 @@
       },
       "capabilities": [
         "ui",
-        "document_read"
+        "document_read",
+        "services"
       ]
     }
   },
@@ -73,7 +74,8 @@
       },
       "capabilities": [
         "ui",
-        "document_read"
+        "document_read",
+        "services"
       ]
     }
   },
@@ -93,7 +95,8 @@
       "capabilities": [
         "ui",
         "document_read",
-        "document_edit"
+        "document_edit",
+        "services"
       ]
     }
   },
@@ -112,7 +115,6 @@
       },
       "capabilities": [
         "ui",
-        "document_read",
         "document_edit"
       ]
     }
@@ -132,7 +134,6 @@
       },
       "capabilities": [
         "ui",
-        "document_read",
         "document_edit"
       ]
     }
@@ -153,7 +154,8 @@
       "capabilities": [
         "ui",
         "document_read",
-        "document_edit"
+        "document_edit",
+        "services"
       ]
     }
   },

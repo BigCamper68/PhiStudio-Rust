@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::tr;
 use crate::scroll::TouchScroll as _;
 use phistudio_sdk::{Manifest, PermissionDecision, PermissionRequest};
 
@@ -8,7 +9,7 @@ pub(super) struct Review {
 }
 
 impl Workbench {
-    pub(super) fn review_plugin_permissions(&mut self, info: &phistudio_plugins::PluginInfo) {
+    pub(crate) fn review_plugin_permissions(&mut self, info: &phistudio_plugins::PluginInfo) {
         let requested = PermissionRequest::from_manifest(&info.manifest);
         let granted = self
             .plugins
@@ -53,49 +54,75 @@ impl Workbench {
         let mut open = true;
         let mut apply = None;
         let mut revoke = false;
-        crate::i18n::window("Plugin permissions")
-            .id(egui::Id::new("plugin-permissions"))
-            .open(&mut open).collapsible(false)
-            .default_width(430.)
+        let screen = ctx.screen_rect();
+        let width = (screen.width() - 48.).clamp(120., 528.);
+        egui::Area::new(egui::Id::new("plugin-permissions-modal"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .movable(false)
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().id_source("permission-list")
-                    .max_height((ctx.screen_rect().height() - 150.).max(100.))
-                    .touch_show(ui, |ui| {
-                        ui.strong(&review.manifest.name);
-                        ui.small(&review.manifest.id);
-                        for capability in &review.decision.requested.capabilities {
-                            let mut granted = review.decision.granted.capabilities.contains(capability);
-                            if ui.checkbox(&mut granted, crate::i18n::tr(capability.title())).changed() {
-                                if granted { review.decision.granted.capabilities.insert(capability.clone()); }
-                                else { review.decision.granted.capabilities.remove(capability); }
-                            }
-                        }
-                        if review.decision.requested.capabilities.contains(&Capability::Network) {
-                            ui.separator();
-                            ui.label(crate::i18n::tr("Allowed servers"));
-                            ui.small(crate::i18n::tr("Network requests can send data read by the plugin."));
-                            for origin in &review.decision.requested.network.origins {
-                                let mut allowed = review.decision.granted.network.origins.contains(origin);
-                                if ui.checkbox(&mut allowed, origin).changed() {
-                                    if allowed { review.decision.granted.network.origins.insert(origin.clone()); }
-                                    else { review.decision.granted.network.origins.remove(origin); }
-                                }
-                            }
-                            if review.decision.requested.network.local_network {
-                                ui.checkbox(&mut review.decision.granted.network.local_network, crate::i18n::tr("Allow local network"));
-                            }
-                        }
-                        if review.decision.requested.native {
-                            ui.separator();
-                            ui.label(crate::i18n::tr("Native code can access the editor process. SDK permissions do not sandbox it."));
-                            ui.checkbox(&mut review.decision.granted.native, crate::i18n::tr("Trust this native plugin"));
+                egui::Frame::window(ui.style())
+                    .inner_margin(10.)
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        let (header, _) =
+                            ui.allocate_exact_size(egui::vec2(width, 32.), egui::Sense::hover());
+                        ui.painter().text(
+                            header.center(),
+                            egui::Align2::CENTER_CENTER,
+                            tr("Plugin permissions"),
+                            egui::TextStyle::Heading.resolve(ui.style()),
+                            crate::theme::text(),
+                        );
+                        let close = egui::Rect::from_center_size(
+                            header.right_center() - egui::vec2(16., 0.),
+                            egui::Vec2::splat(32.),
+                        );
+                        if ui
+                            .put(
+                                close,
+                                egui::Button::new(egui::RichText::new("×").size(21.)).frame(false),
+                            )
+                            .on_hover_text(tr("Close"))
+                            .clicked()
+                        {
+                            open = false;
                         }
                         ui.separator();
-                        ui.horizontal_wrapped(|ui| {
-                            let trusted = !review.decision.requested.native || review.decision.granted.native;
-                            if ui.add_enabled(trusted, egui::Button::new(crate::i18n::tr("Apply and enable"))).clicked() { apply = Some(true); }
-                            if ui.button(crate::i18n::tr("Apply permissions")).clicked() { apply = Some(false); }
-                            if ui.button(crate::i18n::tr("Revoke permissions")).clicked() { revoke = true; }
+                        let reserve = if width < 460. { 170. } else { 136. };
+                        egui::ScrollArea::vertical()
+                            .id_source(("permission-list", &review.manifest.id))
+                            .max_height((screen.height() - reserve).max(44.))
+                            .touch_show(ui, |ui| review.fields(ui));
+                        ui.separator();
+                        let trusted =
+                            !review.decision.requested.native || review.decision.granted.native;
+                        ui.columns(3, |columns| {
+                            let labels = [
+                                "Apply and enable",
+                                "Apply permissions",
+                                "Revoke permissions",
+                            ];
+                            for (i, column) in columns.iter_mut().enumerate() {
+                                let color = match i {
+                                    0 => crate::theme::accent(),
+                                    1 => crate::theme::text(),
+                                    _ => crate::theme::flick(),
+                                };
+                                let text = egui::RichText::new(tr(labels[i])).color(color);
+                                let button =
+                                    egui::Button::new(text).wrap(true).min_size(egui::vec2(
+                                        column.available_width(),
+                                        if width < 510. { 42. } else { 32. },
+                                    ));
+                                if column.add_enabled(i != 0 || trusted, button).clicked() {
+                                    if i == 2 {
+                                        revoke = true;
+                                    } else {
+                                        apply = Some(i == 0);
+                                    }
+                                }
+                            }
                         });
                     });
             });
@@ -126,6 +153,62 @@ impl Workbench {
             }
         } else if !open {
             self.plugins.permission_review = None;
+        }
+    }
+}
+
+impl Review {
+    fn fields(&mut self, ui: &mut egui::Ui) {
+        ui.strong(&self.manifest.name);
+        ui.small(&self.manifest.id);
+        for capability in &self.decision.requested.capabilities {
+            let mut granted = self.decision.granted.capabilities.contains(capability);
+            if ui.checkbox(&mut granted, tr(capability.title())).changed() {
+                if granted {
+                    self.decision
+                        .granted
+                        .capabilities
+                        .insert(capability.clone());
+                } else {
+                    self.decision.granted.capabilities.remove(capability);
+                }
+            }
+        }
+        if self
+            .decision
+            .requested
+            .capabilities
+            .contains(&Capability::Network)
+        {
+            ui.separator();
+            ui.label(tr("Allowed servers"));
+            ui.small(tr("Network requests can send data read by the plugin."));
+            for origin in &self.decision.requested.network.origins {
+                let mut allowed = self.decision.granted.network.origins.contains(origin);
+                if ui.checkbox(&mut allowed, origin).changed() {
+                    if allowed {
+                        self.decision.granted.network.origins.insert(origin.clone());
+                    } else {
+                        self.decision.granted.network.origins.remove(origin);
+                    }
+                }
+            }
+            if self.decision.requested.network.local_network {
+                ui.checkbox(
+                    &mut self.decision.granted.network.local_network,
+                    tr("Allow local network"),
+                );
+            }
+        }
+        if self.decision.requested.native {
+            ui.separator();
+            ui.label(tr(
+                "Native code can access the editor process. SDK permissions do not sandbox it.",
+            ));
+            ui.checkbox(
+                &mut self.decision.granted.native,
+                tr("Trust this native plugin"),
+            );
         }
     }
 }

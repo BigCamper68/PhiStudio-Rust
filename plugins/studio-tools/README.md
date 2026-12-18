@@ -1,6 +1,6 @@
 # Studio Tools
 
-Open **Projects → Plugins → Plugin catalog**. Install an entry, review its
+Open **Projects → Plugins → Catalog**. Install an entry, review its
 permissions and enable it. In the editor use **Windows** or **Tools → Plugins**.
 A floating panel can also replace the central timeline with **Open workspace**.
 Back restores the timeline. Every generator sends a preview transaction.
@@ -8,8 +8,15 @@ Change parameters after canceling the preview, or Apply and undo once.
 
 All nine entries share one Wasm build. Each installed package has a separate
 manifest, instance and permissions. Beat Analyzer uses the host audio service.
-The other tools request an API 1 chart snapshot, subject to the 16 MiB message
-limit. They operate on the active line.
+Pattern Studio, Particle Studio and Image to Chart build their previews from
+the active line and cursor position without reading chart data. The other
+tools use Read chart and Use plugin services to query the active line through
+`host/document`. Analyzers and motion tools request up to 512 projected rows
+at a time. Optimizer reads up to 128 complete notes per page for exact
+comparison, with a 16 MiB comparison budget. A scan accepts up to 400 pages.
+
+For previously installed copies, use **Update plugin** under **Installed**,
+then review permissions and enable the replacement.
 
 | Entry | Operation |
 | --- | --- |

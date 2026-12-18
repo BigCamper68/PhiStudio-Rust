@@ -148,6 +148,39 @@ pub(super) async fn catalog(
                 .ok_or_else(|| anyhow::anyhow!("Expected UTF-8 output path"))?,
         );
     }
+    use crate::plugins::manager::Tab;
+    app.show_projects = true;
+    app.plugins.open = true;
+    app.options.language = Language::Russian;
+    for (name, tab) in [
+        ("installed", Tab::Installed),
+        ("catalog", Tab::Catalog),
+        ("diagnostics", Tab::Diagnostics),
+        ("permissions", Tab::Installed),
+    ] {
+        app.plugins.manager.tab = tab;
+        if name == "permissions" {
+            let info = app
+                .plugins
+                .registry
+                .plugins
+                .iter()
+                .find(|p| p.manifest.id == "studio.difficulty")
+                .unwrap()
+                .clone();
+            app.review_plugin_permissions(&info);
+        }
+        for _ in 0..4 {
+            paint(gui, app, preview, 300.)?;
+            next_frame().await;
+        }
+        paint(gui, app, preview, 300.)?;
+        read_framebuffer().export_png(
+            out.join(format!("manager-{name}.png"))
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("Expected UTF-8 output path"))?,
+        );
+    }
     app.plugins.shutdown().map_err(anyhow::Error::msg)?;
     ensure!(!app.editor.is_dirty(), "Catalog changed the chart");
     Ok(())

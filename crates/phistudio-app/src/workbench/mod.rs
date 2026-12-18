@@ -300,7 +300,11 @@ impl Workbench {
         }
         if self.show_projects {
             self.plugins.workspace_panel = None;
-            self.projects_home(ctx);
+            if self.plugins.open {
+                self.plugin_manager_page(ctx);
+            } else {
+                self.projects_home(ctx);
+            }
             self.dialogs(ctx);
             return;
         }

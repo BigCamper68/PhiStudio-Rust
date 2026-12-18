@@ -12,6 +12,7 @@ pub use file_hooks::FileApproval;
 mod images;
 mod input;
 mod inspection;
+pub(crate) mod manager;
 mod menus;
 mod permissions;
 mod preview_effects;
@@ -46,7 +47,7 @@ pub(crate) struct State {
     staged: Option<staging::Preview>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     watch: development::Watch,
-    filter: String,
+    pub(crate) manager: manager::Manager,
     catalog: catalog::Catalog,
     permission_review: Option<permissions::Review>,
     dialog: Option<dialogs::Dialog>,
