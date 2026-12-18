@@ -1,4 +1,4 @@
-//! Bundled project identity. JPEG decoding happens once on a worker.
+//! Bundled project identity. Image decoding happens once on a worker.
 use super::*;
 use crate::{
     i18n::{format, tr},
@@ -6,45 +6,41 @@ use crate::{
 };
 use std::sync::mpsc::{self, Receiver};
 
+type DecodedImage = Result<egui::ColorImage, String>;
+
 #[derive(Default)]
 pub(super) struct Identity {
     logo: Option<egui::TextureHandle>,
     avatar: Option<egui::TextureHandle>,
-    loading: Option<Receiver<Result<egui::ColorImage, String>>>,
+    loading: Option<Receiver<[DecodedImage; 2]>>,
     started: bool,
 }
 impl Identity {
     fn load(&mut self, ctx: &egui::Context) {
-        if self.logo.is_none() {
-            let pixels = include_bytes!("../../../../assets/icons/phistudio-64.rgba");
-            self.logo = Some(ctx.load_texture(
-                "about-project-logo",
-                egui::ColorImage::from_rgba_unmultiplied([64, 64], pixels),
-                egui::TextureOptions::LINEAR,
-            ));
-        }
         if !self.started {
             self.started = true;
             let (sender, receiver) = mpsc::channel();
             self.loading = Some(receiver);
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                let _ = sender.send(decode_avatar());
+                let _ = sender.send([decode_logo(), decode_avatar()]);
                 ctx.request_repaint();
             });
         }
         if let Some(receiver) = &self.loading {
             match receiver.try_recv() {
-                Ok(Ok(image)) => {
-                    self.avatar = Some(ctx.load_texture(
-                        "about-author-avatar",
-                        image,
-                        egui::TextureOptions::LINEAR,
-                    ));
-                    self.loading = None;
-                }
-                Ok(Err(error)) => {
-                    eprintln!("Could not load author avatar: {error}");
+                Ok([logo, avatar]) => {
+                    let upload = |name: &str, image: DecodedImage| match image {
+                        Ok(image) => {
+                            Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
+                        }
+                        Err(error) => {
+                            eprintln!("Could not load {name}: {error}");
+                            None
+                        }
+                    };
+                    self.logo = upload("about-project-logo", logo);
+                    self.avatar = upload("about-author-avatar", avatar);
                     self.loading = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
@@ -55,8 +51,19 @@ impl Identity {
         }
     }
 }
-pub(super) fn decode_avatar() -> Result<egui::ColorImage, String> {
-    let bytes = include_bytes!("../../../../assets/about/bigcamper68.jpg");
+pub(super) fn decode_logo() -> DecodedImage {
+    decode_image(
+        include_bytes!("../../../../assets/icons/phistudio-256.png"),
+        256,
+    )
+}
+pub(super) fn decode_avatar() -> DecodedImage {
+    decode_image(
+        include_bytes!("../../../../assets/about/bigcamper68.jpg"),
+        128,
+    )
+}
+fn decode_image(bytes: &[u8], size: u32) -> DecodedImage {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -68,7 +75,7 @@ pub(super) fn decode_avatar() -> Result<egui::ColorImage, String> {
     let image = reader
         .decode()
         .map_err(|e| e.to_string())?
-        .resize(128, 128, image::imageops::FilterType::Triangle)
+        .resize(size, size, image::imageops::FilterType::Triangle)
         .to_rgba8();
     Ok(egui::ColorImage::from_rgba_unmultiplied(
         [image.width() as usize, image.height() as usize],

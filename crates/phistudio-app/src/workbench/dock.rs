@@ -1,7 +1,7 @@
 //! Navigation is separate from the chart and its undo history. A page and its
 //! floating window share one draft and the same command handlers.
 use super::*;
-use crate::{creation_defaults_ui::Defaults, i18n::tr, toolkit::Page};
+use crate::{creation_defaults_ui::Defaults, i18n::tr};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Panel {
@@ -143,10 +143,6 @@ impl Workbench {
     }
 
     pub(crate) fn open_panel(&mut self, page: Panel) {
-        if page == Panel::Tools && self.tools.page == Page::Motion {
-            self.set_floating(page, true);
-            return;
-        }
         self.windows.sidebar = true;
         self.windows.scroll_to_properties = false;
         self.set_floating(page, false);
@@ -450,7 +446,6 @@ impl Workbench {
             Panel::Bpm => ("BPM timeline", 330.),
             _ => (page.title(), 420.),
         };
-        let motion = page == Panel::Tools && self.tools.page == Page::Motion;
         crate::i18n::window(self.panel_title(page))
             .id(egui::Id::new(id))
             .open(&mut open)
@@ -462,9 +457,7 @@ impl Workbench {
             .expandable()
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
-                if !motion {
-                    dock = rows::row(ui, "Dock in sidebar").clicked();
-                }
+                dock = rows::row(ui, "Dock in sidebar").clicked();
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_source(("panel-window", self.panel_scroll_key(page)))
                     .min_scrolled_height(0.)

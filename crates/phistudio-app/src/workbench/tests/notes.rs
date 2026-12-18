@@ -299,6 +299,23 @@ fn moving_objects_to_another_line_and_layer_keeps_the_result_visible() {
 }
 
 #[test]
+fn motion_generator_stays_in_the_sidebar() {
+    let mut app = Workbench::new(ChartDocument::empty("Motion", 120.).unwrap(), None);
+    app.tools.page = crate::toolkit::Page::Motion;
+    app.open_panel(Panel::Tools);
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, Vec2::new(1194., 834.), vec![], false);
+    }
+    assert_eq!(app.windows.dock.current(), Some(Panel::Tools));
+    assert!(!app.tools.show);
+    assert!(ctx.data_mut(|d| {
+        d.get_temp::<egui::Rect>(egui::Id::new("note-tracing-mode"))
+            .is_some()
+    }));
+}
+
+#[test]
 fn the_motion_generator_draws_a_circle_with_equal_screen_radii() {
     let mut app = Workbench::new(ChartDocument::empty("Circle", 120.).unwrap(), None);
     app.tools.show = true;

@@ -193,7 +193,8 @@ fn release_notes_wait_for_recovery_and_offline_close_does_not_acknowledge() {
     assert_eq!(app.options.release_notes_seen, None);
 }
 #[test]
-fn about_cards_fit_phone_width_and_load_the_supplied_avatar() {
+fn about_cards_fit_phone_width_and_load_bundled_images() {
+    assert_eq!(about::decode_logo().unwrap().size, [256, 256]);
     let image = about::decode_avatar().unwrap();
     assert_eq!(image.size, [128, 128]);
     for language in [Language::English, Language::Russian] {

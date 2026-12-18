@@ -100,10 +100,6 @@ impl Workbench {
         if !matches!(self.tools.page, Page::Configurations | Page::Clipboard) {
             self.tools.last_page = self.tools.page;
         }
-        if self.tools.page == Page::Motion && !self.tools.show {
-            self.tools.show = true;
-            return;
-        }
         if !matches!(
             self.tools.page,
             Page::Configurations | Page::Clipboard | Page::Motion
