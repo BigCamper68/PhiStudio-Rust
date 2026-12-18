@@ -44,6 +44,8 @@ pub(crate) struct State {
     closed_dialogs: Vec<(Origin, String)>,
     pub runtime: Option<Runtime>,
     pub registry: Registry,
+    pub docked: BTreeSet<String>,
+    active_panel: Option<(String, String)>,
     pub panels: BTreeMap<(String, String), Panel>,
     pub pending: BTreeMap<u64, Option<DocumentVersion>>,
     background: BTreeSet<u64>,

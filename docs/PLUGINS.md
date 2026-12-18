@@ -36,3 +36,13 @@ The portable protocol is API 1.
 
 See the [SDK reference](../crates/phistudio-sdk/README.md) for the ABI and the
 [host service reference](SDK-SERVICES.md) for capabilities and limits.
+
+## Panel placement (1.35)
+
+A window panel can be moved to the sidebar with **Dock in sidebar** below its
+controls. Use the sidebar pin, Back and window buttons as for built-in pages.
+**Tools → Plugins** opens a registered window panel directly in the sidebar.
+The editor remembers placement by plugin ID and panel ID across launches.
+Reopening a plugin uses its current panel model. Enabling a plugin does not
+automatically open a window. Inline Sidebar and Inspector contributions stay
+in their original sections.

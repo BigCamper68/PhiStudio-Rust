@@ -425,3 +425,30 @@ fn editor_file_opens_the_panel_and_loader_only_appears_in_projects() {
     assert!(!app.plugins.open);
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn docking_a_plugin_retains_its_view_and_remembers_placement() {
+    let mut app = fixture();
+    let key = ("test.menu".to_string(), "view".to_string());
+    let origin = app.plugins.panels[&key].origin.clone();
+    app.open_plugin_panel(&origin, "view");
+    assert!(app.plugins.panels[&key].open);
+    app.dock_plugin_panel(key.0.clone(), key.1.clone());
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "Panel payload"));
+    assert!(!app.plugins.panels[&key].open);
+    let prefs = app.preferences();
+    app.panel_back();
+    app.float_plugin_panel();
+    assert!(app.plugins.panels[&key].open);
+    app.apply_preferences(&prefs);
+    app.open_plugin_panel(&origin, "view");
+    assert_eq!(
+        app.windows.dock.current(),
+        Some(crate::workbench::Panel::Plugin)
+    );
+    assert!(!app.plugins.panels[&key].open);
+}

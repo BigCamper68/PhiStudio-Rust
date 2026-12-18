@@ -69,6 +69,7 @@ impl Workbench {
 
     pub(crate) fn preferences(&self) -> phistudio_core::EditorPreferences {
         phistudio_core::EditorPreferences {
+            docked_plugins: self.plugins.docked.clone(),
             multi_line: self
                 .multi_line
                 .preferences(self.editor.document().line_count()),
@@ -93,6 +94,7 @@ impl Workbench {
         let value = value.clone().normalized();
         self.multi_line
             .apply_preferences(&value.multi_line, self.editor.document().line_count());
+        self.plugins.docked = value.docked_plugins;
         self.video.settings = value.video;
         self.timeline.lanes = value.lanes;
         self.timeline.division = value.division;

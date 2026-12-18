@@ -524,6 +524,7 @@ impl MultiLinePreferences {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorPreferences {
+    pub docked_plugins: std::collections::BTreeSet<String>,
     pub multi_line: MultiLinePreferences,
     pub version: u32,
     pub video: crate::video::VideoSettings,
@@ -542,6 +543,7 @@ pub struct EditorPreferences {
 impl Default for EditorPreferences {
     fn default() -> Self {
         Self {
+            docked_plugins: Default::default(),
             multi_line: Default::default(),
             version: 1,
             video: Default::default(),

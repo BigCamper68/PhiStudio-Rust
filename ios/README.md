@@ -1,6 +1,6 @@
 # iOS build
 
-PhiStudio Rust 1.34.1 / build 69 targets physical arm64 iPhone and iPad devices
+PhiStudio Rust 1.35.0 / build 70 targets physical arm64 iPhone and iPad devices
 running iOS/iPadOS 16.0 or newer. The application opens in landscape.
 
 ## Build

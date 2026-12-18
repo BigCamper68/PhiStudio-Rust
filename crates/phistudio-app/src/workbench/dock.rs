@@ -13,6 +13,7 @@ pub(crate) enum Panel {
     Selection,
     Clipboard,
     Tools,
+    Plugin,
     Line,
     Monitor,
     Bpm,
@@ -66,6 +67,7 @@ impl Panel {
             Self::Selection => "Selection",
             Self::Clipboard => "Clipboard history",
             Self::Tools => "Tools",
+            Self::Plugin => "Plugins",
             Self::Line => "Line properties",
             Self::Monitor => "Line monitor",
             Self::Bpm => "BPM",
@@ -172,7 +174,7 @@ impl Workbench {
         self.windows.dock.stack.retain(|(page, _)| {
             matches!(
                 page,
-                Panel::Properties | Panel::Edit | Panel::Notes | Panel::Lines
+                Panel::Properties | Panel::Plugin | Panel::Edit | Panel::Notes | Panel::Lines
             )
         });
         for page in [
@@ -237,6 +239,11 @@ impl Workbench {
             Panel::Line => self.windows.line_properties = visible,
             Panel::Bpm => self.windows.bpm = visible,
             Panel::Monitor => self.advanced.monitor = visible,
+            Panel::Plugin => {
+                if visible {
+                    self.float_plugin_panel();
+                }
+            }
             Panel::Notes | Panel::Lines => {
                 let kind = if page == Panel::Notes {
                     Defaults::Notes
@@ -376,6 +383,7 @@ impl Workbench {
             Panel::Selection => self.selection_actions(ui),
             Panel::Clipboard => self.clipboard_history_ui(ui),
             Panel::Tools => self.tools_content(ui),
+            Panel::Plugin => self.docked_plugin_ui(ui),
             Panel::Line => self.line_properties_ui(ui),
             Panel::Monitor => self.monitor_ui(ui),
             Panel::Bpm => self.bpm_ui(ui),

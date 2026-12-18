@@ -97,6 +97,7 @@ impl Workbench {
                 (Page::Story, "Storyboard tools"),
             ],
         );
+        self.plugin_tools(ui);
         if !matches!(self.tools.page, Page::Configurations | Page::Clipboard) {
             self.tools.last_page = self.tools.page;
         }

@@ -88,6 +88,7 @@ impl Workbench {
                 })
                 .unwrap_or_default();
             let mut open = true;
+            let mut dock = false;
             crate::i18n::window(&title)
                 .id(egui::Id::new(("plugin-panel", &plugin, &id)))
                 .open(&mut open)
@@ -105,10 +106,15 @@ impl Workbench {
                         .id_source(("plugin-scroll", &plugin, &id))
                         .max_height((ctx.screen_rect().height() - 130.).max(100.))
                         .touch_show(ui, |ui| {
-                            widgets::show(ui, &id, &mut panel.widgets, &mut events, &images)
+                            widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
+                            ui.separator();
+                            dock = crate::theme::rows::row(ui, "Dock in sidebar").clicked();
                         });
                 });
             panel.open = open;
+            if dock {
+                self.dock_plugin_panel(plugin.clone(), id);
+            }
             for (event, document) in events.drain(..) {
                 self.plugin_ui_event(plugin.clone(), event, document);
             }
@@ -284,6 +290,109 @@ impl Workbench {
                         self.plugin_action(Action::Remove(id.clone()));
                     }
                 });
+            });
+        }
+    }
+}
+
+impl Workbench {
+    pub(super) fn dock_plugin_panel(&mut self, plugin: String, id: String) {
+        let key = (plugin, id);
+        let Some(view) = self.plugins.panels.get_mut(&key) else {
+            return;
+        };
+        view.open = false;
+        self.plugins.docked.insert(format!("{}/{}", key.0, key.1));
+        self.plugins.active_panel = Some(key);
+        self.open_panel(crate::workbench::Panel::Plugin);
+    }
+    pub(crate) fn float_plugin_panel(&mut self) {
+        if let Some(key) = self.plugins.active_panel.take() {
+            self.plugins.docked.remove(&format!("{}/{}", key.0, key.1));
+            if let Some(panel) = self.plugins.panels.get_mut(&key) {
+                panel.open = true;
+            }
+        }
+    }
+    pub(crate) fn docked_plugin_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(key) = self.plugins.active_panel.clone() else {
+            self.panel_back();
+            return;
+        };
+        let Some(title) = self
+            .plugins
+            .registry
+            .plugins
+            .iter()
+            .filter(|p| p.manifest.id == key.0)
+            .flat_map(|p| &p.contributions)
+            .find_map(|c| match c {
+                Contribution::Panel { id, title, .. } if id == &key.1 => Some(title.clone()),
+                _ => None,
+            })
+        else {
+            self.panel_back();
+            return;
+        };
+        let enabled = !self.plugins.busy() && !self.modal_open();
+        let Some(panel) = self.plugins.panels.get_mut(&key) else {
+            self.panel_back();
+            return;
+        };
+        if panel.open {
+            return;
+        }
+        let images = self
+            .plugins
+            .runtime
+            .as_ref()
+            .map(|r| {
+                self.plugins
+                    .images
+                    .widgets(ui.ctx(), r, &panel.origin, &panel.widgets)
+            })
+            .unwrap_or_default();
+        let mut events = vec![];
+        ui.push_id(&key, |ui| {
+            ui.strong(crate::i18n::tr(title));
+            ui.add_enabled_ui(enabled, |ui| {
+                widgets::show(ui, &key.1, &mut panel.widgets, &mut events, &images)
+            });
+        });
+        for (event, document) in events {
+            self.plugin_ui_event(key.0.clone(), event, document);
+        }
+    }
+
+    pub(crate) fn plugin_tools(&mut self, ui: &mut egui::Ui) {
+        let mut entries = vec![];
+        for info in &self.plugins.registry.plugins {
+            let Some(origin) = &info.origin else { continue };
+            for c in &info.contributions {
+                if let Contribution::Panel {
+                    id,
+                    title,
+                    location: PanelLocation::Window,
+                    ..
+                } = c
+                    && self
+                        .plugins
+                        .panels
+                        .contains_key(&(origin.plugin.clone(), id.clone()))
+                {
+                    entries.push((origin.clone(), id.clone(), title.clone()));
+                }
+            }
+        }
+        if !entries.is_empty() {
+            ui.collapsing(crate::i18n::tr("Plugins"), |ui| {
+                for (origin, id, title) in entries {
+                    ui.push_id((&origin.plugin, &id), |ui| {
+                        if crate::theme::rows::row(ui, &title).clicked() {
+                            self.dock_plugin_panel(origin.plugin.clone(), id.clone());
+                        }
+                    });
+                }
             });
         }
     }

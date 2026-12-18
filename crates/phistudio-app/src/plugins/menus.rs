@@ -39,7 +39,14 @@ impl Workbench {
             .get_mut(&(origin.plugin.clone(), panel.into()))
             && view.origin == *origin
         {
-            view.open = true;
+            let dock = self
+                .plugins
+                .docked
+                .contains(&format!("{}/{panel}", origin.plugin));
+            view.open = !dock;
+            if dock {
+                self.dock_plugin_panel(origin.plugin.clone(), panel.into());
+            }
         }
     }
     pub(crate) fn plugin_editor_menu(&mut self, ui: &mut egui::Ui, menu: EditorMenu) {
