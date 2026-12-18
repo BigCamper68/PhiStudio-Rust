@@ -24,11 +24,40 @@ pub(super) fn local_time(ms: u64) -> Option<chrono::DateTime<chrono::Local>> {
 pub(super) const ROW: f32 = 52.;
 pub(super) const HEADER: f32 = 24.;
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Group {
+    #[default]
+    Manual,
+    Automatic,
+    Backups,
+}
+impl Group {
+    fn of(entry: &HistoryEntry) -> Self {
+        if entry.automatic() {
+            Self::Automatic
+        } else if entry.backup() {
+            Self::Backups
+        } else {
+            Self::Manual
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Manual => "Version history",
+            Self::Automatic => "Automatic versions",
+            Self::Backups => "Backups",
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     pub revision: Option<u64>,
     pub other: Vec<HistoryEntry>,
-    pub automatic: bool,
+    pub(super) group: Group,
+    pub counts: [usize; 3],
+    pub current: Option<String>,
+    pub base: Option<String>,
     pub comparison: Option<Comparison>,
     pub storage: Option<core::vcs::HistoryStorage>,
     pub entries: Vec<HistoryEntry>,
@@ -36,6 +65,7 @@ pub(crate) struct State {
     pub selected: usize,
     pub page: Page,
     pub compact_detail: bool,
+    pub active_project: bool,
     pub name: String,
     pub description: String,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -75,7 +105,7 @@ pub(crate) enum Action {
     Edit(String, String, String, bool),
     Delete(String),
     Copy(String, String),
-    Restore(String, String),
+    Restore { id: String, confirmed: bool },
     Export,
     Import(PathBuf, bool),
 }
@@ -84,6 +114,8 @@ pub(crate) struct History {
     pub revision: u64,
     pub entries: Vec<HistoryEntry>,
     pub selected: Option<String>,
+    pub current: Option<String>,
+    pub base: Option<String>,
 }
 
 impl WorkspaceContext {
@@ -104,6 +136,7 @@ impl WorkspaceContext {
         {
             return Err(invalid("Repository changed; refresh before retrying"));
         }
+        let selecting = matches!(action, Action::Create(..) | Action::Restore { .. });
         let mut copy = None;
         let mut notice = String::new();
         let selected = match action {
@@ -149,10 +182,12 @@ impl WorkspaceContext {
                 repo.copy_version_to_project(&id, &name)?;
                 return Ok(WorkspaceResult::Library(core::list_projects(&self.root)?));
             }
-            Action::Restore(id, name) => {
-                let (draft, version) = repo.restore_version(&id, &working, &name)?;
+            Action::Restore { id, confirmed } => {
+                let Some(draft) = repo.restore_checked(&id, &working, confirmed)? else {
+                    return Ok(WorkspaceResult::ConfirmRestore(workspace, id));
+                };
                 copy = Some(Box::new(draft));
-                Some(version)
+                Some(id)
             }
             Action::Export => {
                 return Ok(WorkspaceResult::RepositoryExport(core::vcs::export_bundle(
@@ -169,10 +204,18 @@ impl WorkspaceContext {
                 None
             }
         };
+        let entries = repo.history()?;
+        let current = if selecting {
+            selected.clone()
+        } else {
+            repo.matching_version(&working, &entries)?
+        };
         let status = History {
             revision: repo.state.revision,
-            entries: repo.history()?,
+            entries,
             selected,
+            current,
+            base: repo.state.history_base.clone(),
         };
         if let Some(copy) = copy {
             Ok(WorkspaceResult::RepositoryWorking {
@@ -202,32 +245,53 @@ impl Workbench {
         let state = &mut self.workspace.repository;
         state.revision = Some(status.revision);
         state.page = Page::Browse;
-        let (manual, auto): (Vec<_>, Vec<_>) =
-            status.entries.into_iter().partition(|e| !e.automatic());
-        state.automatic = !auto.is_empty()
-            && (manual.is_empty() || (state.automatic && status.selected.is_none()));
-        (state.entries, state.other) = if state.automatic {
-            (auto, manual)
+        state.current = status.current;
+        state.base = status.base;
+        state.counts = [0; 3];
+        for e in &status.entries {
+            state.counts[Group::of(e) as usize] += 1;
+        }
+        let preferred = status
+            .selected
+            .as_ref()
+            .or(state.current.as_ref())
+            .or(state.base.as_ref());
+        let target = preferred.and_then(|id| status.entries.iter().find(|e| &e.snapshot.id == id));
+        let group = if target.is_some() {
+            target.map(Group::of).unwrap_or_default()
+        } else if state.counts[state.group as usize] > 0 {
+            state.group
         } else {
-            (manual, auto)
+            status.entries.first().map(Group::of).unwrap_or_default()
         };
-        state.selected = state
-            .entries
-            .iter()
-            .position(|v| Some(&v.snapshot.id) == status.selected.as_ref())
-            .unwrap_or_default();
+        state.entries = status.entries;
+        state.other.clear();
+        state.switch_group(group);
         state.compact_detail = status.selected.is_some();
         state.comparison = None;
         state.storage = None;
-        state.layout();
+        if let Some(id) = status.selected
+            && let Some(i) = state.entries.iter().position(|v| v.snapshot.id == id)
+        {
+            state.selected = i;
+        }
     }
 }
 
 impl State {
-    pub fn switch_group(&mut self) {
-        std::mem::swap(&mut self.entries, &mut self.other);
-        self.automatic = !self.automatic;
-        self.selected = 0;
+    pub(super) fn switch_group(&mut self, group: Group) {
+        self.group = group;
+        let entries = std::mem::take(&mut self.entries);
+        (self.entries, self.other) = entries
+            .into_iter()
+            .chain(std::mem::take(&mut self.other))
+            .partition(|e| Group::of(e) == group);
+        let preferred = self.current.as_ref().or(self.base.as_ref());
+        self.selected = self
+            .entries
+            .iter()
+            .position(|e| Some(&e.snapshot.id) == preferred)
+            .unwrap_or_default();
         self.notice.clear();
         self.layout();
     }

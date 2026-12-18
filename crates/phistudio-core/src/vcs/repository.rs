@@ -64,12 +64,13 @@ impl Repository {
                     created_ms: now(),
                     message: "Initialize repository".into(),
                     from: None,
-                    to: Some(id),
+                    to: Some(id.clone()),
                 }],
                 author: Author::default(),
                 pending: None,
                 retained: vec![],
                 history: Default::default(),
+                history_base: Some(id.clone()),
             };
             storage::write_json(&path, &state)?;
             state

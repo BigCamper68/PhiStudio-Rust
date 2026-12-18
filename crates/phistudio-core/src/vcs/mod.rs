@@ -97,6 +97,9 @@ pub struct State {
     pub retained: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub history: BTreeMap<String, VersionDetails>,
+    /// A display hint only. Actual matches are established from the working data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_base: Option<String>,
 }
 impl State {
     pub fn head_id(&self) -> Option<&str> {

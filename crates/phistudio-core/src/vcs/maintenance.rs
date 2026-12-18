@@ -115,16 +115,8 @@ impl Repository {
     fn save_automatic(&mut self, w: &Working<'_>, limit: usize) -> Result<(), ChartError> {
         self.idle()?;
         let history = self.history()?;
-        let latest = history.iter().max_by_key(|v| v.snapshot.created_ms);
-        let changed = if let Some(latest) = latest {
-            let version = self.selected_version(&latest.snapshot.id)?;
-            !tree::same(
-                &tree::read(&self.root, &self.workspace, &version)?,
-                &tree::working(&self.workspace, w)?,
-            )?
-        } else {
-            true
-        };
+        let matched = self.matching_version(w, &history)?;
+        let changed = matched.is_none();
         let mut after = self.state.clone();
         if changed {
             let mut v = tree::capture(&self.root, &self.workspace, w, "automatic")?;
@@ -140,7 +132,10 @@ impl Repository {
         }
         let keep = limit.clamp(1, 100) - usize::from(changed);
         let mut expired = BTreeSet::new();
-        for entry in history.iter().filter(|e| e.automatic()).skip(keep) {
+        let mut rotating: Vec<_> = history.iter().filter(|e| e.automatic()).collect();
+        // Keep the currently open automatic snapshot even after lowering the limit.
+        rotating.sort_by_key(|e| matched.as_ref() != Some(&e.snapshot.id));
+        for entry in rotating.into_iter().skip(keep) {
             expired.insert(entry.snapshot.id.clone());
             after.history.remove(&entry.snapshot.id);
         }

@@ -58,11 +58,69 @@ pub(super) async fn run(
         .snapshot
         .id
         .clone();
+    let initial = app
+        .workspace
+        .repository
+        .entries
+        .iter()
+        .find(|e| e.snapshot.notes == 0)
+        .unwrap()
+        .snapshot
+        .id
+        .clone();
+    for target in [initial, id.clone()] {
+        app.repository_request(
+            workspace.clone(),
+            Action::Restore {
+                id: target,
+                confirmed: false,
+            },
+        );
+        settle(gui, app, preview, &mut files).await?;
+        ensure!(
+            app.workspace.repository.entries.len() == 3
+                && app.workspace.repository.other.is_empty(),
+            "Switching created duplicates"
+        );
+    }
+    app.editor.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    })?;
+    app.repository_request(workspace.clone(), Action::Refresh);
+    settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace.repository.current.is_none()
+            && app.workspace.repository.base.as_ref() == Some(&id),
+        "Changed base missing"
+    );
     app.repository_request(
         workspace.clone(),
-        Action::Restore(id, "Restored · Accents".into()),
+        Action::Restore {
+            id: id.clone(),
+            confirmed: false,
+        },
     );
     settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace.repository.page == crate::workspace_ui::repository::Page::Restore
+            && app.editor.document().note_count() == 3,
+        "Missing confirmation"
+    );
+    app.repository_request(
+        workspace.clone(),
+        Action::Restore {
+            id,
+            confirmed: true,
+        },
+    );
+    settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace.repository.entries.len() == 3
+            && app.workspace.repository.other.len() == 1
+            && app.workspace.repository.other[0].backup(),
+        "Expected one separate backup"
+    );
     ensure!(
         app.editor.document().note_count() == 2 && app.editor.is_dirty(),
         "Restored working copy is incorrect"

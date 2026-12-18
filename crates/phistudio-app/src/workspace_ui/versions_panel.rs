@@ -1,4 +1,4 @@
-use super::repository::{Action, HEADER, Page, ROW, State, local_time};
+use super::repository::{Action, Group, HEADER, Page, ROW, State, local_time};
 use super::*;
 use crate::i18n::{format as translate, tr};
 use egui::{Button, ScrollArea, Ui, vec2};
@@ -7,6 +7,7 @@ use phistudio_core::vcs::HistoryEntry;
 impl Workbench {
     pub(super) fn versions_ui(&mut self, ui: &mut Ui, workspace: PathBuf) {
         let mut state = std::mem::take(&mut self.workspace.repository);
+        state.active_project = self.current_workspace().as_ref() == Some(&workspace);
         let mut action = None;
         let compact = ui.available_width() < 530.;
         if !compact {
@@ -27,14 +28,18 @@ impl Workbench {
                     state.description.clear();
                     state.notice.clear();
                 }
-                if !state.other.is_empty() {
-                    let label = if state.automatic {
-                        tr("Version history")
-                    } else {
-                        format!("{} ({})", tr("Automatic versions"), state.other.len())
-                    };
-                    if ui.button(label).clicked() {
-                        state.switch_group();
+                let group = state.group;
+                for g in [Group::Manual, Group::Automatic, Group::Backups] {
+                    let count = state.counts[g as usize];
+                    if count > 0 && (g != Group::Manual || group != Group::Manual) {
+                        let text = format!("{} ({count})", tr(g.label()));
+                        if ui.selectable_label(g == group, text).clicked() {
+                            state.switch_group(if g == group && state.counts[0] > 0 {
+                                Group::Manual
+                            } else {
+                                g
+                            });
+                        }
                     }
                 }
                 if ui.button("•••").clicked() {
@@ -211,10 +216,18 @@ fn history_list(
                 egui::FontId::proportional(15.),
                 ui.visuals().text_color(),
             );
+            let summary = translate("{0} notes · {1}", &[v.notes.to_string(), time]);
+            let summary = if state.current.as_ref() == Some(&v.id) {
+                format!("{} · {summary}", tr("Current version"))
+            } else if state.current.is_none() && state.base.as_ref() == Some(&v.id) {
+                format!("{} · {summary}", tr("Modified version"))
+            } else {
+                summary
+            };
             painter.text(
                 origin + vec2(12., 35.),
                 egui::Align2::LEFT_CENTER,
-                translate("{0} notes · {1}", &[v.notes.to_string(), time]),
+                summary,
                 egui::FontId::proportional(13.),
                 if state.selected == index {
                     ui.visuals().text_color()
@@ -285,7 +298,18 @@ fn selected_details(
                 ],
             ));
             ui.add_space(4.);
-            if button(ui, "Restore version…") {
+            if state.active_project && state.current.as_ref() == Some(id) {
+                ui.add_enabled_ui(false, |ui| {
+                    button(ui, "Current version");
+                });
+            } else if state.current.is_some() {
+                if button(ui, "Restore version") {
+                    *action = Some(Action::Restore {
+                        id: id.clone(),
+                        confirmed: false,
+                    });
+                }
+            } else if button(ui, "Restore version…") {
                 state.page = Page::Restore;
             }
             if button(ui, "Create project copy") {
@@ -331,11 +355,10 @@ fn selected_details(
         Page::Restore => {
             ui.label(tr("Your current work will be backed up. Press Save after restoring to keep the changes."));
             if button(ui, "Confirm restore") {
-                let mut label = translate("Restored · {0}", &[title]);
-                while label.len() > 512 {
-                    label.pop();
-                }
-                *action = Some(Action::Restore(id.clone(), label));
+                *action = Some(Action::Restore {
+                    id: id.clone(),
+                    confirmed: true,
+                });
             }
         }
         Page::Copy => {

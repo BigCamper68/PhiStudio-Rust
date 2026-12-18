@@ -92,7 +92,10 @@ fn worker_integration_creates_versions_restores_unsaved_work_and_publishes_only_
     run(
         &mut files,
         &mut app,
-        job(Action::Restore(initial, "Restored".into())),
+        job(Action::Restore {
+            id: initial,
+            confirmed: false,
+        }),
     );
     assert_eq!(app.editor.document().as_json(), &raw);
     assert!(app.editor.is_dirty() && !app.editor.can_undo());
@@ -174,6 +177,8 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
         revision: repo.state.revision,
         entries: repo.history().unwrap(),
         selected: None,
+        current: None,
+        base: repo.state.history_base.clone(),
     };
     let mut app = Workbench::new(doc, Some(loc.chart));
     app.workspace.root = Some(root.path().into());
@@ -300,7 +305,10 @@ fn checking_out_another_projects_version_keeps_the_existing_save_discard_decisio
     run(
         &mut files,
         &mut app,
-        job(Action::Restore(initial, "Restored".into())),
+        job(Action::Restore {
+            id: initial,
+            confirmed: false,
+        }),
     );
     assert_eq!(app.file.as_ref(), Some(&loc.chart));
     assert_eq!(app.editor.document().as_json(), &before);

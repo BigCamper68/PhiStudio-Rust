@@ -2656,5 +2656,9 @@
   "Compare": "Compare",
   "Resource files": "Resource files",
   "BPM points": "BPM points",
-  "Current chart": "Current chart"
+  "Current chart": "Current chart",
+  "Current version": "Current version",
+  "Modified version": "Modified version",
+  "Backups": "Backups",
+  "Restore version": "Restore version"
 }

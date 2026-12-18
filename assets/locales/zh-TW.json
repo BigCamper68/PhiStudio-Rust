@@ -2656,5 +2656,9 @@
   "Compare": "比較",
   "Resource files": "資源檔案",
   "BPM points": "BPM 節點",
-  "Current chart": "目前譜面"
+  "Current chart": "目前譜面",
+  "Current version": "目前版本",
+  "Modified version": "已修改",
+  "Backups": "備份",
+  "Restore version": "還原版本"
 }

@@ -19,6 +19,13 @@ impl VersionDetails {
 }
 
 impl HistoryEntry {
+    pub fn backup(&self) -> bool {
+        !self.details.pinned
+            && self.details.name.is_empty()
+            && (self.snapshot.kind == "backup"
+                || self.snapshot.system_name.as_deref() == Some("Backup before restore"))
+    }
+
     pub fn automatic(&self) -> bool {
         self.snapshot.kind == "automatic" && self.details.automatic && !self.details.pinned
     }
@@ -27,6 +34,7 @@ impl HistoryEntry {
 pub struct HistoryEntry {
     pub snapshot: Commit,
     pub details: VersionDetails,
+    chart_hash: Option<String>,
 }
 
 impl Repository {
@@ -61,7 +69,9 @@ impl Repository {
             if let Some(stash) = self.state.stash.iter().find(|s| s.snapshot == id) {
                 v.name.clone_from(&stash.message);
             }
+            let chart = v.chart.to_string_lossy().replace('\\', "/");
             entries.push(HistoryEntry {
+                chart_hash: v.blobs.get(&chart).cloned(),
                 details: self.state.history.get(&id).cloned().unwrap_or_default(),
                 snapshot: v.into(),
             });
@@ -96,6 +106,7 @@ impl Repository {
         let details = details(name, description, false)?;
         let snapshot = tree::capture(&self.root, &self.workspace, working, "checkpoint")?;
         let mut after = self.state.clone();
+        after.history_base = Some(snapshot.id.clone());
         after.history.insert(snapshot.id.clone(), details);
         self.save(after)?;
         Ok(snapshot.id)
@@ -119,6 +130,9 @@ impl Repository {
     pub fn delete_version(&mut self, id: &str) -> Result<(), ChartError> {
         let v = self.selected_version(id)?;
         let mut after = self.state.clone();
+        if after.history_base.as_deref() == Some(id) {
+            after.history_base = None;
+        }
         if matches!(v.kind.as_str(), "checkpoint" | "automatic") {
             // Release our reference. Objects shared with other versions must survive.
             after.history.remove(id);
@@ -136,30 +150,115 @@ impl Repository {
         self.save(after)
     }
 
+    /// Match the full workspace, including unsaved edits, rather than its dirty flag.
+    /// Prefer a durable match over a rotating one and the last selected version
+    /// over other identical snapshots. Fingerprint current resources only once.
+    pub fn matching_version(
+        &self,
+        working: &Working<'_>,
+        history: &[HistoryEntry],
+    ) -> Result<Option<String>, ChartError> {
+        // A chart edit alone rules out unrelated snapshots without opening
+        // their manifests again or hashing all the project's media files.
+        let fingerprint = tree::chart_fingerprint(working)?;
+        let mut candidates: Vec<_> = history
+            .iter()
+            .filter(|e| {
+                e.chart_hash
+                    .as_ref()
+                    .is_none_or(|hash| hash == &fingerprint.1)
+            })
+            .collect();
+        if candidates.is_empty() {
+            return Ok(None);
+        }
+        let current = tree::working_with_chart(&self.workspace, working, fingerprint)?;
+        candidates.sort_by_key(|e| {
+            (
+                e.automatic(),
+                self.state.history_base.as_ref() != Some(&e.snapshot.id),
+                std::cmp::Reverse(e.snapshot.created_ms),
+            )
+        });
+        for entry in candidates {
+            let v = self.selected_version(&entry.snapshot.id)?;
+            if v.chart != current.chart
+                || v.assets != current.assets
+                || v.options != current.options
+            {
+                continue;
+            }
+            if v.version == 2 && v.folders != current.folders {
+                continue;
+            }
+            let saved = tree::read(&self.root, &self.workspace, &v)?;
+            if tree::same(&saved, &current)? {
+                return Ok(Some(v.id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The label argument is retained for callers of the old API. Restoring
+    /// selects the existing snapshot and never creates a second copy of it.
     pub fn restore_version(
         &mut self,
         id: &str,
         working: &Working<'_>,
-        name: &str,
+        _name: &str,
     ) -> Result<(WorkingCopy, String), ChartError> {
+        let copy = self
+            .restore_checked(id, working, true)?
+            .ok_or_else(|| invalid("Version not found"))?;
+        Ok((copy, id.into()))
+    }
+
+    /// Return None if the user must first confirm a newly required backup.
+    pub fn restore_checked(
+        &mut self,
+        id: &str,
+        working: &Working<'_>,
+        allow_backup: bool,
+    ) -> Result<Option<WorkingCopy>, ChartError> {
         let source = self.selected_version(id)?;
-        let restored = details(name, "", false)?;
-        let mut backup = tree::capture(&self.root, &self.workspace, working, "checkpoint")?;
-        backup.system_name = Some("Backup before restore".into());
-        objects::write_version(&self.root, &self.workspace, &backup)?;
-        let copy = worktree::create(&self.root, &self.workspace, &source, working)?;
-        let mut next = objects::copy_version(&self.root, &self.workspace, &source)?;
-        next.parents.clear();
-        next.kind = "checkpoint".into();
-        next.system_name = None;
-        next.created_ms = next.created_ms.max(backup.created_ms.saturating_add(1));
-        objects::write_version(&self.root, &self.workspace, &next)?;
-        // Publish the backup and restored version together before returning any work.
+        let history = self.history()?;
+        let matched = self.matching_version(working, &history)?;
         let mut after = self.state.clone();
-        after.history.insert(backup.id, VersionDetails::default());
-        after.history.insert(next.id.clone(), restored);
-        self.save(after)?;
-        Ok((copy, next.id))
+        if let Some(current) = matched {
+            let existing = self.selected_version(&current)?;
+            // A manifest alone is not evidence that the files remain recoverable.
+            // Verify stored objects before allowing an unsaved draft to be replaced.
+            if existing.version == 2 {
+                for hash in existing.blobs.values().collect::<BTreeSet<_>>() {
+                    let path = objects::object_path(&self.root, &self.workspace, hash)?;
+                    let (_, actual) = objects::fingerprint(&mut fs::File::open(path)?)?;
+                    if &actual != hash {
+                        return Err(invalid("Version object checksum mismatch"));
+                    }
+                }
+            }
+            if let Some(details) = after.history.get_mut(&current) {
+                details.automatic = false;
+            }
+        } else {
+            if !allow_backup {
+                return Ok(None);
+            }
+            let mut backup = tree::capture(&self.root, &self.workspace, working, "checkpoint")?;
+            backup.system_name = Some("Backup before restore".into());
+            objects::write_version(&self.root, &self.workspace, &backup)?;
+            after.history.insert(backup.id, VersionDetails::default());
+        }
+        let copy = worktree::create(&self.root, &self.workspace, &source, working)?;
+        // The restored source is now an explicit base for future edits.
+        if let Some(details) = after.history.get_mut(id) {
+            details.automatic = false;
+        }
+        after.history_base = Some(id.into());
+        if self.state != after {
+            self.save(after)?;
+        }
+        Ok(Some(copy))
     }
 
     pub fn copy_version_to_project(&self, id: &str, name: &str) -> Result<(), ChartError> {

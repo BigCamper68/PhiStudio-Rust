@@ -151,7 +151,7 @@ impl WorkspaceJob {
         matches!(
             self,
             Self::Repository {
-                action: repository::Action::Restore(..),
+                action: repository::Action::Restore { .. },
                 ..
             }
         )
@@ -171,6 +171,7 @@ pub(crate) enum WorkspaceResult {
         status: repository::History,
         notice: String,
     },
+    ConfirmRestore(PathBuf, String),
     RepositoryWorking {
         workspace: PathBuf,
         copy: Box<core::vcs::WorkingCopy>,

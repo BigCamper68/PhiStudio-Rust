@@ -81,7 +81,7 @@ fn closing_empty_resources_with_the_titlebar_restores_file_menu_interaction() {
 }
 
 #[test]
-fn tapping_a_history_row_selects_it_and_restore_requires_confirmation() {
+fn history_only_asks_for_confirmation_when_edits_need_a_backup() {
     let root = tempfile::tempdir().unwrap();
     let doc = ChartDocument::empty("History", 120.).unwrap();
     let loc = core::create_project(root.path(), &doc).unwrap();
@@ -95,11 +95,14 @@ fn tapping_a_history_row_selects_it_and_restore_requires_confirmation() {
     let id = repo.create_version(&working, "My draft", "").unwrap();
     repo.edit_version(&id, "My draft", "", true).unwrap();
     let mut app = Workbench::new(doc, Some(loc.chart));
+    app.workspace.root = Some(root.path().to_owned());
     app.workspace.view = Some(View::Versions(workspace));
     app.accept_repository(repository::History {
         revision: repo.state.revision,
         entries: repo.history().unwrap(),
         selected: None,
+        current: None,
+        base: repo.state.history_base.clone(),
     });
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
@@ -125,8 +128,23 @@ fn tapping_a_history_row_selects_it_and_restore_requires_confirmation() {
         );
         render(app, &ctx, vec![pointer(point, false)]);
     };
+    app.workspace.repository.current = Some(id);
+    tap(&mut app, "Current version");
+    assert!(app.files.request.is_none());
     tap(&mut app, "Initial version");
     assert_eq!(app.workspace.repository.selected, 1);
+    tap(&mut app, "Restore version");
+    assert!(matches!(
+        app.files.request.take(),
+        Some(FileRequest::Workspace(WorkspaceJob::Repository {
+            action: repository::Action::Restore {
+                confirmed: false,
+                ..
+            },
+            ..
+        }))
+    ));
+    app.workspace.repository.current = None;
     tap(&mut app, "Restore version…");
     assert_eq!(app.workspace.repository.page, repository::Page::Restore);
     assert!(app.files.request.is_none());

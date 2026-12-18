@@ -2656,5 +2656,9 @@
   "Compare": "비교",
   "Resource files": "리소스 파일",
   "BPM points": "BPM 지점",
-  "Current chart": "현재 채보"
+  "Current chart": "현재 채보",
+  "Current version": "현재 버전",
+  "Modified version": "수정됨",
+  "Backups": "백업",
+  "Restore version": "버전 복원"
 }

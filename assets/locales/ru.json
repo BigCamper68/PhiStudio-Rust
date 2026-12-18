@@ -2656,5 +2656,9 @@
   "Compare": "Сравнить",
   "Resource files": "Ресурсы",
   "BPM points": "Точки BPM",
-  "Current chart": "Текущий чарт"
+  "Current chart": "Текущий чарт",
+  "Current version": "Текущая",
+  "Modified version": "Изменена",
+  "Backups": "Резервные копии",
+  "Restore version": "Восстановить версию"
 }

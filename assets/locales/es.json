@@ -2656,5 +2656,9 @@
   "Compare": "Comparar",
   "Resource files": "Archivos de recursos",
   "BPM points": "Puntos de BPM",
-  "Current chart": "Gráfico actual"
+  "Current chart": "Gráfico actual",
+  "Current version": "Versión actual",
+  "Modified version": "Modificada",
+  "Backups": "Copias de seguridad",
+  "Restore version": "Restaurar versión"
 }

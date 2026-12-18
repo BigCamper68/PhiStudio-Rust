@@ -2656,5 +2656,9 @@
   "Compare": "比較",
   "Resource files": "リソースファイル",
   "BPM points": "BPM ポイント",
-  "Current chart": "現在の譜面"
+  "Current chart": "現在の譜面",
+  "Current version": "現在のバージョン",
+  "Modified version": "変更あり",
+  "Backups": "バックアップ",
+  "Restore version": "バージョンを復元"
 }

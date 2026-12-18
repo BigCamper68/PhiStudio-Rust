@@ -109,7 +109,17 @@ pub(super) fn read(root: &Path, workspace: &Path, v: &Version) -> Result<Tree, C
         project,
     })
 }
+pub(super) fn chart_fingerprint(w: &Working<'_>) -> Result<(Fingerprint, String), ChartError> {
+    objects::fingerprint(&mut serde_json::to_vec(w.document.as_json())?.as_slice())
+}
 pub(super) fn working(workspace: &Path, w: &Working<'_>) -> Result<Tree, ChartError> {
+    working_with_chart(workspace, w, chart_fingerprint(w)?)
+}
+pub(super) fn working_with_chart(
+    workspace: &Path,
+    w: &Working<'_>,
+    fingerprint: (Fingerprint, String),
+) -> Result<Tree, ChartError> {
     let base = base(workspace, w)?;
     let chart = w
         .location
@@ -127,12 +137,11 @@ pub(super) fn working(workspace: &Path, w: &Working<'_>) -> Result<Tree, ChartEr
         .strip_prefix(&base)
         .map_err(|_| invalid("Assets are outside their project"))?
         .to_owned();
-    let bytes = serde_json::to_vec(w.document.as_json())?;
     let mut files = BTreeMap::new();
     let mut blobs = BTreeMap::new();
     for file in package::inventory(&base)? {
         let (fp, hash) = if file == chart {
-            objects::fingerprint(&mut bytes.as_slice())?
+            fingerprint.clone()
         } else {
             objects::fingerprint(&mut fs::File::open(base.join(&file))?)?
         };

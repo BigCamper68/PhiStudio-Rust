@@ -60,6 +60,18 @@ impl Workbench {
                     self.workspace.repository.notice = notice;
                 }
             }
+            ConfirmRestore(workspace, id) => {
+                let state = &mut self.workspace.repository;
+                if self.workspace.view == Some(View::Versions(workspace))
+                    && state
+                        .entries
+                        .get(state.selected)
+                        .is_some_and(|v| v.snapshot.id == id)
+                {
+                    state.current = None;
+                    state.page = repository::Page::Restore;
+                }
+            }
             RepositoryWorking {
                 workspace,
                 copy,

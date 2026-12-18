@@ -745,7 +745,8 @@ fn version_history_restores_unsaved_chart_and_assets_and_preserves_a_recoverable
         b"shared resource"
     );
     let history = repo.history().unwrap();
-    assert_eq!(history[1].snapshot.id, restored);
+    assert_eq!(restored, id);
+    assert_eq!(history.len(), 3);
     let backup = history
         .iter()
         .find(|v| v.snapshot.system_name.as_deref() == Some("Backup before restore"))
@@ -923,4 +924,119 @@ fn imported_automatic_versions_are_kept_when_the_timer_rotates() {
             .iter()
             .any(|v| v.snapshot.kind == "automatic" && v.snapshot.notes == 1 && !v.automatic())
     );
+}
+
+#[test]
+fn repeated_restores_reuse_every_version_even_after_a_timer_tick() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let v1 = repo.state.head_id().unwrap().to_string();
+    f.note(1, 1.);
+    let v2 = repo.create_version(&f.working(), "v2", "").unwrap();
+    f.note(2, 2.);
+    let v3 = repo.create_version(&f.working(), "v3", "").unwrap();
+    for id in [&v1, &v2, &v3].into_iter().cycle().take(50) {
+        let copy = repo
+            .restore_checked(id, &f.working(), false)
+            .unwrap()
+            .expect("No confirmation for an existing version");
+        f.accept(copy);
+        let history = repo.history().unwrap();
+        assert_eq!(history.len(), 3);
+        assert_eq!(
+            repo.matching_version(&f.working(), &history)
+                .unwrap()
+                .as_ref(),
+            Some(id)
+        );
+        assert_eq!(repo.state.history_base.as_ref(), Some(id));
+    }
+    drop(repo);
+    Repository::scheduled_version(f.root.path(), &f.workspace, &f.working(), 10).unwrap();
+    let mut repo = f.repo();
+    assert_eq!(repo.history().unwrap().len(), 3);
+    f.note(3, 3.);
+    assert!(
+        repo.restore_checked(&v2, &f.working(), false)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(repo.history().unwrap().len(), 3);
+    let copy = repo
+        .restore_checked(&v2, &f.working(), true)
+        .unwrap()
+        .unwrap();
+    f.accept(copy);
+    let history = repo.history().unwrap();
+    assert_eq!(history.len(), 4);
+    let backup = history.iter().find(|e| e.backup()).unwrap();
+    f.accept(
+        repo.restore_checked(&backup.snapshot.id, &f.working(), false)
+            .unwrap()
+            .unwrap(),
+    );
+    f.accept(
+        repo.restore_checked(&v1, &f.working(), false)
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(repo.history().unwrap().len(), 4);
+}
+
+#[test]
+fn automatic_match_becomes_durable_before_restoring() {
+    let mut f = Fixture::new();
+    let initial = f.repo().state.head_id().unwrap().to_owned();
+    f.note(1, 1.);
+    Repository::scheduled_version(f.root.path(), &f.workspace, &f.working(), 1).unwrap();
+    let mut repo = f.repo();
+    let auto = repo
+        .history()
+        .unwrap()
+        .into_iter()
+        .find(|v| v.automatic())
+        .unwrap()
+        .snapshot
+        .id;
+    f.accept(
+        repo.restore_checked(&initial, &f.working(), false)
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(repo.history().unwrap().len(), 2);
+    assert!(!repo.state.history[&auto].automatic);
+    drop(repo);
+    for beat in [2, 3] {
+        f.note(beat, 3.);
+        Repository::scheduled_version(f.root.path(), &f.workspace, &f.working(), 1).unwrap();
+    }
+    assert!(
+        f.repo()
+            .history()
+            .unwrap()
+            .iter()
+            .any(|e| e.snapshot.id == auto && !e.automatic())
+    );
+}
+
+#[test]
+fn saved_resource_and_option_changes_need_a_backup() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let initial = repo.state.head_id().unwrap().to_owned();
+    assert!(!f.editor.is_dirty());
+    f.options.display.insert("name".into(), "Other".into());
+    assert!(
+        repo.restore_checked(&initial, &f.working(), false)
+            .unwrap()
+            .is_none()
+    );
+    f.options = Default::default();
+    fs::write(f.workspace.join("cover.bin"), b"edited resource").unwrap();
+    assert!(
+        repo.restore_checked(&initial, &f.working(), false)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(repo.history().unwrap().len(), 1);
 }
