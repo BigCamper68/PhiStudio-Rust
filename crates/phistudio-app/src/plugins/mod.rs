@@ -48,7 +48,6 @@ pub(crate) struct State {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     watch: development::Watch,
     pub(crate) manager: manager::Manager,
-    catalog: catalog::Catalog,
     permission_review: Option<permissions::Review>,
     dialog: Option<dialogs::Dialog>,
     closed_dialogs: Vec<(Origin, String)>,
@@ -126,6 +125,9 @@ impl State {
             return true;
         }
         if editor && self.dismiss_dialog() {
+            return true;
+        }
+        if self.open && self.manager.back() {
             return true;
         }
         if std::mem::take(&mut self.open) {

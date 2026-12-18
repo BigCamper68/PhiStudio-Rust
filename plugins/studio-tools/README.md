@@ -40,8 +40,8 @@ the recorded inputs and bytes. Rebuild before committing changes to either
 plugin or the SDK. The catalog is shipped with the editor. It does not fetch
 unreviewed packages or automatically enable upgrades.
 
-The desktop layout probe captures panels using an isolated temporary library.
+The desktop layout probe exercises the manager using an isolated temporary library.
 Build `cargo build -p phistudio-app --example ui-layout-probe --locked` and run
-`target/debug/examples/ui-layout-probe assets/plugin-catalog/screens catalog 768x460`
+`target/debug/examples/ui-layout-probe target/plugin-layout catalog 768x460`
 on a graphical desktop. The catalog integration test covers installation,
 permission review, generator preview, application, undo, disable and replacement.

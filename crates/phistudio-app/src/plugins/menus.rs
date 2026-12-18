@@ -284,6 +284,16 @@ impl Workbench {
                 _ => {}
             }
         }
+        self.plugin_settings(ui, info);
+    }
+
+    pub(super) fn plugin_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        info: &phistudio_plugins::PluginInfo,
+    ) {
+        let id = &info.manifest.id;
+        let busy = self.plugins.busy();
         for (key, setting) in &info.manifest.settings {
             let value = self
                 .plugins

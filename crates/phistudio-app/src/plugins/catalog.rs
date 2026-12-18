@@ -1,15 +1,51 @@
 //! The bundled index is part of the editor build. Installation uses the same
 //! worker, package limits and permission review as user-selected Wasm ZIPs.
 use super::*;
-use crate::i18n::tr;
 use phistudio_sdk::Manifest;
 use std::sync::OnceLock;
 const TOOLS: &[u8] = include_bytes!("../../../../assets/plugin-catalog/tools.wasm");
 const LINTER: &[u8] = include_bytes!("../../../../assets/plugin-catalog/linter.wasm");
 pub(crate) struct Entry {
-    category: String,
+    pub(super) category: String,
     pub(crate) manifest: Manifest,
     pub(crate) module: &'static [u8],
+}
+impl Entry {
+    pub(super) fn instructions(&self) -> &'static str {
+        match self.manifest.id.as_str() {
+            "studio.hands" => {
+                "Select a line and run the analysis. Each warning shows the beat and horizontal position of a difficult reach or chord."
+            }
+            "studio.difficulty" => {
+                "Select a line and run the analysis. Compare note counts across four-beat groups. Fake notes are excluded."
+            }
+            "studio.beat" => {
+                "Start analysis with music loaded. Refresh when it finishes to see timestamps and frequency bands."
+            }
+            "studio.optimizer" => {
+                "Choose a line and check the proposed removals. Keep any intentional stacks by canceling the operation."
+            }
+            "studio.pattern" => {
+                "Place the cursor on the first beat and set the number of taps. Each tap is a quarter beat apart."
+            }
+            "studio.motion" => {
+                "Find four empty beats on the Move X track. Set the number of steps to control the smoothness of the wave."
+            }
+            "studio.easing" => {
+                "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps."
+            }
+            "studio.image" => {
+                "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 × 64 pixels."
+            }
+            "studio.particles" => {
+                "Choose the start beat, particle count and gradient. The generated notes are decorative."
+            }
+            "phistudio.chart-linter" => {
+                "Run a scan, select a warning and jump to the affected object before making changes."
+            }
+            _ => "",
+        }
+    }
 }
 pub(crate) fn entries() -> &'static [Entry] {
     static DATA: OnceLock<Vec<Entry>> = OnceLock::new();
@@ -36,95 +72,10 @@ pub(crate) fn entries() -> &'static [Entry] {
         items
     })
 }
-#[derive(Default)]
-pub(super) struct Catalog {
-    category: usize,
-    screenshots: BTreeMap<String, egui::TextureHandle>,
-    loading: Option<std::sync::mpsc::Receiver<(String, egui::ColorImage)>>,
+pub(super) fn find(id: &str) -> Option<&'static Entry> {
+    entries().iter().find(|e| e.manifest.id == id)
 }
-impl Catalog {
-    fn preview(&mut self, ui: &mut egui::Ui, id: &str) {
-        if let Some(rx) = &self.loading {
-            match rx.try_recv() {
-                Ok((key, img)) => {
-                    self.screenshots.insert(
-                        key,
-                        ui.ctx().load_texture(
-                            "plugin-screenshot",
-                            img,
-                            egui::TextureOptions::LINEAR,
-                        ),
-                    );
-                    self.loading = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.loading = None,
-                Err(std::sync::mpsc::TryRecvError::Empty) => {}
-            }
-        }
-        if let Some(texture) = self.screenshots.get(id) {
-            let size = texture.size_vec2();
-            ui.image(
-                texture.id(),
-                size * (ui.available_width() / size.x).clamp(0., 1.),
-            );
-            return;
-        }
-        if self.loading.is_none() {
-            let bytes: &[u8] = match id {
-                "phistudio.chart-linter" => include_bytes!(
-                    "../../../../assets/plugin-catalog/screens/phistudio.chart-linter.png"
-                ),
-                "studio.beat" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.beat.png")
-                }
-                "studio.difficulty" => include_bytes!(
-                    "../../../../assets/plugin-catalog/screens/studio.difficulty.png"
-                ),
-                "studio.easing" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.easing.png")
-                }
-                "studio.hands" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.hands.png")
-                }
-                "studio.image" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.image.png")
-                }
-                "studio.motion" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.motion.png")
-                }
-                "studio.optimizer" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.optimizer.png")
-                }
-                "studio.particles" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.particles.png")
-                }
-                "studio.pattern" => {
-                    include_bytes!("../../../../assets/plugin-catalog/screens/studio.pattern.png")
-                }
 
-                _ => return,
-            };
-            let key = id.to_owned();
-            let (tx, rx) = std::sync::mpsc::channel();
-            self.loading = Some(rx);
-            let ctx = ui.ctx().clone();
-            std::thread::spawn(move || {
-                if let Ok(img) = image::load_from_memory(bytes) {
-                    let rgba = img.to_rgba8();
-                    let _ = tx.send((
-                        key,
-                        egui::ColorImage::from_rgba_unmultiplied(
-                            [rgba.width() as usize, rgba.height() as usize],
-                            rgba.as_raw(),
-                        ),
-                    ));
-                }
-                ctx.request_repaint();
-            });
-        }
-        ui.spinner();
-    }
-}
 pub(super) fn update_for(installed: &Manifest) -> Option<&'static Entry> {
     entries().iter().find(|entry| {
         let m = &entry.manifest;
@@ -153,73 +104,6 @@ impl Workbench {
             module: entry.module,
             update: installed.is_some(),
         });
-    }
-
-    pub(super) fn catalog_ui(&mut self, ui: &mut egui::Ui, filter: &str) {
-        let busy = self.plugins.busy();
-        let state = &mut self.plugins.catalog;
-        let categories = ["All categories", "Analysis", "Generation", "Maintenance"];
-        ui.horizontal_wrapped(|ui| {
-            for (i, name) in categories.iter().enumerate() {
-                ui.selectable_value(&mut state.category, i, tr(name));
-            }
-        });
-        let category = state.category;
-        let mut found = false;
-        for entry in entries() {
-            let m = &entry.manifest;
-            if category != 0 && categories[category] != entry.category
-                || !super::manager::matches_filter(m, filter)
-            {
-                continue;
-            }
-            found = true;
-            let existing = self
-                .plugins
-                .registry
-                .plugins
-                .iter()
-                .find(|p| p.manifest.id == m.id)
-                .cloned();
-            let update = existing
-                .as_ref()
-                .and_then(|p| update_for(&p.manifest))
-                .is_some();
-            super::manager::card(ui, &m.id, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(&m.name);
-                    ui.colored_label(crate::theme::tap(), tr(&entry.category));
-                    ui.small(m.version.to_string());
-                    if existing.is_some() && !update {
-                        ui.colored_label(crate::theme::accent(), tr("Installed"));
-                    } else if ui
-                        .add_enabled(
-                            !busy,
-                            egui::Button::new(tr(if update {
-                                "Update plugin"
-                            } else {
-                                "Install plugin"
-                            })),
-                        )
-                        .clicked()
-                    {
-                        self.install_catalog_entry(entry, existing.as_ref());
-                    }
-                });
-                ui.label(tr(&m.description));
-                ui.small(
-                    m.capabilities
-                        .iter()
-                        .map(|c| tr(c.title()))
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                );
-                ui.collapsing(tr("Preview"), |ui| self.plugins.catalog.preview(ui, &m.id));
-            });
-        }
-        if !found {
-            ui.label(tr("No matching plugins"));
-        }
     }
 }
 #[cfg(test)]

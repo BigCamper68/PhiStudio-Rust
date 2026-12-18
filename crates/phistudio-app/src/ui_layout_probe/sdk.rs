@@ -129,23 +129,10 @@ pub(super) async fn catalog(
         });
         app.plugin_action(Action::Enable(m.id.clone()));
         settle(gui, app, preview).await?;
-        let key = app
-            .plugins
-            .panels
-            .keys()
-            .find(|k| k.0 == m.id)
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("Panel missing for {}", m.id))?;
-        app.dock_plugin_panel(key.0, key.1);
-        for _ in 0..4 {
-            paint(gui, app, preview, 300.)?;
-            next_frame().await;
-        }
-        paint(gui, app, preview, 300.)?;
-        read_framebuffer().export_png(
-            out.join(format!("{}.png", m.id))
-                .to_str()
-                .ok_or_else(|| anyhow::anyhow!("Expected UTF-8 output path"))?,
+        ensure!(
+            app.plugins.panels.keys().any(|k| k.0 == m.id),
+            "Panel missing for {}",
+            m.id
         );
     }
     use crate::plugins::manager::Tab;
@@ -156,9 +143,13 @@ pub(super) async fn catalog(
         ("installed", Tab::Installed),
         ("catalog", Tab::Catalog),
         ("diagnostics", Tab::Diagnostics),
+        ("plugin", Tab::Installed),
         ("permissions", Tab::Installed),
     ] {
         app.plugins.manager.tab = tab;
+        if name == "plugin" {
+            app.plugins.manager.page = Some("studio.difficulty".into());
+        }
         if name == "permissions" {
             let info = app
                 .plugins

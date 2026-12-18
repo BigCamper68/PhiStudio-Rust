@@ -54,15 +54,16 @@ central editor. **Back to timeline** restores the chart. Plugins share their
 widget state across window, workspace and sidebar. The editor owns navigation
 and input routing. An active preview workspace takes precedence.
 
-Open **Projects → Plugins** to manage extensions. **Installed** lists the
-activation state, permission controls and updates. Expand **Details** to see
-the package ID and description or confirm removal. **Import** opens the
-package picker on mobile or the path field on desktop. **Diagnostics** shows
-per-plugin failures, timings and expandable recent calls.
+Open **Projects → Plugins** to manage extensions. Search **Installed** or
+**Catalog** by name, ID or description. The catalog also filters by category.
+Select a plugin name to open its own page with instructions, requested access
+and available settings. The close button returns to the filtered list.
+**More…** opens a menu with shortcuts to the plugin page, permissions and
+removal. Removal requires confirmation.
 
-In **Catalog**, search by ID, name or description and filter by category.
-Expand **Preview** to see the editor panel. Review the requested capabilities
-before installing. A package starts disabled. **Update plugin** also works
+**Import** opens the package picker on mobile or the path field on desktop.
+**Diagnostics** shows per-plugin failures, timings and expandable recent calls.
+A package starts disabled. **Update plugin** also works
 when the bundled version is unchanged but the requested capabilities have
 changed. The editor disables the old instance, checks the replacement and
 requires a fresh permission decision. Choose **Enable plugin** to review

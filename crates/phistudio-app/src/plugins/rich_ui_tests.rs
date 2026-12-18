@@ -29,6 +29,9 @@ fn tap(app: &mut Workbench, ctx: &egui::Context, touch: &mut TouchRouter, label:
     }
     let out = frame(app, ctx, vec![]);
     let point = text_at(&out, label).unwrap_or_else(|| panic!("Missing control: {label}"));
+    tap_point(app, ctx, touch, point);
+}
+fn tap_point(app: &mut Workbench, ctx: &egui::Context, touch: &mut TouchRouter, point: egui::Pos2) {
     for (phase, time) in [(egui::TouchPhase::Start, 0.1), (egui::TouchPhase::End, 0.2)] {
         frame(
             app,
@@ -287,6 +290,7 @@ fn manager_touch_consent_can_deny_access_and_revoke_an_enabled_external_package(
     assert_eq!(info.status, phistudio_plugins::Status::Enabled);
     assert!(!info.granted.contains(&Capability::DocumentRead));
     assert!(info.granted.contains(&Capability::Services));
+    tap(&mut app, &ctx, &mut touch, "More…");
     tap(&mut app, &ctx, &mut touch, "Plugin permissions");
     tap(&mut app, &ctx, &mut touch, "Revoke permissions");
     settle(&mut app);
@@ -376,5 +380,109 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
         &format!("Catalog  {}", catalog::entries().len()),
     );
     assert!(text_at(&frame(&mut app, &ctx, vec![]), "All categories").is_some());
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+fn catalog_row_opens_a_profile_and_back_keeps_the_filtered_list() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Catalog", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().to_owned());
+    app.start_plugins(app.workspace.root.clone());
+    settle(&mut app);
+    app.show_projects = true;
+    app.plugins.open = true;
+    let ctx = egui::Context::default();
+    let mut touch = TouchRouter::default();
+    tap(&mut app, &ctx, &mut touch, "Plugin catalog");
+    // The filter and some list rows share the category label.
+    let mut list = frame(&mut app, &ctx, vec![]);
+    list.shapes.reverse();
+    let filter = text_at(&list, "Analysis").unwrap();
+    tap_point(&mut app, &ctx, &mut touch, filter);
+    let list = frame(&mut app, &ctx, vec![]);
+    let title = text_at(&list, "Plugins").unwrap();
+    let search = text_at(&list, "Search plugins…").unwrap();
+    let close = text_at(&list, "×").unwrap();
+    assert!(title.x < search.x && search.x < close.x && close.x > 830.);
+    assert!((title.y - search.y).abs() < 3. && (title.y - close.y).abs() < 3.);
+    assert!(text_at(&list, "Preview").is_none());
+    assert!(text_at(&list, "Pattern Studio").is_none());
+    tap(&mut app, &ctx, &mut touch, "Hand Analyzer");
+    let profile = frame(&mut app, &ctx, vec![]);
+    assert!(text_at(&profile, "About plugin").is_some());
+    assert!(text_at(&profile, "Search plugins…").is_none());
+    tap(&mut app, &ctx, &mut touch, "Install plugin");
+    settle(&mut app);
+    tap(&mut app, &ctx, &mut touch, "Enable plugin");
+    assert!(app.plugins.permissions_open());
+    app.back();
+    assert!(!app.plugins.permissions_open());
+    tap(&mut app, &ctx, &mut touch, "Remove plugin");
+    app.back();
+    assert!(app.plugins.manager.page.is_some());
+    app.back();
+    let list = frame(&mut app, &ctx, vec![]);
+    assert!(app.plugins.open && app.plugins.manager.page.is_none());
+    assert!(text_at(&list, "Pattern Studio").is_none());
+    assert!(text_at(&list, "Hand Analyzer").is_some());
+    tap(&mut app, &ctx, &mut touch, "More…");
+    tap(&mut app, &ctx, &mut touch, "About plugin");
+    tap(&mut app, &ctx, &mut touch, "×");
+    assert!(app.plugins.open && app.plugins.manager.page.is_none());
+    tap(&mut app, &ctx, &mut touch, "×");
+    assert!(app.show_projects && !app.plugins.open);
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+fn compact_catalog_keeps_search_close_and_first_row_visible() {
+    use crate::i18n::{Scope, tr};
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Compact", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().to_owned());
+    app.start_plugins(app.workspace.root.clone());
+    settle(&mut app);
+    app.show_projects = true;
+    app.plugins.open = true;
+    app.plugins.manager.tab = manager::Tab::Catalog;
+    for language in phistudio_core::Language::ALL {
+        let ctx = egui::Context::default();
+        app.options.language = language;
+        let _language = Scope::enter(language);
+        for size in [egui::vec2(420., 290.), egui::vec2(1016., 480.)] {
+            let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let render = |app: &mut Workbench| {
+                ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(bounds),
+                        ..Default::default()
+                    },
+                    |ctx| app.ui(ctx, false),
+                )
+            };
+            render(&mut app);
+            let out = render(&mut app);
+            let at = |key: &str| {
+                out.shapes
+                    .iter()
+                    .find_map(|s| match &s.1 {
+                        egui::Shape::Text(t) if t.galley.job.text == tr(key) => {
+                            let point = t.pos + t.galley.rect.center().to_vec2();
+                            (bounds.contains(point) && s.0.contains(point)).then_some(point)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{language:?} {size:?} missing {key}"))
+            };
+            let close = at("×");
+            assert!(close.x > size.x - 60. && (at("Search plugins…").y - close.y).abs() < 3.);
+            let more = at("More…");
+            assert!(at("Chart Linter").x < more.x && more.y > close.y);
+            if size.x > 800. {
+                assert!((at("Install plugin").y - more.y).abs() < 1.);
+            }
+        }
+    }
     app.plugins.shutdown().unwrap();
 }

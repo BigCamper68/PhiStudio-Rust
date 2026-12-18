@@ -18,9 +18,19 @@ pub(crate) struct Manager {
     search: String,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     import: bool,
-    remove: Option<String>,
-    details: Option<String>,
+    pub(crate) page: Option<String>,
+    category: usize,
+    removing: bool,
 }
+
+impl Manager {
+    pub(super) fn back(&mut self) -> bool {
+        std::mem::take(&mut self.removing) || self.page.take().is_some()
+    }
+}
+mod icons;
+mod page;
+mod rows;
 
 pub(super) fn card(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)) {
     ui.push_id(id, |ui| {
@@ -60,7 +70,7 @@ impl Workbench {
                     .fill(fill)
                     .inner_margin(egui::Margin::symmetric(
                         if background.width() < 550. { 8. } else { 20. },
-                        if short { 8. } else { 16. },
+                        if short { 8. } else { 20. },
                     )),
             )
             .show(ctx, |ui| {
@@ -68,31 +78,36 @@ impl Workbench {
                     theme::gradient::paint(ui.painter(), background, &self.options.theme_gradient);
                 }
                 ui.set_enabled(!self.modal_open_except_projects());
-                self.manager_header(ui);
-                let tab = self.plugins.manager.tab;
-                let filter = self.plugins.manager.search.trim().to_lowercase();
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_source(("plugin-page", tab))
-                    .auto_shrink([false, false])
-                    .touch_show(ui, |ui| {
-                        if let Some(error) = self.error.clone() {
-                            ui.horizontal_wrapped(|ui| {
-                                if ui.button("×").clicked() {
-                                    self.error = None;
-                                }
-                                ui.colored_label(theme::flick(), error);
-                            });
-                        }
-                        for error in &self.plugins.registry.diagnostics {
-                            ui.colored_label(theme::flick(), error);
-                        }
+                let gutter = ui.spacing().scroll_bar_width
+                    + ui.spacing().scroll_bar_inner_margin
+                    + ui.spacing().scroll_bar_outer_margin;
+                let width = (ui.available_width() - gutter).max(1.);
+                let page = self.plugins.manager.page.clone();
+                if let Some(id) = page {
+                    self.plugin_profile(ui, &id);
+                } else {
+                    let mut reset = false;
+                    ui.scope(|ui| {
+                        ui.set_width(width);
+                        reset = self.manager_header(ui, short);
+                    });
+                    let tab = self.plugins.manager.tab;
+                    let filter = self.plugins.manager.search.trim().to_lowercase();
+                    let mut list = egui::ScrollArea::vertical()
+                        .id_source(("plugin-page", tab))
+                        .min_scrolled_height(0.);
+                    if reset {
+                        list = list.vertical_scroll_offset(0.);
+                    }
+                    list.touch_show(ui, |ui| {
+                        ui.set_width(width);
+                        self.manager_errors(ui);
                         match tab {
-                            Tab::Installed => self.installed_plugins(ui, &filter),
-                            Tab::Catalog => self.catalog_ui(ui, &filter),
+                            Tab::Installed | Tab::Catalog => self.plugin_list(ui, tab, &filter),
                             Tab::Diagnostics => self.plugin_diagnostics(ui, &filter),
                         }
                     });
+                }
                 if self.plugins.permissions_open() {
                     ui.painter()
                         .rect_filled(background, 0., egui::Color32::from_black_alpha(88));
@@ -100,57 +115,70 @@ impl Workbench {
             });
     }
 
-    fn manager_header(&mut self, ui: &mut egui::Ui) {
+    fn manager_errors(&mut self, ui: &mut egui::Ui) {
+        if let Some(error) = self.error.clone() {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("×").clicked() {
+                    self.error = None;
+                }
+                ui.colored_label(theme::flick(), tr(error));
+            });
+        }
+        for error in &self.plugins.registry.diagnostics {
+            ui.colored_label(theme::flick(), error);
+        }
+    }
+
+    fn manager_header(&mut self, ui: &mut egui::Ui, short: bool) -> bool {
         let busy = self.plugins.busy();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(format!("←  {}", tr("Projects"))).clicked() {
-                self.plugins.open = false;
-            }
-            ui.heading(tr("Plugins"));
-            if busy {
-                ui.spinner();
-                ui.ctx().request_repaint();
-            }
-            let actions = ["Import…", "Reload plugins"]
-                .iter()
-                .map(|label| {
-                    ui.painter()
-                        .layout_no_wrap(
-                            tr(label),
-                            egui::TextStyle::Button.resolve(ui.style()),
-                            theme::text(),
-                        )
-                        .size()
-                        .x
-                        + 2. * ui.spacing().button_padding.x
-                })
-                .sum::<f32>();
-            let space =
-                ui.available_size_before_wrap().x - actions - 3. * ui.spacing().item_spacing.x;
-            if space > 0. {
-                ui.add_space(space);
-            }
-            if ui
-                .add_enabled(!busy, egui::Button::new(tr("Import…")))
-                .clicked()
-            {
-                #[cfg(any(target_os = "android", target_os = "ios"))]
-                {
-                    self.files.request = Some(crate::files::FileRequest::PluginPackage);
+        if busy {
+            ui.ctx().request_repaint();
+        }
+        let gap = ui.spacing().item_spacing.x;
+        let width = ui.available_width();
+        let tools = ["Import…", "Reload plugins"].map(|s| button_width(ui, s).max(76.));
+        let actions = tools.iter().sum::<f32>() + gap * 2.;
+        let title = tr("Plugins");
+        let heading = ui
+            .painter()
+            .layout_no_wrap(
+                title.clone(),
+                egui::TextStyle::Heading.resolve(ui.style()),
+                theme::text(),
+            )
+            .size()
+            .x;
+        let inline = width - heading - 36. - 2. * gap - actions >= 130.;
+        let mut reset = false;
+        ui.horizontal(|ui| {
+            ui.heading(title);
+            let search = (ui.available_width() - 36. - gap - if inline { actions } else { 0. })
+                .clamp(50., 380.);
+            reset = crate::form::search(
+                ui,
+                "plugin-search",
+                &mut self.plugins.manager.search,
+                "Search plugins…",
+                search,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if close_button(ui) {
+                    self.plugins.open = false;
                 }
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                {
-                    self.plugins.manager.import = !self.plugins.manager.import;
+                if inline {
+                    self.manager_tools(ui, tools, busy);
                 }
-            }
-            if ui
-                .add_enabled(!busy, egui::Button::new(tr("Reload plugins")))
-                .clicked()
-            {
-                self.plugins.settings.clear();
-                self.plugin_action(Action::Reload);
-            }
+            });
         });
+        if !inline {
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, 32.),
+                egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
+                |ui| {
+                    self.manager_tools(ui, tools, busy);
+                },
+            );
+        }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if self.plugins.manager.import {
             ui.horizontal_wrapped(|ui| {
@@ -179,88 +207,117 @@ impl Workbench {
                 }
             });
         }
+        ui.add_space(if short { 2. } else { 12. });
         let manager = &mut self.plugins.manager;
-        ui.horizontal_wrapped(|ui| {
-            for (tab, label) in [
-                (
-                    Tab::Installed,
-                    format!(
-                        "{}  {}",
-                        tr("Installed"),
-                        self.plugins.registry.plugins.len()
-                    ),
+        let labels = [
+            (
+                Tab::Installed,
+                format!(
+                    "{}  {}",
+                    tr("Installed"),
+                    self.plugins.registry.plugins.len()
                 ),
-                (
-                    Tab::Catalog,
-                    format!("{}  {}", tr("Catalog"), catalog::entries().len()),
-                ),
-                (Tab::Diagnostics, tr("Diagnostics")),
-            ] {
-                if ui.selectable_value(&mut manager.tab, tab, label).changed() {
-                    manager.remove = None;
-                    manager.search.clear();
-                }
-            }
-            if ui.available_size_before_wrap().x < 145. {
-                ui.end_row();
-            }
-            crate::form::search(
-                ui,
-                "plugin-search",
-                &mut manager.search,
-                "Search",
-                ui.available_size_before_wrap().x.min(360.),
-            );
-        });
-    }
-
-    fn installed_plugins(&mut self, ui: &mut egui::Ui, filter: &str) {
-        let mut found = false;
-        for info in self.plugins.registry.plugins.clone() {
-            if !matches_filter(&info.manifest, filter) {
-                continue;
-            }
-            found = true;
-            let m = &info.manifest;
-            let id = &m.id;
-            card(ui, id, |ui| {
-                self.installed_actions(ui, &info);
-                if let Status::Failed(error) = &info.status {
-                    ui.colored_label(theme::flick(), error);
-                }
-                for (key, error) in &self.plugins.effect_errors {
-                    if key.plugin == *id
-                        && info
-                            .origin
-                            .as_ref()
-                            .is_some_and(|o| o.generation == key.generation)
-                    {
-                        ui.colored_label(
-                            theme::flick(),
-                            format!(
-                                "{} · {} / {}: {error}",
-                                tr("Preview effect error"),
-                                key.contribution,
-                                key.pass
-                            ),
-                        );
-                    }
-                }
-                if let Some(entry) = catalog::update_for(m) {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled(
-                                !self.plugins.busy(),
-                                egui::Button::new(tr("Update plugin")),
-                            )
-                            .clicked()
-                        {
-                            self.install_catalog_entry(entry, Some(&info));
-                        }
-                        ui.small(tr("Review permissions after updating."));
+            ),
+            (
+                Tab::Catalog,
+                format!("{}  {}", tr("Catalog"), catalog::entries().len()),
+            ),
+            (Tab::Diagnostics, tr("Diagnostics")),
+        ];
+        ui.horizontal(|ui| {
+            let cell = (width - 2. * gap) / 3.;
+            for (tab, label) in labels {
+                let active = manager.tab == tab;
+                let button = egui::Button::new(label)
+                    .wrap(true)
+                    .fill(if active {
+                        ui.visuals().selection.bg_fill
+                    } else {
+                        theme::raised()
+                    })
+                    .stroke(if active {
+                        ui.visuals().selection.stroke
+                    } else {
+                        ui.visuals().widgets.inactive.bg_stroke
                     });
+                if ui.add_sized([cell, 32.], button).clicked() && !active {
+                    manager.tab = tab;
+                    manager.search.clear();
+                    reset = true;
+                }
+            }
+        });
+        if manager.tab == Tab::Catalog {
+            ui.horizontal_wrapped(|ui| {
+                for (i, key) in CATEGORIES.iter().enumerate() {
+                    reset |= ui
+                        .selectable_value(&mut manager.category, i, tr(key))
+                        .changed();
                 }
             });
+        }
+        ui.add_space(if short { 2. } else { 12. });
+        ui.separator();
+        reset
+    }
+
+    fn manager_tools(&mut self, ui: &mut egui::Ui, widths: [f32; 2], busy: bool) {
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(tr("Reload plugins")).min_size(egui::vec2(widths[1], 32.)),
+            )
+            .clicked()
+        {
+            self.plugins.settings.clear();
+            self.plugin_action(Action::Reload);
+        }
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(tr("Import…")).min_size(egui::vec2(widths[0], 32.)),
+            )
+            .clicked()
+        {
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            {
+                self.files.request = Some(crate::files::FileRequest::PluginPackage);
+            }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                self.plugins.manager.import = !self.plugins.manager.import;
+            }
+        }
+    }
+
+    fn plugin_list(&mut self, ui: &mut egui::Ui, tab: Tab, filter: &str) {
+        let mut found = false;
+        if tab == Tab::Catalog {
+            let category = self.plugins.manager.category;
+            for entry in catalog::entries() {
+                if (category != 0 && CATEGORIES[category] != entry.category)
+                    || !matches_filter(&entry.manifest, filter)
+                {
+                    continue;
+                }
+                let info = self
+                    .plugins
+                    .registry
+                    .plugins
+                    .iter()
+                    .find(|p| p.manifest.id == entry.manifest.id)
+                    .cloned();
+                self.plugin_row(ui, &entry.manifest, info.as_ref());
+                found = true;
+            }
+        } else {
+            for info in self.plugins.registry.plugins.clone() {
+                if !matches_filter(&info.manifest, filter) {
+                    continue;
+                }
+                self.plugin_row(ui, &info.manifest, Some(&info));
+                found = true;
+            }
         }
         if !found && !self.plugins.busy() {
             ui.label(tr(if filter.is_empty() {
@@ -268,115 +325,33 @@ impl Workbench {
             } else {
                 "No matching plugins"
             }));
-            if ui.button(tr("Plugin catalog")).clicked() {
-                self.plugins.manager.search.clear();
+            if tab == Tab::Installed && ui.button(tr("Plugin catalog")).clicked() {
                 self.plugins.manager.tab = Tab::Catalog;
+                self.plugins.manager.search.clear();
             }
         }
     }
 
-    fn installed_actions(&mut self, ui: &mut egui::Ui, info: &PluginInfo) {
+    fn toggle_plugin(&mut self, info: &PluginInfo) {
         let m = &info.manifest;
-        let id = &m.id;
-        let builtin = matches!(m.backend, Backend::Builtin);
-        let busy = self.plugins.busy();
-        ui.horizontal_wrapped(|ui| {
-            let width = (ui.available_width() - 405.)
-                .max(156.)
-                .min(ui.available_width());
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                ui.strong(&m.name);
-                ui.horizontal_wrapped(|ui| {
-                    ui.small(m.version.to_string());
-                    if info.status == Status::Enabled {
-                        ui.colored_label(theme::accent(), tr("Enabled"));
-                    } else {
-                        ui.colored_label(theme::muted(), tr("Disabled"));
-                    }
-                });
-            });
-            if info.status == Status::Enabled {
-                if ui.button(tr("Disable plugin")).clicked() {
-                    self.plugin_action(Action::Disable(id.clone()));
-                }
-            } else if ui
-                .add_enabled(!busy, egui::Button::new(tr("Enable plugin")))
-                .clicked()
-            {
-                let approved = builtin
-                    || self.plugins.registry.permissions.get(id).is_some_and(|p| {
-                        p.validate(m).is_ok()
-                            && (!matches!(m.backend, Backend::Native { .. }) || p.granted.native)
-                    });
-                if approved {
-                    self.plugin_action(Action::Enable(id.clone()));
-                } else {
-                    self.review_plugin_permissions(info);
-                }
-            }
-            if !builtin
-                && ui
-                    .add_enabled(!busy, egui::Button::new(tr("Plugin permissions")))
-                    .clicked()
-            {
-                self.review_plugin_permissions(info);
-            }
-            let expanded = self.plugins.manager.details.as_ref() == Some(id);
-            if ui.selectable_label(expanded, tr("Details")).clicked() {
-                self.plugins.manager.details = (!expanded).then(|| id.clone());
-                self.plugins.manager.remove = None;
-            }
-        });
-        if self.plugins.manager.details.as_ref() != Some(id) {
-            return;
-        }
-        ui.separator();
-        ui.small(format!(
-            "{} · {}",
-            id,
-            tr(match m.backend {
-                Backend::Builtin => "Built-in plugin",
-                Backend::Wasm { .. } => "Wasm plugin",
-                Backend::Native { .. } => "Native plugin",
-            })
-        ));
-        if !m.description.is_empty() {
-            ui.label(tr(&m.description));
-        }
-        if !builtin
-            && self.plugins.manager.remove.as_ref() != Some(id)
-            && ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(
-                        egui::RichText::new(tr("Remove plugin")).color(theme::flick()),
-                    ),
-                )
-                .clicked()
+        if info.status == Status::Enabled {
+            self.plugin_action(Action::Disable(m.id.clone()));
+        } else if matches!(m.backend, Backend::Builtin)
+            || self
+                .plugins
+                .registry
+                .permissions
+                .get(&m.id)
+                .is_some_and(|p| {
+                    p.validate(m).is_ok()
+                        && (!matches!(m.backend, Backend::Native { .. }) || p.granted.native)
+                })
         {
-            self.plugins.manager.remove = Some(id.clone());
-        }
-        if self.plugins.manager.remove.as_ref() == Some(id) {
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(
-                    theme::flick(),
-                    format!("{} · {}?", tr("Remove plugin"), m.name),
-                );
-                if ui
-                    .add_enabled(!busy, egui::Button::new(tr("Confirm")))
-                    .clicked()
-                {
-                    self.plugin_action(Action::Remove(id.clone()));
-                    self.plugins.manager.remove = None;
-                }
-                if ui.button(tr("Cancel")).clicked() {
-                    self.plugins.manager.remove = None;
-                }
-            });
+            self.plugin_action(Action::Enable(m.id.clone()));
+        } else {
+            self.review_plugin_permissions(info);
         }
     }
-
     fn plugin_diagnostics(&self, ui: &mut egui::Ui, filter: &str) {
         let mut found = false;
         for p in &self.plugins.registry.plugins {
@@ -445,4 +420,25 @@ impl Workbench {
             }));
         }
     }
+}
+
+const CATEGORIES: [&str; 4] = ["All categories", "Analysis", "Generation", "Maintenance"];
+
+fn button_width(ui: &egui::Ui, key: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            tr(key),
+            egui::TextStyle::Button.resolve(ui.style()),
+            theme::text(),
+        )
+        .size()
+        .x
+        .ceil()
+        + 2. * ui.spacing().button_padding.x
+}
+
+fn close_button(ui: &mut egui::Ui) -> bool {
+    ui.add_sized([36., 32.], egui::Button::new("×"))
+        .on_hover_text(tr("Close"))
+        .clicked()
 }
