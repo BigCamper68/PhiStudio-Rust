@@ -14,7 +14,7 @@ name = "phistudio"
 path = "src/main.rs"
 
 [dependencies]
-chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 tempfile.workspace = true
 anyhow.workspace = true
 ring = "0.17.14"

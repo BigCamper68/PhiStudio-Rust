@@ -2,7 +2,6 @@
 mod actions;
 mod patterns_panel;
 pub(crate) mod repository;
-mod repository_panels;
 mod resources_panel;
 mod versions_panel;
 mod window;
@@ -162,14 +161,13 @@ pub(crate) struct WorkspaceContext {
 pub(crate) enum WorkspaceResult {
     Repository {
         workspace: PathBuf,
-        status: Box<core::vcs::Status>,
-        detail: Option<(String, core::vcs::Difference)>,
+        status: repository::History,
         notice: String,
     },
     RepositoryWorking {
         workspace: PathBuf,
         copy: Box<core::vcs::WorkingCopy>,
-        status: Box<core::vcs::Status>,
+        status: repository::History,
     },
     RepositoryExport(core::ProjectExport),
     Patterns(Vec<patterns::PatternSummary>),

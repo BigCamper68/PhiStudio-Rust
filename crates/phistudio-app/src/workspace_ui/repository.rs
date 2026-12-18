@@ -1,64 +1,71 @@
 use super::*;
-use phistudio_core::vcs::{self, Outcome, Repository, ResetMode, Side, Working};
-use std::collections::BTreeMap;
+use phistudio_core::vcs::{HistoryEntry, Repository, Working};
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Page {
+    #[default]
+    Browse,
+    Create,
+    Edit,
+    Restore,
+    Copy,
+    Delete,
+    Archive,
+}
+
+pub(super) fn local_time(ms: u64) -> Option<chrono::DateTime<chrono::Local>> {
+    let utc = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(i64::try_from(ms).ok()?)?;
+    Some(utc.with_timezone(&chrono::Local))
+}
+
+pub(super) const ROW: f32 = 52.;
+pub(super) const HEADER: f32 = 24.;
 
 #[derive(Default)]
 pub(crate) struct State {
-    pub status: Option<Box<vcs::Status>>,
-    pub tab: usize,
-    pub message: String,
-    pub author: String,
-    pub email: String,
-    pub amend: bool,
+    pub revision: Option<u64>,
+    pub entries: Vec<HistoryEntry>,
+    pub offsets: Vec<f32>,
+    pub selected: usize,
+    pub page: Page,
+    pub compact_detail: bool,
     pub name: String,
-    pub rename: String,
-    pub tag_message: String,
-    pub stash_message: String,
+    pub description: String,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub import_path: String,
-    pub selected: Option<String>,
-    pub detail: Option<(String, vcs::Difference)>,
-    pub choices: BTreeMap<String, Side>,
-    pub confirm: Option<String>,
-    pub current_only: bool,
-    pub unreferenced: bool,
     pub notice: String,
-    pub page: usize,
-    pub at_selected: bool,
     pub import_requested: bool,
-    pub graph: Option<(bool, bool, Vec<vcs::GraphRow>)>,
+    pub reveal: bool,
 }
+
+impl State {
+    pub fn back(&mut self) -> bool {
+        if self.page != Page::Browse {
+            self.page = Page::Browse;
+            true
+        } else {
+            std::mem::take(&mut self.compact_detail)
+        }
+    }
+}
+
 pub(crate) enum Action {
     Refresh,
-    Stage,
-    Unstage,
-    Commit {
-        message: String,
-        author: versions::Author,
-        amend: bool,
-    },
-    Compare(String),
-    CreateBranch(String, Option<String>),
-    RenameBranch(String, String),
-    DeleteBranch(String),
-    CheckoutBranch(String),
-    CheckoutCommit(String),
-    Tag(String, Option<String>, String),
-    DeleteTag(String),
-    Merge(String),
-    CherryPick(String),
-    Revert(String),
-    Reset(String, ResetMode),
-    Discard,
-    StashPush(String),
-    StashApply(String, bool),
-    StashDrop(String),
-    Resolve(BTreeMap<String, Side>),
-    Abort,
+    Create(String, String),
+    Edit(String, String, String, bool),
+    Delete(String),
+    Copy(String, String),
+    Restore(String, String),
     Export,
     Import(PathBuf, bool),
-    Collect,
 }
+
+pub(crate) struct History {
+    pub revision: u64,
+    pub entries: Vec<HistoryEntry>,
+    pub selected: Option<String>,
+}
+
 impl WorkspaceContext {
     pub(super) fn repository_job(
         &self,
@@ -73,125 +80,106 @@ impl WorkspaceContext {
             options: &options,
         };
         let mut repo = Repository::open(&self.root, &workspace, &working)?;
-        if revision.is_some_and(|r| r != repo.state.revision)
-            && !matches!(action, Action::Refresh | Action::Compare(_))
+        if revision.is_some_and(|r| r != repo.state.revision) && !matches!(action, Action::Refresh)
         {
             return Err(invalid("Repository changed; refresh before retrying"));
         }
-        let mut outcome = Outcome::Unchanged;
-        let mut detail = None;
-        let mut notice = "Project versions updated".to_owned();
-        match action {
-            Action::Refresh => {}
-            Action::Stage => repo.stage(&working)?,
-            Action::Unstage => repo.unstage()?,
-            Action::Commit {
-                message,
-                author,
-                amend,
-            } => {
-                repo.commit(&message, author, amend)?;
-                notice = "Commit created; Save writes the project separately".into();
+        let mut copy = None;
+        let mut notice = String::new();
+        let selected = match action {
+            Action::Refresh => None,
+            Action::Create(name, description) => {
+                notice = "Version created".into();
+                Some(repo.create_version(&working, &name, &description)?)
             }
-            Action::Compare(id) => detail = Some((id.clone(), repo.compare_commit(&id)?)),
-            Action::CreateBranch(name, at) => repo.create_branch(&name, at.as_deref())?,
-            Action::RenameBranch(name, next) => repo.rename_branch(&name, &next)?,
-            Action::DeleteBranch(name) => repo.delete_branch(&name)?,
-            Action::CheckoutBranch(name) => {
-                outcome = Outcome::WorkingCopy(repo.checkout_branch(&name, &working, false)?)
+            Action::Edit(id, name, description, pinned) => {
+                repo.edit_version(&id, &name, &description, pinned)?;
+                Some(id)
             }
-            Action::CheckoutCommit(id) => {
-                outcome = Outcome::WorkingCopy(repo.checkout_commit(&id, &working, false)?)
+            Action::Delete(id) => {
+                repo.delete_version(&id)?;
+                None
             }
-            Action::Tag(name, at, message) => repo.create_tag(&name, at.as_deref(), &message)?,
-            Action::DeleteTag(name) => repo.delete_tag(&name)?,
-            Action::Merge(name) => outcome = repo.merge(&name, &working)?,
-            Action::CherryPick(id) => outcome = repo.cherry_pick(&id, &working)?,
-            Action::Revert(id) => outcome = repo.revert(&id, &working)?,
-            Action::Reset(id, mode) => outcome = repo.reset(&id, mode, &working)?,
-            Action::Discard => outcome = Outcome::WorkingCopy(repo.discard_unstaged(&working)?),
-            Action::StashPush(message) => {
-                outcome = Outcome::WorkingCopy(repo.stash_push(&working, &message)?)
+            Action::Copy(id, name) => {
+                repo.copy_version_to_project(&id, &name)?;
+                return Ok(WorkspaceResult::Library(core::list_projects(&self.root)?));
             }
-            Action::StashApply(id, pop) => outcome = repo.stash_apply(&id, &working, pop)?,
-            Action::StashDrop(id) => repo.stash_drop(&id)?,
-            Action::Resolve(choices) => outcome = repo.resolve_merge(&working, &choices)?,
-            Action::Abort => repo.abort_merge()?,
+            Action::Restore(id, name) => {
+                let (draft, version) = repo.restore_version(&id, &working, &name)?;
+                copy = Some(Box::new(draft));
+                Some(version)
+            }
             Action::Export => {
-                return Ok(WorkspaceResult::RepositoryExport(vcs::export_bundle(
+                return Ok(WorkspaceResult::RepositoryExport(core::vcs::export_bundle(
                     &repo,
                 )?));
             }
             Action::Import(path, remove) => {
-                let result = vcs::import_bundle(&mut repo, &path);
+                let result = core::vcs::import_bundle(&mut repo, &path);
                 if remove {
                     let _ = std::fs::remove_file(path);
                 }
-                let result = result?;
-                notice = crate::i18n::format(
-                    "Imported {0} commits; current work was kept",
-                    &[result.commits.to_string()],
-                );
+                result?;
+                notice = "History imported".into();
+                None
             }
-            Action::Collect => {
-                let result = repo.collect_unused()?;
-                notice = crate::i18n::format(
-                    "Removed {0} unused snapshots and {1} objects",
-                    &[result.snapshots.to_string(), result.objects.to_string()],
-                );
-            }
-        }
-        if let Outcome::WorkingCopy(copy) = outcome {
-            let working = Working {
-                document: &copy.document,
-                location: &copy.location,
-                options: &copy.options,
-            };
-            let status = Box::new(repo.status(&working)?);
-            return Ok(WorkspaceResult::RepositoryWorking {
+        };
+        let status = History {
+            revision: repo.state.revision,
+            entries: repo.history()?,
+            selected,
+        };
+        if let Some(copy) = copy {
+            Ok(WorkspaceResult::RepositoryWorking {
                 workspace,
-                copy: Box::new(copy),
+                copy,
                 status,
-            });
+            })
+        } else {
+            Ok(WorkspaceResult::Repository {
+                workspace,
+                status,
+                notice,
+            })
         }
-        Ok(WorkspaceResult::Repository {
-            workspace,
-            status: Box::new(repo.status(&working)?),
-            detail,
-            notice,
-        })
     }
 }
+
 impl Workbench {
     pub(crate) fn repository_request(&mut self, workspace: PathBuf, action: Action) {
-        let revision = self
-            .workspace
-            .repository
-            .status
-            .as_ref()
-            .map(|s| s.state.revision);
         self.workspace_request(WorkspaceJob::Repository {
             workspace,
-            revision,
+            revision: self.workspace.repository.revision,
             action,
         });
     }
-    pub(super) fn accept_repository(&mut self, status: Box<vcs::Status>) {
+    pub(super) fn accept_repository(&mut self, status: History) {
         let state = &mut self.workspace.repository;
-        if state.author.is_empty() {
-            state.author = status.state.author.name.clone();
-            state.email = status.state.author.email.clone();
+        state.revision = Some(status.revision);
+        state.page = Page::Browse;
+        state.selected = status
+            .entries
+            .iter()
+            .position(|v| Some(&v.snapshot.id) == status.selected.as_ref())
+            .unwrap_or_default();
+        state.compact_detail = status.selected.is_some();
+        state.offsets.clear();
+        let mut y = 0.;
+        let mut previous = None;
+        for entry in &status.entries {
+            let day = if entry.details.pinned {
+                None
+            } else {
+                Some(local_time(entry.snapshot.created_ms).map(|d| d.date_naive()))
+            };
+            if previous != Some(day) {
+                y += HEADER;
+            }
+            state.offsets.push(y);
+            previous = Some(day);
+            y += ROW;
         }
-        if state
-            .status
-            .as_ref()
-            .and_then(|s| s.state.pending.as_ref())
-            .map(|p| &p.ours)
-            != status.state.pending.as_ref().map(|p| &p.ours)
-        {
-            state.choices.clear();
-        }
-        state.graph = None;
-        state.status = Some(status);
+        state.entries = status.entries;
+        state.reveal = true;
     }
 }

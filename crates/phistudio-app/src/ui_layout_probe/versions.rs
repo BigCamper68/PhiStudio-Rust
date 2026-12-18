@@ -38,13 +38,7 @@ pub(super) async fn run(
     files.update(app);
     app.open_workspace(View::Versions(workspace.clone()));
     settle(gui, app, preview, &mut files).await?;
-    app.repository_request(
-        workspace.clone(),
-        Action::CreateBranch("rhythm".into(), None),
-    );
-    settle(gui, app, preview, &mut files).await?;
-    for (beat, message) in [(1, "Основной ритм"), (3, "Добавлены акценты")]
-    {
+    for (beat, message) in [(1, "Main rhythm"), (3, "Accents")] {
         app.editor.execute(Command::AddNote {
             line: 0,
             note: Note {
@@ -54,60 +48,29 @@ pub(super) async fn run(
                 ..Default::default()
             },
         })?;
-        app.repository_request(workspace.clone(), Action::Stage);
-        settle(gui, app, preview, &mut files).await?;
         app.repository_request(
             workspace.clone(),
-            Action::Commit {
-                message: message.into(),
-                author: phistudio_core::versions::Author {
-                    name: "PhiStudio".into(),
-                    email: String::new(),
-                },
-                amend: false,
-            },
+            Action::Create(message.into(), String::new()),
         );
         settle(gui, app, preview, &mut files).await?;
     }
+    let id = app.workspace.repository.entries[app.workspace.repository.selected]
+        .snapshot
+        .id
+        .clone();
     app.repository_request(
         workspace.clone(),
-        Action::Tag("v1".into(), None, "Первая версия".into()),
+        Action::Restore(id, "Restored · Accents".into()),
     );
-    settle(gui, app, preview, &mut files).await?;
-    app.repository_request(workspace.clone(), Action::CheckoutBranch("rhythm".into()));
-    settle(gui, app, preview, &mut files).await?;
-    app.editor.execute(Command::AddNote {
-        line: 0,
-        note: Note {
-            start_time: Beat::new(2, 0, 1)?,
-            end_time: Beat::new(2, 0, 1)?,
-            x: 100.,
-            ..Default::default()
-        },
-    })?;
-    app.repository_request(workspace.clone(), Action::Stage);
-    settle(gui, app, preview, &mut files).await?;
-    app.repository_request(
-        workspace.clone(),
-        Action::Commit {
-            message: "Альтернативная партия".into(),
-            author: Default::default(),
-            amend: false,
-        },
-    );
-    settle(gui, app, preview, &mut files).await?;
-    app.repository_request(workspace.clone(), Action::CheckoutBranch("main".into()));
-    settle(gui, app, preview, &mut files).await?;
-    app.repository_request(workspace.clone(), Action::Merge("rhythm".into()));
     settle(gui, app, preview, &mut files).await?;
     ensure!(
-        app.editor.document().note_count() == 3 && app.editor.is_dirty(),
-        "Merged working copy is incorrect"
+        app.editor.document().note_count() == 2 && app.editor.is_dirty(),
+        "Restored working copy is incorrect"
     );
     let saved = phistudio_core::open_project(root.path(), &workspace)?;
     ensure!(
         phistudio_core::load_chart(&saved.charts[0].path)?.note_count() == 0,
-        "Checkout overwrote the saved chart"
+        "Restore overwrote the saved chart"
     );
     preview
         .replace_chart(
@@ -117,13 +80,22 @@ pub(super) async fn run(
         )
         .await?;
     ensure!(
-        preview.note_count() == 3,
+        preview.note_count() == 2,
         "Version notes did not reach native preview"
     );
     for language in Language::ALL {
         app.options.language = language;
-        for tab in 0..5 {
-            app.workspace.repository.tab = tab;
+        use crate::workspace_ui::repository::Page;
+        for tab in [
+            Page::Browse,
+            Page::Edit,
+            Page::Restore,
+            Page::Create,
+            Page::Copy,
+            Page::Delete,
+            Page::Archive,
+        ] {
+            app.workspace.repository.page = tab;
             for _ in 0..3 {
                 paint(gui, app, preview, 280.)?;
                 next_frame().await;
@@ -131,14 +103,14 @@ pub(super) async fn run(
         }
     }
     app.options.language = Language::Russian;
-    app.workspace.repository.tab = 0;
+    app.workspace.repository.page = crate::workspace_ui::repository::Page::Browse;
     app.workspace.repository.notice.clear();
     for _ in 0..5 {
         paint(gui, app, preview, 280.)?;
         next_frame().await;
     }
     paint(gui, app, preview, 280.)?;
-    let image = get_screen_data();
+    let image = super::read_framebuffer();
     ensure!(
         image
             .bytes
@@ -155,17 +127,17 @@ pub(super) async fn run(
     ensure!(app.error.is_none() && !app.editor.is_dirty(), "Save failed");
     let saved = phistudio_core::open_project(root.path(), &workspace)?;
     ensure!(
-        phistudio_core::load_chart(&saved.charts[0].path)?.note_count() == 3,
+        phistudio_core::load_chart(&saved.charts[0].path)?.note_count() == 2,
         "Save did not publish working copy"
     );
     std::fs::write(
         out.join("project-versions.json"),
         serde_json::to_vec_pretty(
-            &serde_json::json!({"native_notes":3,"saved_before":0,"saved_after":3,"tabs":5,"locales":7,"framebuffer":[screen_width(),screen_height()],"pixels_per_point":app.pixels_per_point}),
+            &serde_json::json!({"native_notes":2,"saved_before":0,"saved_after":2,"pages":7,"locales":7,"framebuffer":[screen_width(),screen_height()],"pixels_per_point":app.pixels_per_point}),
         )?,
     )?;
     println!(
-        "PASS: native version UI, graph, branches, tags, merge, all five tabs and seven locales, deferred Save"
+        "PASS: native version UI, history, restore, all seven views and seven locales, deferred Save"
     );
     Ok(())
 }

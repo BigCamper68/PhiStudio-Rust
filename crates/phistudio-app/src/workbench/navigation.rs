@@ -200,6 +200,13 @@ impl Workbench {
         if self.files.export_package.take().is_some() || self.files.new_chart.take().is_some() {
             return;
         }
+        if matches!(
+            self.workspace.view,
+            Some(crate::workspace_ui::View::Versions(_))
+        ) && self.workspace.repository.back()
+        {
+            return;
+        }
         if self.workspace.view.take().is_some() {
             self.workspace.audition = Some(None);
             return;

@@ -2625,5 +2625,22 @@
   "Catalog offline": "目录离线",
   "Downloading\u2026": "下载中…",
   "Plugin state changed. Try again.": "插件状态已更改。请重试。",
-  "Could not download or verify the plugin.": "无法下载或验证插件。"
+  "Could not download or verify the plugin.": "无法下载或验证插件。",
+  "Version history": "版本历史",
+  "+ Create version": "+ 创建版本",
+  "Create project copy": "创建项目副本",
+  "Description (optional)": "描述（可选）",
+  "Pinned": "已置顶",
+  "No versions yet": "暂无版本",
+  "Version created": "已创建版本",
+  "History imported": "已导入历史",
+  "Backup before restore": "恢复前备份",
+  "Restored · {0}": "已恢复 · {0}",
+  "Staged changes": "已暂存的更改",
+  "Version not found": "找不到版本",
+  "Remove this version from history?": "从历史中删除此版本？",
+  "Your current work will be backed up. Press Save after restoring to keep the changes.": "将备份当前工作。恢复后请按保存以保留更改。",
+  "Use a name of 1–512 bytes and a description up to 4096 bytes": "名称为 1–512 字节，描述最多 4096 字节",
+  "Includes unsaved edits and project files.": "包含未保存的编辑和项目文件。",
+  "Edit version": "编辑版本"
 }

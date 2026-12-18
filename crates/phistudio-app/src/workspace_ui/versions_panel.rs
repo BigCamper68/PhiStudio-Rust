@@ -1,58 +1,74 @@
-use super::repository::{Action, State};
+use super::repository::{Action, HEADER, Page, ROW, State, local_time};
 use super::*;
-use phistudio_core::vcs::{self, ResetMode};
+use crate::i18n::{format as translate, tr};
+use egui::{Button, ScrollArea, Ui, vec2};
+use phistudio_core::vcs::HistoryEntry;
 
 impl Workbench {
-    pub(super) fn versions_ui(&mut self, ui: &mut egui::Ui, workspace: PathBuf) {
+    pub(super) fn versions_ui(&mut self, ui: &mut Ui, workspace: PathBuf) {
         let mut state = std::mem::take(&mut self.workspace.repository);
         let mut action = None;
-        crate::theme::rows::strip(ui, |ui| {
-            for (i, label) in ["Graph", "Changes", "Branches / tags", "Stash", "Reflog"]
-                .iter()
-                .enumerate()
-            {
-                ui.selectable_value(&mut state.tab, i, crate::i18n::tr(label));
+        let compact = ui.available_width() < 530.;
+        if !compact {
+            state.compact_detail = false;
+        }
+        let entries = std::mem::take(&mut state.entries);
+        let browse = state.page == Page::Browse;
+        let list = browse && !state.compact_detail;
+        ui.spacing_mut().interact_size.y = 32.;
+        ui.horizontal(|ui| {
+            if list {
+                if ui
+                    .button(RichText::new(tr("+ Create version")).color(crate::theme::accent()))
+                    .clicked()
+                {
+                    state.page = Page::Create;
+                    state.name.clear();
+                    state.description.clear();
+                    state.notice.clear();
+                }
+                if ui.button("•••").clicked() {
+                    state.page = Page::Archive;
+                }
+            } else if ui.button(tr("Back")).clicked() {
+                state.back();
             }
-        });
-        ui.separator();
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(match state.status.as_ref().and_then(|s| s.state.branch()) {
-                Some(name) => format!("HEAD · {name}"),
-                None if state.status.is_some() => crate::i18n::tr("Detached HEAD"),
-                None => "HEAD".into(),
-            });
-            if ui
-                .small_button("↻")
-                .on_hover_text(crate::i18n::tr("Refresh"))
-                .clicked()
-            {
+            if self.files.busy {
+                ui.spinner();
+            } else if self.error.is_some() && ui.button("↻").clicked() {
                 action = Some(Action::Refresh);
             }
         });
-        if let Some(status) = state.status.take() {
-            let height = ui.available_height().max(40.);
-            egui::ScrollArea::vertical().id_source(("repository-tab",state.tab)).max_height(height).touch_show_y(ui,|ui| {
-                ui.set_min_width(ui.available_width());
-                if let Some(merge)=&status.merge {Self::repository_conflicts(ui,&mut state,merge,&mut action);}
-                ui.add_enabled_ui(status.merge.is_none(),|ui|match state.tab {
-                    0=>Self::repository_graph(ui,&mut state,&status,&mut action),
-                    1=>Self::repository_changes(ui,&mut state,&status,&mut action),
-                    2=>Self::repository_refs(ui,&mut state,&status,&mut action),
-                    3=>Self::repository_stashes(ui,&mut state,&status,&mut action),
-                    _=>Self::repository_reflog(ui,&mut state,&status,&mut action),
-                });
-                ui.separator();
-                ui.small(crate::i18n::tr("Version operations load unsaved work. Save keeps it in the project; commits keep history separately."));
-                if !state.notice.is_empty(){ui.label(crate::i18n::tr(&state.notice));}
-                if let Some(error)=&self.error {ui.colored_label(crate::theme::flick(),crate::i18n::tr(error));}
-            });
-            state.status = Some(status);
-        } else {
-            ui.spinner();
-            if let Some(error) = &self.error {
-                ui.colored_label(crate::theme::flick(), crate::i18n::tr(error));
+        ui.separator();
+        let height = ui.available_height().max(40.);
+        let error = self.error.as_deref();
+        if state.revision.is_none() {
+            if let Some(message) = error {
+                ui.colored_label(crate::theme::flick(), tr(message));
+            } else {
+                ui.spinner();
             }
+        } else if list && !compact {
+            ui.columns(2, |cols| {
+                history_list(&mut cols[0], height, &entries, &mut state, false);
+                details(
+                    &mut cols[1],
+                    height,
+                    &entries,
+                    &mut state,
+                    error,
+                    &mut action,
+                );
+            });
+        } else if list {
+            if let Some(message) = error {
+                ui.colored_label(crate::theme::flick(), tr(message));
+            }
+            history_list(ui, ui.available_height(), &entries, &mut state, true);
+        } else {
+            details(ui, height, &entries, &mut state, error, &mut action);
         }
+        state.entries = entries;
         self.workspace.repository = state;
         if let Some(action) = action {
             self.repository_request(workspace.clone(), action);
@@ -61,283 +77,306 @@ impl Workbench {
             self.files.request = Some(FileRequest::ImportRepository(workspace));
         }
     }
-    fn repository_graph(
-        ui: &mut egui::Ui,
-        state: &mut State,
-        status: &vcs::Status,
-        action: &mut Option<Action>,
-    ) {
-        let mut rows = vec![];
-        let page_size = 30;
-        crate::theme::rows::strip(ui, |ui| {
-            ui.checkbox(
-                &mut state.current_only,
-                crate::i18n::tr("Current branch only"),
-            );
-            ui.checkbox(
-                &mut state.unreferenced,
-                crate::i18n::tr("Include unreachable commits"),
-            );
-            rows = match state.graph.take() {
-                Some((a, b, rows)) if a == state.current_only && b == state.unreferenced => rows,
-                _ => vcs::graph(
-                    &status.commits,
-                    &status.state,
-                    state.current_only,
-                    state.unreferenced,
-                ),
-            };
-            let pages = rows.len().div_ceil(page_size).max(1);
-            state.page = state.page.min(pages - 1);
-            if ui
-                .add_enabled(state.page > 0, egui::Button::new("◀"))
-                .clicked()
-            {
-                state.page -= 1;
+}
+
+fn name(entry: &HistoryEntry) -> String {
+    if !entry.details.name.is_empty() {
+        return entry.details.name.clone();
+    }
+    let v = &entry.snapshot;
+    v.system_name
+        .as_ref()
+        .map(tr)
+        .unwrap_or_else(|| v.name.clone())
+}
+
+fn date(ms: u64, pattern: &str) -> String {
+    local_time(ms)
+        .map(|d| d.format(pattern).to_string())
+        .unwrap_or_default()
+}
+
+fn history_list(
+    ui: &mut Ui,
+    height: f32,
+    entries: &[HistoryEntry],
+    state: &mut State,
+    compact: bool,
+) {
+    let mut list = ScrollArea::vertical()
+        .id_source("versions-list")
+        .max_height(height);
+    if std::mem::take(&mut state.reveal) {
+        list = list.vertical_scroll_offset(
+            (state
+                .offsets
+                .get(state.selected)
+                .copied()
+                .unwrap_or_default()
+                - HEADER)
+                .max(0.),
+        );
+    }
+    list.touch_show_y(ui, |ui| {
+        if entries.is_empty() {
+            ui.label(tr("No versions yet"));
+            return;
+        }
+        let start = ui.cursor().min;
+        let clip = ui.clip_rect();
+        let width = ui.available_width();
+        ui.set_min_height(state.offsets.last().copied().unwrap_or_default() + ROW);
+        let first = state
+            .offsets
+            .partition_point(|y| start.y + y + ROW < clip.top());
+        for (index, entry) in entries.iter().enumerate().skip(first) {
+            let y = state.offsets[index];
+            if start.y + y - HEADER > clip.bottom() {
+                break;
             }
-            ui.label(format!("{} / {}", state.page + 1, pages));
-            if ui
-                .add_enabled(state.page + 1 < pages, egui::Button::new("▶"))
-                .clicked()
-            {
-                state.page += 1;
+            let origin = start + vec2(0., y);
+            let v = &entry.snapshot;
+            if index == 0 || y - state.offsets[index - 1] > ROW {
+                let title = if entry.details.pinned {
+                    tr("Pinned")
+                } else {
+                    date(v.created_ms, "%Y-%m-%d")
+                };
+                ui.painter().text(
+                    origin + vec2(6., -HEADER / 2.),
+                    egui::Align2::LEFT_CENTER,
+                    title,
+                    egui::FontId::proportional(13.),
+                    crate::theme::accent(),
+                );
+            }
+            let rect = egui::Rect::from_min_size(origin, vec2(width, ROW - 3.));
+            let response = ui.interact(rect, ui.id().with(&v.id), egui::Sense::click());
+            if response.clicked() {
+                state.selected = index;
+                state.compact_detail = compact;
+                state.notice.clear();
+            }
+            let painter = ui.painter_at(rect);
+            if state.selected == index {
+                painter.rect_filled(rect, 5., ui.visuals().selection.bg_fill);
+                painter.rect_filled(
+                    egui::Rect::from_min_size(origin, vec2(3., rect.height())),
+                    2.,
+                    crate::theme::accent(),
+                );
+            } else if response.hovered() {
+                painter.rect_filled(rect, 5., ui.visuals().widgets.hovered.weak_bg_fill);
+            }
+            let time = date(
+                v.created_ms,
+                if entry.details.pinned {
+                    "%Y-%m-%d %H:%M"
+                } else {
+                    "%H:%M"
+                },
+            );
+            let title = name(entry);
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::SelectableLabel, &title)
+            });
+            painter.text(
+                origin + vec2(12., 14.),
+                egui::Align2::LEFT_CENTER,
+                title,
+                egui::FontId::proportional(15.),
+                ui.visuals().text_color(),
+            );
+            painter.text(
+                origin + vec2(12., 35.),
+                egui::Align2::LEFT_CENTER,
+                translate("{0} notes · {1}", &[v.notes.to_string(), time]),
+                egui::FontId::proportional(13.),
+                if state.selected == index {
+                    ui.visuals().text_color()
+                } else {
+                    crate::theme::muted()
+                },
+            );
+        }
+    });
+}
+
+fn button(ui: &mut Ui, label: &str) -> bool {
+    ui.add_sized(
+        [ui.available_width(), 34.],
+        Button::new(tr(label)).wrap(true),
+    )
+    .clicked()
+}
+
+fn details(
+    ui: &mut Ui,
+    height: f32,
+    entries: &[HistoryEntry],
+    state: &mut State,
+    error: Option<&str>,
+    action: &mut Option<Action>,
+) {
+    ScrollArea::vertical()
+        .id_source(("version-details", state.page, state.selected))
+        .max_height(height)
+        .touch_show_y(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.style_mut().wrap = Some(true);
+            if let Some(message) = error {
+                ui.colored_label(crate::theme::flick(), tr(message));
+            } else if !state.notice.is_empty() && state.page == Page::Browse {
+                ui.label(tr(&state.notice));
+            }
+            if state.page == Page::Archive {
+                if button(ui, "Export history…") {
+                    *action = Some(Action::Export);
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    ui.label(tr("History archive path"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.import_path)
+                            .desired_width(ui.available_width()),
+                    );
+                }
+                if button(ui, "Import history…") {
+                    state.import_requested = true;
+                }
+            } else if state.page == Page::Create {
+                form(ui, state, None, action);
+            } else if let Some(entry) = entries.get(state.selected) {
+                selected_details(ui, entry, state, action);
             }
         });
-        let start = state.page * page_size;
-        let end = (start + page_size).min(rows.len());
-        let top = ui.cursor().top();
-        let height = 32.;
-        let width = ui.available_width();
-        let lanes = rows.iter().map(|r| r.lane + 1).max().unwrap_or(1);
-        let lane_width = (width * 0.25 / (lanes as f32)).clamp(3., 14.);
-        let graph_width = ((lanes + 1) as f32 * lane_width).min(width * 0.3);
-        let colors = [
-            crate::theme::tap(),
-            crate::theme::flick(),
-            crate::theme::drag(),
-            ui.visuals().hyperlink_color,
-        ];
-        let bounds = egui::Rect::from_min_size(
-            egui::pos2(ui.cursor().left(), top),
-            egui::vec2(width, (end - start) as f32 * height),
-        );
-        let painter = ui
-            .painter()
-            .with_clip_rect(bounds.intersect(ui.clip_rect()));
-        for row in rows.iter().take(end).skip(start) {
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
-            if state.selected.as_ref() == Some(&row.id) {
-                painter.rect_filled(rect, 3., ui.visuals().selection.bg_fill);
-            }
-            let x = rect.left() + 8. + row.lane as f32 * lane_width;
-            let y = rect.center().y;
-            let color = colors[row.lane % colors.len()];
-            for (parent, lane) in &row.parents {
-                let py = top + ((*parent - start) as f32 + 0.5) * height;
-                painter.line_segment(
-                    [
-                        egui::pos2(x, y),
-                        egui::pos2(rect.left() + 8. + *lane as f32 * lane_width, py),
-                    ],
-                    egui::Stroke::new(1.5_f32, color),
-                );
-            }
-            painter.circle_filled(egui::pos2(x, y), 3.5, color);
-            if let Some(commit) = status.commits.iter().find(|v| v.id == row.id) {
-                let name = commit_name(commit);
-                let label = format!("{} {}", row.refs.join(" · "), name);
-                let max = ((width - graph_width - 8.) / 8.).max(4.) as usize;
-                let clipped = if label.chars().count() > max {
-                    format!(
-                        "{}…",
-                        label
-                            .chars()
-                            .take(max.saturating_sub(1))
-                            .collect::<String>()
-                    )
-                } else {
-                    label
-                };
-                painter.text(
-                    egui::pos2(rect.left() + graph_width, y),
-                    egui::Align2::LEFT_CENTER,
-                    clipped,
-                    egui::FontId::proportional(14.),
-                    ui.visuals().text_color(),
-                );
-                if response
-                    .on_hover_text(format!(
-                        "{}\n{}\n{}",
-                        commit.name, commit.author.name, commit.id
-                    ))
-                    .clicked()
-                {
-                    state.selected = Some(row.id.clone());
-                    state.detail = None;
-                    state.confirm = None;
-                }
-            }
-        }
-        state.graph = Some((state.current_only, state.unreferenced, rows));
-        if let Some(id) = state.selected.clone() {
-            Self::repository_commit(ui, state, status, &id, action);
-        }
+}
+
+fn selected_details(
+    ui: &mut Ui,
+    entry: &HistoryEntry,
+    state: &mut State,
+    action: &mut Option<Action>,
+) {
+    let v = &entry.snapshot;
+    let title = name(entry);
+    let id = &v.id;
+    if state.page != Page::Edit {
+        ui.heading(&title);
     }
-    pub(super) fn repository_commit(
-        ui: &mut egui::Ui,
-        state: &mut State,
-        status: &vcs::Status,
-        id: &str,
-        action: &mut Option<Action>,
-    ) {
-        ui.separator();
-        ui.label(id);
-        if let Some(commit) = status.commits.iter().find(|v| v.id == id) {
-            ui.label(commit_name(commit));
-            ui.label(format!("{} <{}>", commit.author.name, commit.author.email));
-            ui.small(date(commit.created_ms));
-            ui.label(crate::i18n::format(
+    match state.page {
+        Page::Browse => {
+            ui.small(date(v.created_ms, "%Y-%m-%d %H:%M"));
+            ui.label(translate(
                 "{0} notes · {1} events · {2} files",
                 &[
-                    commit.notes.to_string(),
-                    commit.events.to_string(),
-                    commit.files.to_string(),
+                    v.notes.to_string(),
+                    v.events.to_string(),
+                    v.files.to_string(),
                 ],
             ));
-            for parent in &commit.parents {
-                if ui.link(parent).clicked() {
-                    state.selected = Some(parent.clone());
-                    state.detail = None;
+            ui.add_space(4.);
+            if button(ui, "Restore version…") {
+                state.page = Page::Restore;
+            }
+            if button(ui, "Create project copy") {
+                state.name = title.clone();
+                state.page = Page::Copy;
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Edit version")).clicked() {
+                    state.name = title.clone();
+                    state.description = entry.details.description.clone();
+                    state.page = Page::Edit;
                 }
+                if ui
+                    .button(tr(if entry.details.pinned { "Unpin" } else { "Pin" }))
+                    .clicked()
+                {
+                    *action = Some(Action::Edit(
+                        id.clone(),
+                        title.clone(),
+                        entry.details.description.clone(),
+                        !entry.details.pinned,
+                    ));
+                }
+            });
+            if !entry.details.description.is_empty() {
+                ui.separator();
+                ui.label(&entry.details.description);
             }
         }
-        crate::theme::rows::strip(ui, |ui| {
-            if ui.button(crate::i18n::tr("Show changes")).clicked() {
-                *action = Some(Action::Compare(id.into()));
-            }
-            if ui.button(crate::i18n::tr("Checkout commit")).clicked() {
-                *action = Some(Action::CheckoutCommit(id.into()));
-            }
-            if ui.button(crate::i18n::tr("Cherry-pick")).clicked() {
-                *action = Some(Action::CherryPick(id.into()));
-            }
-            if ui.button(crate::i18n::tr("Revert commit")).clicked() {
-                *action = Some(Action::Revert(id.into()));
-            }
-        });
-        ui.label(crate::i18n::tr("Reset active branch to this commit"));
-        crate::theme::rows::strip(ui, |ui| {
+        Page::Edit => form(ui, state, Some(entry), action),
+        Page::Delete => {
+            ui.label(tr("Remove this version from history?"));
             if ui
-                .button(crate::i18n::tr("Soft · keep index and work"))
+                .button(RichText::new(tr("Confirm delete")).color(crate::theme::flick()))
                 .clicked()
             {
-                *action = Some(Action::Reset(id.into(), ResetMode::Soft));
+                *action = Some(Action::Delete(id.clone()));
             }
-            if ui.button(crate::i18n::tr("Mixed · keep work")).clicked() {
-                *action = Some(Action::Reset(id.into(), ResetMode::Mixed));
-            }
-            if confirm(ui, state, &format!("hard:{id}"), "Hard · replace work") {
-                *action = Some(Action::Reset(id.into(), ResetMode::Hard));
-            }
-        });
-        if let Some((selected, diff)) = &state.detail
-            && selected == id
-        {
-            difference(ui, diff);
         }
+        Page::Restore => {
+            ui.label(tr("Your current work will be backed up. Press Save after restoring to keep the changes."));
+            if button(ui, "Confirm restore") {
+                let mut label = translate("Restored · {0}", &[title]);
+                while label.len() > 512 {
+                    label.pop();
+                }
+                *action = Some(Action::Restore(id.clone(), label));
+            }
+        }
+        Page::Copy => {
+            ui.label(tr("Project name in Projects"));
+            ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(ui.available_width()));
+            if button(ui, "Create project copy") {
+                *action = Some(Action::Copy(id.clone(), state.name.clone()));
+            }
+        }
+        _ => {}
     }
 }
-pub(super) fn field(ui: &mut egui::Ui, label: &str, id: &str, value: &mut String) {
-    ui.label(crate::i18n::tr(label));
+
+fn form(ui: &mut Ui, state: &mut State, entry: Option<&HistoryEntry>, action: &mut Option<Action>) {
+    if entry.is_none() {
+        ui.small(tr("Includes unsaved edits and project files."));
+    }
+    let fallback = translate("Version {0}", &[(state.offsets.len() + 1).to_string()]);
+    ui.label(tr("Name"));
     ui.add(
-        egui::TextEdit::singleline(value)
-            .id_source(id)
-            .desired_width(ui.available_width().min(380.)),
+        egui::TextEdit::singleline(&mut state.name)
+            .hint_text(&fallback)
+            .id_source("version-title")
+            .desired_width(ui.available_width()),
     );
-}
-pub(super) fn confirm(ui: &mut egui::Ui, state: &mut State, id: &str, label: &str) -> bool {
-    if state.confirm.as_deref() == Some(id) {
-        let yes = ui
-            .button(egui::RichText::new(crate::i18n::tr("Confirm")).color(crate::theme::flick()))
-            .clicked();
-        if yes || ui.button(crate::i18n::tr("Cancel")).clicked() {
-            state.confirm = None;
-        }
-        yes
-    } else {
-        if ui.button(crate::i18n::tr(label)).clicked() {
-            state.confirm = Some(id.into());
-        }
-        false
-    }
-}
-pub(super) fn difference(ui: &mut egui::Ui, diff: &vcs::Difference) {
-    ui.label(crate::i18n::format(
-        "{0} file changes · {1} value changes",
-        &[diff.files.len().to_string(), diff.values.len().to_string()],
-    ));
-    for file in &diff.files {
-        ui.label(format!(
-            "{} {} ({} → {} B)",
-            change(&file.kind),
-            file.path,
-            file.before_bytes,
-            file.after_bytes
-        ));
-    }
-    for value in &diff.values {
-        ui.collapsing(format!("{} {}", change(&value.kind), value.path), |ui| {
-            ui.label(crate::i18n::tr("Before"));
-            ui.label(summary(&value.before));
-            ui.label(crate::i18n::tr("After"));
-            ui.label(summary(&value.after));
+    ui.label(tr("Description (optional)"));
+    ui.add(
+        egui::TextEdit::multiline(&mut state.description)
+            .id_source("version-description")
+            .desired_rows(2)
+            .desired_width(ui.available_width()),
+    );
+    if button(ui, "Save version") {
+        let name = if state.name.trim().is_empty() {
+            fallback
+        } else {
+            state.name.clone()
+        };
+        *action = Some(match entry {
+            Some(e) => Action::Edit(
+                e.snapshot.id.clone(),
+                name,
+                state.description.clone(),
+                e.details.pinned,
+            ),
+            None => Action::Create(name, state.description.clone()),
         });
     }
-    if diff.omitted {
-        ui.label(crate::i18n::tr(
-            "More changes omitted from this summary; the complete snapshot is preserved.",
-        ));
-    }
-}
-fn change(kind: &vcs::ChangeKind) -> &'static str {
-    match kind {
-        vcs::ChangeKind::Added => "+",
-        vcs::ChangeKind::Modified => "~",
-        vcs::ChangeKind::Deleted => "−",
-    }
-}
-pub(super) fn summary(value: &Option<serde_json::Value>) -> String {
-    match value {
-        None => crate::i18n::tr("Deleted / missing"),
-        Some(v) => {
-            let text = v.to_string();
-            if text.chars().count() > 500 {
-                format!("{}…", text.chars().take(500).collect::<String>())
-            } else {
-                text
-            }
-        }
-    }
-}
-
-pub(super) fn date(ms: u64) -> String {
-    i64::try_from(ms)
-        .ok()
-        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis)
-        .map(|d| d.format("%Y-%m-%d %H:%M:%S UTC").to_string())
-        .unwrap_or_else(|| ms.to_string())
-}
-
-fn commit_name(commit: &vcs::Commit) -> String {
-    if let Some(system) = &commit.system_name {
-        crate::i18n::tr(system)
-    } else if matches!(
-        commit.kind.as_str(),
-        "merge" | "cherry-pick" | "revert" | "backup"
-    ) {
-        crate::i18n::tr(&commit.name)
-    } else {
-        commit.name.clone()
+    if entry.is_some()
+        && ui
+            .button(RichText::new(tr("Delete")).color(crate::theme::flick()))
+            .clicked()
+    {
+        state.page = Page::Delete;
     }
 }

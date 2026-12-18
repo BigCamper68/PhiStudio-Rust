@@ -32,6 +32,7 @@ impl Repository {
             .chain(self.state.head_id().map(str::to_owned))
             .chain(Some(self.state.index.clone()))
             .chain(self.state.retained.iter().cloned())
+            .chain(self.state.history.keys().cloned())
             .collect();
         for stash in &self.state.stash {
             todo.extend([stash.base.clone(), stash.snapshot.clone()]);
@@ -335,6 +336,7 @@ pub fn import_bundle(repo: &mut Repository, path: &Path) -> Result<ImportSummary
         .chain(incoming.head_id())
         .chain(Some(incoming.index.as_str()))
         .chain(incoming.retained.iter().map(String::as_str))
+        .chain(incoming.history.keys().map(String::as_str))
         .collect();
     for stash in &incoming.stash {
         references.extend([stash.snapshot.as_str(), stash.base.as_str()]);
@@ -482,6 +484,17 @@ pub fn import_bundle(repo: &mut Repository, path: &Path) -> Result<ImportSummary
     }
     // Keep imported rescue/staged/pending snapshots reachable even though import
     // deliberately leaves the local HEAD, index and editor work untouched.
+    for (id, details) in incoming.history {
+        after.history.insert(mapping[&id].clone(), details);
+    }
+    if let Some(index) = old.get(&incoming.index)
+        && index.kind == "stage"
+    {
+        after
+            .history
+            .entry(mapping[&incoming.index].clone())
+            .or_default();
+    }
     after.retained.extend(mapping.values().cloned());
     after.retained.sort();
     after.retained.dedup();

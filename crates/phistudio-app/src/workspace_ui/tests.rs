@@ -14,7 +14,7 @@ fn run(files: &mut crate::files::FileManager, app: &mut Workbench, job: Workspac
     assert!(app.error.is_none(), "{:?}", app.error);
 }
 #[test]
-fn worker_integration_stages_commits_checks_out_unsaved_work_and_publishes_only_on_save() {
+fn worker_integration_creates_versions_restores_unsaved_work_and_publishes_only_on_save() {
     let root = tempfile::tempdir().unwrap();
     let doc = ChartDocument::empty("Worker", 120.).unwrap();
     let loc = core::create_project(root.path(), &doc).unwrap();
@@ -74,36 +74,26 @@ fn worker_integration_stages_commits_checks_out_unsaved_work_and_publishes_only_
         action,
     };
     run(&mut files, &mut app, job(Action::Refresh));
-    let initial = app
-        .workspace
-        .repository
-        .status
-        .as_ref()
-        .unwrap()
-        .state
-        .head_id()
-        .unwrap()
-        .to_owned();
+    let initial = app.workspace.repository.entries[0].snapshot.id.clone();
     app.editor
         .execute(core::Command::AddNote {
             line: 0,
             note: core::Note::default(),
         })
         .unwrap();
-    run(&mut files, &mut app, job(Action::Stage));
     run(
         &mut files,
         &mut app,
-        job(Action::Commit {
-            message: "Two notes".into(),
-            author: Default::default(),
-            amend: false,
-        }),
+        job(Action::Create("Two notes".into(), "Description".into())),
     );
     assert_eq!(core::load_chart(&loc.chart).unwrap().note_count(), 0);
     assert!(app.editor.is_dirty() && app.editor.can_undo());
     let session = app.session;
-    run(&mut files, &mut app, job(Action::CheckoutCommit(initial)));
+    run(
+        &mut files,
+        &mut app,
+        job(Action::Restore(initial, "Restored".into())),
+    );
     assert_eq!(app.editor.document().as_json(), &raw);
     assert!(app.editor.is_dirty() && !app.editor.can_undo());
     assert!(app.session > session);
@@ -180,19 +170,17 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
         },
     )
     .unwrap();
-    let status = repo
-        .status(&Working {
-            document: &doc,
-            location: &loc,
-            options: &Default::default(),
-        })
-        .unwrap();
+    let status = repository::History {
+        revision: repo.state.revision,
+        entries: repo.history().unwrap(),
+        selected: None,
+    };
     let mut app = Workbench::new(doc, Some(loc.chart));
     app.workspace.root = Some(root.path().into());
     app.workspace.view = Some(View::Versions(ws));
-    app.accept_repository(Box::new(status));
-    app.workspace.repository.tab = 1;
-    app.workspace.repository.message = "Draft".into();
+    app.accept_repository(status);
+    app.workspace.repository.page = repository::Page::Create;
+    app.workspace.repository.name = "Draft".into();
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
     let render = |app: &mut Workbench, events: Vec<egui::Event>, size: egui::Vec2| {
@@ -237,13 +225,13 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
         .memory(|m| m.focus())
         .expect("Text field did not take focus");
     render(&mut app, vec![egui::Event::Text("1".into())], size);
-    let first = app.workspace.repository.message.clone();
+    let first = app.workspace.repository.name.clone();
     assert!(first.contains('1'));
-    app.workspace.repository.notice = "Commit created; Save writes the project separately".into();
+    app.workspace.repository.notice = "Version created".into();
     app.error = Some("Repository changed; refresh before retrying".into());
     render(&mut app, vec![egui::Event::Text("2".into())], size);
     assert_eq!(ctx.memory(|m| m.focus()), Some(focused));
-    assert!(app.workspace.repository.message.contains("12"));
+    assert!(app.workspace.repository.name.contains("12"));
     app.error = None;
     for language in core::Language::ALL {
         app.options.language = language;
@@ -252,8 +240,17 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
             egui::vec2(582., 262.),
             egui::vec2(1280., 800.),
         ] {
-            for tab in 0..5 {
-                app.workspace.repository.tab = tab;
+            use repository::Page;
+            for tab in [
+                Page::Browse,
+                Page::Create,
+                Page::Edit,
+                Page::Delete,
+                Page::Copy,
+                Page::Restore,
+                Page::Archive,
+            ] {
+                app.workspace.repository.page = tab;
                 for _ in 0..3 {
                     render(&mut app, vec![], size);
                 }
@@ -263,7 +260,7 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
                         && rect.right() <= size.x + 1.
                         && rect.top() >= 0.
                         && rect.bottom() <= size.y + 1.,
-                    "{} tab {tab}: {rect:?} in {size:?}",
+                    "{} page {tab:?}: {rect:?} in {size:?}",
                     language.code()
                 );
             }
@@ -296,17 +293,12 @@ fn checking_out_another_projects_version_keeps_the_existing_save_discard_decisio
         action,
     };
     run(&mut files, &mut app, job(Action::Refresh));
-    let initial = app
-        .workspace
-        .repository
-        .status
-        .as_ref()
-        .unwrap()
-        .state
-        .head_id()
-        .unwrap()
-        .to_owned();
-    run(&mut files, &mut app, job(Action::CheckoutCommit(initial)));
+    let initial = app.workspace.repository.entries[0].snapshot.id.clone();
+    run(
+        &mut files,
+        &mut app,
+        job(Action::Restore(initial, "Restored".into())),
+    );
     assert_eq!(app.file.as_ref(), Some(&loc.chart));
     assert_eq!(app.editor.document().as_json(), &before);
     assert!(app.editor.is_dirty());

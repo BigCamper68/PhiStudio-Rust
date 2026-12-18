@@ -2625,5 +2625,22 @@
   "Catalog offline": "カタログはオフラインです",
   "Downloading\u2026": "ダウンロード中…",
   "Plugin state changed. Try again.": "プラグインの状態が変わりました。もう一度お試しください。",
-  "Could not download or verify the plugin.": "プラグインのダウンロードまたは検証に失敗しました。"
+  "Could not download or verify the plugin.": "プラグインのダウンロードまたは検証に失敗しました。",
+  "Version history": "バージョン履歴",
+  "+ Create version": "+ バージョンを作成",
+  "Create project copy": "プロジェクトを複製",
+  "Description (optional)": "説明（任意）",
+  "Pinned": "固定済み",
+  "No versions yet": "バージョンがありません",
+  "Version created": "バージョンを作成しました",
+  "History imported": "履歴を読み込みました",
+  "Backup before restore": "復元前のバックアップ",
+  "Restored · {0}": "復元 · {0}",
+  "Staged changes": "ステージ済みの変更",
+  "Version not found": "バージョンが見つかりません",
+  "Remove this version from history?": "このバージョンを履歴から削除しますか？",
+  "Your current work will be backed up. Press Save after restoring to keep the changes.": "現在の作業をバックアップします。復元後に保存を押すと変更が反映されます。",
+  "Use a name of 1–512 bytes and a description up to 4096 bytes": "名前は1～512バイト、説明は4096バイト以内にしてください",
+  "Includes unsaved edits and project files.": "未保存の編集内容とプロジェクトファイルを含みます。",
+  "Edit version": "バージョンを編集"
 }

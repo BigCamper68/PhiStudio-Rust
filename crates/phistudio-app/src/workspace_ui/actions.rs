@@ -53,14 +53,10 @@ impl Workbench {
             Repository {
                 workspace,
                 status,
-                detail,
                 notice,
             } => {
                 if self.workspace.view == Some(View::Versions(workspace)) {
                     self.accept_repository(status);
-                    if let Some(detail) = detail {
-                        self.workspace.repository.detail = Some(detail);
-                    }
                     self.workspace.repository.notice = notice;
                 }
             }
@@ -83,7 +79,6 @@ impl Workbench {
                 self.project_options = copy.options;
                 self.workspace.view = view.or(Some(View::Versions(workspace)));
                 self.accept_repository(status);
-                self.workspace.repository.detail = None;
                 self.workspace.repository.notice =
                     "Version loaded as unsaved work; press Save to keep it in the project".into();
                 self.show_projects = false;

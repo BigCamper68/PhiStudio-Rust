@@ -2625,5 +2625,22 @@
   "Catalog offline": "Catálogo sin conexión",
   "Downloading\u2026": "Descargando…",
   "Plugin state changed. Try again.": "El estado del complemento ha cambiado. Vuelve a intentarlo.",
-  "Could not download or verify the plugin.": "No se pudo descargar o verificar el complemento."
+  "Could not download or verify the plugin.": "No se pudo descargar o verificar el complemento.",
+  "Version history": "Historial de versiones",
+  "+ Create version": "+ Crear versión",
+  "Create project copy": "Crear copia del proyecto",
+  "Description (optional)": "Descripción (opcional)",
+  "Pinned": "Fijadas",
+  "No versions yet": "Aún no hay versiones",
+  "Version created": "Versión creada",
+  "History imported": "Historial importado",
+  "Backup before restore": "Copia antes de restaurar",
+  "Restored · {0}": "Restaurada · {0}",
+  "Staged changes": "Cambios preparados",
+  "Version not found": "Versión no encontrada",
+  "Remove this version from history?": "¿Eliminar esta versión del historial?",
+  "Your current work will be backed up. Press Save after restoring to keep the changes.": "Se creará una copia de tu trabajo actual. Pulsa Guardar después de restaurar para conservar los cambios.",
+  "Use a name of 1–512 bytes and a description up to 4096 bytes": "Usa un nombre de 1 a 512 bytes y una descripción de hasta 4096 bytes",
+  "Includes unsaved edits and project files.": "Incluye cambios sin guardar y archivos del proyecto.",
+  "Edit version": "Editar versión"
 }

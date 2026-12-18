@@ -71,7 +71,7 @@ impl Workbench {
                                     ui.close_menu();
                                 }
                                 if let Some(workspace) = self.current_workspace()
-                                    && ui.button(crate::i18n::tr("Project versions…")).clicked()
+                                    && ui.button(crate::i18n::tr("Version history")).clicked()
                                 {
                                     self.open_workspace(crate::workspace_ui::View::Versions(
                                         workspace,

@@ -69,6 +69,7 @@ impl Repository {
                 author: Author::default(),
                 pending: None,
                 retained: vec![],
+                history: Default::default(),
             };
             storage::write_json(&path, &state)?;
             state
@@ -95,6 +96,8 @@ impl Repository {
             || state.stash.len() > 64
             || state.reflog.len() > 200
             || state.retained.len() > 8192
+            || state.history.len() > 8192
+            || state.history.values().any(|d| !d.valid())
             || state.author.name.len() > 512
             || state.author.email.len() > 512
             || state.head_id().is_none()

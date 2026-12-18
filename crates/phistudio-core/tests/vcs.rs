@@ -707,3 +707,97 @@ fn asset_conflicts_choose_whole_files_with_different_sizes_and_independent_folde
         assert!(repo.status(&f.working()).unwrap().clean());
     }
 }
+
+#[test]
+fn version_history_restores_unsaved_chart_and_assets_and_preserves_a_recoverable_backup() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let saved = f.location.chart.clone();
+    f.note(1, 10.);
+    let id = repo.create_version(&f.working(), "Drop", "Draft").unwrap();
+    f.note(2, 20.);
+    fs::write(f.workspace.join("cover.bin"), b"second").unwrap();
+    repo.edit_version(&id, "Original drop", "First draft", true)
+        .unwrap();
+    drop(repo);
+    let mut repo = f.repo();
+    let history = repo.history().unwrap();
+    assert_eq!(history[0].details.name, "Original drop");
+    assert_eq!(history[0].details.description, "First draft");
+    assert!(history[0].details.pinned);
+    repo.copy_version_to_project(&id, "Alternative").unwrap();
+    let project = list_projects(f.root.path())
+        .unwrap()
+        .projects
+        .into_iter()
+        .find(|p| p.name == "Alternative")
+        .unwrap();
+    assert_eq!(project.notes, 1);
+    assert_eq!(
+        fs::read(project.workspace.join("cover.bin")).unwrap(),
+        b"shared resource"
+    );
+    let (copy, restored) = repo.restore_version(&id, &f.working(), "Restored").unwrap();
+    f.accept(copy);
+    assert_eq!(f.editor.document().note_count(), 1);
+    assert_eq!(
+        fs::read(f.location.assets.as_ref().unwrap().join("cover.bin")).unwrap(),
+        b"shared resource"
+    );
+    let history = repo.history().unwrap();
+    assert_eq!(history[1].snapshot.id, restored);
+    let backup = history
+        .iter()
+        .find(|v| v.snapshot.system_name.as_deref() == Some("Backup before restore"))
+        .unwrap();
+    assert_eq!(backup.snapshot.notes, 2);
+    repo.delete_version(&id).unwrap();
+    repo.collect_unused().unwrap();
+    assert!(!repo.history().unwrap().iter().any(|e| e.snapshot.id == id));
+    let (copy, _) = repo
+        .restore_version(&backup.snapshot.id, &f.working(), "Recovered")
+        .unwrap();
+    assert_eq!(copy.document.note_count(), 2);
+    assert_eq!(
+        fs::read(copy.location.assets.unwrap().join("cover.bin")).unwrap(),
+        b"second"
+    );
+    assert_eq!(load_chart(&saved).unwrap().note_count(), 0);
+}
+
+#[test]
+fn version_history_preserves_old_refs_and_roundtrips_labels_and_pins() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let original = repo.state.head_id().unwrap().to_string();
+    repo.create_branch("old", None).unwrap();
+    f.note(1, 1.);
+    repo.stash_push(&f.working(), "Idea").unwrap();
+    repo.stage(&f.working()).unwrap();
+    let legacy = repo.state.clone();
+    let id = repo.create_version(&f.working(), "New", "").unwrap();
+    repo.edit_version(&id, "New", "Test", true).unwrap();
+    let items = repo.history().unwrap();
+    assert!(items.iter().any(|v| v.snapshot.name == "Idea"));
+    assert!(items.iter().any(|v| v.snapshot.id == legacy.index));
+    repo.delete_version(&original).unwrap();
+    assert_eq!(repo.state.branches, legacy.branches);
+    assert_eq!(repo.state.stash, legacy.stash);
+    assert_eq!(repo.state.index, legacy.index);
+    let archive = vcs::export_bundle(&repo).unwrap();
+    let other = Fixture::new();
+    let mut dest = other.repo();
+    vcs::import_bundle(&mut dest, archive.path()).unwrap();
+    let imported = dest.history().unwrap();
+    assert!(imported[0].details.pinned);
+    assert_eq!(imported[0].details.description, "Test");
+    assert_ne!(imported[0].snapshot.id, id);
+    assert_eq!(
+        imported
+            .iter()
+            .filter(|v| v.snapshot.system_name.as_deref() == Some("Initial version"))
+            .count(),
+        1
+    );
+    assert!(imported.iter().any(|v| v.snapshot.kind == "stage"));
+}

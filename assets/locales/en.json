@@ -2625,5 +2625,22 @@
   "Catalog offline": "Catalog offline",
   "Downloading\u2026": "Downloading…",
   "Plugin state changed. Try again.": "Plugin state changed. Try again.",
-  "Could not download or verify the plugin.": "Could not download or verify the plugin."
+  "Could not download or verify the plugin.": "Could not download or verify the plugin.",
+  "Version history": "Version history",
+  "+ Create version": "+ Create version",
+  "Create project copy": "Create project copy",
+  "Description (optional)": "Description (optional)",
+  "Pinned": "Pinned",
+  "No versions yet": "No versions yet",
+  "Version created": "Version created",
+  "History imported": "History imported",
+  "Backup before restore": "Backup before restore",
+  "Restored · {0}": "Restored · {0}",
+  "Staged changes": "Staged changes",
+  "Version not found": "Version not found",
+  "Remove this version from history?": "Remove this version from history?",
+  "Your current work will be backed up. Press Save after restoring to keep the changes.": "Your current work will be backed up. Press Save after restoring to keep the changes.",
+  "Use a name of 1–512 bytes and a description up to 4096 bytes": "Use a name of 1–512 bytes and a description up to 4096 bytes",
+  "Includes unsaved edits and project files.": "Includes unsaved edits and project files.",
+  "Edit version": "Edit version"
 }

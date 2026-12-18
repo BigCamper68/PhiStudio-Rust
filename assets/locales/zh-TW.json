@@ -2625,5 +2625,22 @@
   "Catalog offline": "目錄離線",
   "Downloading\u2026": "下載中…",
   "Plugin state changed. Try again.": "外掛程式狀態已變更。請重試。",
-  "Could not download or verify the plugin.": "無法下載或驗證外掛程式。"
+  "Could not download or verify the plugin.": "無法下載或驗證外掛程式。",
+  "Version history": "版本歷史",
+  "+ Create version": "+ 建立版本",
+  "Create project copy": "建立專案副本",
+  "Description (optional)": "描述（選填）",
+  "Pinned": "已置頂",
+  "No versions yet": "尚無版本",
+  "Version created": "已建立版本",
+  "History imported": "已匯入歷史",
+  "Backup before restore": "還原前備份",
+  "Restored · {0}": "已還原 · {0}",
+  "Staged changes": "已暫存的變更",
+  "Version not found": "找不到版本",
+  "Remove this version from history?": "從歷史中刪除此版本？",
+  "Your current work will be backed up. Press Save after restoring to keep the changes.": "將備份目前的工作。還原後請按儲存以保留變更。",
+  "Use a name of 1–512 bytes and a description up to 4096 bytes": "名稱為 1–512 位元組，描述最多 4096 位元組",
+  "Includes unsaved edits and project files.": "包含未儲存的編輯和專案檔案。",
+  "Edit version": "編輯版本"
 }

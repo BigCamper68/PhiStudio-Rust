@@ -20,7 +20,7 @@ impl Workbench {
         let title = match view {
             View::Patterns => "Patterns",
             View::Resources => "Project resources",
-            View::Versions(_) => "Project versions",
+            View::Versions(_) => "Version history",
             View::Project(_) => "Manage project",
         };
         let mut open = true;

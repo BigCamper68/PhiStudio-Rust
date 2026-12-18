@@ -1,6 +1,8 @@
 //! Project-local version control, separate from Save and editor Undo.
 mod bundle;
 mod graph;
+mod history;
+pub use history::{HistoryEntry, VersionDetails};
 mod line_merge;
 mod merge;
 mod operations;
@@ -91,6 +93,8 @@ pub struct State {
     pub pending: Option<PendingMerge>,
     #[serde(default)]
     pub retained: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub history: BTreeMap<String, VersionDetails>,
 }
 impl State {
     pub fn head_id(&self) -> Option<&str> {
