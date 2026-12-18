@@ -158,6 +158,12 @@ fn compiled_chart_linter_scans_locates_confirms_removal_and_preserves_undo() {
     assert!(text.iter().any(|s| s.contains("hold_zero")), "{text:?}");
     assert_eq!(app.editor.document().as_json(), &original);
     assert!(!app.editor.can_undo());
+    event(&mut app, "cleanup", Value::Null);
+    settle(&mut app);
+    assert!(app.plugins.staged.is_some());
+    assert!(app.plugins.close_top(true));
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(!app.editor.can_undo());
     event(&mut app, "locate.r0", Value::Null);
     settle(&mut app);
     assert_eq!(

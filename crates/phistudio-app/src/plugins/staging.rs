@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver};
 struct Summary {
     notes: Vec<(f64, f64)>,
     paths: Vec<String>,
+    motion: Vec<[(f64, f64); 2]>,
 }
 pub(super) struct Preview {
     owned: OwnedEffect,
@@ -51,6 +52,7 @@ impl Workbench {
         let doc = self.editor.document().clone();
         let line = self.line;
         let tx = transaction.clone();
+        let layer = self.events.layer;
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
             let result = (|| -> Result<Summary, String> {
@@ -66,6 +68,8 @@ impl Workbench {
                         PatchOperation::PluginData { plugin, .. } => plugin.clone(),
                     })
                     .collect();
+                let path = format!("/judgeLineList/{line}/eventLayers/{layer}/moveXEvents");
+                let before = doc.as_json().pointer(&path).cloned();
                 let mut candidate = Editor::new(doc);
                 if !candidate
                     .apply_patch(candidate.revision(), tx.label, tx.operations)
@@ -79,7 +83,28 @@ impl Workbench {
                     .into_iter()
                     .map(|(_, n)| (n.start_time.as_f64(), n.x))
                     .collect();
-                Ok(Summary { notes, paths })
+                let motion = if candidate.document().as_json().pointer(&path) != before.as_ref() {
+                    candidate
+                        .document()
+                        .events(line, layer, phistudio_core::EventType::MoveX)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .take(4096)
+                        .map(|(_, e)| {
+                            [
+                                (e.start_time.as_f64(), e.start),
+                                (e.end_time.as_f64(), e.end),
+                            ]
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                Ok(Summary {
+                    notes,
+                    paths,
+                    motion,
+                })
             })();
             let _ = sender.send(result);
         });
@@ -162,7 +187,41 @@ impl Workbench {
                         crate::i18n::tr("Operations"),
                         transaction.operations.len()
                     ));
-                    if !s.notes.is_empty() {
+                    if !s.motion.is_empty() {
+                        ui.small(crate::i18n::tr("Move X"));
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width().max(1.), 84.),
+                            egui::Sense::hover(),
+                        );
+                        let painter = ui.painter_at(rect);
+                        painter.rect_filled(rect, 3., crate::theme::base());
+                        let mut min = [f64::INFINITY; 2];
+                        let mut max = [f64::NEG_INFINITY; 2];
+                        for &(t, x) in s.motion.iter().flatten() {
+                            min[0] = min[0].min(t);
+                            min[1] = min[1].min(x);
+                            max[0] = max[0].max(t);
+                            max[1] = max[1].max(x);
+                        }
+                        let norm = |i: usize, v: f64| {
+                            if min[i] == max[i] {
+                                0.5
+                            } else {
+                                ((v - min[i]) / (max[i] - min[i])) as f32
+                            }
+                        };
+                        for endpoints in &s.motion {
+                            painter.line_segment(
+                                endpoints.map(|(t, x)| {
+                                    egui::pos2(
+                                        rect.left() + norm(0, t) * rect.width(),
+                                        rect.bottom() - 3. - norm(1, x) * (rect.height() - 6.),
+                                    )
+                                }),
+                                (1.5, crate::theme::accent()),
+                            );
+                        }
+                    } else if !s.notes.is_empty() {
                         let (rect, _) = ui.allocate_exact_size(
                             egui::vec2(ui.available_width().max(1.), 76.),
                             egui::Sense::hover(),

@@ -218,7 +218,7 @@ With DocumentEdit and host feature `editor.preview_edit`, return one
 `Effect::PreviewEdit { transaction }` from a command or panel action.
 The host validates a copy on a worker. It displays the plugin, operation count,
 up to 32 affected paths and a miniature of the active line's candidate notes.
-The ordinary single-line timeline shows candidate note outlines. The mini
+For Move X edits on the active layer it plots segment endpoints instead. The ordinary single-line timeline shows candidate note outlines. The mini
 view plots the first 4096 notes and the timeline draws up to 20000.
 These are note positions, not a replacement playback renderer.
 Cancel or Back discards the candidate. Rerun after changing parameters.
