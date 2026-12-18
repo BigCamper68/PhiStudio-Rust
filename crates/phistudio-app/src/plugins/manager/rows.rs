@@ -80,15 +80,11 @@ impl Workbench {
         size: egui::Vec2,
     ) {
         let enabled = info.is_some_and(|p| p.status == Status::Enabled);
-        let entry = match info {
-            Some(p) => catalog::update_for(&p.manifest),
-            None => catalog::find(&m.id),
-        };
         let community = &self.plugins.community;
         let online = community
             .find(&m.id)
             .filter(|e| info.is_none_or(|p| e.upgrades(&p.manifest)));
-        let install = entry.is_some() || online.is_some();
+        let install = online.is_some();
         let title = match (info, install) {
             _ if community.downloading.as_ref() == Some(&m.id) => "Downloading…",
             (None, _) => "Install plugin",
@@ -104,9 +100,7 @@ impl Workbench {
         let button = egui::Button::new(RichText::new(tr(title)).color(color)).min_size(size);
         let ready = !self.plugins.busy() && (online.is_none() || !community.busy());
         if ui.add_enabled(ready, button).clicked() {
-            if let Some(entry) = entry {
-                self.install_catalog_entry(entry, info);
-            } else if let Some(online) = online {
+            if let Some(online) = online {
                 self.plugins
                     .community
                     .download(online, info.map(|p| &p.manifest));
@@ -246,8 +240,6 @@ pub(super) fn identity(
             m.id.clone()
         } else if let Some(entry) = online {
             format!("{} · {}", tr(&entry.category), entry.repository)
-        } else if let Some(entry) = catalog::find(&m.id) {
-            tr(&entry.category)
         } else {
             m.id.clone()
         };

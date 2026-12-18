@@ -20,6 +20,8 @@ const MAX_MODULE: usize = 16 * 1024 * 1024;
 struct Index {
     format: u32,
     plugins: Vec<Item>,
+    #[serde(default)]
+    official: Vec<Item>,
 }
 
 #[derive(Deserialize)]
@@ -51,14 +53,17 @@ pub(super) fn parse(bytes: &[u8]) -> Option<Listings> {
         return None;
     }
     let index: Index = serde_json::from_slice(bytes).ok()?;
-    if index.format != 1 || index.plugins.len() > 256 {
+    if index.format != 1 || index.plugins.len() + index.official.len() > 256 {
         return None;
     }
     let mut ids = HashSet::new();
     let mut entries = vec![];
-    for item in index.plugins {
+    let community = index.plugins.into_iter().map(|item| (item, false));
+    let official = index.official.into_iter().map(|item| (item, true));
+    for (item, official) in community.chain(official) {
         let id = item.manifest.get("id")?.as_str()?;
-        if catalog::find(id).is_some()
+        if !official && catalog::instructions(id).is_some()
+            || (official && item.repository != "BigCamper68/PhiStudio-Rust")
             || !ids.insert(id.to_owned())
             || !hex(&item.sha256, 64)
             || !hex(&item.revision, 40)
@@ -87,14 +92,21 @@ pub(super) fn parse(bytes: &[u8]) -> Option<Listings> {
             "https://github.com/{}/tree/{}/{}",
             item.repository, item.revision, item.directory
         );
+        // Indexing the shared Studio Tools README would match every tool by every other tool's name.
+        let description = if official && item.directory == "plugins/studio-tools" {
+            catalog::instructions(&manifest.id).unwrap_or_default()
+        } else {
+            &item.readme
+        };
         let search = format!(
             "{}\n{}\n{}",
             item.repository,
             manifest.authors.join(" "),
-            item.readme
+            description
         )
         .to_lowercase();
         entries.push(Arc::new(Listing {
+            official,
             manifest,
             category: item.category,
             sha256: item.sha256,
@@ -171,15 +183,16 @@ pub(super) fn refresh(path: Option<&Path>) -> Option<Listings> {
     Some(entries)
 }
 
+pub(crate) fn module_digest(bytes: &[u8]) -> String {
+    digest(&SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 pub(super) fn verified(bytes: &[u8], expected: &str) -> bool {
-    !bytes.is_empty()
-        && bytes.len() <= MAX_MODULE
-        && digest(&SHA256, bytes)
-            .as_ref()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-            == expected
+    !bytes.is_empty() && bytes.len() <= MAX_MODULE && module_digest(bytes) == expected
 }
 
 pub(super) fn module(entry: &Listing) -> Option<Vec<u8>> {

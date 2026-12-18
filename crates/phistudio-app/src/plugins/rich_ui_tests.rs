@@ -44,7 +44,7 @@ fn settle(app: &mut Workbench) {
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         app.poll_plugins();
-        if !app.plugins.working() {
+        if !app.plugins.working() && !app.plugins.community.busy() {
             break;
         }
         assert!(Instant::now() < end);
@@ -313,6 +313,7 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
     app.workspace.root = Some(root.path().to_owned());
     app.start_plugins(app.workspace.root.clone());
     settle(&mut app);
+    catalog::fixtures::seed(&mut app);
     let entry = catalog::entries()
         .iter()
         .find(|e| e.manifest.id == "studio.hands")
@@ -321,7 +322,7 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
     legacy.capabilities.remove(&Capability::Services);
     app.plugin_action(Action::Catalog {
         manifest: Box::new(legacy),
-        module: entry.module.into(),
+        module: entry.module.to_vec().into(),
         update: false,
     });
     settle(&mut app);
@@ -337,7 +338,13 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
     assert_eq!(info.manifest, entry.manifest);
     assert_eq!(info.status, phistudio_plugins::Status::Disabled);
     assert!(info.granted.is_empty());
-    assert!(catalog::update_for(&info.manifest).is_none());
+    assert!(
+        !app.plugins
+            .community
+            .find(&info.manifest.id)
+            .unwrap()
+            .upgrades(&info.manifest)
+    );
     tap(&mut app, &ctx, &mut touch, "Enable plugin");
     assert!(app.plugins.permissions_open());
     for _ in 0..3 {
@@ -394,6 +401,7 @@ fn catalog_row_opens_a_profile_and_back_keeps_the_filtered_list() {
     app.plugins.open = true;
     let ctx = egui::Context::default();
     let mut touch = TouchRouter::default();
+    catalog::fixtures::seed(&mut app);
     tap(&mut app, &ctx, &mut touch, "Plugin catalog");
     // The filter and some list rows share the category label.
     let mut list = frame(&mut app, &ctx, vec![]);
@@ -445,6 +453,7 @@ fn compact_catalog_keeps_search_close_and_first_row_visible() {
     settle(&mut app);
     app.show_projects = true;
     app.plugins.open = true;
+    catalog::fixtures::seed(&mut app);
     app.plugins.manager.tab = manager::Tab::Catalog;
     for language in phistudio_core::Language::ALL {
         let ctx = egui::Context::default();

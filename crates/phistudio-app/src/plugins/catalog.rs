@@ -1,102 +1,49 @@
-//! The bundled index is part of the editor build. Installation uses the same
-//! worker, package limits and permission review as user-selected Wasm ZIPs.
+//! Localized help for official packages and shared installation through the plugin worker.
 use super::*;
 use phistudio_sdk::Manifest;
-use std::sync::OnceLock;
-const TOOLS: &[u8] = include_bytes!("../../../../assets/plugin-catalog/tools.wasm");
-const LINTER: &[u8] = include_bytes!("../../../../assets/plugin-catalog/linter.wasm");
-pub(crate) struct Entry {
-    pub(super) category: String,
-    pub(crate) manifest: Manifest,
-    pub(crate) module: &'static [u8],
-}
-impl Entry {
-    pub(super) fn instructions(&self) -> &'static str {
-        match self.manifest.id.as_str() {
-            "studio.hands" => {
-                "Select a line and run the analysis. Each warning shows the beat and horizontal position of a difficult reach or chord."
-            }
-            "studio.difficulty" => {
-                "Select a line and run the analysis. Compare note counts across four-beat groups. Fake notes are excluded."
-            }
-            "studio.beat" => {
-                "Start analysis with music loaded. Refresh when it finishes to see timestamps and frequency bands."
-            }
-            "studio.optimizer" => {
-                "Choose a line and check the proposed removals. Keep any intentional stacks by canceling the operation."
-            }
-            "studio.pattern" => {
-                "Place the cursor on the first beat and set the number of taps. Each tap is a quarter beat apart."
-            }
-            "studio.motion" => {
-                "Find four empty beats on the Move X track. Set the number of steps to control the smoothness of the wave."
-            }
-            "studio.easing" => {
-                "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps."
-            }
-            "studio.image" => {
-                "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 × 64 pixels."
-            }
-            "studio.particles" => {
-                "Choose the start beat, particle count and gradient. The generated notes are decorative."
-            }
-            "phistudio.chart-linter" => {
-                "Run a scan, select a warning and jump to the affected object before making changes."
-            }
-            _ => "",
-        }
-    }
-}
-pub(crate) fn entries() -> &'static [Entry] {
-    static DATA: OnceLock<Vec<Entry>> = OnceLock::new();
-    DATA.get_or_init(|| {
-        let list: Vec<Value> =
-            serde_json::from_str(include_str!("../../../../assets/plugin-catalog/index.json"))
-                .expect("bundled catalog");
-        let mut items = vec![Entry {
-            category: "Maintenance".into(),
-            manifest: serde_json::from_str(include_str!(
-                "../../../../plugins/chart-linter/manifest.json"
-            ))
-            .expect("bundled Chart Linter"),
-            module: LINTER,
-        }];
-        for value in list {
-            items.push(Entry {
-                category: value["category"].as_str().expect("catalog category").into(),
-                manifest: serde_json::from_value(value["manifest"].clone())
-                    .expect("bundled plugin manifest"),
-                module: TOOLS,
-            });
-        }
-        items
-    })
-}
-pub(super) fn find(id: &str) -> Option<&'static Entry> {
-    entries().iter().find(|e| e.manifest.id == id)
-}
 
-pub(super) fn update_for(installed: &Manifest) -> Option<&'static Entry> {
-    entries().iter().find(|entry| {
-        let m = &entry.manifest;
-        installed.id == m.id
-            && matches!(installed.backend, phistudio_sdk::Backend::Wasm { .. })
-            && (installed.version < m.version
-                || (installed.version == m.version
-                    && (installed.minimum_editor != m.minimum_editor
-                        || installed.capabilities != m.capabilities)))
+#[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
+pub(crate) mod fixtures;
+#[cfg(test)]
+pub(crate) use fixtures::entries;
+
+pub(super) fn instructions(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "studio.hands" => {
+            "Select a line and run the analysis. Each warning shows the beat and horizontal position of a difficult reach or chord."
+        }
+        "studio.difficulty" => {
+            "Select a line and run the analysis. Compare note counts across four-beat groups. Fake notes are excluded."
+        }
+        "studio.beat" => {
+            "Start analysis with music loaded. Refresh when it finishes to see timestamps and frequency bands."
+        }
+        "studio.optimizer" => {
+            "Choose a line and check the proposed removals. Keep any intentional stacks by canceling the operation."
+        }
+        "studio.pattern" => {
+            "Place the cursor on the first beat and set the number of taps. Each tap is a quarter beat apart."
+        }
+        "studio.motion" => {
+            "Find four empty beats on the Move X track. Set the number of steps to control the smoothness of the wave."
+        }
+        "studio.easing" => {
+            "Find four empty beats on the Move X track. Drag the curve points and choose the number of steps."
+        }
+        "studio.image" => {
+            "Enter a grid of zeros and ones with / between rows, or paste a P1 bitmap up to 64 × 64 pixels."
+        }
+        "studio.particles" => {
+            "Choose the start beat, particle count and gradient. The generated notes are decorative."
+        }
+        "phistudio.chart-linter" => {
+            "Run a scan, select a warning and jump to the affected object before making changes."
+        }
+        _ => return None,
     })
 }
 
 impl Workbench {
-    pub(super) fn install_catalog_entry(
-        &mut self,
-        entry: &Entry,
-        installed: Option<&phistudio_plugins::PluginInfo>,
-    ) {
-        self.install_catalog_package(&entry.manifest, entry.module.into(), installed);
-    }
-
     pub(super) fn install_catalog_package(
         &mut self,
         manifest: &Manifest,
@@ -148,7 +95,7 @@ mod tests {
             let entry = entries().iter().find(|e| e.manifest.id == id).unwrap();
             app.plugin_action(Action::Catalog {
                 manifest: Box::new(entry.manifest.clone()),
-                module: entry.module.into(),
+                module: entry.module.to_vec().into(),
                 update: false,
             });
             super::super::tests::settle(&mut app);
@@ -189,7 +136,7 @@ mod tests {
             let update = app.plugins.registry.plugins.len() == entries().len();
             app.plugin_action(Action::Catalog {
                 manifest: Box::new(entry.manifest.clone()),
-                module: entry.module.into(),
+                module: entry.module.to_vec().into(),
                 update,
             });
             super::super::tests::settle(&mut app);

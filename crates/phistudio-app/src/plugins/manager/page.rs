@@ -11,7 +11,6 @@ impl Workbench {
             .iter()
             .find(|p| p.manifest.id == id)
             .cloned();
-        let entry = catalog::find(id);
         let online = self.plugins.community.find(id).filter(|e| {
             info.as_ref()
                 .is_none_or(|p| e.manifest == p.manifest || e.upgrades(&p.manifest))
@@ -19,7 +18,6 @@ impl Workbench {
         let Some(m) = info
             .as_ref()
             .map(|p| &p.manifest)
-            .or_else(|| entry.map(|e| &e.manifest))
             .or_else(|| online.as_ref().map(|e| &e.manifest))
         else {
             self.plugins.manager.page = None;
@@ -71,7 +69,7 @@ impl Workbench {
                         ui.set_width(ui.available_width());
                         let listed = online.as_ref().map_or(m, |e| &e.manifest);
                         let current = info.as_ref().filter(|p| p.manifest == *listed);
-                        about(ui, listed, entry, online.as_deref());
+                        about(ui, listed, online.as_deref());
                         if let Some(info) = &info {
                             self.plugin_errors(ui, info);
                             if !m.settings.is_empty() {
@@ -132,12 +130,11 @@ impl Workbench {
         }
         self.plugin_primary(ui, m, info, size);
         if let Some(info) = info.filter(|p| !matches!(p.manifest.backend, Backend::Builtin)) {
-            if catalog::update_for(m).is_some()
-                || self
-                    .plugins
-                    .community
-                    .find(&m.id)
-                    .is_some_and(|e| e.upgrades(m))
+            if self
+                .plugins
+                .community
+                .find(&m.id)
+                .is_some_and(|e| e.upgrades(m))
             {
                 ui.small(tr("Review permissions after updating."));
                 let label = if info.status == Status::Enabled {
@@ -175,35 +172,33 @@ impl Workbench {
     }
 }
 
-fn about(
-    ui: &mut Ui,
-    m: &Manifest,
-    entry: Option<&catalog::Entry>,
-    online: Option<&community::Listing>,
-) {
+fn about(ui: &mut Ui, m: &Manifest, online: Option<&community::Listing>) {
     card(ui, "about", |ui| {
         ui.heading(tr("About plugin"));
+        let instructions = catalog::instructions(&m.id);
+        if let Some(instructions) = instructions {
+            ui.label(tr(&m.description));
+            ui.strong(tr("How to use"));
+            ui.label(tr(
+                "Open the plugin from Windows or Tools → Plugins in the editor.",
+            ));
+            ui.label(tr(instructions));
+        }
         if let Some(online) = online {
             ui.style_mut().wrap = Some(true);
             ui.hyperlink_to(
                 format!("{} · v{}", online.repository, m.version),
                 &online.url,
             );
-            if online.doc.is_empty() {
+            if instructions.is_some() {
+                egui::CollapsingHeader::new("README").show(ui, |ui| online.doc.show(ui));
+            } else if online.doc.is_empty() {
                 ui.label(&m.description);
             } else {
                 online.doc.show(ui);
             }
-        } else if !m.description.is_empty() {
+        } else if instructions.is_none() && !m.description.is_empty() {
             ui.label(tr(&m.description));
-        }
-        if let Some(entry) = entry {
-            ui.add_space(5.);
-            ui.strong(tr("How to use"));
-            ui.label(tr(
-                "Open the plugin from Windows or Tools → Plugins in the editor.",
-            ));
-            ui.label(tr(entry.instructions()));
         }
         ui.separator();
         let kind = match m.backend {

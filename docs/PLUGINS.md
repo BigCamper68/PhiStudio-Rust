@@ -61,21 +61,27 @@ and available settings. The close button returns to the filtered list.
 **More…** opens a menu with shortcuts to the plugin page, permissions and
 removal. Removal requires confirmation.
 
-The catalog combines bundled tools with [reviewed community packages](https://github.com/BigCamper68/PhiStudio-Plugins).
+The [online catalog](https://github.com/BigCamper68/PhiStudio-Plugins) provides
+Chart Linter, the nine Studio Tools and community packages. The first catalog
+load and each new installation require network access.
 Opening **Catalog** checks GitHub at most once every ten minutes. **Refresh**
 checks immediately. The last valid list and README snapshots remain available
 offline. Search also matches a community plugin's repository, authors and README.
 Open the repository link on its page to inspect the reviewed commit.
-Installing or updating a community plugin downloads the mirrored Wasm module
+Installing or updating a plugin from the catalog downloads the mirrored Wasm module
 and checks its SHA-256. Updates require a newer plugin version and explicit
-user action. **Submit a plugin** opens the submission form in PhiStudio-Plugins. Moderators publish through the
+user action. **Submit a plugin** opens the submission form in PhiStudio-Plugins.
+Moderators can publish, hide and restore entries through the
 [Manage plugins workflow](https://github.com/BigCamper68/PhiStudio-Plugins/actions/workflows/moderate.yml).
+
+Hiding removes the listing on the next successful refresh. Installed copies
+and their permissions remain available in **Installed**.
 
 **Import** opens the package picker on mobile or the path field on desktop.
 **Diagnostics** shows per-plugin failures, timings and expandable recent calls.
 A package starts disabled. **Update plugin** also works
-when the bundled version is unchanged but the requested capabilities have
-changed. The editor disables the old instance, checks the replacement and
+for older Studio Tools and Chart Linter installations that have the same
+version but different capabilities or editor requirements. The editor disables the old instance, checks the replacement and
 requires a fresh permission decision. Choose **Enable plugin** to review
 the permissions and **Apply and enable** to activate the replacement.
 See [Studio Tools](../plugins/studio-tools/README.md) for scope and build steps.

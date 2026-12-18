@@ -111,11 +111,12 @@ pub(super) async fn catalog(
     let root = tempfile::tempdir()?;
     app.start_plugins(Some(root.path().into()));
     settle(gui, app, preview).await?;
-    for entry in crate::plugins::catalog::entries() {
+    let packages = crate::plugins::catalog::fixtures::packages()?;
+    for entry in &packages {
         let m = &entry.manifest;
         app.plugin_action(Action::Catalog {
             manifest: Box::new(m.clone()),
-            module: entry.module.into(),
+            module: entry.module.to_vec().into(),
             update: false,
         });
         settle(gui, app, preview).await?;
@@ -139,6 +140,8 @@ pub(super) async fn catalog(
         env!("CARGO_MANIFEST_DIR"),
         "/../../catalog/index.json"
     ))?;
+    let snapshot =
+        crate::plugins::catalog::fixtures::snapshot(&packages, serde_json::from_slice(&snapshot)?)?;
     ensure!(
         app.plugins.community.load_snapshot(&snapshot),
         "Invalid community catalog"

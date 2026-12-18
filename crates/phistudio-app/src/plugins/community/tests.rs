@@ -141,3 +141,58 @@ fn live_community_install_and_activation() {
     assert!(app.plugins.panels.keys().any(|key| key.0 == id));
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn official_listings_do_not_reappear_from_local_assets_after_hiding() {
+    let packages = catalog::entries();
+    let mut snapshot: Value = serde_json::from_slice(
+        &catalog::fixtures::snapshot(packages, json!({"format":1,"plugins":[fixture()]})).unwrap(),
+    )
+    .unwrap();
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Catalog", 120.).unwrap(),
+        None,
+    );
+    let load = |app: &mut Workbench, index: &Value| {
+        app.plugins
+            .community
+            .load_snapshot(&serde_json::to_vec(index).unwrap())
+    };
+    assert!(load(&mut app, &snapshot));
+    assert_eq!(app.plugins.community.entries.len(), packages.len() + 1);
+    let list = snapshot["official"].as_array_mut().unwrap();
+    let pos = list
+        .iter()
+        .position(|p| p["manifest"]["id"] == "studio.hands")
+        .unwrap();
+    let hidden = list.remove(pos);
+    assert!(load(&mut app, &snapshot));
+    assert!(app.plugins.community.find("studio.hands").is_none());
+    assert!(app.plugins.community.find("studio.difficulty").is_some());
+    snapshot["official"].as_array_mut().unwrap().push(hidden);
+    assert!(load(&mut app, &snapshot));
+    assert!(app.plugins.community.find("studio.hands").is_some());
+    snapshot["official"][0]["repository"] = json!("impostor/source");
+    assert!(!load(&mut app, &snapshot));
+}
+
+#[test]
+#[ignore = "requires GitHub and all ten official releases matching the local build"]
+fn live_official_packages_match_reviewed_bytes() {
+    let entries = source::refresh(None).expect("GitHub catalog unavailable");
+    let mut hashes = std::collections::HashSet::new();
+    for package in catalog::entries() {
+        let id = &package.manifest.id;
+        let entry = entries
+            .iter()
+            .find(|e| e.manifest.id == *id)
+            .unwrap_or_else(|| panic!("Missing {id}"));
+        assert_eq!(entry.manifest, package.manifest);
+        assert!(source::verified(&package.module, &entry.sha256));
+        assert!(!entry.doc.is_empty());
+        if hashes.insert(&entry.sha256) {
+            let bytes = source::module(entry).expect("Could not verify the official module");
+            assert!(bytes.as_slice() == &*package.module);
+        }
+    }
+}

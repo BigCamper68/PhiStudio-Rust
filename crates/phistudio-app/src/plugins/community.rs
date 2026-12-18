@@ -1,5 +1,7 @@
 //! Reviewed community listings. Network and Markdown work stay off the UI thread.
 mod source;
+#[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
+pub(crate) use source::module_digest;
 #[cfg(test)]
 mod tests;
 use super::*;
@@ -15,6 +17,7 @@ use std::{
 type Listings = Vec<Arc<Listing>>;
 
 pub(crate) struct Listing {
+    official: bool,
     pub manifest: Manifest,
     pub category: String,
     pub repository: String,
@@ -28,7 +31,11 @@ impl Listing {
     pub fn upgrades(&self, installed: &Manifest) -> bool {
         matches!(installed.backend, Backend::Wasm { .. })
             && installed.id == self.manifest.id
-            && installed.version < self.manifest.version
+            && (installed.version < self.manifest.version
+                || (self.official
+                    && installed.version == self.manifest.version
+                    && (installed.minimum_editor != self.manifest.minimum_editor
+                        || installed.capabilities != self.manifest.capabilities)))
     }
 }
 
@@ -41,6 +48,8 @@ enum ResultData {
 #[derive(Default)]
 pub(crate) struct Community {
     pub(crate) entries: Listings,
+    #[cfg(test)]
+    pub(crate) fixture_downloads: bool,
     job: Option<Receiver<ResultData>>,
     last_check: Option<Instant>,
     checked_cache: bool,
@@ -68,7 +77,7 @@ impl Community {
             });
     }
 
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
     pub(crate) fn load_snapshot(&mut self, bytes: &[u8]) -> bool {
         let Some(entries) = source::parse(bytes) else {
             return false;
@@ -114,6 +123,20 @@ impl Community {
         }
         let previous = old.cloned().map(Box::new);
         self.downloading = Some(entry.manifest.id.clone());
+        #[cfg(test)]
+        if self.fixture_downloads {
+            self.start(move || {
+                let bytes = catalog::entries()
+                    .iter()
+                    .find(|p| {
+                        p.manifest.id == entry.manifest.id
+                            && source::verified(&p.module, &entry.sha256)
+                    })
+                    .map(|p| p.module.to_vec());
+                ResultData::Package(entry, previous, bytes)
+            });
+            return;
+        }
         self.start(move || {
             let bytes = source::module(&entry);
             ResultData::Package(entry, previous, bytes)

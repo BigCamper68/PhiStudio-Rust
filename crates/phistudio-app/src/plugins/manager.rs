@@ -230,11 +230,15 @@ impl Workbench {
             ),
             (
                 Tab::Catalog,
-                format!(
-                    "{}  {}",
-                    tr("Catalog"),
-                    catalog::entries().len() + self.plugins.community.entries.len()
-                ),
+                if self.plugins.community.entries.is_empty() {
+                    tr("Catalog")
+                } else {
+                    format!(
+                        "{}  {}",
+                        tr("Catalog"),
+                        self.plugins.community.entries.len()
+                    )
+                },
             ),
             (Tab::Diagnostics, tr("Diagnostics")),
         ];
@@ -324,18 +328,10 @@ impl Workbench {
                 ui.hyperlink_to(tr("Submit a plugin"), SUBMIT_URL);
             });
             let category = self.plugins.manager.category;
-            let online = self.plugins.community.entries.clone();
-            let listings = online
-                .iter()
-                .map(|e| (&e.manifest, &e.category, e.search.as_str()))
-                .chain(
-                    catalog::entries()
-                        .iter()
-                        .map(|e| (&e.manifest, &e.category, "")),
-                );
-            for (manifest, group, extra) in listings {
-                if (category != 0 && CATEGORIES[category] != group)
-                    || !(matches_filter(manifest, filter) || extra.contains(filter))
+            for entry in self.plugins.community.entries.clone() {
+                let manifest = &entry.manifest;
+                if (category != 0 && CATEGORIES[category] != entry.category)
+                    || !(matches_filter(manifest, filter) || entry.search.contains(filter))
                 {
                     continue;
                 }
@@ -358,7 +354,8 @@ impl Workbench {
                 found = true;
             }
         }
-        if !found && !self.plugins.busy() {
+        let loading = self.plugins.busy() || (tab == Tab::Catalog && self.plugins.community.busy());
+        if !found && !loading {
             ui.label(tr(if tab == Tab::Installed && filter.is_empty() {
                 "No plugins installed"
             } else {
