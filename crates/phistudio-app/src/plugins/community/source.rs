@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-const ROOT: &str = "https://raw.githubusercontent.com/BigCamper68/PhiStudio-Rust/pL2/catalog";
+const ROOT: &str = "https://raw.githubusercontent.com/BigCamper68/PhiStudio-Plugins/main/catalog";
 const MAX_INDEX: usize = 4 * 1024 * 1024;
 const MAX_MODULE: usize = 16 * 1024 * 1024;
 

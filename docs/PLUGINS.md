@@ -61,14 +61,15 @@ and available settings. The close button returns to the filtered list.
 **More…** opens a menu with shortcuts to the plugin page, permissions and
 removal. Removal requires confirmation.
 
-The catalog combines bundled tools with [reviewed community packages](../catalog/README.md).
+The catalog combines bundled tools with [reviewed community packages](https://github.com/BigCamper68/PhiStudio-Plugins).
 Opening **Catalog** checks GitHub at most once every ten minutes. **Refresh**
 checks immediately. The last valid list and README snapshots remain available
 offline. Search also matches a community plugin's repository, authors and README.
 Open the repository link on its page to inspect the reviewed commit.
 Installing or updating a community plugin downloads the mirrored Wasm module
 and checks its SHA-256. Updates require a newer plugin version and explicit
-user action. **Submit a plugin** opens a GitHub issue draft for review.
+user action. **Submit a plugin** opens the submission form in PhiStudio-Plugins. Moderators publish through the
+[Manage plugins workflow](https://github.com/BigCamper68/PhiStudio-Plugins/actions/workflows/moderate.yml).
 
 **Import** opens the package picker on mobile or the path field on desktop.
 **Diagnostics** shows per-plugin failures, timings and expandable recent calls.

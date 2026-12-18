@@ -461,11 +461,8 @@ impl Workbench {
     }
 }
 
-const SUBMIT_URL: &str = concat!(
-    "https://github.com/BigCamper68/PhiStudio-Rust/issues/new?title=%5BCatalog%5D%20",
-    "&body=Repository%3A%20%0ACommit%20SHA%3A%20%0APackage%20directory%3A%20",
-    "%0ABuild%20instructions%3A%20%0APermissions%3A%20",
-);
+const SUBMIT_URL: &str =
+    "https://github.com/BigCamper68/PhiStudio-Plugins/issues/new?template=plugin.yml";
 
 const CATEGORIES: [&str; 5] = [
     "All categories",
