@@ -69,6 +69,7 @@ const KINDS: [(NoteKind, &str); 4] = [
 ];
 impl Workbench {
     pub(crate) fn tools_content(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Timeline);
         let story = crate::story_grid::active(self)
             && (self.tools.scope == Scope::Events || !self.story_selection().is_empty());
         if self.tools.nav_context != Some(story) {

@@ -21,6 +21,25 @@ pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
                     walk(children, depth + 1, count, ids)?;
                     None
                 }
+                Widget::Group { id, children, .. } => {
+                    walk(children, depth + 1, count, ids)?;
+                    Some(id)
+                }
+                Widget::Curve { id, points } => {
+                    if !(2..=128).contains(&points.len())
+                        || points.iter().flatten().any(|v| !(0.0..=1.0).contains(v))
+                        || points.windows(2).any(|p| p[0][0] > p[1][0])
+                    {
+                        return Err("Expected 2–128 ordered normalized points".into());
+                    }
+                    Some(id)
+                }
+                Widget::Gradient { id, colors } => {
+                    if !(2..=16).contains(&colors.len()) {
+                        return Err("Expected 2–16 gradient colors".into());
+                    }
+                    Some(id)
+                }
                 Widget::Label { .. } => None,
                 Widget::Canvas {
                     height,
@@ -164,7 +183,9 @@ pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
 pub fn has_password(widgets: &[Widget]) -> bool {
     widgets.iter().any(|widget| match widget {
         Widget::Password { .. } => true,
-        Widget::Row { children } | Widget::Column { children } => has_password(children),
+        Widget::Row { children } | Widget::Column { children } | Widget::Group { children, .. } => {
+            has_password(children)
+        }
         Widget::Tabs { tabs, .. } => tabs.iter().any(|t| has_password(&t.children)),
         _ => false,
     })
@@ -237,4 +258,33 @@ pub fn drawing(primitives: &[DrawPrimitive]) -> Result<(), String> {
 }
 fn coordinates<'a>(values: impl Iterator<Item = &'a f64>) -> bool {
     values.into_iter().all(|v| v.is_finite() && v.abs() <= 1e12)
+}
+
+#[test]
+fn nested_authoring_widgets_validate_ranges_and_ids() {
+    let curve = Widget::Curve {
+        id: "points".into(),
+        points: vec![[0., 0.], [1., 1.]],
+    };
+    let group = Widget::Group {
+        id: "controls".into(),
+        title: "Controls".into(),
+        children: vec![curve.clone()],
+    };
+    assert!(widgets(std::slice::from_ref(&group)).is_ok());
+    assert!(widgets(&[group, curve]).is_err());
+    assert!(
+        widgets(&[Widget::Curve {
+            id: "curve".into(),
+            points: vec![[0., 1.], [f32::NAN, 0.]]
+        }])
+        .is_err()
+    );
+    assert!(
+        widgets(&[Widget::Gradient {
+            id: "gradient".into(),
+            colors: vec![[0; 4]]
+        }])
+        .is_err()
+    );
 }

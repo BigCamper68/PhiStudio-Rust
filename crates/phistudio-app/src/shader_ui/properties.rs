@@ -2,6 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn shader_properties(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Shader);
         self.refresh_shaders();
         if let Some(e) = &self.shaders.error {
             ui.colored_label(flick(), crate::i18n::tr(e));

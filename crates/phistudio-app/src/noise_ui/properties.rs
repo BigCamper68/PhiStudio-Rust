@@ -48,6 +48,7 @@ fn number(
 }
 impl Workbench {
     pub(crate) fn noise_properties(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::NoiseField);
         self.refresh_noise();
         ui.strong(crate::i18n::tr(if self.noise.animation {
             "Noise Field animation"

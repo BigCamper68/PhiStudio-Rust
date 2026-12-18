@@ -93,6 +93,7 @@ impl Workbench {
                     .max_size([max_width, max_height])
             });
         window.show(ctx, |ui| {
+            self.plugin_context_menu(ui,phistudio_sdk::ContextTarget::CustomEasing);
             let plot_id = ui.id().with("visible-curve-plot");
             let over_plot = ctx
                 .data_mut(|d| d.get_temp::<egui::Rect>(plot_id))

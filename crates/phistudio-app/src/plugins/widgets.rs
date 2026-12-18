@@ -139,6 +139,24 @@ pub(super) fn show(
                     });
                 (*value != old).then(|| (id.clone(), json!(value), false))
             }
+            Widget::Group {
+                id,
+                title,
+                children,
+            } => {
+                egui::CollapsingHeader::new(crate::i18n::tr(title.as_str()))
+                    .id_source(id.as_str())
+                    .show(ui, |ui| show(ui, panel, children, events, images));
+                None
+            }
+            Widget::Curve { id, points } => ui
+                .push_id(id.as_str(), |ui| curve(ui, points))
+                .inner
+                .then(|| (id.clone(), json!(points), false)),
+            Widget::Gradient { id, colors } => ui
+                .push_id(id.as_str(), |ui| gradient(ui, colors))
+                .inner
+                .then(|| (id.clone(), json!(colors), false)),
             Widget::Row { children } => {
                 ui.horizontal_wrapped(|ui| show(ui, panel, children, events, images));
                 None
@@ -177,4 +195,73 @@ pub(super) fn show(
             ));
         }
     }
+}
+
+fn curve(ui: &mut egui::Ui, points: &mut [[f32; 2]]) -> bool {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().max(1.), 136.),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4., crate::theme::base());
+    let area = rect.shrink2(egui::vec2(8_f32.min(rect.width() * 0.25), 8.));
+    let pos = |[x, y]: [f32; 2]| {
+        egui::pos2(
+            area.left() + x * area.width(),
+            area.bottom() - y * area.height(),
+        )
+    };
+    let mut changed = false;
+    for i in 0..points.len() {
+        let response = ui.interact(
+            egui::Rect::from_center_size(pos(points[i]), egui::Vec2::splat(28.)).intersect(rect),
+            ui.id().with(i),
+            egui::Sense::drag(),
+        );
+        if response.dragged()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let min = if i == 0 { 0. } else { points[i - 1][0] };
+            let max = points.get(i + 1).map_or(1., |p| p[0]);
+            points[i] = [
+                ((p.x - area.left()) / area.width()).clamp(min, max),
+                ((area.bottom() - p.y) / area.height()).clamp(0., 1.),
+            ];
+        }
+        changed |= response.drag_released();
+        painter.circle_filled(pos(points[i]), 5., crate::theme::accent());
+    }
+    for p in points.windows(2) {
+        painter.line_segment([pos(p[0]), pos(p[1])], (2., crate::theme::accent()));
+    }
+    changed
+}
+fn gradient(ui: &mut egui::Ui, colors: &mut [[u8; 4]]) -> bool {
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        for color in colors.iter_mut() {
+            changed |= ui.color_edit_button_srgba_unmultiplied(color).changed();
+        }
+    });
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().max(1.), 18.),
+        egui::Sense::hover(),
+    );
+    let mut mesh = egui::Mesh::default();
+    for (i, &[r, g, b, a]) in colors.iter().enumerate() {
+        let x = rect.left() + rect.width() * i as f32 / (colors.len() - 1) as f32;
+        for y in [rect.top(), rect.bottom()] {
+            mesh.colored_vertex(
+                egui::pos2(x, y),
+                egui::Color32::from_rgba_unmultiplied(r, g, b, a),
+            );
+        }
+        let n = i as u32 * 2;
+        if n > 0 {
+            mesh.add_triangle(n - 2, n - 1, n);
+            mesh.add_triangle(n, n - 1, n + 1);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    changed
 }

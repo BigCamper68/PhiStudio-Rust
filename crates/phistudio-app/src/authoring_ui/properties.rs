@@ -2,6 +2,7 @@ use super::*;
 
 impl Workbench {
     pub fn event_properties(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Event);
         let Some(id) = self.events.selected else {
             ui.label(crate::i18n::tr(
                 "Select an event to edit its values and curve.",

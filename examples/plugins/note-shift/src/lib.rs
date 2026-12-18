@@ -1,5 +1,5 @@
 use phistudio_sdk::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 struct NoteShift {
     offset: f64,
@@ -49,22 +49,24 @@ impl NoteShift {
                 ..Default::default()
             };
         }
-        let operations = notes
-            .iter()
-            .enumerate()
-            .map(|(index, note)| PatchOperation::Add {
-                path: format!("/judgeLineList/{}/notes/{index}/positionX", context.line),
-                value: json!(note["positionX"].as_f64().unwrap_or(0.) + offset),
-            })
-            .collect();
+        let transaction = context.transaction("Shift notes (plugin)", |edit| {
+            for (index, note) in notes.iter().enumerate() {
+                edit.set_note_x(
+                    ContextNote {
+                        line: context.line,
+                        index,
+                    },
+                    note["positionX"].as_f64().unwrap_or(0.) + offset,
+                )?;
+            }
+            Ok(())
+        });
+        let effect = match transaction {
+            Ok(transaction) => Effect::Edit { transaction },
+            Err(message) => Effect::Notify { message },
+        };
         Response {
-            effects: vec![Effect::Edit {
-                transaction: Transaction {
-                    version: context.version,
-                    label: "Shift notes (plugin)".into(),
-                    operations,
-                },
-            }],
+            effects: vec![effect],
             ..Default::default()
         }
     }

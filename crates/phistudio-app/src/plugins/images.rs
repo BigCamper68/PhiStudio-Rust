@@ -57,9 +57,9 @@ impl Images {
         fn collect(widgets: &[Widget], files: &mut BTreeSet<u64>) {
             for widget in widgets {
                 match widget {
-                    Widget::Row { children } | Widget::Column { children } => {
-                        collect(children, files)
-                    }
+                    Widget::Row { children }
+                    | Widget::Column { children }
+                    | Widget::Group { children, .. } => collect(children, files),
                     Widget::Tabs { tabs, selected, .. } => {
                         if let Some(tab) = tabs.iter().find(|t| &t.id == selected) {
                             collect(&tab.children, files);

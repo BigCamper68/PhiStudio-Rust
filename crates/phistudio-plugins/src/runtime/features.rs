@@ -60,13 +60,20 @@ impl Worker {
             services,
             widgets: [
                 "label", "button", "bool", "number", "text", "choice", "row", "column", "canvas",
-                "password", "table", "tree", "tabs",
+                "group", "curve", "gradient", "password", "table", "tree", "tabs",
             ]
             .map(String::from)
             .into(),
-            extensions: ["ui.dialog", "editor.context_menu", "timeline.embedded"]
-                .map(String::from)
-                .into(),
+            extensions: [
+                "ui.dialog",
+                "editor.context_menu",
+                "timeline.embedded",
+                "ui.docking",
+                "editor.workspace",
+                "editor.context_menu.extended",
+            ]
+            .map(String::from)
+            .into(),
             limits: [
                 ("message_bytes".into(), MAX_MESSAGE_BYTES as u64),
                 ("document_query_items".into(), crate::MAX_QUERY_ITEMS as u64),

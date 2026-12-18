@@ -73,6 +73,7 @@ impl Workbench {
     }
 
     pub(crate) fn story_properties(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Storyboard);
         ui.strong(crate::i18n::tr("Storyboard properties"));
         let Some(id) = self.advanced.story_selected else {
             ui.label(crate::i18n::tr("Use + Event and drag a track to create a storyboard event. Select an event to edit it."));

@@ -63,6 +63,20 @@ pub enum Widget {
         value: String,
         options: Vec<(String, String)>,
     },
+    Group {
+        id: String,
+        title: String,
+        children: Vec<Widget>,
+    },
+    /// Ordered normalized control points, with (0,0) at bottom left.
+    Curve {
+        id: String,
+        points: Vec<[f32; 2]>,
+    },
+    Gradient {
+        id: String,
+        colors: Vec<[u8; 4]>,
+    },
     Row {
         children: Vec<Widget>,
     },

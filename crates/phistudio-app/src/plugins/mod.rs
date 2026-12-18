@@ -190,7 +190,10 @@ impl Workbench {
             beat: self.transport.beat,
             playing: self.transport.playing,
             chart: document.then(|| self.editor.document().as_json().clone()),
-            selection: json!({"notes":selection.notes.iter().map(|n|json!({"line":n.line,"index":n.index})).collect::<Vec<_>>(),
+            selection: json!({"workspace":self.plugin_workspace(),"storyboard":self.story_selection(),
+            "shader":self.shaders.selected,"shader_items":self.shaders.plugin_selection(),
+            "noise_field":self.noise.selected,"noise_fields":self.noise.selection,"noise_key":self.noise.key_selected,
+            "notes":selection.notes.iter().map(|n|json!({"line":n.line,"index":n.index})).collect::<Vec<_>>(),
                 "events":selection.events.iter().map(|e|json!({"line":e.line,"layer":e.layer,"kind":e.kind,"index":e.index})).collect::<Vec<_>>() }),
         }
     }

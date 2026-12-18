@@ -60,31 +60,83 @@ impl Workbench {
                 snapshot
             })
         });
-        let response = ui.menu_button(crate::i18n::tr("Plugin actions…"), |ui| {
-            for (origin, title, command) in &snapshot.entries {
-                let current = self
-                    .plugins
-                    .runtime
-                    .as_ref()
-                    .is_some_and(|r| r.is_current(origin));
-                if ui
-                    .add_enabled(
-                        current
-                            && snapshot.arguments.version == self.plugin_version()
-                            && !self.plugins.busy(),
-                        egui::Button::new(crate::i18n::tr(title)),
-                    )
-                    .clicked()
-                {
-                    if snapshot.arguments.version == self.plugin_version() {
-                        self.plugin_command(&origin.plugin, command, json!(snapshot.arguments));
+        let response = ui
+            .push_id(key, |ui| {
+                ui.menu_button(crate::i18n::tr("Plugin actions…"), |ui| {
+                    for (origin, title, command) in &snapshot.entries {
+                        let current = self
+                            .plugins
+                            .runtime
+                            .as_ref()
+                            .is_some_and(|r| r.is_current(origin));
+                        if ui
+                            .add_enabled(
+                                current
+                                    && snapshot.arguments.version == self.plugin_version()
+                                    && !self.plugins.busy(),
+                                egui::Button::new(crate::i18n::tr(title)),
+                            )
+                            .clicked()
+                        {
+                            if snapshot.arguments.version == self.plugin_version() {
+                                self.plugin_command(
+                                    &origin.plugin,
+                                    command,
+                                    json!(snapshot.arguments),
+                                );
+                            }
+                            ui.close_menu();
+                        }
                     }
-                    ui.close_menu();
-                }
-            }
-        });
+                })
+            })
+            .inner;
         if response.inner.is_none() {
             ui.data_mut(|data| data.remove::<Snapshot>(key));
         }
     }
+}
+
+impl Workbench {
+    pub(super) fn plugin_workspace(&self) -> phistudio_sdk::WorkspaceContext {
+        use crate::advanced_ui::RightMode;
+        let mode = match self.advanced.right_mode {
+            RightMode::Events => "events",
+            RightMode::Shaders => "shaders",
+            RightMode::Storyboard => "storyboard",
+            RightMode::NoiseFields => "noise_fields",
+        };
+        let visible_beats = self.timeline.area.is_positive().then(|| {
+            let grid = crate::grid_input::geometry(self.timeline.area, self);
+            [
+                grid.raw_beat(grid.rect.bottom()),
+                grid.raw_beat(grid.rect.top()),
+            ]
+        });
+        phistudio_sdk::WorkspaceContext {
+            mode: mode.into(),
+            layer: self.events.layer,
+            zoom: self.timeline.zoom,
+            visible_beats,
+            division: self.timeline.division,
+            lanes: self.timeline.lanes,
+            snap_time: self.options.snap_time,
+            snap_x: self.options.snap_x,
+            language: json!(self.options.language).as_str().unwrap_or("en").into(),
+            palette: self.options.theme.colors,
+        }
+    }
+}
+#[test]
+fn command_workspace_is_available_without_a_chart_snapshot() {
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Workspace", 120.).unwrap(),
+        None,
+    );
+    app.advanced.right_mode = crate::advanced_ui::RightMode::NoiseFields;
+    app.noise.selected = Some(3);
+    let ctx = app.plugin_context(false);
+    assert_eq!(ctx.workspace().unwrap().mode, "noise_fields");
+    assert_eq!(ctx.selection["noise_field"], 3);
+    assert!(ctx.chart.is_none());
 }

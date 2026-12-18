@@ -1,6 +1,7 @@
 //! Platform-neutral extension protocol. No editor pointers or Rust ABI cross it.
 mod assets;
 mod audio;
+mod authoring;
 mod context;
 mod diagnostics;
 mod document;
@@ -28,6 +29,7 @@ mod ui;
 mod websocket;
 pub use assets::*;
 pub use audio::*;
+pub use authoring::*;
 pub use context::*;
 pub use diagnostics::*;
 pub use document::*;

@@ -156,6 +156,7 @@ impl Workbench {
         self.plugin_preview_overlay(ui.painter(), rect, "preview");
     }
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Preview);
         use crate::i18n::tr;
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),

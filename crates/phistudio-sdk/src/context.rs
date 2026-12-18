@@ -7,6 +7,15 @@ pub enum ContextTarget {
     Note,
     Selection,
     Line,
+    Event,
+    EventLayer,
+    Bpm,
+    Storyboard,
+    Shader,
+    NoiseField,
+    CustomEasing,
+    Timeline,
+    Preview,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

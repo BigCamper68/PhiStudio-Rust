@@ -777,3 +777,23 @@ with unwinding enabled; `panic = "abort"` still aborts the process. C++ authors
 must catch exceptions inside their callbacks. The
 [`note-shift` example](../../examples/plugins/note-shift) exports both backends
 from the same implementation and provides native packaging instructions.
+
+## Editor integration since 1.36
+
+Read `context.workspace()` on command and UI requests. It returns None on
+older hosts. The workspace includes the paired grid mode, active layer, zoom,
+visible beat range (when available), grid, snapping, locale and RGBA palette.
+Selection includes notes, events, storyboard, shader, shader_items, noise_field,
+noise_fields and noise_key. Indices belong to the supplied document version.
+
+Use `context.selected_notes()` and `context.transaction(label, |edit| ...)`
+to build a single undoable edit. See examples/plugins/note-shift. ChartEdit
+supports note placement, horizontal position, line names, tempo, event layers
+and extended tracks. Target arrays must exist. Shader sidecar files are separate
+from chart edits.
+
+Check host features or require minimum_editor >=1.36.0 before registering
+event, event_layer, bpm, storyboard, shader, noise_field, custom_easing,
+timeline or preview context menus or using the new group, curve and gradient
+widgets. Curve emits normalized point pairs on release. Gradient emits RGBA8
+stops. Group recursively validates its children. The wire API remains 1.

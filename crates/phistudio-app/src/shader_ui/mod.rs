@@ -96,3 +96,12 @@ struct AnimationDraft {
 
 #[cfg(test)]
 mod tests;
+
+impl ShaderState {
+    pub(crate) fn plugin_selection(&self) -> Vec<Value> {
+        self.selection
+            .iter()
+            .map(|item| serde_json::json!({"index":item.index,"parameter":item.parameter}))
+            .collect()
+    }
+}

@@ -2,6 +2,7 @@ use super::*;
 
 impl Workbench {
     pub(crate) fn bpm_ui(&mut self, ui: &mut egui::Ui) {
+        self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Bpm);
         let mut rows = self.editor.document().bpm_changes();
         rows.sort_by_key(|(_, v)| v.start);
         let first = rows[0].0;
