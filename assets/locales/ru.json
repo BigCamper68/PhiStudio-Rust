@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "Сначала создадим копию текущей работы. После восстановления нажмите «Сохранить», чтобы записать изменения в проект.",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "Название должно занимать от 1 до 512 байт, описание до 4096 байт",
   "Includes unsaved edits and project files.": "Включает несохранённые правки и файлы проекта.",
-  "Edit version": "Изменить"
+  "Edit version": "Изменить",
+  "Automatic versions": "Автоверсии",
+  "Automatic version": "Автоверсия",
+  "Interval (min)": "Интервал (мин)",
+  "Versions to keep": "Сколько версий хранить",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "Версия создаётся только при изменениях. Закрепите или отредактируйте её, чтобы сохранить навсегда.",
+  "History storage · {0}": "История занимает {0}",
+  "Automatic versions · {0}": "Автоверсий · {0}",
+  "Free up {0}…": "Освободить {0}…",
+  "No unused files": "Нет ненужных файлов",
+  "Delete unused files? All listed versions and their resources will be kept.": "Удалить неиспользуемые файлы? Все версии в списке и их ресурсы сохранятся.",
+  "Compare": "Сравнить",
+  "Resource files": "Ресурсы",
+  "BPM points": "Точки BPM",
+  "Current chart": "Текущий чарт"
 }

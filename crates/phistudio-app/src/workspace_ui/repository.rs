@@ -11,6 +11,9 @@ pub(crate) enum Page {
     Copy,
     Delete,
     Archive,
+    Compare,
+    Choose,
+    Clean,
 }
 
 pub(super) fn local_time(ms: u64) -> Option<chrono::DateTime<chrono::Local>> {
@@ -24,6 +27,10 @@ pub(super) const HEADER: f32 = 24.;
 #[derive(Default)]
 pub(crate) struct State {
     pub revision: Option<u64>,
+    pub other: Vec<HistoryEntry>,
+    pub automatic: bool,
+    pub comparison: Option<Comparison>,
+    pub storage: Option<core::vcs::HistoryStorage>,
     pub entries: Vec<HistoryEntry>,
     pub offsets: Vec<f32>,
     pub selected: usize,
@@ -38,10 +45,20 @@ pub(crate) struct State {
     pub reveal: bool,
 }
 
+pub(crate) struct Comparison {
+    pub from: String,
+    pub to: Option<String>,
+    pub stats: [core::vcs::VersionStats; 2],
+}
+
 impl State {
     pub fn back(&mut self) -> bool {
         if self.page != Page::Browse {
-            self.page = Page::Browse;
+            self.page = match self.page {
+                Page::Choose => Page::Compare,
+                Page::Clean => Page::Archive,
+                _ => Page::Browse,
+            };
             true
         } else {
             std::mem::take(&mut self.compact_detail)
@@ -51,6 +68,9 @@ impl State {
 
 pub(crate) enum Action {
     Refresh,
+    Compare(String, Option<String>),
+    Storage,
+    Clean,
     Create(String, String),
     Edit(String, String, String, bool),
     Delete(String),
@@ -88,6 +108,31 @@ impl WorkspaceContext {
         let mut notice = String::new();
         let selected = match action {
             Action::Refresh => None,
+            Action::Compare(from, to) => {
+                let a = repo.version_stats(&from)?;
+                let b = match &to {
+                    Some(id) => repo.version_stats(id)?,
+                    None => repo.working_stats(&working)?,
+                };
+                return Ok(WorkspaceResult::Comparison(
+                    workspace,
+                    Box::new(Comparison {
+                        from,
+                        to,
+                        stats: [a, b],
+                    }),
+                ));
+            }
+            Action::Storage | Action::Clean => {
+                if matches!(action, Action::Clean) {
+                    repo.collect_unused()?;
+                }
+                return Ok(WorkspaceResult::HistoryStorage(
+                    workspace,
+                    repo.state.revision,
+                    repo.history_storage()?,
+                ));
+            }
             Action::Create(name, description) => {
                 notice = "Version created".into();
                 Some(repo.create_version(&working, &name, &description)?)
@@ -157,16 +202,40 @@ impl Workbench {
         let state = &mut self.workspace.repository;
         state.revision = Some(status.revision);
         state.page = Page::Browse;
-        state.selected = status
+        let (manual, auto): (Vec<_>, Vec<_>) =
+            status.entries.into_iter().partition(|e| !e.automatic());
+        state.automatic = !auto.is_empty()
+            && (manual.is_empty() || (state.automatic && status.selected.is_none()));
+        (state.entries, state.other) = if state.automatic {
+            (auto, manual)
+        } else {
+            (manual, auto)
+        };
+        state.selected = state
             .entries
             .iter()
             .position(|v| Some(&v.snapshot.id) == status.selected.as_ref())
             .unwrap_or_default();
         state.compact_detail = status.selected.is_some();
-        state.offsets.clear();
+        state.comparison = None;
+        state.storage = None;
+        state.layout();
+    }
+}
+
+impl State {
+    pub fn switch_group(&mut self) {
+        std::mem::swap(&mut self.entries, &mut self.other);
+        self.automatic = !self.automatic;
+        self.selected = 0;
+        self.notice.clear();
+        self.layout();
+    }
+    fn layout(&mut self) {
+        self.offsets.clear();
         let mut y = 0.;
         let mut previous = None;
-        for entry in &status.entries {
+        for entry in &self.entries {
             let day = if entry.details.pinned {
                 None
             } else {
@@ -175,11 +244,11 @@ impl Workbench {
             if previous != Some(day) {
                 y += HEADER;
             }
-            state.offsets.push(y);
+            self.offsets.push(y);
             previous = Some(day);
             y += ROW;
         }
-        state.entries = status.entries;
-        state.reveal = true;
+
+        self.reveal = true;
     }
 }

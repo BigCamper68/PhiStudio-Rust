@@ -8,12 +8,19 @@ pub struct VersionDetails {
     pub name: String,
     pub description: String,
     pub pinned: bool,
-    removed: bool,
+    pub automatic: bool,
+    pub(super) removed: bool,
 }
 
 impl VersionDetails {
     pub(super) fn valid(&self) -> bool {
         self.name.len() <= 512 && self.description.len() <= 4096
+    }
+}
+
+impl HistoryEntry {
+    pub fn automatic(&self) -> bool {
+        self.snapshot.kind == "automatic" && self.details.automatic && !self.details.pinned
     }
 }
 
@@ -23,12 +30,12 @@ pub struct HistoryEntry {
 }
 
 impl Repository {
-    fn visible(&self, v: &Version) -> bool {
+    pub(super) fn visible(&self, v: &Version) -> bool {
         if let Some(details) = self.state.history.get(&v.id) {
             return !details.removed;
         }
         match v.kind.as_str() {
-            "checkpoint" | "merge-input" | "stash-result" => false,
+            "automatic" | "checkpoint" | "merge-input" | "stash-result" => false,
             "stage" => v.id == self.state.index,
             "stash" => self.state.stash.iter().any(|s| s.snapshot == v.id),
             _ => true,
@@ -72,7 +79,7 @@ impl Repository {
         Ok(entries)
     }
 
-    fn selected_version(&self, id: &str) -> Result<Version, ChartError> {
+    pub(super) fn selected_version(&self, id: &str) -> Result<Version, ChartError> {
         let v = versions::load(&self.root, &self.workspace, id)?;
         if !self.visible(&v) {
             return Err(invalid("Version not found"));
@@ -112,7 +119,7 @@ impl Repository {
     pub fn delete_version(&mut self, id: &str) -> Result<(), ChartError> {
         let v = self.selected_version(id)?;
         let mut after = self.state.clone();
-        if v.kind == "checkpoint" {
+        if matches!(v.kind.as_str(), "checkpoint" | "automatic") {
             // Release our reference. Objects shared with other versions must survive.
             after.history.remove(id);
             after.retained.retain(|other| other != id);
@@ -174,6 +181,7 @@ fn details(name: &str, description: &str, pinned: bool) -> Result<VersionDetails
         name: name.trim().into(),
         description: description.trim().into(),
         pinned,
+        automatic: false,
         removed: false,
     };
     if value.name.is_empty() || !value.valid() {

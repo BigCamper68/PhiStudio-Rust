@@ -180,6 +180,9 @@ pub struct EditorOptions {
     pub minor_grid: bool,
     pub beat_labels: bool,
     pub recovery_seconds: u32,
+    pub automatic_versions: bool,
+    pub version_interval_minutes: u32,
+    pub version_limit: usize,
     pub ui_scale: f32,
     pub xy_link: bool,
     pub history_jump: bool,
@@ -267,6 +270,9 @@ impl Default for EditorOptions {
             minor_grid: true,
             beat_labels: true,
             recovery_seconds: 3,
+            automatic_versions: false,
+            version_interval_minutes: 15,
+            version_limit: 10,
             ui_scale: 1.,
             xy_link: false,
             history_jump: false,
@@ -371,6 +377,8 @@ impl EditorOptions {
         self.numeric_drag = self.numeric_drag.normalized();
         self.grid_note_width = bounded(self.grid_note_width, 24., 90., 46.);
         self.recovery_seconds = self.recovery_seconds.clamp(1, 60);
+        self.version_interval_minutes = self.version_interval_minutes.clamp(1, 120);
+        self.version_limit = self.version_limit.clamp(1, 100);
         self.ui_scale = bounded(self.ui_scale, 0.75, 1.5, 1.);
         self
     }

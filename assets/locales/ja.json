@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "現在の作業をバックアップします。復元後に保存を押すと変更が反映されます。",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "名前は1～512バイト、説明は4096バイト以内にしてください",
   "Includes unsaved edits and project files.": "未保存の編集内容とプロジェクトファイルを含みます。",
-  "Edit version": "バージョンを編集"
+  "Edit version": "バージョンを編集",
+  "Automatic versions": "自動バージョン",
+  "Automatic version": "自動バージョン",
+  "Interval (min)": "間隔（分）",
+  "Versions to keep": "保存する世代数",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "変更がある場合のみ記録します。固定または編集したバージョンは保持されます。",
+  "History storage · {0}": "履歴の使用容量 · {0}",
+  "Automatic versions · {0}": "自動バージョン · {0}",
+  "Free up {0}…": "{0} を解放…",
+  "No unused files": "未使用のファイルはありません",
+  "Delete unused files? All listed versions and their resources will be kept.": "未使用のファイルを削除しますか？一覧の全バージョンとそのリソースは保持されます。",
+  "Compare": "比較",
+  "Resource files": "リソースファイル",
+  "BPM points": "BPM ポイント",
+  "Current chart": "現在の譜面"
 }

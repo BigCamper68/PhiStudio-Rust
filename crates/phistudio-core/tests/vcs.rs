@@ -801,3 +801,126 @@ fn version_history_preserves_old_refs_and_roundtrips_labels_and_pins() {
     );
     assert!(imported.iter().any(|v| v.snapshot.kind == "stage"));
 }
+
+#[test]
+fn automatic_versions_deduplicate_and_expire_only_unprotected_copies() {
+    let mut f = Fixture::new();
+    let tick = |f: &Fixture| {
+        Repository::scheduled_version(f.root.path(), &f.workspace, &f.working(), 1).unwrap()
+    };
+    f.note(1, 2.);
+    tick(&f);
+    tick(&f);
+    let mut repo = f.repo();
+    let history = repo.history().unwrap();
+    assert_eq!(history.len(), 2);
+    let first = history
+        .iter()
+        .find(|e| e.automatic())
+        .unwrap()
+        .snapshot
+        .id
+        .clone();
+    repo.edit_version(&first, "Pinned", "", true).unwrap();
+    let manual = repo.create_version(&f.working(), "Manual", "").unwrap();
+    drop(repo);
+    f.note(2, 3.);
+    tick(&f);
+    let second = f
+        .repo()
+        .history()
+        .unwrap()
+        .into_iter()
+        .find(|e| e.automatic())
+        .unwrap()
+        .snapshot
+        .id;
+    f.note(3, 4.);
+    tick(&f);
+    let mut repo = f.repo();
+    let history = repo.history().unwrap();
+    assert_eq!(history.len(), 4);
+    assert_eq!(repo.history_storage().unwrap().automatic, 1);
+    assert!(versions::load(f.root.path(), &f.workspace, &second).is_err());
+    let saved = repo.version_stats(&first).unwrap();
+    let current = repo.working_stats(&f.working()).unwrap();
+    assert_eq!(saved.notes, 1);
+    assert_eq!(current.notes, 3);
+    assert_eq!(current.kinds, [3, 0, 0, 0]);
+    assert_eq!(current.bpm, (120., 120.));
+    assert_eq!(saved.resources, current.resources);
+    assert_eq!(saved.resources, 1);
+    assert_eq!(repo.version_stats(&manual).unwrap(), saved);
+    let before = repo.history_storage().unwrap();
+    repo.delete_version(&manual).unwrap();
+    let pending = repo.history_storage().unwrap();
+    assert!(pending.reclaimable > 0 && pending.reclaimable < before.bytes);
+    assert_eq!(repo.collect_unused().unwrap().bytes, pending.reclaimable);
+    assert_eq!(repo.history_storage().unwrap().reclaimable, 0);
+    repo.copy_version_to_project(&first, "Survivor").unwrap();
+}
+
+#[test]
+fn automatic_versions_detect_resource_only_changes_and_protect_restore_backups() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let initial = repo.state.head_id().unwrap().to_string();
+    f.note(1, 1.);
+    let (copy, _) = repo
+        .restore_version(&initial, &f.working(), "Returned")
+        .unwrap();
+    f.accept(copy);
+    drop(repo);
+    for value in ["first", "second"] {
+        fs::write(f.location.assets.as_ref().unwrap().join("cover.bin"), value).unwrap();
+        Repository::scheduled_version(f.root.path(), &f.workspace, &f.working(), 1).unwrap();
+    }
+    let repo = f.repo();
+    let history = repo.history().unwrap();
+    assert_eq!(history.iter().filter(|e| e.automatic()).count(), 1);
+    assert!(history.iter().any(|e| e.snapshot.notes == 1
+        && e.snapshot.system_name.as_deref() == Some("Backup before restore")));
+}
+
+#[test]
+fn storage_cleanup_refuses_unreadable_manifests_before_deleting_anything() {
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let initial = repo.state.head_id().unwrap().to_string();
+    f.note(1, 2.);
+    let deleted = repo.create_version(&f.working(), "Deleted", "").unwrap();
+    repo.delete_version(&deleted).unwrap();
+    let path = f
+        .root
+        .path()
+        .join("versions")
+        .join(f.workspace.file_name().unwrap())
+        .join(initial)
+        .join("version.json");
+    fs::write(&path, "broken").unwrap();
+    assert!(repo.collect_unused().is_err());
+    assert!(versions::load(f.root.path(), &f.workspace, &deleted).is_ok());
+}
+
+#[test]
+fn imported_automatic_versions_are_kept_when_the_timer_rotates() {
+    let mut source = Fixture::new();
+    source.note(1, 1.);
+    Repository::scheduled_version(source.root.path(), &source.workspace, &source.working(), 1)
+        .unwrap();
+    let archive = vcs::export_bundle(&source.repo()).unwrap();
+    let mut dest = Fixture::new();
+    vcs::import_bundle(&mut dest.repo(), archive.path()).unwrap();
+    for i in 1..4 {
+        dest.note(i, 2.);
+        Repository::scheduled_version(dest.root.path(), &dest.workspace, &dest.working(), 1)
+            .unwrap();
+    }
+    let history = dest.repo().history().unwrap();
+    assert_eq!(history.iter().filter(|v| v.automatic()).count(), 1);
+    assert!(
+        history
+            .iter()
+            .any(|v| v.snapshot.kind == "automatic" && v.snapshot.notes == 1 && !v.automatic())
+    );
+}

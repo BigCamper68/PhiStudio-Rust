@@ -12,11 +12,11 @@ impl Workbench {
         if !compact {
             state.compact_detail = false;
         }
-        let entries = std::mem::take(&mut state.entries);
+
         let browse = state.page == Page::Browse;
         let list = browse && !state.compact_detail;
         ui.spacing_mut().interact_size.y = 32.;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if list {
                 if ui
                     .button(RichText::new(tr("+ Create version")).color(crate::theme::accent()))
@@ -27,8 +27,19 @@ impl Workbench {
                     state.description.clear();
                     state.notice.clear();
                 }
+                if !state.other.is_empty() {
+                    let label = if state.automatic {
+                        tr("Version history")
+                    } else {
+                        format!("{} ({})", tr("Automatic versions"), state.other.len())
+                    };
+                    if ui.button(label).clicked() {
+                        state.switch_group();
+                    }
+                }
                 if ui.button("•••").clicked() {
                     state.page = Page::Archive;
+                    action = Some(Action::Storage);
                 }
             } else if ui.button(tr("Back")).clicked() {
                 state.back();
@@ -40,6 +51,7 @@ impl Workbench {
             }
         });
         ui.separator();
+        let entries = std::mem::take(&mut state.entries);
         let height = ui.available_height().max(40.);
         let error = self.error.as_deref();
         if state.revision.is_none() {
@@ -48,6 +60,11 @@ impl Workbench {
             } else {
                 ui.spinner();
             }
+        } else if matches!(
+            state.page,
+            Page::Archive | Page::Clean | Page::Compare | Page::Choose
+        ) {
+            self.version_tools(ui, &entries, &mut state, &mut action);
         } else if list && !compact {
             ui.columns(2, |cols| {
                 history_list(&mut cols[0], height, &entries, &mut state, false);
@@ -79,18 +96,25 @@ impl Workbench {
     }
 }
 
-fn name(entry: &HistoryEntry) -> String {
+pub(super) fn name(entry: &HistoryEntry) -> String {
     if !entry.details.name.is_empty() {
         return entry.details.name.clone();
     }
     let v = &entry.snapshot;
+    if v.kind == "automatic" {
+        return format!(
+            "{} · {}",
+            tr("Automatic version"),
+            date(v.created_ms, "%H:%M:%S")
+        );
+    }
     v.system_name
         .as_ref()
         .map(tr)
         .unwrap_or_else(|| v.name.clone())
 }
 
-fn date(ms: u64, pattern: &str) -> String {
+pub(super) fn date(ms: u64, pattern: &str) -> String {
     local_time(ms)
         .map(|d| d.format(pattern).to_string())
         .unwrap_or_default()
@@ -202,7 +226,7 @@ fn history_list(
     });
 }
 
-fn button(ui: &mut Ui, label: &str) -> bool {
+pub(super) fn button(ui: &mut Ui, label: &str) -> bool {
     ui.add_sized(
         [ui.available_width(), 34.],
         Button::new(tr(label)).wrap(true),
@@ -229,22 +253,7 @@ fn details(
             } else if !state.notice.is_empty() && state.page == Page::Browse {
                 ui.label(tr(&state.notice));
             }
-            if state.page == Page::Archive {
-                if button(ui, "Export history…") {
-                    *action = Some(Action::Export);
-                }
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                {
-                    ui.label(tr("History archive path"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut state.import_path)
-                            .desired_width(ui.available_width()),
-                    );
-                }
-                if button(ui, "Import history…") {
-                    state.import_requested = true;
-                }
-            } else if state.page == Page::Create {
+            if state.page == Page::Create {
                 form(ui, state, None, action);
             } else if let Some(entry) = entries.get(state.selected) {
                 selected_details(ui, entry, state, action);
@@ -284,6 +293,9 @@ fn selected_details(
                 state.page = Page::Copy;
             }
             ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Compare")).clicked() {
+                    *action = Some(Action::Compare(id.clone(), None));
+                }
                 if ui.button(tr("Edit version")).clicked() {
                     state.name = title.clone();
                     state.description = entry.details.description.clone();

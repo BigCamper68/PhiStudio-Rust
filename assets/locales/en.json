@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "Your current work will be backed up. Press Save after restoring to keep the changes.",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "Use a name of 1–512 bytes and a description up to 4096 bytes",
   "Includes unsaved edits and project files.": "Includes unsaved edits and project files.",
-  "Edit version": "Edit version"
+  "Edit version": "Edit version",
+  "Automatic versions": "Automatic versions",
+  "Automatic version": "Automatic version",
+  "Interval (min)": "Interval (min)",
+  "Versions to keep": "Versions to keep",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "Only changed projects are captured. Pin or edit a version to keep it.",
+  "History storage · {0}": "History storage · {0}",
+  "Automatic versions · {0}": "Automatic versions · {0}",
+  "Free up {0}…": "Free up {0}…",
+  "No unused files": "No unused files",
+  "Delete unused files? All listed versions and their resources will be kept.": "Delete unused files? All listed versions and their resources will be kept.",
+  "Compare": "Compare",
+  "Resource files": "Resource files",
+  "BPM points": "BPM points",
+  "Current chart": "Current chart"
 }

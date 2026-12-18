@@ -34,6 +34,8 @@ impl FileManager {
             }
         }
         self.preferences.update(app);
+        self.automatic_versions
+            .update(app, std::time::Instant::now());
         if !app.files.busy {
             self.checkpoints.update(app);
         }

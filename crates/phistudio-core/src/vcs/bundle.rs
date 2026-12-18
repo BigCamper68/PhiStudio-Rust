@@ -49,7 +49,7 @@ impl Repository {
             let id = entry.file_name().to_string_lossy().into_owned();
             if id.starts_with("version-")
                 && let Ok(v) = versions::load(&self.root, &self.workspace, &id)
-                && v.kind == "legacy"
+                && (v.kind == "legacy" || self.visible(&v))
             {
                 todo.push(id);
             }
@@ -68,54 +68,6 @@ impl Repository {
         }
         validate_graph(&found)?;
         Ok(found)
-    }
-    pub fn collect_unused(&mut self) -> Result<CollectionSummary, ChartError> {
-        self.idle()?;
-        let keep = self.reachable()?;
-        let mut hashes = BTreeSet::new();
-        for v in keep.values() {
-            hashes.extend(v.blobs.values().cloned());
-        }
-        let parent = versions::folder(&self.root, &self.workspace)?;
-        let mut remove = vec![];
-        for entry in fs::read_dir(&parent)? {
-            let entry = entry?;
-            let id = entry.file_name().to_string_lossy().into_owned();
-            if id.starts_with("version-") && !keep.contains_key(&id) {
-                // Refuse cleanup when a manifest is unreadable; its objects may be
-                // the only remaining copy of work that can still be recovered.
-                versions::load(&self.root, &self.workspace, &id)?;
-                remove.push(id);
-            }
-        }
-        let mut result = CollectionSummary {
-            snapshots: 0,
-            objects: 0,
-            bytes: 0,
-        };
-        let mut after = self.state.clone();
-        Self::log(
-            &mut after,
-            "Collect unused objects",
-            self.state.head_id().map(str::to_owned),
-            self.state.head_id().map(str::to_owned),
-        );
-        self.save(after)?;
-        for id in remove {
-            fs::remove_dir_all(parent.join(id))?;
-            result.snapshots += 1;
-        }
-        for entry in fs::read_dir(objects::objects(&self.root, &self.workspace)?)? {
-            let e = entry?;
-            let name = e.file_name().to_string_lossy().into_owned();
-            if objects::valid_hash(&name) && !hashes.contains(&name) {
-                let path = objects::object_path(&self.root, &self.workspace, &name)?;
-                result.bytes += fs::metadata(&path)?.len();
-                fs::remove_file(path)?;
-                result.objects += 1;
-            }
-        }
-        Ok(result)
     }
 }
 fn validate_graph(commits: &BTreeMap<String, Version>) -> Result<(), ChartError> {
@@ -484,7 +436,9 @@ pub fn import_bundle(repo: &mut Repository, path: &Path) -> Result<ImportSummary
     }
     // Keep imported rescue/staged/pending snapshots reachable even though import
     // deliberately leaves the local HEAD, index and editor work untouched.
-    for (id, details) in incoming.history {
+    for (id, mut details) in incoming.history {
+        // Imported snapshots must never expire on this device.
+        details.automatic = false;
         after.history.insert(mapping[&id].clone(), details);
     }
     if let Some(index) = old.get(&incoming.index)

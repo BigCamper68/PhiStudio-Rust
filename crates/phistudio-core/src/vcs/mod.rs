@@ -2,7 +2,9 @@
 mod bundle;
 mod graph;
 mod history;
+mod maintenance;
 pub use history::{HistoryEntry, VersionDetails};
+pub use maintenance::{HistoryStorage, VersionStats};
 mod line_merge;
 mod merge;
 mod operations;

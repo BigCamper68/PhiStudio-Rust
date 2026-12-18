@@ -83,6 +83,26 @@ impl Workbench {
                     "Version loaded as unsaved work; press Save to keep it in the project".into();
                 self.show_projects = false;
             }
+            Comparison(workspace, comparison) => {
+                let state = &mut self.workspace.repository;
+                if self.workspace.view == Some(View::Versions(workspace))
+                    && state
+                        .entries
+                        .get(state.selected)
+                        .is_some_and(|e| e.snapshot.id == comparison.from)
+                {
+                    state.comparison = Some(*comparison);
+                    state.page = repository::Page::Compare;
+                }
+            }
+            HistoryStorage(workspace, revision, usage) => {
+                if self.workspace.view == Some(View::Versions(workspace)) {
+                    let state = &mut self.workspace.repository;
+                    state.revision = Some(revision);
+                    state.storage = Some(usage);
+                    state.page = repository::Page::Archive;
+                }
+            }
             RepositoryExport(_) => unreachable!("History exports are handled by FileManager"),
             Patterns(entries) => {
                 self.workspace.patterns = entries;

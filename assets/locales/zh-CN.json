@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "将备份当前工作。恢复后请按保存以保留更改。",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "名称为 1–512 字节，描述最多 4096 字节",
   "Includes unsaved edits and project files.": "包含未保存的编辑和项目文件。",
-  "Edit version": "编辑版本"
+  "Edit version": "编辑版本",
+  "Automatic versions": "自动版本",
+  "Automatic version": "自动版本",
+  "Interval (min)": "间隔（分钟）",
+  "Versions to keep": "保留版本数",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "仅在项目有更改时保存。置顶或编辑版本即可保留。",
+  "History storage · {0}": "历史占用 · {0}",
+  "Automatic versions · {0}": "自动版本 · {0}",
+  "Free up {0}…": "释放 {0}…",
+  "No unused files": "没有未使用的文件",
+  "Delete unused files? All listed versions and their resources will be kept.": "删除未使用的文件？列表中的所有版本及其资源都将保留。",
+  "Compare": "比较",
+  "Resource files": "资源文件",
+  "BPM points": "BPM 节点",
+  "Current chart": "当前谱面"
 }

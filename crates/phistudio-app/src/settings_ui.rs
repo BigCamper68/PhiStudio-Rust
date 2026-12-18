@@ -241,6 +241,9 @@ impl Category {
                 draw: Workbench::settings_recovery,
                 labels: &[
                     "Recovery interval (s)",
+                    "Automatic versions",
+                    "Interval (min)",
+                    "Versions to keep",
                     "Preferences are saved automatically, separately from chart data.",
                 ],
             }],
@@ -699,9 +702,31 @@ impl Workbench {
             egui::Slider::new(&mut self.options.recovery_seconds, 1..=60)
                 .text(crate::i18n::tr("Recovery interval (s)")),
         );
+        ui.separator();
+        self.automatic_versions_ui(ui);
         ui.small(crate::i18n::tr(
             "Preferences are saved automatically, separately from chart data.",
         ));
+    }
+
+    pub(crate) fn automatic_versions_ui(&mut self, ui: &mut egui::Ui) {
+        ui.checkbox(
+            &mut self.options.automatic_versions,
+            tr("Automatic versions"),
+        );
+        if self.options.automatic_versions {
+            ui.add(
+                egui::Slider::new(&mut self.options.version_interval_minutes, 1..=120)
+                    .text(tr("Interval (min)")),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.options.version_limit, 1..=100)
+                    .text(tr("Versions to keep")),
+            );
+            ui.small(tr(
+                "Only changed projects are captured. Pin or edit a version to keep it.",
+            ));
+        }
     }
 
     fn settings_shortcuts(&mut self, ui: &mut egui::Ui) {

@@ -1,5 +1,6 @@
 //! Platform pickers exchange paths to bounded private snapshots, never chart
 //! JSON over JNI. ZIP decoding and chart discovery run off the rendering thread.
+mod automatic_versions;
 pub(crate) mod cleanup;
 mod edit_time;
 mod pickers;
@@ -211,6 +212,7 @@ pub struct FileManager {
     root: Option<PathBuf>,
     checkpoints: crate::persistence::Checkpoints,
     edit_time: edit_time::EditTime,
+    automatic_versions: automatic_versions::AutomaticVersions,
     preferences: crate::settings::Preferences,
     skins_loading: Option<Receiver<Result<Vec<phistudio_core::skins::SkinEntry>, String>>>,
     worker: Option<Receiver<Result<WorkerResult, String>>>,
@@ -251,6 +253,7 @@ impl FileManager {
             skins_loading,
             checkpoints: crate::persistence::Checkpoints::new(root.clone()),
             edit_time: edit_time::EditTime::new(root.clone()),
+            automatic_versions: Default::default(),
             preferences: crate::settings::Preferences::new(root.clone()),
             root,
             worker: None,

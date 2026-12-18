@@ -83,6 +83,52 @@ pub(super) async fn run(
         preview.note_count() == 2,
         "Version notes did not reach native preview"
     );
+    app.repository_request(
+        workspace.clone(),
+        Action::Create("Temporary".into(), String::new()),
+    );
+    settle(gui, app, preview, &mut files).await?;
+    let item = &app.workspace.repository.entries[app.workspace.repository.selected];
+    app.repository_request(workspace.clone(), Action::Delete(item.snapshot.id.clone()));
+    settle(gui, app, preview, &mut files).await?;
+    let first = app
+        .workspace
+        .repository
+        .entries
+        .iter()
+        .find(|e| e.snapshot.notes == 1)
+        .unwrap()
+        .snapshot
+        .id
+        .clone();
+    app.workspace.repository.selected = app
+        .workspace
+        .repository
+        .entries
+        .iter()
+        .position(|e| e.snapshot.id == first)
+        .unwrap();
+    app.repository_request(workspace.clone(), Action::Compare(first, None));
+    settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace
+            .repository
+            .comparison
+            .as_ref()
+            .is_some_and(|c| c.stats[0].notes == 1 && c.stats[1].notes == 2),
+        "Unexpected comparison"
+    );
+    app.repository_request(workspace.clone(), Action::Storage);
+    settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace
+            .repository
+            .storage
+            .as_ref()
+            .is_some_and(|s| s.reclaimable > 0),
+        "No cleanup estimate"
+    );
+    app.options.automatic_versions = true;
     for language in Language::ALL {
         app.options.language = language;
         use crate::workspace_ui::repository::Page;
@@ -94,11 +140,21 @@ pub(super) async fn run(
             Page::Copy,
             Page::Delete,
             Page::Archive,
+            Page::Compare,
+            Page::Choose,
+            Page::Clean,
         ] {
             app.workspace.repository.page = tab;
             for _ in 0..3 {
                 paint(gui, app, preview, 280.)?;
                 next_frame().await;
+            }
+            if language == Language::Russian
+                && matches!(tab, Page::Archive | Page::Compare | Page::Choose)
+            {
+                paint(gui, app, preview, 280.)?;
+                super::read_framebuffer()
+                    .export_png(out.join(format!("history-{tab:?}.png")).to_str().unwrap());
             }
         }
     }
@@ -123,6 +179,16 @@ pub(super) async fn run(
         "Version UI capture is blank"
     );
     image.export_png(out.join("project-versions.png").to_str().unwrap());
+    app.repository_request(workspace.clone(), Action::Clean);
+    settle(gui, app, preview, &mut files).await?;
+    ensure!(
+        app.workspace
+            .repository
+            .storage
+            .as_ref()
+            .is_some_and(|s| s.reclaimable == 0),
+        "Cleanup did not finish"
+    );
     app.save(app.file.clone().unwrap());
     ensure!(app.error.is_none() && !app.editor.is_dirty(), "Save failed");
     let saved = phistudio_core::open_project(root.path(), &workspace)?;
@@ -133,11 +199,11 @@ pub(super) async fn run(
     std::fs::write(
         out.join("project-versions.json"),
         serde_json::to_vec_pretty(
-            &serde_json::json!({"native_notes":2,"saved_before":0,"saved_after":2,"pages":7,"locales":7,"framebuffer":[screen_width(),screen_height()],"pixels_per_point":app.pixels_per_point}),
+            &serde_json::json!({"native_notes":2,"saved_before":0,"saved_after":2,"pages":10,"locales":7,"framebuffer":[screen_width(),screen_height()],"pixels_per_point":app.pixels_per_point}),
         )?,
     )?;
     println!(
-        "PASS: native version UI, history, restore, all seven views and seven locales, deferred Save"
+        "PASS: native version UI, history, restore, all ten views and seven locales, deferred Save"
     );
     Ok(())
 }

@@ -3,6 +3,7 @@ mod actions;
 mod patterns_panel;
 pub(crate) mod repository;
 mod resources_panel;
+mod version_tools;
 mod versions_panel;
 mod window;
 mod worker;
@@ -147,7 +148,13 @@ impl WorkspaceJob {
         )
     }
     pub fn restoring(&self) -> bool {
-        matches!(self, Self::Repository { .. })
+        matches!(
+            self,
+            Self::Repository {
+                action: repository::Action::Restore(..),
+                ..
+            }
+        )
     }
 }
 pub(crate) struct WorkspaceContext {
@@ -169,6 +176,8 @@ pub(crate) enum WorkspaceResult {
         copy: Box<core::vcs::WorkingCopy>,
         status: repository::History,
     },
+    Comparison(PathBuf, Box<repository::Comparison>),
+    HistoryStorage(PathBuf, u64, core::vcs::HistoryStorage),
     RepositoryExport(core::ProjectExport),
     Patterns(Vec<patterns::PatternSummary>),
     Insert(ObjectClipboard, Insertion),

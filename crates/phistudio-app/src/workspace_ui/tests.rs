@@ -249,6 +249,9 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
                 Page::Copy,
                 Page::Restore,
                 Page::Archive,
+                Page::Compare,
+                Page::Choose,
+                Page::Clean,
             ] {
                 app.workspace.repository.page = tab;
                 for _ in 0..3 {

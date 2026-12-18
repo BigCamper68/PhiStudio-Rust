@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "현재 작업을 백업합니다. 복원 후 저장을 눌러 변경 사항을 유지하세요.",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "이름은 1~512바이트, 설명은 최대 4096바이트입니다",
   "Includes unsaved edits and project files.": "저장하지 않은 변경 사항과 프로젝트 파일을 포함합니다.",
-  "Edit version": "버전 편집"
+  "Edit version": "버전 편집",
+  "Automatic versions": "자동 버전",
+  "Automatic version": "자동 버전",
+  "Interval (min)": "간격(분)",
+  "Versions to keep": "보관할 버전 수",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "변경된 프로젝트만 기록합니다. 버전을 고정하거나 편집하면 유지됩니다.",
+  "History storage · {0}": "기록 저장 공간 · {0}",
+  "Automatic versions · {0}": "자동 버전 · {0}",
+  "Free up {0}…": "{0} 확보…",
+  "No unused files": "사용하지 않는 파일 없음",
+  "Delete unused files? All listed versions and their resources will be kept.": "사용하지 않는 파일을 삭제할까요? 목록의 모든 버전과 리소스는 유지됩니다.",
+  "Compare": "비교",
+  "Resource files": "리소스 파일",
+  "BPM points": "BPM 지점",
+  "Current chart": "현재 채보"
 }

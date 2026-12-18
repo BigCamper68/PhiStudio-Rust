@@ -2642,5 +2642,19 @@
   "Your current work will be backed up. Press Save after restoring to keep the changes.": "Se creará una copia de tu trabajo actual. Pulsa Guardar después de restaurar para conservar los cambios.",
   "Use a name of 1–512 bytes and a description up to 4096 bytes": "Usa un nombre de 1 a 512 bytes y una descripción de hasta 4096 bytes",
   "Includes unsaved edits and project files.": "Incluye cambios sin guardar y archivos del proyecto.",
-  "Edit version": "Editar versión"
+  "Edit version": "Editar versión",
+  "Automatic versions": "Versiones automáticas",
+  "Automatic version": "Versión automática",
+  "Interval (min)": "Intervalo (min)",
+  "Versions to keep": "Versiones que conservar",
+  "Only changed projects are captured. Pin or edit a version to keep it.": "Solo se guardan proyectos modificados. Fija o edita una versión para conservarla.",
+  "History storage · {0}": "Espacio del historial · {0}",
+  "Automatic versions · {0}": "Versiones automáticas · {0}",
+  "Free up {0}…": "Liberar {0}…",
+  "No unused files": "No hay archivos sin usar",
+  "Delete unused files? All listed versions and their resources will be kept.": "¿Eliminar archivos sin usar? Se conservarán todas las versiones de la lista y sus recursos.",
+  "Compare": "Comparar",
+  "Resource files": "Archivos de recursos",
+  "BPM points": "Puntos de BPM",
+  "Current chart": "Gráfico actual"
 }
