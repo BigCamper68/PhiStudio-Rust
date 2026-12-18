@@ -79,3 +79,9 @@ pipeline, `scan/auxiliary.rs` extension metadata, `lint.rs` diagnostic rules,
 
 Licensed under GPL-3.0-only, as in the repository's `LICENSE`. No rpe-next code
 or assets are included.
+
+Use **Tools → Plugins → Chart Linter** to dock the report. With a completed
+scan, **Preview removal of flagged objects** proposes removal of all retained
+removable array entries, including hidden results. Review before applying.
+Repeated issue paths are removed once and array indices are processed in
+descending order. Individual Locate and Remove actions remain available.

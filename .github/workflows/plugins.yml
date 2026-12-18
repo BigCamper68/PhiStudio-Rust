@@ -13,6 +13,9 @@ on:
       - 'crates/phistudio-plugins/**'
       - 'examples/plugins/**'
       - 'plugins/chart-linter/**'
+      - 'plugins/studio-tools/**'
+      - 'assets/plugin-catalog/**'
+      - 'tools/plugin-catalog.py'
       - '.github/workflows/plugins.yml'
       - 'assets/locales/**'
       - 'android/app/src/**'
@@ -91,6 +94,10 @@ jobs:
           cargo fmt --manifest-path examples/plugins/sdk-lab/Cargo.toml -- --check
           cargo clippy --manifest-path examples/plugins/sdk-lab/Cargo.toml --target wasm32-unknown-unknown --lib --locked -- -D warnings
           cargo build --manifest-path examples/plugins/sdk-lab/Cargo.toml --target wasm32-unknown-unknown --release --locked
+          python3 tools/plugin-catalog.py --check
+          cargo fmt --manifest-path plugins/studio-tools/Cargo.toml -- --check
+          cargo test --manifest-path plugins/studio-tools/Cargo.toml --locked
+          cargo build --manifest-path plugins/studio-tools/Cargo.toml --target wasm32-unknown-unknown --release --locked
           cargo fmt --manifest-path plugins/chart-linter/Cargo.toml -- --check
           cargo clippy --manifest-path plugins/chart-linter/Cargo.toml --all-targets --locked -- -D warnings
           cargo test --manifest-path plugins/chart-linter/Cargo.toml --locked

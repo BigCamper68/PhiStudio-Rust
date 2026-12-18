@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "사용 가능한 로컬 주소가 초대에 포함됩니다. 게스트는 자동으로 LAN 연결을 시도합니다.",
   "IPv4:port": "IPv4:포트",
   "Plugin diagnostics": "플러그인 진단",
-  "Operations": "작업"
+  "Operations": "작업",
+  "Plugin catalog": "플러그인 카탈로그",
+  "Update plugin": "플러그인 업데이트",
+  "Installed": "설치됨",
+  "All categories": "모든 카테고리",
+  "Analysis": "분석",
+  "Generation": "생성",
+  "Maintenance": "유지 관리",
+  "Open workspace": "작업 공간 열기"
 }

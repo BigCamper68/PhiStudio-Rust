@@ -1,5 +1,6 @@
 //! Application adapter for the worker-owned extension host.
 mod audio;
+pub(crate) mod catalog;
 mod context;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod development;
@@ -46,12 +47,14 @@ pub(crate) struct State {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     watch: development::Watch,
     filter: String,
+    catalog: catalog::Catalog,
     permission_review: Option<permissions::Review>,
     dialog: Option<dialogs::Dialog>,
     closed_dialogs: Vec<(Origin, String)>,
     pub runtime: Option<Runtime>,
     pub registry: Registry,
     pub docked: BTreeSet<String>,
+    pub workspace_panel: Option<(String, String)>,
     active_panel: Option<(String, String)>,
     pub panels: BTreeMap<(String, String), Panel>,
     pub pending: BTreeMap<u64, Option<DocumentVersion>>,
@@ -129,6 +132,9 @@ impl State {
         }
         if !editor {
             return false;
+        }
+        if self.workspace_panel.take().is_some() {
+            return true;
         }
         for info in &self.registry.plugins {
             for contribution in &info.contributions {

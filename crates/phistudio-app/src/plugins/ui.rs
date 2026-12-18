@@ -92,6 +92,7 @@ impl Workbench {
                 .unwrap_or_default();
             let mut open = true;
             let mut dock = false;
+            let mut workspace = false;
             crate::i18n::window(&title)
                 .id(egui::Id::new(("plugin-panel", &plugin, &id)))
                 .open(&mut open)
@@ -112,9 +113,15 @@ impl Workbench {
                             widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
                             ui.separator();
                             dock = crate::theme::rows::row(ui, "Dock in sidebar").clicked();
+                            workspace = crate::theme::rows::row(ui, "Open workspace").clicked();
                         });
                 });
-            panel.open = open;
+            panel.open = open && !workspace;
+            if workspace {
+                self.plugins.workspace_panel = Some((plugin.clone(), id.clone()));
+                self.timeline.drag = None;
+                self.draft = None;
+            }
             if dock {
                 self.dock_plugin_panel(plugin.clone(), id);
             }
@@ -215,6 +222,29 @@ impl Workbench {
                 self.install_plugin(MediaFile::new(path, name, false));
             }
         });
+        for (key, error) in &self.plugins.effect_errors {
+            if let Some(info) = self
+                .plugins
+                .registry
+                .plugins
+                .iter()
+                .find(|p| p.manifest.id == key.plugin)
+                && info
+                    .origin
+                    .as_ref()
+                    .is_some_and(|o| o.generation == key.generation)
+            {
+                ui.small(crate::i18n::tr("Preview effect error"));
+                ui.colored_label(
+                    crate::theme::flick(),
+                    format!(
+                        "{} · {} / {}: {error}",
+                        key.plugin, key.contribution, key.pass
+                    ),
+                );
+            }
+        }
+        self.catalog_ui(ui);
         ui.collapsing(crate::i18n::tr("Plugin diagnostics"), |ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.plugins.filter)
@@ -271,20 +301,6 @@ impl Workbench {
                 if let Status::Failed(error) = &info.status {
                     ui.colored_label(crate::theme::flick(), error);
                 }
-                for (key, error) in &self.plugins.effect_errors {
-                    if &key.plugin == id
-                        && info
-                            .origin
-                            .as_ref()
-                            .is_some_and(|o| o.generation == key.generation)
-                    {
-                        ui.small(crate::i18n::tr("Preview effect error"));
-                        ui.colored_label(
-                            crate::theme::flick(),
-                            format!("{} / {}: {error}", key.contribution, key.pass),
-                        );
-                    }
-                }
                 ui.horizontal_wrapped(|ui| {
                     if info.status == Status::Enabled {
                         if ui.button(crate::i18n::tr("Disable plugin")).clicked() {
@@ -330,13 +346,16 @@ impl Workbench {
 }
 
 impl Workbench {
-    pub(super) fn dock_plugin_panel(&mut self, plugin: String, id: String) {
+    pub(crate) fn dock_plugin_panel(&mut self, plugin: String, id: String) {
         let key = (plugin, id);
         let Some(view) = self.plugins.panels.get_mut(&key) else {
             return;
         };
         view.open = false;
         self.plugins.docked.insert(format!("{}/{}", key.0, key.1));
+        if self.plugins.workspace_panel.as_ref() == Some(&key) {
+            self.plugins.workspace_panel = None;
+        }
         self.plugins.active_panel = Some(key);
         self.open_panel(crate::workbench::Panel::Plugin);
     }
@@ -353,6 +372,32 @@ impl Workbench {
             self.panel_back();
             return;
         };
+        if !self.plugin_page(ui, key) {
+            self.panel_back();
+        }
+    }
+    pub(crate) fn plugin_workspace_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(key) = self.plugins.workspace_panel.clone() else {
+            return;
+        };
+        self.timeline.area = egui::Rect::NOTHING;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(crate::i18n::tr("Back to timeline")).clicked() {
+                self.plugins.workspace_panel = None;
+            }
+            if ui.button(crate::i18n::tr("Dock in sidebar")).clicked() {
+                self.dock_plugin_panel(key.0.clone(), key.1.clone());
+            }
+        });
+        egui::ScrollArea::vertical()
+            .id_source(("plugin-workspace", &key))
+            .touch_show_y(ui, |ui| {
+                if !self.plugin_page(ui, key.clone()) {
+                    self.plugins.workspace_panel = None;
+                }
+            });
+    }
+    fn plugin_page(&mut self, ui: &mut egui::Ui, key: (String, String)) -> bool {
         let Some(title) = self
             .plugins
             .registry
@@ -365,16 +410,14 @@ impl Workbench {
                 _ => None,
             })
         else {
-            self.panel_back();
-            return;
+            return false;
         };
         let enabled = !self.plugins.busy() && !self.modal_open();
         let Some(panel) = self.plugins.panels.get_mut(&key) else {
-            self.panel_back();
-            return;
+            return false;
         };
         if panel.open {
-            return;
+            return true;
         }
         let images = self
             .plugins
@@ -396,6 +439,7 @@ impl Workbench {
         for (event, document) in events {
             self.plugin_ui_event(key.0.clone(), event, document);
         }
+        true
     }
 
     pub(crate) fn plugin_tools(&mut self, ui: &mut egui::Ui) {

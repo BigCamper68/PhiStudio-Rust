@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "The invitation includes your local address when available. Guests try LAN automatically.",
   "IPv4:port": "IPv4:port",
   "Plugin diagnostics": "Plugin diagnostics",
-  "Operations": "Operations"
+  "Operations": "Operations",
+  "Plugin catalog": "Plugin catalog",
+  "Update plugin": "Update plugin",
+  "Installed": "Installed",
+  "All categories": "All categories",
+  "Analysis": "Analysis",
+  "Generation": "Generation",
+  "Maintenance": "Maintenance",
+  "Open workspace": "Open workspace"
 }

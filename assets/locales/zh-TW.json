@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "邀請會包含可用的本機位址。訪客將自動嘗試透過區域網路連線。",
   "IPv4:port": "IPv4:連接埠",
   "Plugin diagnostics": "外掛程式診斷",
-  "Operations": "操作"
+  "Operations": "操作",
+  "Plugin catalog": "外掛程式目錄",
+  "Update plugin": "更新外掛程式",
+  "Installed": "已安裝",
+  "All categories": "所有分類",
+  "Analysis": "分析",
+  "Generation": "生成",
+  "Maintenance": "維護",
+  "Open workspace": "開啟工作區"
 }

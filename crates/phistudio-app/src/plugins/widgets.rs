@@ -23,7 +23,7 @@ pub(super) fn show(
                     egui::TextEdit::singleline(&mut rich::SecretBuffer(&mut value.0))
                         .password(true)
                         .id_source(id.as_str())
-                        .desired_width(220.),
+                        .desired_width(ui.available_width().clamp(1., 220.)),
                 )
                 .changed()
                 .then(|| (id.clone(), json!(value.0), false))
@@ -86,7 +86,7 @@ pub(super) fn show(
                 max,
             } => {
                 let mut changed = false;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(crate::i18n::tr(text.as_str()));
                     changed = ui
                         .add(
@@ -101,13 +101,13 @@ pub(super) fn show(
             }
             Widget::Text { id, text, value } => {
                 let mut changed = false;
-                ui.horizontal(|ui| {
+                ui.vertical(|ui| {
                     ui.label(crate::i18n::tr(text.as_str()));
                     changed = ui
                         .add(
                             egui::TextEdit::singleline(value)
                                 .id_source(id.as_str())
-                                .desired_width(180.),
+                                .desired_width(ui.available_width().clamp(1., 180.)),
                         )
                         .changed();
                 });

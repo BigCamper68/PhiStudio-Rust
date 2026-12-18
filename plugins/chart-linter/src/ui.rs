@@ -163,6 +163,13 @@ impl ChartLinter {
             children.push(Widget::Row { children: actions });
             widgets.push(Widget::Column { children });
         }
+        if self.report.complete && self.report.issues.iter().any(|issue| issue.removable) {
+            widgets.push(button(
+                "cleanup",
+                "Preview removal of flagged objects",
+                !busy,
+            ));
+        }
         if self.report.complete && self.report.counts.iter().sum::<usize>() == 0 {
             widgets.push(label("No issues found by the completed checks."))
         }

@@ -137,3 +137,79 @@ mod tests {
         assert!(ctx.workspace().is_none());
     }
 }
+
+impl crate::Widget {
+    /// Build a host-rendered resource selector from one authorized assets.list page.
+    /// Return None for an empty page. The event value is a relative asset path.
+    pub fn resource_picker(id: &str, title: &str, page: &crate::AssetPage) -> Option<Self> {
+        let options: Vec<_> = page
+            .entries
+            .iter()
+            .filter(|e| !e.directory)
+            .map(|e| (e.path.clone(), e.path.clone()))
+            .collect();
+        Self::picker(id, title, options)
+    }
+    /// Offer raw source indices without sending chart data back in the event.
+    pub fn object_picker(
+        id: &str,
+        title: &str,
+        items: impl IntoIterator<Item = (usize, String)>,
+    ) -> Option<Self> {
+        Self::picker(
+            id,
+            title,
+            items
+                .into_iter()
+                .take(1024)
+                .map(|(index, name)| (index.to_string(), name))
+                .collect(),
+        )
+    }
+    fn picker(id: &str, title: &str, options: Vec<(String, String)>) -> Option<Self> {
+        Some(Self::Choice {
+            id: id.into(),
+            text: title.into(),
+            value: options.first()?.0.clone(),
+            options,
+        })
+    }
+    /// Render (beat, chart X) note heads with later beats above earlier beats.
+    pub fn mini_timeline(
+        range: [f64; 2],
+        notes: impl IntoIterator<Item = (f64, f64)>,
+    ) -> Result<Self, String> {
+        use crate::{DrawColor, DrawLayer, DrawPrimitive, DrawSpace, ThemeColor};
+        let [start, end] = range;
+        if !start.is_finite() || !(end - start).is_finite() || end <= start {
+            return Err("Invalid timeline range".into());
+        }
+        let primitives = notes
+            .into_iter()
+            .filter(|(beat, x)| x.is_finite() && (start..=end).contains(beat))
+            .take(4096)
+            .map(|(beat, x)| DrawPrimitive::Circle {
+                center: [
+                    (x / 1350. + 0.5).clamp(0., 1.),
+                    (end - beat) / (end - start),
+                ],
+                radius: 3.,
+                color: DrawColor::Theme(ThemeColor::Accent),
+            })
+            .collect();
+        Ok(Self::Canvas {
+            height: 144.,
+            layers: vec![DrawLayer {
+                space: DrawSpace::Normalized,
+                primitives,
+            }],
+        })
+    }
+}
+
+#[test]
+fn empty_picker_and_invalid_mini_timeline_are_explicit() {
+    assert!(crate::Widget::object_picker("line", "Line", []).is_none());
+    assert!(crate::Widget::mini_timeline([2., 2.], []).is_err());
+    assert!(crate::Widget::mini_timeline([0., 4.], [(1., 20.)]).is_ok());
+}

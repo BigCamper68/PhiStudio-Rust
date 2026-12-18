@@ -175,6 +175,9 @@ pub async fn run() -> Result<()> {
     if std::env::args().nth(2).as_deref() == Some("sounds") {
         return sounds::run(&mut gui, &mut app, &mut preview, &out).await;
     }
+    if std::env::args().nth(2).as_deref() == Some("catalog") {
+        return sdk::catalog(&mut gui, &mut app, &mut preview, &out).await;
+    }
     if std::env::args().nth(2).as_deref() == Some("sdk") {
         return sdk::run(&mut gui, &mut app, &mut preview, &out).await;
     }

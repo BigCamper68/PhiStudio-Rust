@@ -46,3 +46,18 @@ The editor remembers placement by plugin ID and panel ID across launches.
 Reopening a plugin uses its current panel model. Enabling a plugin does not
 automatically open a window. Inline Sidebar and Inspector contributions stay
 in their original sections.
+
+## Workspaces and catalog
+
+In a floating plugin window, **Open workspace** displays its controls in the
+central editor. **Back to timeline** restores the chart. Plugins share their
+widget state across window, workspace and sidebar. The editor owns navigation
+and input routing. An active preview workspace takes precedence.
+
+**Projects → Plugins → Plugin catalog** lists packaged Wasm extensions. Search
+by ID, name or description and filter by category. Expand Preview to see the
+real editor panel. The catalog shows requested capabilities before installation.
+A package starts disabled. Review permissions before enabling. For a newer
+catalog entry, disable the old package and choose Update plugin. The replacement
+uses the normal installation checks and requires a fresh permission decision.
+See [Studio Tools](../plugins/studio-tools/README.md) for scope and build steps.

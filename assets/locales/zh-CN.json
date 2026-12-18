@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "邀请会包含可用的本地地址。访客将自动尝试通过局域网连接。",
   "IPv4:port": "IPv4:端口",
   "Plugin diagnostics": "插件诊断",
-  "Operations": "操作"
+  "Operations": "操作",
+  "Plugin catalog": "插件目录",
+  "Update plugin": "更新插件",
+  "Installed": "已安装",
+  "All categories": "所有分类",
+  "Analysis": "分析",
+  "Generation": "生成",
+  "Maintenance": "维护",
+  "Open workspace": "打开工作区"
 }

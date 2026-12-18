@@ -43,6 +43,14 @@ impl Workbench {
                 .plugins
                 .docked
                 .contains(&format!("{}/{panel}", origin.plugin));
+            if self
+                .plugins
+                .workspace_panel
+                .as_ref()
+                .is_some_and(|k| k.0 == origin.plugin && k.1 == panel)
+            {
+                self.plugins.workspace_panel = None;
+            }
             view.open = !dock;
             if dock {
                 self.dock_plugin_panel(origin.plugin.clone(), panel.into());

@@ -107,7 +107,7 @@ fn app(gate: Option<Arc<Gate>>) -> Workbench {
     settle(&mut app);
     app
 }
-fn settle(app: &mut Workbench) {
+pub(super) fn settle(app: &mut Workbench) {
     settle_timeout(app, Duration::from_secs(10));
 }
 fn settle_timeout(app: &mut Workbench, timeout: Duration) {

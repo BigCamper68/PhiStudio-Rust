@@ -797,3 +797,10 @@ event, event_layer, bpm, storyboard, shader, noise_field, custom_easing,
 timeline or preview context menus or using the new group, curve and gradient
 widgets. Curve emits normalized point pairs on release. Gradient emits RGBA8
 stops. Group recursively validates its children. The wire API remains 1.
+
+Use `Widget::object_picker` for line, note or event indices from a bounded
+document query and `Widget::resource_picker` for an authorized assets.list
+page. Either can appear in an owned dialog. Selection events contain an index
+string or a relative resource path. Keep the matching document/assets version.
+`Widget::mini_timeline` renders up to 4096 note heads using the native Canvas
+theme. See [SDK services](../../docs/SDK-SERVICES.md) for edit previews.

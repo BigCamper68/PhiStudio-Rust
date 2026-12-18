@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "Если доступен локальный адрес, он попадёт в приглашение. Гости автоматически попробуют подключиться по LAN.",
   "IPv4:port": "IPv4:порт",
   "Plugin diagnostics": "Диагностика плагинов",
-  "Operations": "Операции"
+  "Operations": "Операции",
+  "Plugin catalog": "Каталог плагинов",
+  "Update plugin": "Обновить плагин",
+  "Installed": "Установлено",
+  "All categories": "Все категории",
+  "Analysis": "Анализ",
+  "Generation": "Генерация",
+  "Maintenance": "Обслуживание",
+  "Open workspace": "Открыть рабочую область"
 }

@@ -299,6 +299,7 @@ impl Workbench {
             self.draft = None;
         }
         if self.show_projects {
+            self.plugins.workspace_panel = None;
             self.projects_home(ctx);
             self.dialogs(ctx);
             return;
@@ -336,6 +337,10 @@ impl Workbench {
                 if self.preview.in_workspace {
                     self.workspace_preview(ui, workspace_was_open && !resizing_sidebar, canceled);
                 } else {
+                    if self.plugins.workspace_panel.is_some() {
+                        self.plugin_workspace_ui(ui);
+                        return;
+                    }
                     self.plugin_timeline(ui, canceled, resizing_sidebar);
                     self.paint_staged_notes(ui);
                 }

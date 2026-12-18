@@ -101,3 +101,54 @@ pub(super) async fn run(
     println!("PASS: external SDK expansion GPU probe");
     Ok(())
 }
+
+pub(super) async fn catalog(
+    gui: &mut Gui,
+    app: &mut Workbench,
+    preview: &mut Preview,
+    out: &Path,
+) -> Result<()> {
+    let root = tempfile::tempdir()?;
+    app.start_plugins(Some(root.path().into()));
+    settle(gui, app, preview).await?;
+    for entry in crate::plugins::catalog::entries() {
+        let m = &entry.manifest;
+        app.plugin_action(Action::Catalog {
+            manifest: Box::new(m.clone()),
+            module: entry.module,
+            update: false,
+        });
+        settle(gui, app, preview).await?;
+        let requested = PermissionRequest::from_manifest(m);
+        app.plugin_action(Action::Permissions {
+            plugin: m.id.clone(),
+            decision: Some(PermissionDecision {
+                requested: requested.clone(),
+                granted: requested,
+            }),
+        });
+        app.plugin_action(Action::Enable(m.id.clone()));
+        settle(gui, app, preview).await?;
+        let key = app
+            .plugins
+            .panels
+            .keys()
+            .find(|k| k.0 == m.id)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("Panel missing for {}", m.id))?;
+        app.dock_plugin_panel(key.0, key.1);
+        for _ in 0..4 {
+            paint(gui, app, preview, 300.)?;
+            next_frame().await;
+        }
+        paint(gui, app, preview, 300.)?;
+        read_framebuffer().export_png(
+            out.join(format!("{}.png", m.id))
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("Expected UTF-8 output path"))?,
+        );
+    }
+    app.plugins.shutdown().map_err(anyhow::Error::msg)?;
+    ensure!(!app.editor.is_dirty(), "Catalog changed the chart");
+    Ok(())
+}

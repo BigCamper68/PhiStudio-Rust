@@ -2576,5 +2576,13 @@
   "The invitation includes your local address when available. Guests try LAN automatically.": "La invitación incluye tu dirección local si está disponible. Los invitados prueban la LAN automáticamente.",
   "IPv4:port": "IPv4:puerto",
   "Plugin diagnostics": "Diagnóstico de plugins",
-  "Operations": "Operaciones"
+  "Operations": "Operaciones",
+  "Plugin catalog": "Catálogo de plugins",
+  "Update plugin": "Actualizar plugin",
+  "Installed": "Instalado",
+  "All categories": "Todas las categorías",
+  "Analysis": "Análisis",
+  "Generation": "Generación",
+  "Maintenance": "Mantenimiento",
+  "Open workspace": "Abrir área de trabajo"
 }

@@ -452,3 +452,18 @@ fn docking_a_plugin_retains_its_view_and_remembers_placement() {
     );
     assert!(!app.plugins.panels[&key].open);
 }
+
+#[test]
+fn plugin_workspace_renders_in_place_of_the_timeline_and_back_restores_it() {
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    app.plugins.workspace_panel = Some(("test.menu".into(), "view".into()));
+    for _ in 0..2 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "Panel payload"));
+    assert!(!app.timeline.area.is_positive());
+    assert!(app.plugins.close_top(true));
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.timeline.area.is_positive());
+}

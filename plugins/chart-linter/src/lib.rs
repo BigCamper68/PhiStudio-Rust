@@ -287,6 +287,37 @@ impl Plugin for ChartLinter {
                     "previous" => self.page = self.page.saturating_sub(1),
                     "next" => self.page += 1,
                     "keep" => self.confirm = None,
+                    "cleanup"
+                        if self.report.complete
+                            && self.version == Some(context.version)
+                            && self.scan.is_none() =>
+                    {
+                        let mut paths = std::collections::BTreeSet::new();
+                        for issue in self.report.issues.iter().filter(|i| i.removable) {
+                            if let Some((parent, index)) = issue.path.rsplit_once('/')
+                                && let Ok(i) = index.parse::<usize>()
+                            {
+                                paths.insert((parent, i));
+                            }
+                        }
+                        if !paths.is_empty() {
+                            let operations = paths
+                                .into_iter()
+                                .rev()
+                                .map(|(parent, i)| PatchOperation::Remove {
+                                    path: format!("{parent}/{i}"),
+                                })
+                                .collect();
+                            response.effects.push(Effect::PreviewEdit {
+                                transaction: Transaction {
+                                    version: context.version,
+                                    label: "Remove all flagged removable objects (all filters)"
+                                        .into(),
+                                    operations,
+                                },
+                            });
+                        }
+                    }
                     "remove_confirm" => {
                         if let Some(index) = self.confirm.take()
                             && let Some(issue) =

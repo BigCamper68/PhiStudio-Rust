@@ -180,3 +180,27 @@ pub fn retire_package(library: &Path, id: &str) -> Result<PathBuf, String> {
     let _ = holding.keep();
     Ok(destination)
 }
+
+impl crate::PackageSource for tempfile::TempDir {
+    fn path(&self) -> &Path {
+        self.path()
+    }
+}
+pub(crate) fn catalog_source(
+    manifest: &phistudio_sdk::Manifest,
+    module: &[u8],
+) -> Result<tempfile::TempDir, String> {
+    manifest.validate()?;
+    if !matches!(&manifest.backend, Backend::Wasm{entry} if entry=="plugin.wasm") {
+        return Err("Expected catalog Wasm module".into());
+    }
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    fs::write(
+        dir.path().join("manifest.json"),
+        serde_json::to_vec(manifest).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    fs::write(dir.path().join("plugin.wasm"), module).map_err(|e| e.to_string())?;
+    crate::validate_external_package(&Package::open(dir.path())?)?;
+    Ok(dir)
+}

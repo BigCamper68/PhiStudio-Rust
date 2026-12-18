@@ -75,6 +75,11 @@ pub enum Action {
     },
     Reload,
     Install(Box<dyn PackageSource>),
+    Catalog {
+        manifest: Box<Manifest>,
+        module: &'static [u8],
+        update: bool,
+    },
     Enable(String),
     Permissions {
         plugin: String,
@@ -847,6 +852,7 @@ impl Worker {
         if matches!(
             action,
             Action::Install(_)
+                | Action::Catalog { .. }
                 | Action::Enable(_)
                 | Action::Remove(_)
                 | Action::Setting { .. }
@@ -950,6 +956,53 @@ impl Worker {
                     self.host.uninstall(&id);
                 }
                 output.effects = self.start()?;
+            }
+            Action::Catalog {
+                manifest,
+                module,
+                update,
+            } => {
+                let library = self.library()?;
+                let source = crate::install::catalog_source(&manifest, module)?;
+                if !update {
+                    return self.run(Action::Install(Box::new(source)), registry);
+                }
+                let id = &manifest.id;
+                let old = self
+                    .host
+                    .snapshot()
+                    .into_iter()
+                    .find(|p| &p.manifest.id == id)
+                    .ok_or("Missing plugin")?;
+                if old.status != Status::Disabled
+                    || !matches!(old.manifest.backend, Backend::Wasm { .. })
+                    || old.manifest.version > manifest.version
+                {
+                    return Err(
+                        "Update requires a disabled Wasm plugin of the same or earlier version"
+                            .into(),
+                    );
+                }
+                let previous = retire_package(&library, id)?;
+                self.host.uninstall(id);
+                self.package_roots.remove(id);
+                let result = self.run(Action::Install(Box::new(source)), registry);
+                if result.is_err() {
+                    if library.join(id).exists() {
+                        retire_package(&library, id)?;
+                    }
+                    std::fs::rename(previous, library.join(id)).map_err(|e| e.to_string())?;
+                    self.host.uninstall(id);
+                    self.package_roots.remove(id);
+                    let package = crate::Package::open(&library.join(id))?;
+                    let instance = package.load(WasmLimits::default())?;
+                    let grant = self.approved_capabilities(&package.manifest);
+                    self.host
+                        .install(package.manifest, instance, grant)
+                        .map_err(|e| e.to_string())?;
+                    self.package_roots.insert(id.clone(), library.join(id));
+                }
+                return result;
             }
             Action::Install(source) => {
                 let library = self.library()?;
