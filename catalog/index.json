@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "plugins": [
+    {
+      "repository": "BigCamper68/PhiStudio-Rust",
+      "revision": "db3871c5b2ea1d762b34695f667dead4c8389f5c",
+      "directory": "examples/plugins/note-statistics",
+      "category": "Analysis",
+      "sha256": "55723e4a16d6f76e5452ab296ea355f34609871fceb552f9539cd73f002fb434",
+      "manifest": {
+        "api": 1,
+        "id": "example.note-statistics",
+        "name": "Note statistics",
+        "version": "0.1.0",
+        "description": "Reads the active line in bounded pages and exposes a reusable note histogram service.",
+        "authors": [
+          "PhiStudio contributors"
+        ],
+        "backend": {
+          "kind": "wasm",
+          "entry": "plugin.wasm"
+        },
+        "capabilities": [
+          "document_read",
+          "services",
+          "ui"
+        ]
+      },
+      "readme": "# Portable note statistics and service example\n\nThis extension reads the active line in bounded pages through `host/document`\nand calls its own versioned `histogram` service for each page. Its panel shows\nthe result. No whole-chart snapshot, document edit, OS import or editor library\nis needed. A changed project/revision aborts the scan with a normal error.\n\nBuild from the repository root:\n\n```sh\ncargo build --manifest-path examples/plugins/note-statistics/Cargo.toml --target wasm32-unknown-unknown --release --locked\ncp examples/plugins/note-statistics/target/wasm32-unknown-unknown/release/phistudio_example_note_statistics.wasm examples/plugins/note-statistics/plugin.wasm\n```\n\nInstall the directory (or a ZIP of its contents) from the plugin manager, enable\nit, open its panel from Windows and press **Count notes on active line**. The editor's existing Tools are\nindependent of this extension.\n\nAnother plugin can reuse the service by declaring a dependency on\n`example.note-statistics` version `^0.1` and requesting service `histogram`\nversion `^1`, method `count`, with a source-note array as arguments. A successful\nresult contains `counts`: `[other, tap, hold, flick, drag]`.\n\nAfter building both example modules, run their actual editor panels headlessly:\n\n```sh\ncargo test -p phistudio-app --lib compiled_wasm_ --locked -- --ignored\n```\n"
+    }
+  ]
+}
