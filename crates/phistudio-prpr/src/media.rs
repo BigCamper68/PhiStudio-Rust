@@ -13,6 +13,24 @@ pub struct MediaInspection {
     pub details: String,
 }
 pub fn inspect_media(path: &Path, name: &str) -> Result<MediaInspection> {
+    inspect(path, name, None)
+}
+
+/// Only the resource browser needs animation frames and a rendered font sample.
+pub fn inspect_resource(
+    path: &Path,
+    name: &str,
+    frames: &mut Vec<(crate::CoverImage, u32)>,
+) -> Result<MediaInspection> {
+    frames.clear();
+    inspect(path, name, Some(frames))
+}
+
+fn inspect(
+    path: &Path,
+    name: &str,
+    preview: Option<&mut Vec<(crate::CoverImage, u32)>>,
+) -> Result<MediaInspection> {
     let kind = phistudio_core::resources::ResourceKind::from_name(name)
         .ok_or_else(|| anyhow::anyhow!("Unsupported media format"))?;
     let mut bytes = vec![];
@@ -31,7 +49,7 @@ pub fn inspect_media(path: &Path, name: &str) -> Result<MediaInspection> {
     use phistudio_core::resources::ResourceKind;
     match kind {
         ResourceKind::Image | ResourceKind::Gif => {
-            let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+            let mut reader = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format()?;
             let mut limits = image::Limits::default();
             limits.max_image_width = Some(16384);
             limits.max_image_height = Some(16384);
@@ -48,6 +66,16 @@ pub fn inspect_media(path: &Path, name: &str) -> Result<MediaInspection> {
                     ""
                 }
             );
+            if kind == ResourceKind::Gif
+                && let Some(frames) = preview
+            {
+                let dimensions = (image.width(), image.height());
+                if let Some(animation) = animation(&bytes, dimensions) {
+                    result.details = format!("{} × {} · GIF", dimensions.0, dimensions.1);
+                    *frames = animation;
+                    return Ok(result);
+                }
+            }
             let image = image
                 .resize(640, 360, image::imageops::FilterType::Triangle)
                 .into_rgba8();
@@ -66,7 +94,10 @@ pub fn inspect_media(path: &Path, name: &str) -> Result<MediaInspection> {
             result.audio = Some(clip);
         }
         ResourceKind::Font => {
-            glyph_brush::ab_glyph::FontArc::try_from_vec(bytes)?;
+            let font = glyph_brush::ab_glyph::FontArc::try_from_vec(bytes)?;
+            if preview.is_some() {
+                result.image = font_sample(&font);
+            }
             result.details = "Valid OpenType / TrueType font".into();
         }
     }
@@ -102,5 +133,120 @@ impl crate::Preview {
             self.resource_music = Some(music);
         }
         Ok(())
+    }
+}
+
+// Keep at most 48 small frames (~11 MiB) and bound compositing work even for
+// highly compressed GIFs. Longer clips retain the normal still preview.
+fn animation(bytes: &[u8], (w, h): (u32, u32)) -> Option<Vec<(crate::CoverImage, u32)>> {
+    use image::{AnimationDecoder, codecs::gif::GifDecoder};
+    let limit = (32_000_000usize.checked_div(w as usize * h as usize)?).min(48);
+    if limit < 2 {
+        return None;
+    }
+    let mut frames = Vec::new();
+    let decoder = GifDecoder::new(Cursor::new(bytes)).ok()?;
+    for frame in decoder.into_frames() {
+        if frames.len() >= limit {
+            return None;
+        }
+        let frame = frame.ok()?;
+        let (ms, divisor) = frame.delay().numer_denom_ms();
+        let image = image::DynamicImage::ImageRgba8(frame.into_buffer())
+            .thumbnail(320, 180)
+            .into_rgba8();
+        frames.push((
+            crate::CoverImage {
+                size: [image.width() as usize, image.height() as usize],
+                rgba: image.into_raw(),
+            },
+            (ms / divisor).max(20),
+        ));
+    }
+    (frames.len() > 1).then_some(frames)
+}
+
+fn font_sample(font: &glyph_brush::ab_glyph::FontArc) -> Option<crate::CoverImage> {
+    use glyph_brush::ab_glyph::{Font, ScaleFont, point};
+    let scaled = font.as_scaled(64.);
+    let mut pixels = image::RgbaImage::new(640, 96);
+    let mut x = 8.;
+    let mut drawn = false;
+    for ch in "PhiStudio Aa 123 音 あ 한".chars() {
+        let id = font.glyph_id(ch);
+        if id.0 == 0 {
+            continue;
+        }
+        let glyph = id.with_scale_and_position(64., point(x, 72.));
+        if let Some(outline) = font.outline_glyph(glyph) {
+            let rect = outline.px_bounds();
+            if rect.width() > 640. || rect.height() > 192. {
+                continue;
+            }
+            outline.draw(|u, v, a| {
+                let px = (rect.min.x + u as f32) as i32;
+                let py = (rect.min.y + v as f32) as i32;
+                if let Some(pixel) = pixels.get_pixel_mut_checked(px as u32, py as u32) {
+                    *pixel = image::Rgba([255, 255, 255, (a * 255.) as u8]);
+                    drawn = true;
+                }
+            });
+        }
+        x += scaled.h_advance(id);
+        if x >= 620. {
+            break;
+        }
+    }
+    drawn.then(|| crate::CoverImage {
+        size: [640, 96],
+        rgba: pixels.into_raw(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Frame, RgbaImage, codecs::gif::GifEncoder};
+
+    #[test]
+    fn short_gif_animates_but_over_budget_gif_preserves_the_first_frame() {
+        for count in [2, 49] {
+            let path = tempfile::NamedTempFile::new().unwrap();
+            let mut encoder = GifEncoder::new(path.reopen().unwrap());
+            for _ in 0..count {
+                encoder
+                    .encode_frame(Frame::new(RgbaImage::new(12, 10)))
+                    .unwrap();
+            }
+            drop(encoder);
+            let mut frames = vec![];
+            let preview = inspect_resource(path.path(), "loop.gif", &mut frames).unwrap();
+            assert_eq!(preview.image.is_some(), count > 48);
+            assert_eq!(frames.len(), if count > 48 { 0 } else { count });
+            assert!(frames.iter().all(|(image, delay)| *delay >= 20
+                && image.size[0] <= 320
+                && image.size[1] <= 180));
+            assert!(
+                inspect_media(path.path(), "loop.gif")
+                    .unwrap()
+                    .image
+                    .is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn font_sample_is_only_rendered_for_the_browser() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts/phigros.ttf");
+        let preview = inspect_resource(&path, "sample.ttf", &mut vec![]).unwrap();
+        assert!(
+            preview
+                .image
+                .unwrap()
+                .rgba
+                .chunks_exact(4)
+                .any(|p| p[3] != 0)
+        );
+        assert!(inspect_media(&path, "sample.ttf").unwrap().image.is_none());
     }
 }

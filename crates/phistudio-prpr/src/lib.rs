@@ -26,7 +26,9 @@ mod render;
 pub use cover::{
     CoverImage, audio_file_length, load_movie_avatar, load_project_cover, load_texture_thumbnail,
 };
-pub use media::{MediaInspection, ResourceAudioClip, ResourceAudioFrame, inspect_media};
+pub use media::{
+    MediaInspection, ResourceAudioClip, ResourceAudioFrame, inspect_media, inspect_resource,
+};
 mod anchors;
 mod assets;
 mod autoplay;
