@@ -51,7 +51,7 @@ pub(crate) struct WorkspaceState {
     pub mirrored: bool,
     pub resource_target: Option<String>,
     pub renamed_state: Option<u64>,
-    pub resource_undo: Option<resources::ResourceUndo>,
+    pub resource_undo: Option<Arc<resources::ResourceUndo>>,
     pub audition: Option<Option<phistudio_prpr::ResourceAudioClip>>,
 }
 impl Default for WorkspaceState {
@@ -112,6 +112,12 @@ pub(crate) enum WorkspaceJob {
         settings: Insertion,
     },
     Resources,
+    ReviewResources,
+    RemoveReviewed(Vec<resources::ReviewedFile>),
+    RelinkResource {
+        old: String,
+        new: String,
+    },
     InspectResource(String),
     ExportResource(String),
     RenameResource {
@@ -124,7 +130,7 @@ pub(crate) enum WorkspaceJob {
         replace: Option<String>,
     },
     DeleteResource(String),
-    UndoResource(resources::ResourceUndo),
+    UndoResource(Arc<resources::ResourceUndo>),
     Rename {
         workspace: PathBuf,
         name: String,
@@ -138,7 +144,7 @@ impl WorkspaceJob {
     pub fn read_only(&self) -> bool {
         matches!(
             self,
-            Self::Patterns | Self::Resources | Self::InspectResource(_)
+            Self::Patterns | Self::Resources | Self::ReviewResources | Self::InspectResource(_)
         )
     }
     pub fn needs_document(&self) -> bool {
@@ -147,6 +153,9 @@ impl WorkspaceJob {
             Self::Repository { .. }
                 | Self::Resources
                 | Self::InspectResource(_)
+                | Self::ReviewResources
+                | Self::RemoveReviewed(_)
+                | Self::RelinkResource { .. }
                 | Self::RenameResource { .. }
                 | Self::ImportResources(_)
                 | Self::ImportResource { .. }
@@ -195,6 +204,7 @@ pub(crate) enum WorkspaceResult {
         undo: Option<resources::ResourceUndo>,
         changed: bool,
     },
+    Reviewed(u64, resources::Review),
     Inspected {
         name: String,
         revision: u64,

@@ -222,3 +222,75 @@ fn batch_import_then_relink_export_and_undo_through_the_worker() {
     assert_eq!(app.editor.document().as_json(), &raw);
     assert!(!app.editor.is_dirty());
 }
+
+#[test]
+fn scan_cleanup_undo_and_relink_through_the_worker() {
+    let root = tempfile::tempdir().unwrap();
+    let mut raw = ChartDocument::empty("Cleanup", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    raw["judgeLineList"][0]["Texture"] = "missing.png".into();
+    let doc = ChartDocument::from_value(raw.clone()).unwrap();
+    let loc = core::create_project(root.path(), &doc).unwrap();
+    let assets = loc.assets.unwrap();
+    for file in ["line-a.png", "line-b.png"] {
+        std::fs::write(assets.join(file), b"same").unwrap();
+    }
+    let mut app = Workbench::new(doc.clone(), None);
+    app.replace_document(doc, Some(loc.chart), Some(assets.clone()));
+    let mut files = crate::files::FileManager::new(Some(root.path().to_owned()));
+    files.update(&mut app);
+    app.workspace.view = Some(View::Resources);
+    run(&mut files, &mut app, WorkspaceJob::Resources);
+    app.workspace.browser.review = Some(cleanup::Panel::default());
+    run(&mut files, &mut app, WorkspaceJob::ReviewResources);
+    let review = app
+        .workspace
+        .browser
+        .review
+        .as_ref()
+        .unwrap()
+        .report
+        .as_ref()
+        .unwrap();
+    assert_eq!(review.missing.len(), 1);
+    let selection = review
+        .files
+        .iter()
+        .filter(|f| f.duplicate_of.is_some())
+        .cloned()
+        .collect();
+    run(
+        &mut files,
+        &mut app,
+        WorkspaceJob::RemoveReviewed(selection),
+    );
+    assert!(app.workspace.browser.review.is_none());
+    assert_eq!(app.workspace.resources.len(), 1);
+    assert!(!assets.join("line-b.png").exists());
+    let undo = app.workspace.resource_undo.clone().unwrap();
+    run(&mut files, &mut app, WorkspaceJob::UndoResource(undo));
+    assert_eq!(app.workspace.resources.len(), 2);
+    assert!(app.workspace.resource_undo.is_none());
+    assert_eq!(std::fs::read(assets.join("line-b.png")).unwrap(), b"same");
+    assert!(!app.editor.is_dirty());
+    run(
+        &mut files,
+        &mut app,
+        WorkspaceJob::RelinkResource {
+            old: "missing.png".into(),
+            new: "line-a.png".into(),
+        },
+    );
+    assert_eq!(
+        app.workspace.browser.selected.as_deref(),
+        Some("line-a.png")
+    );
+    assert_eq!(
+        app.editor.document().as_json()["judgeLineList"][0]["Texture"],
+        "line-a.png"
+    );
+    app.history_step_now(false);
+    assert_eq!(app.editor.document().as_json(), &raw);
+}

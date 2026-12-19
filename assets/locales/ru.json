@@ -2689,5 +2689,18 @@
   "Resource name already exists": "Файл с таким именем уже есть",
   "Reserved resource name": "Это имя зарезервировано",
   "Invalid resource selection": "Некорректный набор файлов",
-  "One file path per line": "Каждый путь с новой строки"
+  "One file path per line": "Каждый путь с новой строки",
+  "Scan": "Проверка",
+  "Scanning resources…": "Проверка ресурсов…",
+  "Unused": "Без ссылок",
+  "Duplicates": "Дубликаты",
+  "Missing files": "Отсутствуют",
+  "Same as {0}": "Совпадает с {0}",
+  "In use": "Используется",
+  "Delete…": "Удалить…",
+  "Remove {0} files ({1}) from this project?": "Удалить из проекта файлы ({0}) общим размером {1}?",
+  "Relink resource": "Заменить ссылку",
+  "Update {0} references in this chart?": "Обновить ссылки в текущем чарте ({0})?",
+  "Could not verify project references": "Не удалось проверить ссылки проекта",
+  "Undo is available until the next resource change or project close.": "Отменить можно до следующего изменения ресурсов или закрытия проекта."
 }

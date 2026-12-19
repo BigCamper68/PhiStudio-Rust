@@ -24,6 +24,7 @@ pub(super) async fn run(
         lines.push(line);
     }
     raw["judgeLineList"] = lines.into();
+    raw["META"]["background"] = "cover.png".into();
     let doc = ChartDocument::from_value(raw)?;
     let loc = phistudio_core::create_project(root.path(), &doc)?;
     let assets = loc.assets.clone().unwrap();
@@ -41,12 +42,29 @@ pub(super) async fn run(
     ] {
         std::fs::copy(source.join(name), assets.join(name))?;
     }
+    std::fs::copy(source.join("click.png"), assets.join("old-line.png"))?;
     app.replace_document(doc, Some(loc.chart), Some(assets));
     let mut files = FileManager::new(Some(root.path().into()));
     files.update(app);
     app.open_workspace(View::Resources);
-    for stage in ["list", "actions", "uses", "rename", "import"] {
-        if stage == "import" {
+    for stage in [
+        "list",
+        "actions",
+        "uses",
+        "rename",
+        "import",
+        "scan",
+        "duplicates",
+        "missing",
+        "confirm",
+    ] {
+        if stage == "scan" {
+            let mut state = std::mem::take(&mut app.workspace.browser);
+            app.begin_review(&mut state);
+            app.workspace.browser = state;
+        } else if matches!(stage, "duplicates" | "missing" | "confirm") {
+            app.workspace.browser.probe_review(stage);
+        } else if stage == "import" {
             app.workspace_request(WorkspaceJob::ImportResources(vec![
                 MediaFile::new(source.join("click_mh.png"), "tap.png".into(), false),
                 MediaFile::new(source.join("click.ogg"), "tap.ogg".into(), false),
@@ -75,7 +93,12 @@ pub(super) async fn run(
             next_frame().await;
         }
         ensure!(
-            app.workspace.resources.len() == if stage == "import" { 10 } else { 8 },
+            app.workspace.resources.len()
+                == if matches!(stage, "list" | "actions" | "uses" | "rename") {
+                    9
+                } else {
+                    11
+                },
             "Unexpected resource inventory"
         );
         read_framebuffer().export_png(

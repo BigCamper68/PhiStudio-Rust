@@ -144,7 +144,7 @@ impl Workbench {
                 let imported = undo.as_ref().map(|u| u.name().to_owned());
                 if changed {
                     self.workspace.renamed_state = None;
-                    self.workspace.resource_undo = undo;
+                    self.workspace.resource_undo = undo.map(Arc::new);
                     self.asset_revision = self.asset_revision.wrapping_add(1);
                     self.sync_plugin_project();
                     self.project_covers = None;
@@ -174,6 +174,13 @@ impl Workbench {
                 }
                 self.status = "Project resources updated".into();
             }
+            Reviewed(revision, review) => {
+                if self.workspace.view == Some(View::Resources)
+                    && revision == self.editor.revision()
+                {
+                    self.workspace.browser.accept_review(review);
+                }
+            }
             Inspected {
                 name,
                 revision,
@@ -194,12 +201,13 @@ impl Workbench {
                         if undo.is_none() {
                             self.after_external_edit(anchor);
                         }
-                        self.workspace.resource_undo = undo;
+                        self.workspace.resource_undo = undo.map(Arc::new);
                         self.asset_revision = self.asset_revision.wrapping_add(1);
                         self.sync_plugin_project();
                         self.project_covers = None;
                         self.workspace.audition = Some(None);
                         if self.workspace.view == Some(View::Resources) {
+                            self.workspace.browser.dismiss_review();
                             self.workspace.browser.reveal_name = Some(name);
                             self.workspace_request(WorkspaceJob::Resources);
                         }

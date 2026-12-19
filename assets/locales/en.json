@@ -2689,5 +2689,18 @@
   "Resource name already exists": "Resource name already exists",
   "Reserved resource name": "Reserved resource name",
   "Invalid resource selection": "Invalid resource selection",
-  "One file path per line": "One file path per line"
+  "One file path per line": "One file path per line",
+  "Scan": "Scan",
+  "Scanning resources…": "Scanning resources…",
+  "Unused": "Unused",
+  "Duplicates": "Duplicates",
+  "Missing files": "Missing files",
+  "Same as {0}": "Same as {0}",
+  "In use": "In use",
+  "Delete…": "Delete…",
+  "Remove {0} files ({1}) from this project?": "Remove {0} files ({1}) from this project?",
+  "Relink resource": "Relink resource",
+  "Update {0} references in this chart?": "Update {0} references in this chart?",
+  "Could not verify project references": "Could not verify project references",
+  "Undo is available until the next resource change or project close.": "Undo is available until the next resource change or project close."
 }

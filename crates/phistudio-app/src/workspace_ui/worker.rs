@@ -91,6 +91,42 @@ impl WorkspaceContext {
                 .configured(settings.scale, settings.offset)?;
                 Ok(WorkspaceResult::Insert(clipboard, settings))
             }
+            ReviewResources => Ok(WorkspaceResult::Reviewed(
+                self.revision,
+                resources::review(self.assets()?, self.document()?, &self.options)?,
+            )),
+            RelinkResource { old, new } => {
+                let doc = self
+                    .document
+                    .as_ref()
+                    .ok_or_else(|| invalid("Project snapshot is unavailable"))?;
+                Ok(WorkspaceResult::ResourceRename(Box::new(
+                    resources::prepare_relink(self.assets()?, doc, &self.options, &old, &new)?,
+                )))
+            }
+            RemoveReviewed(selected) => {
+                let assets = self.assets()?;
+                let mut entries = resources::list_with_references(
+                    assets,
+                    resources::references(self.document()?, &self.options)?,
+                    self.location.as_ref().map(|l| l.chart.as_path()),
+                )?;
+                let change = resources::remove_reviewed(
+                    &self.root,
+                    assets,
+                    self.document()?,
+                    &self.options,
+                    &selected,
+                )?;
+                let names: std::collections::BTreeSet<_> =
+                    selected.iter().map(|f| &f.name).collect();
+                entries.retain(|entry| !names.contains(&entry.name));
+                Ok(WorkspaceResult::Resources {
+                    entries,
+                    undo: Some(change),
+                    changed: true,
+                })
+            }
             RenameResource { name, filename } => {
                 let doc = self
                     .document

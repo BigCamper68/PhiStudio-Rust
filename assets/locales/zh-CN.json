@@ -2689,5 +2689,18 @@
   "Resource name already exists": "文件名已存在",
   "Reserved resource name": "此名称已保留",
   "Invalid resource selection": "所选文件无效",
-  "One file path per line": "每行一个文件路径"
+  "One file path per line": "每行一个文件路径",
+  "Scan": "检查",
+  "Scanning resources…": "正在检查资源…",
+  "Unused": "未使用",
+  "Duplicates": "重复",
+  "Missing files": "缺失",
+  "Same as {0}": "与 {0} 相同",
+  "In use": "使用中",
+  "Delete…": "删除…",
+  "Remove {0} files ({1}) from this project?": "从项目中删除 {0} 个文件（{1}）？",
+  "Relink resource": "重新关联资源",
+  "Update {0} references in this chart?": "更新当前谱面的 {0} 个引用？",
+  "Could not verify project references": "无法检查项目引用",
+  "Undo is available until the next resource change or project close.": "下次更改资源或关闭项目前可以撤销。"
 }

@@ -174,7 +174,7 @@ impl Workbench {
         next
     }
 
-    fn open_resource_usage(&mut self, usage: Usage) {
+    pub(super) fn open_resource_usage(&mut self, usage: Usage) {
         self.workspace.audition = Some(None);
         self.workspace.view = None;
         self.transport.playing = false;
@@ -196,7 +196,7 @@ impl Workbench {
     }
 }
 
-fn usage_label(doc: &ChartDocument, usage: Usage) -> String {
+pub(super) fn usage_label(doc: &ChartDocument, usage: Usage) -> String {
     match usage {
         Usage::Texture(line) => {
             let name = doc.as_json()["judgeLineList"][line]["Name"]

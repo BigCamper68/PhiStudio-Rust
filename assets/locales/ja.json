@@ -2689,5 +2689,18 @@
   "Resource name already exists": "同じ名前のファイルがあります",
   "Reserved resource name": "予約済みの名前です",
   "Invalid resource selection": "ファイルの選択が無効です",
-  "One file path per line": "1 行に 1 ファイルのパス"
+  "One file path per line": "1 行に 1 ファイルのパス",
+  "Scan": "検査",
+  "Scanning resources…": "リソースを検査中…",
+  "Unused": "未使用",
+  "Duplicates": "重複",
+  "Missing files": "見つからない",
+  "Same as {0}": "{0} と同一",
+  "In use": "使用中",
+  "Delete…": "削除…",
+  "Remove {0} files ({1}) from this project?": "プロジェクトから {0} ファイル（{1}）を削除しますか？",
+  "Relink resource": "再リンク",
+  "Update {0} references in this chart?": "この譜面の参照を {0} 件更新しますか？",
+  "Could not verify project references": "プロジェクトの参照を確認できませんでした",
+  "Undo is available until the next resource change or project close.": "次にリソースを変更するかプロジェクトを閉じるまで取り消せます。"
 }

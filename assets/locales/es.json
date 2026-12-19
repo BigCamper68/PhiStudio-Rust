@@ -2689,5 +2689,18 @@
   "Resource name already exists": "Ya existe un archivo con ese nombre",
   "Reserved resource name": "Nombre de recurso reservado",
   "Invalid resource selection": "Selección de archivos no válida",
-  "One file path per line": "Una ruta por línea"
+  "One file path per line": "Una ruta por línea",
+  "Scan": "Revisar",
+  "Scanning resources…": "Revisando recursos…",
+  "Unused": "Sin uso",
+  "Duplicates": "Duplicados",
+  "Missing files": "Faltantes",
+  "Same as {0}": "Igual que {0}",
+  "In use": "En uso",
+  "Delete…": "Eliminar…",
+  "Remove {0} files ({1}) from this project?": "¿Eliminar {0} archivos ({1}) de este proyecto?",
+  "Relink resource": "Vincular recurso",
+  "Update {0} references in this chart?": "¿Actualizar {0} referencias de esta partitura?",
+  "Could not verify project references": "No se pudieron verificar las referencias del proyecto",
+  "Undo is available until the next resource change or project close.": "Puedes deshacer hasta el próximo cambio de recursos o hasta cerrar el proyecto."
 }

@@ -1,4 +1,5 @@
 //! Resource inventory and selection. Decoding stays on the workspace and thumbnail workers.
+mod cleanup;
 mod details;
 mod preview;
 pub(crate) use preview::Preview;
@@ -39,6 +40,7 @@ pub(crate) struct Browser {
     usages: Vec<resources::Usage>,
     revision: Option<u64>,
     page: details::Page,
+    review: Option<cleanup::Panel>,
 }
 
 impl Browser {
@@ -53,6 +55,7 @@ impl Browser {
         };
     }
     pub(super) fn refresh(&mut self, entries: &[Resource], changed: Option<&str>) {
+        self.dismiss_review();
         let imported = changed.and_then(|name| entries.iter().find(|r| r.name == name));
         if let Some(file) = imported {
             self.selected = Some(file.name.clone());
@@ -140,6 +143,7 @@ impl Browser {
     }
 
     pub(super) fn close(&mut self) {
+        self.dismiss_review();
         self.compact_detail = false;
         self.clear_details();
         self.inspect = false;
@@ -152,7 +156,7 @@ impl Workbench {
             return true;
         }
         let browser = &mut self.workspace.browser;
-        if browser.page.back() {
+        if browser.review_back() || browser.page.back() {
             return true;
         }
         let detail = std::mem::take(&mut browser.compact_detail);
@@ -164,6 +168,10 @@ impl Workbench {
     }
 
     pub(super) fn resources_ui(&mut self, ui: &mut Ui) {
+        if self.workspace.browser.review.is_some() {
+            self.review_ui(ui);
+            return;
+        }
         let compact = ui.available_width() < 530.;
         let mut state = std::mem::take(&mut self.workspace.browser);
         let entries = std::mem::take(&mut self.workspace.resources);
@@ -241,6 +249,7 @@ impl Workbench {
                 self.resource_list(ui, &mut state, &entries, true);
             }
             if (!compact || state.compact_detail)
+                && state.review.is_none()
                 && state.inspect
                 && !self.workspace.loading
                 && !self.files.busy
@@ -271,7 +280,7 @@ impl Workbench {
                 self.history_step_now(false);
                 self.workspace.renamed_state = None;
                 self.workspace_request(WorkspaceJob::Resources);
-            } else if let Some(change) = self.workspace.resource_undo.take() {
+            } else if let Some(change) = self.workspace.resource_undo.clone() {
                 self.workspace_request(WorkspaceJob::UndoResource(change));
             }
         }
@@ -289,7 +298,7 @@ impl Workbench {
         let width = ui.available_width();
         let mut changed = false;
         let wide = width >= 530.;
-        ui.horizontal(|ui| {
+        let mut actions = |ui: &mut Ui, state: &mut Browser| {
             if ui
                 .add_enabled(
                     !self.workspace.loading,
@@ -302,11 +311,21 @@ impl Workbench {
                 self.open_media_picker(MediaKind::Resource);
             }
             self.resource_actions(ui);
-            if wide {
-                changed |= controls(ui, state);
+            if ui
+                .add_enabled(!self.workspace.loading, egui::Button::new(tr("Scan")))
+                .clicked()
+            {
+                self.begin_review(state);
             }
-        });
-        if !wide {
+        };
+        if wide {
+            ui.horizontal(|ui| {
+                actions(ui, state);
+                changed |= controls(ui, state);
+            });
+        } else {
+            rows::strip(ui, |ui| actions(ui, state));
+
             if width < 325. {
                 changed |= search(ui, state, ui.available_width());
                 ui.horizontal(|ui| changed |= choices(ui, state));
