@@ -471,9 +471,29 @@ impl ArrayEdit {
 }
 
 impl ArrayBatch {
-    pub(crate) fn track_change(&self) -> Option<crate::TrackChange<'_>> {
+    pub(crate) fn append_changes<'a>(
+        &'a self,
+        changes: &mut Vec<crate::TrackChange<'a>>,
+    ) -> Option<()> {
+        let track = track(&self.path)?;
         if self.removed.len() > 1 || self.added.len() > 1 {
-            return None;
+            // Mirror apply(): remove from highest index down. Undo walks
+            // this list backwards so every insertion index is valid again.
+            // Avoid repeated single-row splices for bulk operations.
+            if !self.added.is_empty() || self.order.is_some() || self.removed.len() > 64 {
+                return None;
+            }
+            changes.extend(
+                self.removed
+                    .iter()
+                    .rev()
+                    .map(|(i, value)| crate::TrackChange {
+                        track,
+                        before: Some((*i, value)),
+                        after: None,
+                    }),
+            );
+            return Some(());
         }
         // Added rows are appended before the final stable permutation.
         if self.order.as_ref().is_some_and(|(order, _)| {
@@ -484,13 +504,14 @@ impl ArrayBatch {
         }) {
             return None;
         }
-        Some(crate::TrackChange {
-            track: track(&self.path)?,
+        changes.push(crate::TrackChange {
+            track,
             before: self.removed.first().map(|(i, value)| (*i, value)),
             after: self
                 .added
                 .first()
                 .map(|value| (self.added_indices[0], value)),
-        })
+        });
+        Some(())
     }
 }

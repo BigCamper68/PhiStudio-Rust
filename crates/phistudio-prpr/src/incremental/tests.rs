@@ -56,7 +56,7 @@ fn native_layer_edits_match_full_parse_for_linked_insert_undo_and_redo() {
         let changes = editor.track_changes_since(revision).unwrap();
         assert_eq!(changes.len(), 2);
         for change in changes {
-            let Track::Events(line, layer, kind) = change.track else {
+            let Track::Events(line, _, kind) = change.track else {
                 panic!()
             };
             assert!(local(&change, Beat::new(24, 0, 1).unwrap()));
@@ -65,9 +65,8 @@ fn native_layer_edits_match_full_parse_for_linked_insert_undo_and_redo() {
             pollster::block_on(edit_channel(
                 doc,
                 &doc.as_json()["judgeLineList"][line]["eventLayers"],
-                layer,
                 kind,
-                &change,
+                &[&change],
                 anim,
             ))
             .unwrap();
@@ -125,17 +124,11 @@ fn projection_preserves_global_clock_hold_heights_and_cross_line_hints() {
     let doc = editor.document();
     let terminal = speed_curve::clock::NativeClock::new(doc).terminal;
     let change = editor.track_changes_since(editor.revision() - 1).unwrap();
-    // prpr builds speed Beziers from local control points. Visual Beziers
-    // share a chart-wide lookup table, so they require a full refresh.
+    // Speed Beziers are independent of the visual tween map.
     assert!(local(&change[0], terminal));
-    assert!(!local(
-        &TrackChange {
-            track: tools::Track::Events(0, 1, EventType::Alpha),
-            before: None,
-            after: change[0].after,
-        },
-        terminal
-    ));
+    let mut keys = None;
+    VisualBeziers::check(&mut keys, doc, &change).unwrap();
+    assert!(keys.is_none());
     for modern in [false, true] {
         let mut chart = full(doc, modern);
         let mut line = pollster::block_on(parse_notes(
@@ -271,4 +264,25 @@ fn inserting_between_source_rows_preserves_order_and_retimes_cross_line_hints() 
     assert_eq!(actual, [true, true, false, false]);
     refresh_hints(&mut chart);
     assert_eq!(actual, hints(&chart));
+}
+
+#[test]
+fn deleting_a_visual_bezier_requires_consistent_native_keys_across_lines() {
+    let mut root = fixture().document().as_json().clone();
+    let row = &mut root["judgeLineList"][1]["eventLayers"][0]["alphaEvents"][0];
+    row["bezier"] = json!(1);
+    row["bezierPoints"] = json!([0.2, 0.3, 0.7, 0.9]);
+    let mut removed = row.clone();
+    let doc = ChartDocument::from_value(root).unwrap();
+    let check = |row: &Value| {
+        let change = TrackChange {
+            track: tools::Track::Events(0, 0, EventType::MoveX),
+            before: Some((0, row)),
+            after: None,
+        };
+        VisualBeziers::check(&mut None, &doc, &[change])
+    };
+    assert!(check(&removed).is_some());
+    removed["bezierPoints"][0] = json!(0.201);
+    assert!(check(&removed).is_none());
 }

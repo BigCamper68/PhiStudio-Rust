@@ -8,6 +8,7 @@ const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(34., 32.);
 
 pub(crate) struct PreviewState {
     pub rect: Rect,
+    editor_rect: Rect,
     pub texture: Option<egui::TextureId>,
     pub size: [u32; 2],
     pub fullscreen: bool,
@@ -25,6 +26,7 @@ impl Default for PreviewState {
     fn default() -> Self {
         Self {
             rect: Rect::NOTHING,
+            editor_rect: Rect::NOTHING,
             texture: None,
             size: [1280, 720],
             fullscreen: false,
@@ -76,6 +78,9 @@ impl Workbench {
         self.close_direct_placement();
         self.cancel_plugin_input();
         self.preview.cancel_gesture();
+        if !self.preview.expanded() {
+            self.preview.editor_rect = self.preview.rect;
+        }
         self.preview.fullscreen = fullscreen;
         self.preview.in_workspace = !fullscreen;
         self.timeline.cancel_gesture();
@@ -250,13 +255,17 @@ impl Workbench {
             Sense::click(),
         );
         let rect = Rect::from_center_size(slot.center(), size);
-        self.paint_preview(ui, rect);
-        ui.painter()
-            .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
+        self.preview.rect = rect;
         let plugin_input = self.plugin_preview_input(ui, rect, Rect::NOTHING).is_some();
         if response.clicked() && !self.modal_open() && !plugin_input {
             self.open_expanded_preview(!self.options.preview_in_workspace);
+            if self.preview.in_workspace && fill_width {
+                return;
+            }
         }
+        self.paint_preview(ui, rect);
+        ui.painter()
+            .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
     }
     pub(crate) fn close_expanded_preview(&mut self) {
         self.close_direct_placement();
@@ -264,6 +273,11 @@ impl Workbench {
         self.cancel_noise_preview_editor();
         self.noise.sample_target = None;
         self.preview.cancel_gesture();
+        // The runtime chooses the next render target before laying out the
+        // editor. Restore its previous bounds on a HUD or Back exit.
+        if self.preview.expanded() {
+            self.preview.rect = self.preview.editor_rect;
+        }
         self.preview.fullscreen = false;
         self.preview.in_workspace = false;
         self.timeline.cancel_gesture();
@@ -308,7 +322,6 @@ impl Workbench {
     }
 
     pub(crate) fn fullscreen_preview(&mut self, ctx: &egui::Context) {
-        self.expanded_preview_shortcuts(ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(egui::Color32::BLACK))
             .show(ctx, |ui| self.expanded_preview(ui, true));

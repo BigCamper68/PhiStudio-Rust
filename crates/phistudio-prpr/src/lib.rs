@@ -97,6 +97,7 @@ pub struct Preview {
     note_audition: Option<note_audition::NoteAudition>,
     note_ends: Vec<Option<f64>>,
     clock: speed_curve::clock::NativeClock,
+    visual_beziers: Option<incremental::VisualBeziers>,
     extension_effects: extension_effects::ExtensionEffects,
     noise_fields: noise_fields::NoiseFields,
     anchors: anchors::Anchors,

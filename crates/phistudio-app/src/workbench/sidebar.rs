@@ -100,6 +100,28 @@ impl Workbench {
     }
 
     fn sidebar_content(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, jump: Option<Action>) {
+        // A tap on the embedded Preview switches the center panel during
+        // layout. Repaint only the sidebar in the new mode, with stable IDs
+        // so egui can route a tap on Exit even on the very next frame.
+        let workspace = self.preview.in_workspace;
+        self.sidebar_page(ctx, ui, jump);
+        if workspace != self.preview.in_workspace {
+            ui.painter().rect_filled(ui.max_rect(), 0., panel());
+            self.sidebar_page(ctx, ui, None);
+        }
+        ui.allocate_space(ui.available_size());
+    }
+
+    fn sidebar_page(&mut self, ctx: &egui::Context, parent: &mut egui::Ui, jump: Option<Action>) {
+        let ui = &mut egui::Ui::new(
+            ctx.clone(),
+            parent.layer_id(),
+            parent.id().with(("sidebar", self.preview.in_workspace)),
+            parent.max_rect(),
+            parent.clip_rect(),
+        );
+        ui.set_style(parent.style().clone());
+        ui.set_enabled(parent.is_enabled());
         ui.style_mut().wrap = Some(true);
         ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
         let in_workspace = self.preview.in_workspace;
@@ -112,6 +134,7 @@ impl Workbench {
                 .clicked()
         {
             self.close_expanded_preview();
+            return;
         }
         if let Some(page) = self.windows.dock.current() {
             if !self.preview.floating && !self.options.preview_behind_grid && !in_workspace {
@@ -146,6 +169,9 @@ impl Workbench {
                     ui.separator();
                 } else {
                     self.sidebar_preview(ui);
+                    if self.preview.in_workspace {
+                        return;
+                    }
                 }
                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
                 if self.advanced.right_mode.dedicated() {
@@ -340,6 +366,10 @@ impl Workbench {
                     self.open_panel(Panel::Properties);
                 }
             });
+        if in_workspace != self.preview.in_workspace {
+            crate::scroll::exclude(ctx, scroll.id, scroll.inner_rect);
+            return;
+        }
         if let Some(y) = target {
             let limit = (scroll.content_size.y - scroll.inner_rect.height()).max(0.);
             scroll.state.offset.y = y.clamp(0., limit);

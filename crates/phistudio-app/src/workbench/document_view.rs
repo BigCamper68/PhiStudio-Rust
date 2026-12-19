@@ -8,37 +8,41 @@ struct Notes {
     index: NoteIndex,
 }
 impl Notes {
-    fn apply(&mut self, change: &TrackChange<'_>) -> Option<()> {
-        let added = match change.after {
-            Some((index, raw)) => Some((index, Note::deserialize(raw).ok()?)),
-            None => None,
-        };
+    fn apply(&mut self, changes: &[TrackChange<'_>]) -> Option<()> {
         let values = Arc::make_mut(&mut self.values);
-        if let (Some((before, _)), Some((after, note))) = (change.before, &added)
-            && before == *after
-        {
-            let old = &mut values.get_mut(before)?.1;
-            let timing = (old.start_time, old.end_time, old.kind)
-                != (note.start_time, note.end_time, note.kind);
-            *old = note.clone();
-            if timing {
-                self.index = NoteIndex::new(values);
-            }
-            return Some(());
-        }
         let mut first = values.len();
-        if let Some((index, _)) = change.before {
-            first = index;
-            values.remove(index);
+        let mut reindex = false;
+        for change in changes {
+            let added = match change.after {
+                Some((index, raw)) => Some((index, Note::deserialize(raw).ok()?)),
+                None => None,
+            };
+            if let (Some((before, _)), Some((after, note))) = (change.before, &added)
+                && before == *after
+            {
+                let old = &mut values.get_mut(before)?.1;
+                reindex |= (old.start_time, old.end_time, old.kind)
+                    != (note.start_time, note.end_time, note.kind);
+                *old = note.clone();
+                continue;
+            }
+            if let Some((index, _)) = change.before {
+                first = first.min(index);
+                values.remove(index);
+            }
+            if let Some((index, note)) = added {
+                first = first.min(index);
+                values.insert(index, (index, note));
+            }
+            reindex = true;
         }
-        if let Some((index, note)) = added {
-            first = first.min(index);
-            values.insert(index, (index, note));
+        // Rebuild once for the whole eraser stroke, including Undo.
+        if reindex {
+            for (index, (id, _)) in values.iter_mut().enumerate().skip(first) {
+                *id = index;
+            }
+            self.index = NoteIndex::new(values);
         }
-        for (index, (id, _)) in values.iter_mut().enumerate().skip(first) {
-            *id = index;
-        }
-        self.index = NoteIndex::new(values);
         Some(())
     }
 }
@@ -66,13 +70,16 @@ impl DocumentView {
             && old_session == session
             && let Some(changes) = editor.track_changes_since(revision)
         {
-            for change in changes {
-                if let Track::Notes(line) = change.track {
-                    if let Some(notes) = self.notes.get_mut(&line)
-                        && notes.apply(&change).is_none()
-                    {
-                        self.notes.remove(&line);
-                    }
+            for rows in changes.chunk_by(|a, b| a.track == b.track) {
+                let Track::Notes(line) = rows[0].track else {
+                    continue;
+                };
+                if let Some(notes) = self.notes.get_mut(&line)
+                    && notes.apply(rows).is_none()
+                {
+                    self.notes.remove(&line);
+                }
+                for change in rows {
                     if change.before.is_some() != change.after.is_some() {
                         self.lines = None;
                     }
@@ -167,6 +174,36 @@ impl super::Workbench {
 mod tests {
     use super::*;
     use phistudio_core::{Beat, ChartDocument, Command, NoteId};
+    #[test]
+    fn nonadjacent_erasures_reindex_surviving_notes_and_undo_in_source_order() {
+        let mut editor = Editor::new(ChartDocument::empty("Batch", 120.).unwrap());
+        for beat in [8, 2, 7, 5] {
+            let start = Beat::new(beat, 0, 1).unwrap();
+            editor
+                .execute(Command::AddNote {
+                    line: 0,
+                    note: Note {
+                        start_time: start,
+                        end_time: start,
+                        ..Default::default()
+                    },
+                })
+                .unwrap();
+        }
+        let mut view = DocumentView::default();
+        let original = view.notes(&editor, 0, 0);
+        let selection = phistudio_core::tools::Selection {
+            notes: vec![NoteId { line: 0, index: 0 }, NoteId { line: 0, index: 2 }],
+            events: vec![],
+        };
+        assert!(editor.erase_objects(&selection, vec![]).unwrap());
+        assert_eq!(view.candidates(&editor, 0, 0, 4., 6.), [1]);
+        assert_eq!(view.last_note_beat(&editor, 0), Some(5.));
+        assert!(editor.undo());
+        assert_eq!(view.notes(&editor, 0, 0), original);
+        assert!(editor.redo());
+        assert_eq!(*view.notes(&editor, 0, 0), editor.document().notes(0));
+    }
     #[test]
     fn notes_index_summaries_and_extent_follow_edits_history_and_session() {
         let mut editor = Editor::new(ChartDocument::empty("First", 120.).unwrap());

@@ -102,9 +102,9 @@ pub fn prepare_project_export_with_plugin_data_checked(
     let exported = document.with_plugin_data_export(policy)?;
     let document = exported.as_ref();
     let root = assets.map(Path::canonicalize).transpose()?;
-    let (mut files, asset_bytes) = root
+    let mut files = root
         .as_deref()
-        .map(crate::package::inventory_with_size)
+        .map(crate::package::inventory)
         .transpose()?
         .unwrap_or_default();
     files.sort();
@@ -254,16 +254,8 @@ pub fn prepare_project_export_with_plugin_data_checked(
     let mut file = builder.tempfile()?;
     {
         let mut zip = ZipWriter::new(file.as_file_mut());
-        // Preserve the usual compression near the 256 MiB package limit.
-        let generated = chart_bytes.len()
-            + source_bytes
-            + manifest.len()
-            + extra.as_ref().map_or(0, Vec::len)
-            + noise_resources.values().map(Vec::len).sum::<usize>();
-        let fast = asset_bytes + (generated as u64) < 240 * 1024 * 1024;
-        let options = SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .compression_level(fast.then_some(1));
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let mut total = 0;
         let mut count = 0;
         for path in files {
@@ -297,22 +289,7 @@ pub fn prepare_project_export_with_plugin_data_checked(
                 Some(bytes) => Box::new(io::Cursor::new(bytes)),
                 None => Box::new(File::open(source_path)?.take(128 * 1024 * 1024 + 1)),
             };
-            // Audio and image codecs already compress their payloads.
-            let method = match path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(str::to_ascii_lowercase)
-                .as_deref()
-            {
-                Some(
-                    "mp3" | "ogg" | "flac" | "m4a" | "mp4" | "webm" | "png" | "jpg" | "jpeg"
-                    | "webp",
-                ) if fast => {
-                    SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)
-                }
-                _ => options,
-            };
-            zip.start_file(path_text(&path)?, method)
+            zip.start_file(path_text(&path)?, options)
                 .map_err(|e| invalid(e.to_string()))?;
             let mut size = 0;
             let mut buffer = vec![0; 64 * 1024];

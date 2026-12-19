@@ -172,13 +172,30 @@ fn eraser_targets_subpixel_events_and_checks_the_whole_swipe() {
     assert!(app.editor.undo());
     assert_eq!(app.editor.document().as_json(), &raw);
 
+    let _ = app.event_rows();
+    let revision = app.editor.revision();
     let from = egui::pos2(x, grid.y(0.7));
     let to = egui::pos2(x, grid.y(1.08));
     grid_events(&mut app, &[pointer(from, true), pointer(to, false)], false);
     assert_eq!(remaining(&app), [3.]);
+    let changes = app.editor.track_changes_since(revision).unwrap();
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].before.unwrap().0, 1);
+    assert_eq!(changes[1].before.unwrap().0, 0);
+    let cached = |app: &mut Workbench| {
+        app.event_rows()
+            .iter()
+            .filter(|(id, _)| id.kind == EventType::MoveX)
+            .map(|(id, event)| (id.index, event.start))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cached(&mut app), [(0, 3.)]);
     assert_eq!(app.editor.undo_label(), Some("Delete selection"));
     assert!(app.editor.undo());
     assert_eq!(app.editor.document().as_json(), &raw);
+    assert_eq!(cached(&mut app), [(0, 1.), (1, 2.), (2, 3.)]);
+    assert!(app.editor.redo());
+    assert_eq!(cached(&mut app), [(0, 3.)]);
 }
 
 #[test]

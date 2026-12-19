@@ -65,6 +65,7 @@ impl Preview {
             audition_music: None,
             note_ends,
             clock: speed_curve::clock::NativeClock::new(document),
+            visual_beziers: None,
             extension_effects: Default::default(),
             noise_fields,
             anchors,
@@ -141,6 +142,7 @@ impl Preview {
         self.judge = Judge::new(&chart);
         effects::replace(self, &mut chart, document, asset_root).await;
         self.clock = speed_curve::clock::NativeClock::new(document);
+        self.visual_beziers = None;
         self.chart = chart;
         self.hitsound_audition = Default::default();
         self.configure_effects();

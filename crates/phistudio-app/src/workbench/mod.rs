@@ -280,6 +280,9 @@ impl Workbench {
             self.transport.playing = false;
         }
         if self.preview.fullscreen {
+            self.expanded_preview_shortcuts(ctx);
+        }
+        if self.preview.fullscreen {
             self.fullscreen_preview(ctx);
             return;
         }

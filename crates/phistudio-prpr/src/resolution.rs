@@ -36,6 +36,28 @@ impl Preview {
     /// Call before building egui shapes: replacing a texture after UI creation
     /// would leave that frame referring to its retired GL name.
     pub fn fit_display(&mut self, physical_size: [f32; 2], aspect: f32) -> bool {
+        if !self.resize_for_render(physical_size, aspect) {
+            return false;
+        }
+        self.redraw_last_frame();
+        true
+    }
+
+    /// Restore the previous pixels when picking before the next render.
+    pub fn redraw_last_frame(&mut self) {
+        // Present the last chart time immediately, without consuming input,
+        // judging notes, moving the audio clock or aging particles twice.
+        if self.last_time.is_finite() {
+            let paints = PaintSnapshots::capture(&self.chart);
+            self.chart.update(&mut self.resource);
+            self.draw_frame(self.target_viewport(), 0., true);
+            paints.restore(&self.chart);
+        }
+    }
+
+    /// Allocate the next frame's target before egui captures its texture ID.
+    /// The caller renders once before presenting or reading the texture.
+    pub fn resize_for_render(&mut self, physical_size: [f32; 2], aspect: f32) -> bool {
         if self.maximum_target_edge == 0 {
             let mut maximum = 0;
             unsafe {
@@ -62,14 +84,6 @@ impl Preview {
         self.resource.camera.zoom.y = -self.resource.aspect_ratio;
         self.resource.camera.render_target = Some(self.effect_target());
         self.resize_paint_targets();
-        // Present the last chart time immediately, without consuming input,
-        // judging notes, moving the audio clock or aging particles twice.
-        if self.last_time.is_finite() {
-            let paints = PaintSnapshots::capture(&self.chart);
-            self.chart.update(&mut self.resource);
-            self.draw_frame(viewport, 0., true);
-            paints.restore(&self.chart);
-        }
         retired.delete();
         true
     }

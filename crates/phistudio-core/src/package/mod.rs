@@ -7,7 +7,7 @@ pub use bundle::{
     project_entry_path, write_project_archive,
 };
 use paths::{common_directory, safe_inside};
-pub(crate) use paths::{inventory, inventory_with_size, private_vcs_path, relative};
+pub(crate) use paths::{inventory, private_vcs_path, relative};
 mod import;
 pub use import::{import_project, import_project_checked};
 

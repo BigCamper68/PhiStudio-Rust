@@ -86,14 +86,17 @@ impl Editor {
             Delta::Authoring(crate::authoring::AuthoringDelta::Array { edit, .. }) => {
                 vec![edit.track_change()?]
             }
-            Delta::Tools(tool) => tool
-                .arrays
-                .iter()
-                .map(|edit| edit.track_change())
-                .collect::<Option<Vec<_>>>()?,
+            Delta::Tools(tool) => {
+                let mut changes = Vec::new();
+                for edit in &tool.arrays {
+                    edit.append_changes(&mut changes)?;
+                }
+                changes
+            }
             _ => return None,
         };
         if !forward {
+            changes.reverse();
             for change in &mut changes {
                 std::mem::swap(&mut change.before, &mut change.after);
             }

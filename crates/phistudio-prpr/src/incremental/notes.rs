@@ -1,15 +1,106 @@
-//! Splice a single source edit into a line that prpr has sorted for drawing.
+//! Splice source edits into a line that prpr has sorted for drawing.
 use super::*;
 use phistudio_core::NoteId;
 
 impl Preview {
+    // A stroke over a chord can remove several rows in a single transaction.
+    // Validate the source mapping first, then compact the two orders together.
+    pub(super) fn erase_notes(
+        &mut self,
+        doc: &ChartDocument,
+        changes: &[TrackChange<'_>],
+    ) -> Option<PreviewEdit> {
+        let Track::Notes(line) = changes.first()?.track else {
+            return None;
+        };
+        let offset: usize = self.chart.lines[..line].iter().map(|l| l.notes.len()).sum();
+        let notes = &self.chart.lines[line].notes;
+        let len = notes.len();
+        let sources = self.picking.sources.get(offset..offset + len)?;
+        let mut removed = vec![false; len];
+        let mut recompute_end = false;
+        for change in changes {
+            let (index, row) = change.before?;
+            *removed.get_mut(index)? = true;
+            if let Some(last) = self.note_ends[line] {
+                let note = phistudio_core::Note::deserialize(row).ok()?;
+                recompute_end |= note.end_time.as_f64().max(note.start_time.as_f64()) == last;
+            }
+        }
+        let mut keys = std::collections::HashSet::new();
+        let mut times = Vec::new();
+        for (id, note) in sources.iter().zip(notes) {
+            let id = id.as_ref()?;
+            if *removed.get(id.index)? {
+                keys.insert(picking::native_key(note));
+                times.push(note.time);
+            }
+        }
+        // A rounded key shared with a survivor needs the native FIFO mapping.
+        if times.len() != changes.len()
+            || notes
+                .iter()
+                .filter(|n| keys.contains(&picking::native_key(n)))
+                .count()
+                != times.len()
+        {
+            return None;
+        }
+        self.set_hitsound_lines(None);
+        let mut ids = std::mem::take(&mut self.picking.sources);
+        let target = &mut self.chart.lines[line];
+        let mut shift = 0;
+        let shifts: Vec<_> = removed
+            .iter()
+            .map(|&deleted| {
+                shift += usize::from(deleted);
+                shift
+            })
+            .collect();
+        let mut source = ids[offset..offset + len].iter().flatten();
+        target
+            .notes
+            .retain(|_| source.next().is_some_and(|id| !removed[id.index]));
+        let mapped = ids[offset..offset + len]
+            .iter()
+            .flatten()
+            .filter(|id| !removed[id.index])
+            .map(|id| {
+                Some(NoteId {
+                    line,
+                    index: id.index - shifts[id.index],
+                })
+            })
+            .collect::<Vec<_>>();
+        ids.splice(offset..offset + len, mapped);
+        self.picking.replace_sources(ids);
+        target.cache = prpr::core::JudgeLineCache::new(&mut target.notes);
+        if recompute_end {
+            self.note_ends[line] = doc
+                .iter_notes(line)
+                .map(|(_, n)| n.end_time.as_f64().max(n.start_time.as_f64()))
+                .reduce(f64::max);
+        }
+        if let [a, b] = times.as_slice() {
+            update_hints(&mut self.chart, Some(*a), Some(*b));
+        } else {
+            refresh_hints(&mut self.chart);
+        }
+        self.judge = Judge::new(&self.chart);
+        self.sound_schedule.ready = false;
+        self.update_track_length();
+        Some(PreviewEdit::Notes)
+    }
+
     pub(super) async fn edit_note(
         &mut self,
         doc: &ChartDocument,
-        line: usize,
         modern: bool,
         change: &TrackChange<'_>,
     ) -> Option<PreviewEdit> {
+        let Track::Notes(line) = change.track else {
+            return None;
+        };
         let offset: usize = self.chart.lines[..line].iter().map(|l| l.notes.len()).sum();
         let notes = &self.chart.lines[line].notes;
         let len = notes.len();

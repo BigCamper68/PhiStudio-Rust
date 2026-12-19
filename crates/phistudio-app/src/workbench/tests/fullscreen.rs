@@ -33,11 +33,13 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
             )
         };
         let mut tap = |app: &mut Workbench, pos| {
-            for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+            let mut phase_frame = |phase| {
                 let time = ctx.input(|i| i.time) + 0.02;
                 let (events, canceled) = router.event_with_context(&ctx, phase, 1, pos, time);
-                draw(app, events, canceled);
-            }
+                draw(app, events, canceled)
+            };
+            phase_frame(egui::TouchPhase::Start);
+            phase_frame(egui::TouchPhase::End)
         };
         let labeled = |out: &egui::FullOutput, label| {
             out.shapes
@@ -82,8 +84,7 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         } else {
             previous_preview
         };
-        tap(&mut app, launch);
-        let output = draw(&mut app, vec![], false);
+        let output = tap(&mut app, launch);
         assert!(app.preview.in_workspace);
         assert!(!app.preview.fullscreen);
         assert!(!app.timeline.area.is_positive());
@@ -103,9 +104,9 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
             .count();
         assert_eq!(images, 1, "Only the workspace Preview image should remain");
         let exit = labeled(&output, "Exit to editor");
-        tap(&mut app, exit);
-        draw(&mut app, vec![], false);
+        let output = tap(&mut app, exit);
         assert!(!app.preview.expanded());
+        labeled(&output, "▣");
         assert!(app.timeline.area.is_positive());
         assert_eq!(app.preview.rect.center(), previous_preview);
         assert!(app.advanced.right_mode == mode);

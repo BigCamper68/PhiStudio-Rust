@@ -1,4 +1,4 @@
-//! Reuse the live scene for adjacent single-track edits. Only prpr constructs
+//! Reuse the live scene for adjacent local edits. Only prpr constructs
 //! keyframes, speed integrals, notes and their native render ordering.
 use super::*;
 use phistudio_core::{
@@ -41,52 +41,25 @@ impl Preview {
         {
             return None;
         }
+        VisualBeziers::check(&mut self.visual_beziers, doc, &changes)?;
         let modern = options.rpe_speed_enabled(doc);
         let update = match changes.as_slice() {
-            [
-                TrackChange {
-                    track: Track::Notes(line) | Track::Events(line, _, EventType::Speed),
-                    ..
-                },
-            ] => {
-                let change = &changes[0];
-                if matches!(change.track, Track::Notes(_))
-                    && let Some(result) = self.edit_note(doc, *line, modern, change).await
-                {
-                    result
-                } else {
-                    let notes = &doc.as_json()["judgeLineList"][*line]["notes"];
-                    let parsed =
-                        parse_notes(doc, *line, self.clock.terminal, modern, notes).await?;
-                    self.replace_notes(doc, *line, parsed);
-                    PreviewEdit::Notes
-                }
+            [change] if matches!(change.track, Track::Notes(_)) => {
+                self.edit_note(doc, modern, change).await
             }
-            _ => {
-                let mut updates = Vec::new();
-                for change in changes {
-                    let Track::Events(line, layer, kind) = change.track else {
-                        return None;
-                    };
-                    if kind == EventType::Speed
-                        || updates.iter().any(|(l, k, _)| (*l, *k) == (line, kind))
-                    {
-                        return None;
-                    }
-                    let mut anim = channel(&mut self.chart.lines[line], kind).clone();
-                    let raw = &doc.as_json()["judgeLineList"][line]["eventLayers"];
-                    edit_channel(doc, raw, layer, kind, &change, &mut anim).await?;
-                    updates.push((line, kind, anim));
-                }
-                for (line, kind, anim) in updates {
-                    let visual = self.anchors.visual_line(line);
-                    if kind == EventType::Alpha && visual != line {
-                        self.chart.lines[visual].object.alpha = anim.clone();
-                    }
-                    *channel(&mut self.chart.lines[line], kind) = anim;
-                }
-                PreviewEdit::Events
+            [first, ..]
+                if matches!(first.track, Track::Notes(_))
+                    && changes
+                        .iter()
+                        .all(|change| change.track == first.track && change.after.is_none()) =>
+            {
+                self.erase_notes(doc, &changes)
             }
+            _ => None,
+        };
+        let update = match update {
+            Some(update) => update,
+            None => self.edit_tracks(doc, &changes, modern).await?,
         };
         self.needs_seek = true;
         self.clear_particles = true;
@@ -94,8 +67,66 @@ impl Preview {
         Some(update)
     }
 
-    fn replace_notes(&mut self, doc: &ChartDocument, line: usize, parsed: JudgeLine) {
+    // Stage every affected track before committing a mixed eraser stroke.
+    // Speed and note edits on the same line need just one native projection.
+    async fn edit_tracks(
+        &mut self,
+        doc: &ChartDocument,
+        changes: &[TrackChange<'_>],
+        modern: bool,
+    ) -> Option<PreviewEdit> {
+        let mut lines = std::collections::BTreeSet::new();
+        let mut channels = std::collections::BTreeMap::new();
+        for change in changes {
+            match change.track {
+                Track::Notes(line) | Track::Events(line, _, EventType::Speed) => {
+                    lines.insert(line);
+                }
+                Track::Events(line, _, kind) => {
+                    channels
+                        .entry((line, kind))
+                        .or_insert_with(Vec::new)
+                        .push(change);
+                }
+            }
+        }
+        let mut notes = Vec::new();
+        for line in lines {
+            let raw = &doc.as_json()["judgeLineList"][line]["notes"];
+            notes.push((
+                line,
+                parse_notes(doc, line, self.clock.terminal, modern, raw).await?,
+            ));
+        }
+        let mut updates = Vec::new();
+        for ((line, kind), edits) in channels {
+            let raw = &doc.as_json()["judgeLineList"][line]["eventLayers"];
+            let mut anim = channel(&mut self.chart.lines[line], kind).clone();
+            edit_channel(doc, raw, kind, &edits, &mut anim).await?;
+            updates.push((line, kind, anim));
+        }
+        for (line, kind, anim) in updates {
+            let visual = self.anchors.visual_line(line);
+            if kind == EventType::Alpha && visual != line {
+                self.chart.lines[visual].object.alpha = anim.clone();
+            }
+            *channel(&mut self.chart.lines[line], kind) = anim;
+        }
+        if notes.is_empty() {
+            return Some(PreviewEdit::Events);
+        }
         self.set_hitsound_lines(None);
+        for (line, parsed) in notes {
+            self.replace_notes(doc, line, parsed);
+        }
+        refresh_hints(&mut self.chart);
+        self.judge = Judge::new(&self.chart);
+        self.sound_schedule.ready = false;
+        self.update_track_length();
+        Some(PreviewEdit::Notes)
+    }
+
+    fn replace_notes(&mut self, doc: &ChartDocument, line: usize, parsed: JudgeLine) {
         let offset: usize = self.chart.lines[..line].iter().map(|l| l.notes.len()).sum();
         let target = &mut self.chart.lines[line];
         let old_len = target.notes.len();
@@ -113,13 +144,11 @@ impl Preview {
         let mut ids = std::mem::take(&mut self.picking.sources);
         ids.splice(offset..offset + old_len, sources);
         self.picking.replace_sources(ids);
-        refresh_hints(&mut self.chart);
-        self.judge = Judge::new(&self.chart);
-        self.sound_schedule.ready = false;
-        self.update_track_length();
     }
 }
 
+mod beziers;
+pub(crate) use beziers::VisualBeziers;
 mod notes;
 
 // The parser's final speed segment depends on the maximum end time across
@@ -127,7 +156,7 @@ mod notes;
 fn local(change: &TrackChange<'_>, terminal: Beat) -> bool {
     let speed = matches!(change.track, Track::Events(_, _, EventType::Speed));
     for (_, row) in change.before.into_iter().chain(change.after) {
-        if !row[CURVE_KEY].is_null() || (!speed && row["bezier"].as_u64().unwrap_or(0) != 0) {
+        if !row[CURVE_KEY].is_null() {
             return false;
         }
         if row["hitsound"]
@@ -235,41 +264,67 @@ fn channel(line: &mut JudgeLine, kind: EventType) -> &mut AnimFloat {
     }
 }
 
+async fn parse_channel(
+    doc: &ChartDocument,
+    layers: &[Value],
+    kind: EventType,
+) -> Option<AnimFloat> {
+    if kind == EventType::Alpha && doc.as_json()["META"]["phiPecAlphaExtension"] == true {
+        return None;
+    }
+    let key = kind.key();
+    let mut projected = Vec::new();
+    for layer in layers {
+        if let Some(values) = layer[key].as_array() {
+            if values
+                .iter()
+                .any(|e| !e[CURVE_KEY].is_null() || e["bezier"].as_u64().unwrap_or(0) != 0)
+            {
+                return None;
+            }
+            projected.push(json!({(key):values}));
+        }
+    }
+    let mut parsed = parse(doc, projected.into(), &Value::Null, false).await?;
+    Some(std::mem::take(channel(&mut parsed, kind)))
+}
+
 async fn edit_channel(
     doc: &ChartDocument,
     raw: &Value,
-    layer: usize,
     kind: EventType,
-    change: &TrackChange<'_>,
+    changes: &[&TrackChange<'_>],
     anim: &mut AnimFloat,
 ) -> Option<()> {
     let key = kind.key();
     let layers = raw.as_array()?;
+    let track = changes.first()?.track;
+    let Track::Events(_, layer, _) = track else {
+        return None;
+    };
+    if changes.iter().any(|change| change.track != track) {
+        *anim = parse_channel(doc, layers, kind).await?;
+        return Some(());
+    }
     let rows = raw[layer][key].as_array().map_or(&[][..], Vec::as_slice);
     if rows.iter().any(|e| !e[CURVE_KEY].is_null())
         || (kind == EventType::Alpha && doc.as_json()["META"]["phiPecAlphaExtension"] == true)
     {
         return None;
     }
-    let old_len = (rows.len() + usize::from(change.before.is_some()))
-        .checked_sub(usize::from(change.after.is_some()))?;
+    let removed = changes
+        .iter()
+        .filter(|change| change.before.is_some())
+        .count();
+    let added = changes
+        .iter()
+        .filter(|change| change.after.is_some())
+        .count();
+    let old_len = (rows.len() + removed).checked_sub(added)?;
     // Empty and absent layers have distinct native representations. Refresh
     // the whole channel when a layer appears or disappears.
     if old_len == 0 || rows.is_empty() {
-        let mut projected = Vec::new();
-        for layer in layers {
-            if let Some(values) = layer[key].as_array() {
-                if values
-                    .iter()
-                    .any(|e| !e[CURVE_KEY].is_null() || e["bezier"].as_u64().unwrap_or(0) != 0)
-                {
-                    return None;
-                }
-                projected.push(json!({(key):values}));
-            }
-        }
-        let mut parsed = parse(doc, projected.into(), &Value::Null, false).await?;
-        *anim = std::mem::take(channel(&mut parsed, kind));
+        *anim = parse_channel(doc, layers, kind).await?;
         return Some(());
     }
     // One ordinary RPE event contributes exactly two native keyframes.
@@ -293,16 +348,18 @@ async fn edit_channel(
         return None;
     }
     let mut frames = std::mem::take(&mut current.keyframes).into_vec();
-    if let Some((i, _)) = change.before {
-        frames.drain(2 * i..2 * i + 2);
-    }
-    if let Some((i, row)) = change.after {
-        let mut parsed = parse(doc, json!([{(key):[row]}]), &Value::Null, false).await?;
-        let pair = std::mem::take(&mut channel(&mut parsed, kind).keyframes);
-        if pair.len() != 2 {
-            return None;
+    for change in changes {
+        if let Some((i, _)) = change.before {
+            frames.drain(2 * i..2 * i + 2);
         }
-        frames.splice(2 * i..2 * i, pair.into_vec());
+        if let Some((i, row)) = change.after {
+            let mut parsed = parse(doc, json!([{(key):[row]}]), &Value::Null, false).await?;
+            let pair = std::mem::take(&mut channel(&mut parsed, kind).keyframes);
+            if pair.len() != 2 {
+                return None;
+            }
+            frames.splice(2 * i..2 * i, pair.into_vec());
+        }
     }
     current.keyframes = frames.into_boxed_slice();
     Some(())

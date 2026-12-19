@@ -322,10 +322,10 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             gui.probe_input(events, canceled);
         }
         let before_ui = app.transport.beat;
-        if !app.show_projects && app.preview.rect.is_positive() {
+        let resized = !app.show_projects && app.preview.rect.is_positive() && {
             let size = app.preview.rect.size() * app.pixels_per_point;
-            preview.fit_display([size.x, size.y], app.preview_aspect());
-        }
+            preview.resize_for_render([size.x, size.y], app.preview_aspect())
+        };
         app.preview.size = preview.render_size();
         app.preview.texture = Some(egui::TextureId::User(preview.texture_id()));
         gui.set_ui_scale(app.options.ui_scale);
@@ -374,6 +374,9 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             ));
         }
         if let Some(point) = app.preview.pick.take() {
+            if resized {
+                preview.redraw_last_frame();
+            }
             let radius = [
                 12. / app.preview.rect.width(),
                 12. / app.preview.rect.height(),
