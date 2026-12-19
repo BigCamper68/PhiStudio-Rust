@@ -49,6 +49,8 @@ pub(super) async fn run(
     app.open_workspace(View::Resources);
     for stage in [
         "list",
+        "zoom",
+        "audio",
         "actions",
         "uses",
         "rename",
@@ -74,6 +76,7 @@ pub(super) async fn run(
         }
         let until = get_time() + 30.;
         let mut settled = 0;
+        let mut touch = crate::touch::TouchRouter::default();
         loop {
             files.update(app);
             app.options.language = Language::Russian;
@@ -85,7 +88,46 @@ pub(super) async fn run(
                 && app.line_tools.probe_report()["pending"] == 0
             {
                 settled += 1;
-                if settled >= 4 {
+                if stage == "zoom" && (2..=4).contains(&settled) {
+                    use egui::TouchPhase::{End, Move, Start};
+                    let rect = app
+                        .workspace
+                        .browser
+                        .probe_viewport()
+                        .ok_or_else(|| anyhow::anyhow!("Missing image"))?;
+                    let (phase, span) = match settled {
+                        2 => (Start, 0.06),
+                        3 => (Move, 0.30),
+                        _ => (End, 0.30),
+                    };
+                    for (id, sign) in [(1, -1.), (2, 1.)] {
+                        let pos = rect.center() + vec2(sign * rect.width() * span, 0.);
+                        let (events, canceled) = touch.event(phase, id, pos);
+                        gui.probe_input(events, canceled);
+                    }
+                }
+                if stage == "audio" && (2..=3).contains(&settled) {
+                    let rect = app
+                        .workspace
+                        .browser
+                        .probe_viewport()
+                        .ok_or_else(|| anyhow::anyhow!("Missing waveform"))?;
+                    ensure!(rect.height() >= 30., "Clipped waveform {rect:?}");
+                    let pos = pos2(rect.left() + rect.width() * 0.4, rect.center().y);
+                    gui.probe_input(
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed: settled == 2,
+                                modifiers: Default::default(),
+                            },
+                        ],
+                        false,
+                    );
+                }
+                if settled >= 5 {
                     break;
                 }
             }
@@ -94,7 +136,10 @@ pub(super) async fn run(
         }
         ensure!(
             app.workspace.resources.len()
-                == if matches!(stage, "list" | "actions" | "uses" | "rename") {
+                == if matches!(
+                    stage,
+                    "list" | "zoom" | "audio" | "actions" | "uses" | "rename"
+                ) {
                     9
                 } else {
                     11

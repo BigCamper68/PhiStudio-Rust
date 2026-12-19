@@ -56,6 +56,7 @@ fn inspect(
             limits.max_alloc = Some(128 * 1024 * 1024);
             reader.limits(limits);
             let image = reader.decode()?;
+            let inspector = preview.is_some();
             result.details = format!(
                 "{} × {}{}",
                 image.width(),
@@ -76,9 +77,14 @@ fn inspect(
                     return Ok(result);
                 }
             }
-            let image = image
-                .resize(640, 360, image::imageops::FilterType::Triangle)
-                .into_rgba8();
+            // Keep enough detail for zoom while bounding a still texture to 16 MiB.
+            let (w, h) = if inspector { (2048, 2048) } else { (640, 360) };
+            let image = if image.width() > w || image.height() > h {
+                image.resize(w, h, image::imageops::FilterType::Triangle)
+            } else {
+                image
+            }
+            .into_rgba8();
             result.image = Some(crate::CoverImage {
                 size: [image.width() as usize, image.height() as usize],
                 rgba: image.into_raw(),
@@ -112,18 +118,30 @@ pub(crate) fn suspend() {
     }
 }
 impl crate::Preview {
-    pub fn audition_resource(&mut self, clip: Option<ResourceAudioClip>) -> Result<()> {
+    /// The rendered sample clock excludes time spent paused or waiting for the device.
+    pub fn resource_playback(&self) -> Option<(f64, bool)> {
+        let mut music = self.resource_music.as_ref()?.lock().ok()?;
+        Some((music.position(), music.paused()))
+    }
+
+    pub fn audition_resource(&mut self, request: Option<(ResourceAudioClip, f64)>) -> Result<()> {
         if let Some(music) = self.resource_music.take() {
             music
                 .lock()
                 .map_err(|_| anyhow::anyhow!("Resource audio lock failed"))?
                 .pause()?;
         }
-        if let Some(clip) = clip {
+        if let Some((clip, from)) = request {
+            ensure!(self.audio_available, "Audio output unavailable");
+            ensure!(
+                from.is_finite() && from >= 0. && from < clip.length(),
+                "Invalid audio position"
+            );
             let mut music = self
                 .resource
                 .audio
                 .create_music(clip, sasa::MusicParams::default())?;
+            music.seek_to(from)?;
             music.play()?;
             let music = Arc::new(Mutex::new(music));
             *ACTIVE
@@ -207,6 +225,20 @@ fn font_sample(font: &glyph_brush::ab_glyph::FontArc) -> Option<crate::CoverImag
 mod tests {
     use super::*;
     use image::{Frame, RgbaImage, codecs::gif::GifEncoder};
+
+    #[test]
+    fn still_preview_keeps_zoom_detail_without_upscaling_or_growing_thumbnails() {
+        for (width, expected) in [(12, 12), (1024, 1024), (4096, 2048)] {
+            let path = tempfile::NamedTempFile::new().unwrap();
+            RgbaImage::new(width, 64)
+                .write_to(&mut path.reopen().unwrap(), image::ImageFormat::Png)
+                .unwrap();
+            let preview = inspect_resource(path.path(), "line.png", &mut vec![]).unwrap();
+            assert_eq!(preview.image.unwrap().size[0], expected);
+            let thumbnail = inspect_media(path.path(), "line.png").unwrap();
+            assert!(thumbnail.image.unwrap().size[0] <= 640);
+        }
+    }
 
     #[test]
     fn short_gif_animates_but_over_budget_gif_preserves_the_first_frame() {

@@ -12,7 +12,6 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::Instant,
 };
-pub(crate) use ui::waveform;
 
 pub(crate) struct State {
     pending: BTreeSet<Event>,

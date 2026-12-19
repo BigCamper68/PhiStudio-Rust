@@ -295,3 +295,54 @@ fn scan_cleanup_undo_and_relink_through_the_worker() {
     app.history_step_now(false);
     assert_eq!(app.editor.document().as_json(), &raw);
 }
+
+use crate::touch::TouchRouter;
+use egui::{Pos2, TouchPhase};
+
+#[derive(Default)]
+pub(super) struct Surface {
+    ctx: egui::Context,
+    router: TouchRouter,
+    time: f64,
+}
+
+impl Surface {
+    pub(super) fn draw(
+        &mut self,
+        touch: Option<(TouchPhase, u64, Pos2)>,
+        mut render: impl FnMut(&mut Ui) -> Rect,
+    ) -> Rect {
+        self.time += 1. / 60.;
+        let events = touch
+            .map(|(phase, id, pos)| {
+                self.router
+                    .event_with_context(&self.ctx, phase, id, pos, self.time)
+                    .0
+            })
+            .unwrap_or_default();
+        let mut area = Rect::NOTHING;
+        let _ = self.ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320., 160.))),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::scroll::begin_frame(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let scroll =
+                        ScrollArea::vertical()
+                            .drag_to_scroll(false)
+                            .touch_show_y(ui, |ui| {
+                                area = render(ui);
+                                ui.add_space(300.);
+                            });
+                    crate::scroll::exclude(ctx, scroll.id, area.intersect(scroll.inner_rect));
+                    assert_eq!(scroll.state.offset.y, 0.);
+                });
+            },
+        );
+        area
+    }
+}

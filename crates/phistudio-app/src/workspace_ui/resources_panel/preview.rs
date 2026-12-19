@@ -2,6 +2,8 @@ use super::*;
 use phistudio_prpr::{CoverImage, MediaInspection};
 use std::time::{Duration, Instant};
 
+pub(super) const COMPACT_HEIGHT: f32 = 150.;
+
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 pub(super) enum Background {
     #[default]
@@ -18,7 +20,9 @@ pub(crate) struct Preview {
     frame: usize,
     next: Option<Instant>,
     paused: bool,
-    enlarged: bool,
+    view: image_view::ImageView,
+    player: audio::Player,
+    viewport: Rect,
 }
 
 impl Preview {
@@ -38,8 +42,16 @@ impl Preview {
             frame: 0,
             next: None,
             paused: false,
-            enlarged: false,
+            view: Default::default(),
+            player: Default::default(),
+            viewport: Rect::NOTHING,
         })
+    }
+
+    pub(super) fn update_clock(&mut self, clock: Option<(f64, bool)>) {
+        if let Some(clip) = &self.media.audio {
+            self.player.observe(clip.length(), clock);
+        }
     }
 
     fn upload(&mut self, ctx: &egui::Context) {
@@ -83,36 +95,24 @@ impl Preview {
         kind: ResourceKind,
         background: &mut Background,
         height: f32,
-        audition: &mut Option<Option<phistudio_prpr::ResourceAudioClip>>,
-    ) {
+        audition: &mut Audition,
+    ) -> Rect {
         self.upload(ui.ctx());
         if let Some(texture) = &self.texture {
-            let width = ui.available_width();
-            let draw = |ui: &mut Ui, area: egui::Vec2| {
-                let (rect, response) = ui.allocate_exact_size(area, egui::Sense::click());
-                let paint = ui.painter_at(rect);
-                if kind == ResourceKind::Font {
-                    paint.rect_filled(rect, 3., Color32::BLACK);
-                } else {
-                    paint_background(&paint, rect, *background);
-                }
-                paint_texture(&paint, rect.shrink(3.), texture);
-                response.clicked()
-            };
-            let clicked = if self.enlarged {
-                let h = (width * 2. / texture.aspect_ratio()).clamp(96., 720.);
-                ScrollArea::horizontal()
-                    .id_source("resource-zoom")
-                    .max_width(width)
-                    .max_height(h + 10.)
-                    .touch_show_x(ui, |ui| draw(ui, vec2(width * 2., h)))
-                    .inner
+            let image_height = if height < COMPACT_HEIGHT {
+                (height - 26.).max(48.)
             } else {
-                draw(ui, vec2(width, (height - 104.).clamp(48., 190.)))
+                (height - 104.).clamp(64., 320.)
             };
-            if clicked {
-                self.enlarged = !self.enlarged;
+            let area = vec2(ui.available_width(), image_height);
+            let (rect, response) = ui.allocate_exact_size(area, egui::Sense::click_and_drag());
+            let paint = ui.painter_at(rect);
+            if kind == ResourceKind::Font {
+                paint.rect_filled(rect, 3., Color32::BLACK);
+            } else {
+                paint_background(&paint, rect, *background);
             }
+            self.view.show(ui, &response, texture);
             if kind != ResourceKind::Font {
                 ui.horizontal_wrapped(|ui| {
                     for mode in [Background::Checker, Background::Black, Background::White] {
@@ -151,22 +151,14 @@ impl Preview {
                         self.paused = !self.paused;
                         self.next = None;
                     }
-                    if ui.button(if self.enlarged { "−" } else { "+" }).clicked() {
-                        self.enlarged = !self.enlarged;
-                    }
                 });
             }
+            return rect;
         }
         if let Some(clip) = &self.media.audio {
-            crate::editor_sounds::waveform(ui, &self.peaks);
-            let [play, stop] = rows::pair(ui, ("Play sound", true), ("Stop sound", true));
-            if play.clicked() {
-                *audition = Some(Some(clip.clone()));
-            }
-            if stop.clicked() {
-                *audition = Some(None);
-            }
+            return self.player.show(ui, clip, &self.peaks, height, audition);
         }
+        Rect::NOTHING
     }
 }
 
@@ -206,6 +198,13 @@ pub(super) fn paint_texture(p: &egui::Painter, rect: Rect, texture: &TextureHand
     );
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+impl Browser {
+    pub(crate) fn probe_viewport(&self) -> Option<Rect> {
+        Some(self.preview.as_ref()?.as_ref().ok()?.viewport)
+    }
+}
+
 impl Workbench {
     pub(super) fn resource_details(
         &mut self,
@@ -228,36 +227,59 @@ impl Workbench {
         }
         let height = (ui.available_height() - 42.).max(1.);
         let name = &file.name;
-        ScrollArea::vertical()
+        let zooming = file.kind != ResourceKind::Audio
+            && state.preview.as_ref().is_some_and(|result| {
+                result.as_ref().is_ok_and(|preview| {
+                    ui.input(|input| {
+                        input.scroll_delta.y != 0.
+                            && input
+                                .pointer
+                                .hover_pos()
+                                .is_some_and(|pos| preview.viewport.contains(pos))
+                    })
+                })
+            });
+        let mut interactive = Rect::NOTHING;
+        let scroll = ScrollArea::vertical()
+            .drag_to_scroll(false)
+            .enable_scrolling(!zooming)
             .id_source(("resource-detail", name))
             .min_scrolled_height(0.)
             .max_height(height)
             .touch_show_y(ui, |ui| {
                 ui.set_min_height(height);
-                ui.add(egui::Label::new(RichText::new(name).size(15.)).wrap(true));
-                let mut info = format!("{} · {}", tr(file.kind.label()), size(file.bytes));
-                if let Some(Ok(preview)) = &state.preview {
-                    if let Some(clip) = &preview.media.audio {
-                        info.push_str(&format!(" · {:.3} s", clip.length()));
-                    } else if file.kind != ResourceKind::Font {
-                        info.push_str(" · ");
-                        info.push_str(
-                            &preview
-                                .media
-                                .details
-                                .replace("GIF first frame", &tr("GIF first frame")),
-                        );
+                let compact = height < COMPACT_HEIGHT;
+                let describe = |ui: &mut Ui, state: &Browser| {
+                    ui.add(egui::Label::new(RichText::new(name).size(15.)).wrap(true));
+                    let mut info = format!("{} · {}", tr(file.kind.label()), size(file.bytes));
+                    if let Some(Ok(preview)) = &state.preview {
+                        if let Some(clip) = &preview.media.audio {
+                            info.push_str(&format!(" · {}", preview.player.time(clip.length())));
+                        } else if file.kind != ResourceKind::Font {
+                            info.push_str(" · ");
+                            info.push_str(
+                                &preview
+                                    .media
+                                    .details
+                                    .replace("GIF first frame", &tr("GIF first frame")),
+                            );
+                        }
                     }
+                    ui.small(info);
+                };
+                if !compact {
+                    describe(ui, state);
                 }
-                ui.small(info);
                 match &mut state.preview {
-                    Some(Ok(preview)) => preview.show(
-                        ui,
-                        file.kind,
-                        &mut state.background,
-                        height,
-                        &mut self.workspace.audition,
-                    ),
+                    Some(Ok(preview)) => {
+                        interactive = preview.show(
+                            ui,
+                            file.kind,
+                            &mut state.background,
+                            height,
+                            &mut self.workspace.audition,
+                        )
+                    }
                     Some(Err(error)) => {
                         ui.colored_label(theme::flick(), tr(error));
                     }
@@ -266,6 +288,9 @@ impl Workbench {
                     }
                     None => {}
                 }
+                if compact {
+                    describe(ui, state);
+                }
                 if file.references > 0 && ui.link(format!("{} ›", references(file))).clicked() {
                     state.page = super::details::Page::Uses(0);
                     self.workspace.audition = Some(None);
@@ -273,6 +298,10 @@ impl Workbench {
                     ui.colored_label(theme::muted(), references(file));
                 }
             });
+        if let Some(Ok(preview)) = &mut state.preview {
+            preview.viewport = interactive.intersect(scroll.inner_rect);
+            crate::scroll::exclude(ui.ctx(), scroll.id, preview.viewport);
+        }
         let ready = !self.workspace.loading;
         if self.workspace.confirm_delete.as_ref() == Some(name) && file.unreferenced() {
             let [delete, cancel] = rows::pair(ui, ("Confirm delete", ready), ("Cancel", true));

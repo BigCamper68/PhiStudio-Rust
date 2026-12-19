@@ -340,13 +340,16 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         } else {
             app.speed_curve.clear_native_clock();
         }
+        app.workspace
+            .browser
+            .resource_clock(preview.resource_playback());
         gui.run(|ctx, canceled| app.sound_ui(ctx, canceled));
         interface_sounds.update(&mut app);
         if app.workspace.view != Some(workspace_ui::View::Resources) || app.transport.playing {
+            app.workspace.audition = None;
             let _ = preview.audition_resource(None);
-        }
-        if let Some(clip) = app.workspace.audition.take()
-            && let Err(error) = preview.audition_resource(clip)
+        } else if let Some(request) = app.workspace.audition.take()
+            && let Err(error) = preview.audition_resource(request)
         {
             app.error = Some(format!("Could not play resource: {error:#}"));
         }

@@ -30,6 +30,8 @@ pub(crate) enum View {
     Versions(PathBuf),
     Project(PathBuf),
 }
+/// No request, stop playback, or play a decoded clip from the given second.
+type Audition = Option<Option<(phistudio_prpr::ResourceAudioClip, f64)>>;
 pub(crate) struct WorkspaceState {
     #[cfg(test)]
     rect: egui::Rect,
@@ -52,7 +54,7 @@ pub(crate) struct WorkspaceState {
     pub resource_target: Option<String>,
     pub renamed_state: Option<u64>,
     pub resource_undo: Option<Arc<resources::ResourceUndo>>,
-    pub audition: Option<Option<phistudio_prpr::ResourceAudioClip>>,
+    pub audition: Audition,
 }
 impl Default for WorkspaceState {
     fn default() -> Self {

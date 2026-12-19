@@ -1,6 +1,8 @@
 //! Resource inventory and selection. Decoding stays on the workspace and thumbnail workers.
+mod audio;
 mod cleanup;
 mod details;
+mod image_view;
 mod preview;
 pub(crate) use preview::Preview;
 
@@ -46,7 +48,14 @@ pub(crate) struct Browser {
 impl Browser {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn probe_page(&mut self, stage: &str) {
-        self.select("click.png", true);
+        self.select(
+            match stage {
+                "audio" => "drag.ogg",
+                "zoom" => "hit_fx.png",
+                _ => "click.png",
+            },
+            true,
+        );
         self.page = match stage {
             "uses" => details::Page::Uses(0),
             "actions" => details::Page::Actions,
@@ -176,6 +185,7 @@ impl Workbench {
         let mut state = std::mem::take(&mut self.workspace.browser);
         let entries = std::mem::take(&mut self.workspace.resources);
         if state.revision.is_some_and(|r| r != self.editor.revision()) {
+            self.workspace.audition = Some(None);
             state.clear_details();
             state.inspect = true;
             self.workspace.confirm_delete = None;
