@@ -45,6 +45,13 @@ pub struct Resource {
     pub kind: ResourceKind,
     pub bytes: u64,
     pub references: usize,
+    /// Only a saved chart or an imported original still needs these bytes.
+    pub saved_only: bool,
+}
+impl Resource {
+    pub fn unreferenced(&self) -> bool {
+        self.references == 0 && !self.saved_only
+    }
 }
 #[derive(Debug)]
 pub struct ResourceUndo {
@@ -145,12 +152,55 @@ pub fn references(
     count_strings(&serde_json::to_value(options)?, &mut refs);
     Ok(refs)
 }
+/// Keep on-disk references separate so the inspector does not double-count
+/// the working chart or offer deletion of a file needed by the last Save.
+#[derive(Default)]
+struct SavedReferences {
+    names: BTreeMap<String, usize>,
+    projected_source: Option<PathBuf>,
+}
+
+impl SavedReferences {
+    fn load(assets: &Path) -> Result<Self, ChartError> {
+        let charts = crate::package::resource_charts(assets)?;
+        let mut saved = Self::default();
+        // Only a single imported RPE chart is guaranteed to be rewritten
+        // on export. Other charts and arbitrary JSON must keep their guides.
+        if let [(chart, _)] = charts.as_slice()
+            && let Some((relative, true)) = crate::package::export_chart_source(chart, assets)?
+            && assets.join(&relative) != *chart
+        {
+            saved.projected_source = Some(relative);
+        }
+        for (chart, options) in charts {
+            if !chart.starts_with(assets) {
+                count_strings(crate::load_chart(&chart)?.as_json(), &mut saved.names);
+            }
+            count_strings(&serde_json::to_value(options)?, &mut saved.names);
+        }
+        Ok(saved)
+    }
+
+    fn read_json(&self, source: &Path, relative: &Path) -> Result<serde_json::Value, ChartError> {
+        let mut value = crate::json_io::read(
+            fs::File::open(source)?.take(ChartDocument::MAX_JSON_BYTES as u64 + 1),
+        )?;
+        if self.projected_source.as_deref() == Some(relative) {
+            // The importer's existing hash checks keep externally edited
+            // guide lines intact. Unchanged guides are recreated on export.
+            crate::noise_fields::export::restore(&mut value)?;
+        }
+        Ok(value)
+    }
+}
+
 pub fn list_with_references(
     assets: &Path,
     mut refs: BTreeMap<String, usize>,
     active_chart: Option<&Path>,
 ) -> Result<Vec<Resource>, ChartError> {
     let files = crate::package::inventory(assets)?;
+    let mut saved = SavedReferences::load(assets)?;
     let active = active_chart.and_then(|p| p.canonicalize().ok());
     // Imported projects keep their working JSON outside the original asset
     // directory. Resolve its original path through the existing package map.
@@ -169,14 +219,14 @@ pub fn list_with_references(
             .is_some_and(|s| s.eq_ignore_ascii_case("json"))
         {
             let source = path(assets, &relative.to_string_lossy())?;
-            // The working document already includes the active chart's edits.
+            let value = match saved.read_json(&source, relative) {
+                Ok(value) => value,
+                Err(ChartError::Json(_)) => continue,
+                Err(error) => return Err(error),
+            };
             if active.as_ref() == Some(&source) || represented.as_ref() == Some(&source) {
-                continue;
-            }
-            let file = fs::File::open(source)?;
-            if let Ok(value) = crate::json_io::read::<serde_json::Value>(
-                file.take(ChartDocument::MAX_JSON_BYTES as u64 + 1),
-            ) {
+                count_strings(&value, &mut saved.names);
+            } else {
                 count_strings(&value, &mut refs);
             }
         }
@@ -185,11 +235,13 @@ pub fn list_with_references(
     for relative in files {
         let name = relative.to_string_lossy().replace('\\', "/");
         if let Some(kind) = ResourceKind::from_name(&name) {
+            let references = refs.get(&name).copied().unwrap_or(0);
             result.push(Resource {
                 name: name.clone(),
                 kind,
                 bytes: fs::metadata(path(assets, &name)?)?.len(),
-                references: refs.get(&name).copied().unwrap_or(0),
+                references,
+                saved_only: references == 0 && saved.names.contains_key(&name),
             });
         }
     }
@@ -319,7 +371,7 @@ pub fn delete(
         .into_iter()
         .find(|r| r.name == name)
         .ok_or_else(|| invalid("Resource no longer exists"))?;
-    if entry.references > 0 {
+    if !entry.unreferenced() {
         return Err(invalid(
             "This resource is referenced by a chart or package settings",
         ));

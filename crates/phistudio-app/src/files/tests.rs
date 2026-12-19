@@ -59,6 +59,7 @@ fn closing_a_loading_resource_query_leaves_editor_unblocked_and_ignores_late_res
                 kind: phistudio_core::resources::ResourceKind::Image,
                 bytes: 1,
                 references: 0,
+                saved_only: false,
             }],
             undo: None,
             changed: false,

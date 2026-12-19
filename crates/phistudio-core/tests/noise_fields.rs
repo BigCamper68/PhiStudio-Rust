@@ -568,3 +568,62 @@ fn lifetime_resize_keeps_tied_phases_together_and_internal_phases_inside() {
     assert_eq!(clamped["future"], field["future"]);
     assert_eq!(field["disappearTime"], json!(2.));
 }
+
+#[test]
+fn restored_noise_guides_are_removable_but_edited_lines_keep_their_texture() {
+    use phistudio_core::{import_project, load_chart, prepare_project_export, resources};
+    let root = tempfile::tempdir().unwrap();
+    let mut e = editor();
+    let mut field = create(e.document(), Format::Native);
+    field[noise::COLOR] = json!([10, 220, 80]);
+    insert(&mut e, field);
+    let options = ProjectOptions::default();
+    let package = prepare_project_export(e.document(), &options, None, None).unwrap();
+    let imported =
+        import_project(package.path(), &root.path().join("projects"), "Test", true).unwrap();
+    let chart = &imported.charts[0];
+    let assets = &imported.assets;
+    let doc = load_chart(&chart.path).unwrap();
+    let guide = "phistudio-noise-fields/isSubtract0.png";
+    let inventory = || {
+        resources::list_with_references(
+            assets,
+            resources::references(&doc, &options).unwrap(),
+            Some(&chart.path),
+        )
+        .unwrap()
+        .into_iter()
+        .find(|f| f.name == guide)
+        .unwrap()
+    };
+    assert!(inventory().unreferenced());
+    assert!(
+        !resources::review(assets, &doc, &options)
+            .unwrap()
+            .files
+            .iter()
+            .find(|f| f.name == guide)
+            .unwrap()
+            .referenced
+    );
+    let undo = resources::delete(root.path(), assets, guide, &doc, &options).unwrap();
+    let exported = prepare_project_export(&doc, &options, Some(assets), Some(&chart.path)).unwrap();
+    let roundtrip = import_project(
+        exported.path(),
+        &root.path().join("roundtrip"),
+        "Test",
+        true,
+    )
+    .unwrap();
+    let restored = load_chart(&roundtrip.charts[0].path).unwrap();
+    assert_eq!(
+        noise::fields(&doc).unwrap(),
+        noise::fields(&restored).unwrap()
+    );
+    resources::undo(undo).unwrap();
+    let mut raw: Value = serde_json::from_slice(&std::fs::read(&chart.source).unwrap()).unwrap();
+    raw["judgeLineList"][1]["Name"] = "Edited guide".into();
+    std::fs::write(&chart.source, serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert!(inventory().saved_only);
+    assert!(resources::delete(root.path(), assets, guide, &doc, &options).is_err());
+}

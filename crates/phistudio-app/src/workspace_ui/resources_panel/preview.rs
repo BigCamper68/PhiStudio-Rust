@@ -274,7 +274,7 @@ impl Workbench {
                 }
             });
         let ready = !self.workspace.loading;
-        if self.workspace.confirm_delete.as_ref() == Some(name) && file.references == 0 {
+        if self.workspace.confirm_delete.as_ref() == Some(name) && file.unreferenced() {
             let [delete, cancel] = rows::pair(ui, ("Confirm delete", ready), ("Cancel", true));
             if delete.clicked() {
                 self.workspace_request(WorkspaceJob::DeleteResource(name.clone()));
@@ -292,7 +292,7 @@ impl Workbench {
                             rows::pair(
                                 ui,
                                 ("Replace from file…", ready),
-                                ("Delete", ready && file.references == 0),
+                                ("Delete", ready && file.unreferenced()),
                             )
                         })
                         .inner;

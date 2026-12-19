@@ -58,20 +58,16 @@ pub fn import_many(assets: &Path, sources: &[(&Path, &str)]) -> Result<ResourceU
                 format!("{stem}-{index}.{ext}")
             };
             let dest = folder.join(&filename);
-            match out.persist_noclobber(&dest) {
-                Ok(_) => {
-                    created.push((
-                        format!("phistudio-media/{filename}"),
-                        hash,
-                        tempfile::TempPath::try_from_path(dest)?,
-                    ));
+            match reserve(&dest) {
+                Ok(slot) => {
+                    out.persist(&dest).map_err(|e| e.error)?;
+                    created.push((format!("phistudio-media/{filename}"), hash, slot));
                     break;
                 }
-                Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists && index < 2050 => {
-                    index += 1;
-                    out = e.file;
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && index < 2050 => {
+                    index += 1
                 }
-                Err(e) => return Err(e.error.into()),
+                Err(e) => return Err(e.into()),
             }
         }
     }
@@ -101,7 +97,7 @@ pub fn undo_checked(
     if change.before.is_none() {
         let entries = list(&change.assets, doc, options)?;
         if entries.iter().any(|r| {
-            r.references > 0
+            !r.unreferenced()
                 && (r.name == change.name
                     || change.additional.iter().any(|(name, _)| *name == r.name))
         }) {
@@ -113,14 +109,18 @@ pub fn undo_checked(
     restore(change)
 }
 
+/// Android may deny link(2), including the fallback used by persist_noclobber.
+/// Claim a fresh name inside the private workspace before replacing our own
+/// empty file. On a failed rename the guard removes only the reservation.
+fn reserve(dest: &Path) -> std::io::Result<tempfile::TempPath> {
+    fs::File::create_new(dest)?;
+    tempfile::TempPath::try_from_path(dest)
+}
+
 pub(super) fn move_file(source: &Path, dest: &Path) -> Result<(), ChartError> {
-    // Hard linking within one project directory is atomic and never replaces
-    // someone else's destination. The source survives a failed unlink.
-    fs::hard_link(source, dest)?;
-    if let Err(e) = fs::remove_file(source) {
-        fs::remove_file(dest)?;
-        return Err(e.into());
-    }
+    let slot = reserve(dest)?;
+    fs::rename(source, dest)?;
+    slot.keep().map_err(|e| e.error)?;
     Ok(())
 }
 
@@ -191,7 +191,7 @@ pub fn prepare_rename(
     {
         return Err(invalid("This file is managed by the package manifest"));
     }
-    if uses.is_empty() && entry.references != 0 {
+    if uses.is_empty() && !entry.unreferenced() {
         return Err(invalid("No editable references in this chart"));
     }
     let patch = link_patch(doc, uses, &new)?;
@@ -318,7 +318,9 @@ impl PreparedRename {
                 // Previous chart versions, the last Save and chart Undo must all
                 // keep resolving the original bytes until explicitly cleaned up.
                 if let Some(staged) = staged {
-                    staged.persist_noclobber(dest).map_err(|e| e.error)?;
+                    let slot = reserve(&dest)?;
+                    staged.persist(&dest).map_err(|e| e.error)?;
+                    slot.keep().map_err(|e| e.error)?;
                 } else if source.try_exists()? || !dest.is_file() {
                     return Err(invalid("Resource changed since this operation"));
                 }

@@ -266,6 +266,8 @@ fn inventory_uses_working_references_and_still_protects_other_chart_and_sidecar_
     assert_eq!(count("font.ttf"), 1);
     assert_eq!(count("music.mp3"), 1);
     assert_eq!(count("old.png"), 0);
+    let old = entries.iter().find(|r| r.name == "old.png").unwrap();
+    assert!(old.saved_only && !old.unreferenced());
     // Deletion still revalidates saved charts as well as the working document.
     assert!(resources::delete(root.path(), root.path(), "old.png", &doc, &options).is_err());
     assert_eq!(

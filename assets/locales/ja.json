@@ -2662,6 +2662,7 @@
   "Backups": "バックアップ",
   "Restore version": "バージョンを復元",
   "All files": "すべて",
+  "Used in saved or imported chart": "保存済みまたはインポート元の譜面で使用中",
   "No references": "参照なし",
   "References": "参照数",
   "No matching resources": "一致するリソースはありません",

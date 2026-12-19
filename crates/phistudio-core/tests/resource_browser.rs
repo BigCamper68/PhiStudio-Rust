@@ -167,3 +167,27 @@ fn multi_import_preserves_names_rolls_back_failures_and_undo_checks_all_members(
     assert_eq!(fs::read(folder.join("tap.wav")).unwrap(), b"original");
     assert_eq!(fs::read(folder.join("tap-2.wav")).unwrap(), b"changed");
 }
+
+#[test]
+fn late_destination_conflicts_keep_both_originals_and_leave_no_reservations() {
+    for old in ["hit.wav", "unused.wav"] {
+        let dir = tempfile::tempdir().unwrap();
+        let assets = dir.path();
+        let mut editor = editor();
+        std::fs::write(assets.join(old), b"original").unwrap();
+        let change = resources::prepare_rename(
+            assets,
+            &editor.document_snapshot(),
+            &Default::default(),
+            old,
+            "new.wav",
+        )
+        .unwrap();
+        std::fs::write(assets.join("new.wav"), b"keep").unwrap();
+        assert!(editor.rename_resource(change).is_err());
+        assert_eq!(fs::read(assets.join(old)).unwrap(), b"original");
+        assert_eq!(fs::read(assets.join("new.wav")).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(assets).unwrap().count(), 2);
+        assert!(!editor.is_dirty());
+    }
+}

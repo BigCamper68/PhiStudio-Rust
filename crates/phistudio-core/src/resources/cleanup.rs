@@ -69,12 +69,8 @@ fn protected(
 ) -> Result<BTreeSet<String>, ChartError> {
     let mut refs = BTreeSet::new();
     protect(&mut refs, references(doc, options)?);
-    for (chart, options) in crate::package::resource_charts(assets)? {
-        protect(
-            &mut refs,
-            references(&crate::load_chart(&chart)?, &options)?,
-        );
-    }
+    let mut saved = SavedReferences::load(assets)?;
+    protect(&mut refs, std::mem::take(&mut saved.names));
     for relative in paths {
         let source = assets.join(relative);
         let extension = relative
@@ -87,10 +83,9 @@ fn protected(
         let mut names = BTreeMap::new();
         match extension.as_str() {
             "json" => {
-                let value = crate::json_io::read(
-                    fs::File::open(source)?.take(ChartDocument::MAX_JSON_BYTES as u64 + 1),
-                )
-                .map_err(|_| invalid("Could not verify project references"))?;
+                let value = saved
+                    .read_json(&source, relative)
+                    .map_err(|_| invalid("Could not verify project references"))?;
                 count_strings(&value, &mut names);
             }
             "yaml" | "yml" | "csv" | "txt" => {
@@ -211,15 +206,36 @@ pub(super) struct Removed {
     names: Vec<String>,
 }
 
+/// Keep the fast path on filesystems that allow links. Android application
+/// storage can allow ordinary file writes while denying link creation.
+fn snapshot(source: &Path, dest: &Path) -> Result<tempfile::TempPath, ChartError> {
+    match fs::hard_link(source, dest) {
+        Ok(()) => Ok(tempfile::TempPath::try_from_path(dest)?),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e.into()),
+        Err(_) => {
+            let mut input = fs::File::open(source)?.take(128 * 1024 * 1024 + 1);
+            let mut output = fs::File::create_new(dest)?;
+            let guard = tempfile::TempPath::try_from_path(dest)?;
+            if std::io::copy(&mut input, &mut output)? > 128 * 1024 * 1024 {
+                return Err(invalid("Media exceeds 128 MiB"));
+            }
+            output.sync_all()?;
+            Ok(guard)
+        }
+    }
+}
+
 impl Removed {
     pub(super) fn restore(&self, assets: &Path) -> Result<(), ChartError> {
         let mut restored = Vec::new();
         for (index, name) in self.names.iter().enumerate() {
             let dest = path(assets, name)?;
-            // Each newly made link rolls back on error, including a conflict
+            // Each restored file rolls back on error, including a conflict
             // at the last destination. Never overwrite a new file on Undo.
-            fs::hard_link(self.folder.path().join(index.to_string()), &dest)?;
-            restored.push(tempfile::TempPath::try_from_path(dest)?);
+            restored.push(snapshot(
+                &self.folder.path().join(index.to_string()),
+                &dest,
+            )?);
         }
         crate::package::inventory(assets)?;
         for file in restored {
@@ -230,7 +246,7 @@ impl Removed {
 }
 
 /// Recheck content and references against the approved selection on the worker.
-/// Stage links outside the project before removing any directory entries.
+/// Stage backups outside the project before removing any directory entries.
 pub fn remove_reviewed(
     root: &Path,
     assets: &Path,
@@ -269,7 +285,7 @@ pub fn remove_reviewed(
     for (index, file) in selected.iter().enumerate() {
         let source = path(assets, &file.name)?;
         let staged = removed.folder.path().join(index.to_string());
-        fs::hard_link(&source, &staged)?;
+        snapshot(&source, &staged)?.keep().map_err(|e| e.error)?;
         if digest(&staged)? != file.digest {
             return Err(invalid("Resource changed since this operation"));
         }

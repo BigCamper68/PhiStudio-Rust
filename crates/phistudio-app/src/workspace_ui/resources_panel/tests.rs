@@ -14,6 +14,7 @@ fn inventory() -> Vec<Resource> {
         kind: ResourceKind::from_name(name).unwrap(),
         bytes,
         references,
+        saved_only: false,
     })
     .collect()
 }

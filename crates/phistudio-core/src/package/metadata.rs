@@ -258,6 +258,15 @@ pub(crate) fn resource_charts(assets: &Path) -> Result<Vec<(PathBuf, ProjectOpti
                 .map(|chart| Ok((safe_inside(ancestor, &chart.working, false)?, chart.options)))
                 .collect();
         }
+        // Plain projects have no descriptor. Avoid probing outside the
+        // private library, where Android can deny even metadata lookups.
+        if ancestor
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|s| s == "projects")
+        {
+            break;
+        }
     }
     Ok(Vec::new())
 }

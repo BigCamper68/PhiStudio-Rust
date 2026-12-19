@@ -68,7 +68,7 @@ impl Workbench {
         if rows::enabled_row(ui, "Where used", file.references > 0).clicked() {
             return Page::Uses(0);
         }
-        let editable = !self.editor.read_only() && !self.multiplayer.active();
+        let editable = !file.saved_only && !self.editor.read_only() && !self.multiplayer.active();
         if rows::enabled_row(ui, "Rename", editable).clicked() {
             return Page::Rename(file.name.rsplit('/').next().unwrap_or(&file.name).into());
         }
@@ -89,7 +89,7 @@ impl Workbench {
         let managed = usages
             .iter()
             .any(|u| matches!(u, Usage::PackageMusic | Usage::PackageIllustration));
-        let editable = !managed && (file.references == 0 || !usages.is_empty());
+        let editable = !managed && (file.unreferenced() || !usages.is_empty());
         if editable {
             ui.add(egui::TextEdit::singleline(&mut filename).desired_width(ui.available_width()));
             if file.references > 0 {

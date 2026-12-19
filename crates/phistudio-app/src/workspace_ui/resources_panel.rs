@@ -77,7 +77,7 @@ impl Browser {
             2 => file.kind == ResourceKind::Gif,
             3 => file.kind == ResourceKind::Audio,
             4 => file.kind == ResourceKind::Font,
-            5 => file.references == 0,
+            5 => file.unreferenced(),
             _ => true,
         };
         kind && (query.is_empty() || file.name.to_lowercase().contains(query))
@@ -436,7 +436,9 @@ impl Workbench {
 }
 
 fn references(r: &Resource) -> String {
-    if r.references == 0 {
+    if r.saved_only {
+        tr("Used in saved or imported chart")
+    } else if r.references == 0 {
         tr("No references")
     } else {
         translate("References: {0}", &[r.references.to_string()])
