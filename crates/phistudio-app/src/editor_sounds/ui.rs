@@ -425,7 +425,7 @@ fn pack_selector(ui: &mut egui::Ui, options: &mut EditorSoundOptions) {
             }
         });
 }
-fn waveform(ui: &mut egui::Ui, peaks: &[f32]) {
+pub(crate) fn waveform(ui: &mut egui::Ui, peaks: &[f32]) {
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(ui.available_width().min(400.), 40.),
         egui::Sense::hover(),

@@ -61,6 +61,8 @@ fn compact(key: &str) -> Option<&'static str> {
         "Discard edits" | "Reset edits" => "Reset",
         "Paste at cursor" => "Paste",
         "Duplicate" => "Make copy",
+        "Replace from file…" => "Replace…",
+        "Confirm delete" => "Delete?",
         "Use selected note as defaults" => "For new notes",
         "Note speed curve…" => "Speed curve",
         "Edit custom easing…" => "Custom easing",

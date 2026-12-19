@@ -244,11 +244,3 @@ fn bpm(ui: &mut Ui, a: &VersionStats, b: &VersionStats) {
         }
     });
 }
-
-fn size(bytes: u64) -> String {
-    match bytes {
-        0..=1023 => format!("{bytes} B"),
-        1024..=1048575 => format!("{:.1} KiB", bytes as f64 / 1024.),
-        _ => format!("{:.2} MiB", bytes as f64 / 1048576.),
-    }
-}

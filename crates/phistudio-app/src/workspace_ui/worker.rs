@@ -97,10 +97,9 @@ impl WorkspaceContext {
                 if !path.canonicalize()?.starts_with(assets.canonicalize()?) {
                     return Err(invalid("Resource is outside its project"));
                 }
-                Ok(WorkspaceResult::Inspected(
-                    phistudio_prpr::inspect_media(&path, &name)
-                        .map_err(|e| invalid(&format!("{e:#}")))?,
-                ))
+                let result = super::resources_panel::Preview::load(&path, &name)
+                    .map_err(|e| format!("Could not load resource: {e:#}"));
+                Ok(WorkspaceResult::Inspected(name, result))
             }
             Resources | ImportResource { .. } | DeleteResource(_) | UndoResource(_) => {
                 let assets = self.assets()?;

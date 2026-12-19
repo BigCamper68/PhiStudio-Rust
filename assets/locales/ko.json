@@ -2660,5 +2660,17 @@
   "Current version": "현재 버전",
   "Modified version": "수정됨",
   "Backups": "백업",
-  "Restore version": "버전 복원"
+  "Restore version": "버전 복원",
+  "All files": "전체",
+  "No references": "참조 없음",
+  "References": "참조 수",
+  "No matching resources": "일치하는 리소스가 없습니다",
+  "References: {0}": "참조 수: {0}",
+  "Checkerboard": "체크 무늬",
+  "White": "흰색",
+  "Black": "검은색",
+  "Select a resource": "리소스 선택",
+  "GIF first frame": "GIF 첫 프레임",
+  "Replace…": "교체…",
+  "Delete?": "삭제할까요?"
 }

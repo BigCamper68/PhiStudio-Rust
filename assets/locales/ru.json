@@ -2660,5 +2660,17 @@
   "Current version": "Текущая",
   "Modified version": "Изменена",
   "Backups": "Резервные копии",
-  "Restore version": "Восстановить версию"
+  "Restore version": "Восстановить версию",
+  "All files": "Все файлы",
+  "No references": "Без ссылок",
+  "References": "Ссылки",
+  "No matching resources": "Подходящих ресурсов нет",
+  "References: {0}": "Ссылок: {0}",
+  "Checkerboard": "Шахматный фон",
+  "White": "Белый",
+  "Black": "Чёрный",
+  "Select a resource": "Выберите ресурс",
+  "GIF first frame": "GIF, первый кадр",
+  "Replace…": "Заменить…",
+  "Delete?": "Удалить?"
 }

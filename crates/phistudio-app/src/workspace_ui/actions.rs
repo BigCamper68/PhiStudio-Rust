@@ -147,10 +147,19 @@ impl Workbench {
                     self.asset_revision = self.asset_revision.wrapping_add(1);
                     self.sync_plugin_project();
                     self.project_covers = None;
-                    self.workspace.inspection = None;
-                    self.workspace.image = None;
                     self.workspace.audition = Some(None);
                 }
+                if self.workspace.view == Some(View::Resources) {
+                    if !changed {
+                        self.line_tools.invalidate_thumbnails();
+                    }
+                    self.workspace
+                        .browser
+                        .refresh(&self.workspace.resources, imported.as_deref());
+                } else {
+                    self.workspace.browser = Default::default();
+                }
+                self.workspace.confirm_delete = None;
                 if std::mem::take(&mut self.line_tools.importing)
                     && let Some(name) = imported
                 {
@@ -158,9 +167,8 @@ impl Workbench {
                 }
                 self.status = "Project resources updated".into();
             }
-            Inspected(inspection) => {
-                self.workspace.image = None;
-                self.workspace.inspection = Some(inspection);
+            Inspected(name, inspection) => {
+                self.workspace.browser.accept(&name, inspection);
             }
             Library(library) => {
                 self.library = Some(library);

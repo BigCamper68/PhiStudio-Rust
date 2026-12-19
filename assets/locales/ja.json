@@ -2660,5 +2660,17 @@
   "Current version": "現在のバージョン",
   "Modified version": "変更あり",
   "Backups": "バックアップ",
-  "Restore version": "バージョンを復元"
+  "Restore version": "バージョンを復元",
+  "All files": "すべて",
+  "No references": "参照なし",
+  "References": "参照数",
+  "No matching resources": "一致するリソースはありません",
+  "References: {0}": "参照数: {0}",
+  "Checkerboard": "市松模様",
+  "White": "白",
+  "Black": "黒",
+  "Select a resource": "リソースを選択",
+  "GIF first frame": "GIF の最初のフレーム",
+  "Replace…": "置換…",
+  "Delete?": "削除しますか？"
 }

@@ -2660,5 +2660,17 @@
   "Current version": "Versión actual",
   "Modified version": "Modificada",
   "Backups": "Copias de seguridad",
-  "Restore version": "Restaurar versión"
+  "Restore version": "Restaurar versión",
+  "All files": "Todos",
+  "No references": "Sin referencias",
+  "References": "Referencias",
+  "No matching resources": "No hay recursos coincidentes",
+  "References: {0}": "Referencias: {0}",
+  "Checkerboard": "Damero",
+  "White": "Blanco",
+  "Black": "Negro",
+  "Select a resource": "Selecciona un recurso",
+  "GIF first frame": "GIF, primer fotograma",
+  "Replace…": "Reemplazar…",
+  "Delete?": "¿Eliminar?"
 }

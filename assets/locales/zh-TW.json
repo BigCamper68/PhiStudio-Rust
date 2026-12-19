@@ -2660,5 +2660,17 @@
   "Current version": "目前版本",
   "Modified version": "已修改",
   "Backups": "備份",
-  "Restore version": "還原版本"
+  "Restore version": "還原版本",
+  "All files": "所有檔案",
+  "No references": "無引用",
+  "References": "引用次數",
+  "No matching resources": "沒有符合的資源",
+  "References: {0}": "引用次數：{0}",
+  "Checkerboard": "棋盤格",
+  "White": "白色",
+  "Black": "黑色",
+  "Select a resource": "選擇資源",
+  "GIF first frame": "GIF 首幀",
+  "Replace…": "替換…",
+  "Delete?": "確認刪除？"
 }

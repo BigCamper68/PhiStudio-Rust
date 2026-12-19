@@ -12,6 +12,7 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::Instant,
 };
+pub(crate) use ui::waveform;
 
 pub(crate) struct State {
     pending: BTreeSet<Event>,
@@ -281,17 +282,7 @@ fn prepare(sources: Sources) -> Prepared {
                     memory <= 64 * 1024 * 1024,
                     "Decoded sound pack exceeds 64 MiB"
                 );
-                let peaks = clip
-                    .frames()
-                    .chunks(clip.frames().len().div_ceil(96).max(1))
-                    .map(|chunk| {
-                        chunk
-                            .iter()
-                            .map(|f| f.0.abs().max(f.1.abs()))
-                            .fold(0_f32, f32::max)
-                            .min(1.)
-                    })
-                    .collect();
+                let peaks = waveform_peaks(&clip);
                 files.push(FileInfo {
                     path: path.clone(),
                     duration: clip.length(),
@@ -504,4 +495,17 @@ fn choose_variant(
     } else {
         next
     })
+}
+
+pub(crate) fn waveform_peaks(clip: &ResourceAudioClip) -> Vec<f32> {
+    clip.frames()
+        .chunks(clip.frames().len().div_ceil(96).max(1))
+        .map(|chunk| {
+            chunk
+                .iter()
+                .map(|f| f.0.abs().max(f.1.abs()))
+                .fold(0_f32, f32::max)
+                .min(1.)
+        })
+        .collect()
 }

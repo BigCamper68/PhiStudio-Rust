@@ -207,6 +207,10 @@ impl Workbench {
         {
             return;
         }
+        if self.workspace.view == Some(crate::workspace_ui::View::Resources) && self.resource_back()
+        {
+            return;
+        }
         if self.workspace.view.take().is_some() {
             self.workspace.audition = Some(None);
             return;

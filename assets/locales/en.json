@@ -2660,5 +2660,17 @@
   "Current version": "Current version",
   "Modified version": "Modified version",
   "Backups": "Backups",
-  "Restore version": "Restore version"
+  "Restore version": "Restore version",
+  "All files": "All files",
+  "No references": "No references",
+  "References": "References",
+  "No matching resources": "No matching resources",
+  "References: {0}": "References: {0}",
+  "Checkerboard": "Checkerboard",
+  "White": "White",
+  "Black": "Black",
+  "Select a resource": "Select a resource",
+  "GIF first frame": "GIF first frame",
+  "Replace…": "Replace…",
+  "Delete?": "Delete?"
 }

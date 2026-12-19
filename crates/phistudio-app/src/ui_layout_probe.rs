@@ -15,6 +15,7 @@ mod noise;
 mod note_defaults;
 mod note_properties;
 mod properties;
+mod resources;
 mod sdk;
 mod separation;
 mod shaders;
@@ -189,6 +190,9 @@ pub async fn run() -> Result<()> {
     }
     if std::env::args().nth(2).as_deref() == Some("noise-fields") {
         return noise::run(&mut gui, &mut app, &mut preview, &out).await;
+    }
+    if std::env::args().nth(2).as_deref() == Some("project-resources") {
+        return resources::run(&mut gui, &mut app, &mut preview, &out).await;
     }
     if std::env::args().nth(2).as_deref() == Some("project-versions") {
         return versions::run(&mut gui, &mut app, &mut preview, &out).await;

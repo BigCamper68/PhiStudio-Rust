@@ -97,8 +97,8 @@ impl Workbench {
         workspace.view = None;
         workspace.resources.clear();
         workspace.resource_undo = None;
-        workspace.inspection = None;
-        workspace.image = None;
+        workspace.browser = Default::default();
+        workspace.resource_target = None;
         workspace.audition = Some(None);
         let session = self.session + 1;
         let texture = self.preview.texture;

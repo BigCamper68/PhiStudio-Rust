@@ -41,7 +41,7 @@ pub(crate) struct WorkspaceState {
     pub repository: repository::State,
     pub name: String,
     pub selected_pattern: Option<String>,
-    pub selected_resource: Option<String>,
+    pub browser: resources_panel::Browser,
     pub confirm_delete: Option<String>,
     pub confirm_restore: bool,
     pub line: usize,
@@ -51,8 +51,6 @@ pub(crate) struct WorkspaceState {
     pub mirrored: bool,
     pub resource_target: Option<String>,
     pub resource_undo: Option<resources::ResourceUndo>,
-    pub inspection: Option<phistudio_prpr::MediaInspection>,
-    pub image: Option<TextureHandle>,
     pub audition: Option<Option<phistudio_prpr::ResourceAudioClip>>,
 }
 impl Default for WorkspaceState {
@@ -68,7 +66,7 @@ impl Default for WorkspaceState {
             repository: Default::default(),
             name: String::new(),
             selected_pattern: None,
-            selected_resource: None,
+            browser: Default::default(),
             confirm_delete: None,
             confirm_restore: false,
             line: 0,
@@ -78,8 +76,6 @@ impl Default for WorkspaceState {
             mirrored: false,
             resource_target: None,
             resource_undo: None,
-            inspection: None,
-            image: None,
             audition: None,
         }
     }
@@ -187,7 +183,7 @@ pub(crate) enum WorkspaceResult {
         undo: Option<resources::ResourceUndo>,
         changed: bool,
     },
-    Inspected(phistudio_prpr::MediaInspection),
+    Inspected(String, Result<resources_panel::Preview, String>),
     Library(core::ProjectLibrary),
 }
 fn invalid(s: &str) -> ChartError {
@@ -215,3 +211,11 @@ mod tests;
 
 #[cfg(test)]
 mod close_regressions;
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..=1023 => format!("{bytes} B"),
+        1024..=1048575 => format!("{:.1} KiB", bytes as f64 / 1024.),
+        _ => format!("{:.2} MiB", bytes as f64 / 1048576.),
+    }
+}

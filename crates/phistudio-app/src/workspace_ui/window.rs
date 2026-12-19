@@ -5,18 +5,6 @@ impl Workbench {
         let Some(view) = self.workspace.view.clone() else {
             return;
         };
-        if let Some(image) = self
-            .workspace
-            .inspection
-            .as_mut()
-            .and_then(|i| i.image.take())
-        {
-            self.workspace.image = Some(ctx.load_texture(
-                "resource-inspection",
-                egui::ColorImage::from_rgba_unmultiplied(image.size, &image.rgba),
-                egui::TextureOptions::LINEAR,
-            ));
-        }
         let title = match view {
             View::Patterns => "Patterns",
             View::Resources => "Project resources",
@@ -24,18 +12,31 @@ impl Workbench {
             View::Project(_) => "Manage project",
         };
         let mut open = true;
-        let is_versions = matches!(view, View::Versions(_));
-        let window=crate::i18n::window(title)
-            .id(egui::Id::new(if is_versions {"repository-window"}else{"workspace-window"}))
-            .open(&mut open).default_pos([24.,48.])
+        let (id, default_size) = match &view {
+            View::Resources => ("resources-window", [860., 500.]),
+            View::Versions(_) => ("repository-window", [860., 500.]),
+            _ => ("workspace-window", [560., 360.]),
+        };
+        let is_resources = view == View::Resources;
+        let window = crate::i18n::window(title)
+            .id(egui::Id::new(id))
+            .open(&mut open)
+            .default_pos([24.,48.])
             .expandable()
-            .default_size(if is_versions {[860.,500.]}else{[560.,360.]})
+            .default_size(default_size)
             .min_width(240.)
-            .resize(|r|r.max_size([(ctx.screen_rect().width()-40.).max(240.),(ctx.screen_rect().height()-90.).max(100.)]))
+            .resize(|r|r.max_size([
+                (ctx.screen_rect().width()-40.).max(240.),
+                (ctx.screen_rect().height()-90.).max(100.)
+            ]))
             .show(ctx,|ui| {
                 ui.set_enabled(!self.files.busy);
                 if let View::Versions(workspace)=view.clone() {
                     self.versions_ui(ui,workspace);
+                    return;
+                }
+                if is_resources {
+                    self.resources_ui(ui);
                     return;
                 }
                 egui::ScrollArea::vertical().id_source("workspace-content")
@@ -44,8 +45,7 @@ impl Workbench {
                         if self.workspace.loading {ui.spinner();return;}
                         match view.clone() {
                             View::Patterns=>self.patterns_ui(ui),
-                            View::Resources=>self.resources_ui(ui),
-                            View::Versions(_)=>unreachable!(),
+                            View::Resources | View::Versions(_)=>unreachable!(),
                             View::Project(workspace)=>{
                                 ui.label(crate::i18n::tr("Project name in Projects"));
                                 ui.text_edit_singleline(&mut self.workspace.name);
@@ -67,6 +67,9 @@ impl Workbench {
         #[cfg(not(test))]
         let _ = window;
         if !open {
+            if is_resources {
+                self.workspace.browser.close();
+            }
             self.workspace.view = None;
             self.workspace.audition = Some(None);
         }

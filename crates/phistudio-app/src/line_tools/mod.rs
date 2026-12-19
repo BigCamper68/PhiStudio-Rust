@@ -135,7 +135,20 @@ impl State {
         self.query.clear();
         self.show = true;
     }
+    pub(crate) fn invalidate_thumbnails(&mut self) {
+        self.key = None;
+    }
     fn sync(&mut self, ctx: &Context, session: u64, revision: u64, root: Option<PathBuf>) {
+        self.sync_thumbnails(ctx, session, revision, root, None);
+    }
+    pub(crate) fn sync_thumbnails(
+        &mut self,
+        ctx: &Context,
+        session: u64,
+        revision: u64,
+        root: Option<PathBuf>,
+        inventory: Option<&[phistudio_core::resources::Resource]>,
+    ) {
         self.frame = self.frame.wrapping_add(1);
         let key = (session, revision, root.clone());
         if self.key.as_ref() != Some(&key) {
@@ -147,13 +160,24 @@ impl State {
             if let Some(root) = root {
                 let worker = self.worker.get_or_insert_with(Worker::new);
                 worker.active.store(self.generation, Ordering::Relaxed);
-                let _ = worker.send.send(Request {
-                    generation: self.generation,
-                    root,
-                    kind: Kind::List,
-                    ctx: ctx.clone(),
-                });
-                self.names = None;
+                if let Some(resources) = inventory {
+                    use phistudio_core::resources::ResourceKind;
+                    self.names = Some(
+                        resources
+                            .iter()
+                            .filter(|r| matches!(r.kind, ResourceKind::Image | ResourceKind::Gif))
+                            .map(|r| r.name.clone())
+                            .collect(),
+                    );
+                } else {
+                    let _ = worker.send.send(Request {
+                        generation: self.generation,
+                        root,
+                        kind: Kind::List,
+                        ctx: ctx.clone(),
+                    });
+                    self.names = None;
+                }
             } else {
                 self.names = Some(vec![]);
             }
@@ -204,7 +228,7 @@ impl State {
             }
         }
     }
-    fn image(&mut self, ctx: &Context, name: &str) -> Option<TextureHandle> {
+    pub(crate) fn image(&mut self, ctx: &Context, name: &str) -> Option<TextureHandle> {
         if let Some(entry) = self.entries.get_mut(name) {
             entry.used = self.frame;
             return entry.image.clone();
