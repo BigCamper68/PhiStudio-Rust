@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PreviewEdit {
+    /// Source IDs and note onset times are unchanged.
+    NoteProperties,
     Notes,
     Events,
 }
@@ -48,22 +50,17 @@ impl Preview {
                 },
             ] => {
                 let change = &changes[0];
-                let append = matches!(change.track, Track::Notes(_))
-                    && change.before.is_none()
-                    && change
-                        .after
-                        .is_some_and(|(index, _)| index == self.chart.lines[*line].notes.len());
-                let notes = &doc.as_json()["judgeLineList"][*line]["notes"];
-                let added;
-                let input = if append {
-                    added = json!([change.after?.1]);
-                    &added
+                if matches!(change.track, Track::Notes(_))
+                    && let Some(result) = self.edit_note(doc, *line, modern, change).await
+                {
+                    result
                 } else {
-                    notes
-                };
-                let parsed = parse_notes(doc, *line, self.clock.terminal, modern, input).await?;
-                self.replace_notes(doc, *line, parsed, append);
-                PreviewEdit::Notes
+                    let notes = &doc.as_json()["judgeLineList"][*line]["notes"];
+                    let parsed =
+                        parse_notes(doc, *line, self.clock.terminal, modern, notes).await?;
+                    self.replace_notes(doc, *line, parsed);
+                    PreviewEdit::Notes
+                }
             }
             _ => {
                 let mut updates = Vec::new();
@@ -97,58 +94,33 @@ impl Preview {
         Some(update)
     }
 
-    fn replace_notes(
-        &mut self,
-        doc: &ChartDocument,
-        line: usize,
-        mut parsed: JudgeLine,
-        append: bool,
-    ) {
+    fn replace_notes(&mut self, doc: &ChartDocument, line: usize, parsed: JudgeLine) {
         self.set_hitsound_lines(None);
         let offset: usize = self.chart.lines[..line].iter().map(|l| l.notes.len()).sum();
-        let old_len = self.chart.lines[line].notes.len();
-        let added = append.then(|| picking::native_key(&parsed.notes[0]));
-        if append {
-            // Existing notes are already stably sorted. A source append goes
-            // last among ties, exactly as in the full native cache constructor.
-            let note = &mut parsed.notes[0];
-            for other in self.chart.lines.iter_mut().flat_map(|l| &mut l.notes) {
-                if other.time == note.time {
-                    other.multiple_hint = true;
-                    note.multiple_hint = true;
-                }
-            }
-            let target = &mut self.chart.lines[line];
-            target.notes.append(&mut parsed.notes);
-            target.cache = prpr::core::JudgeLineCache::new(&mut target.notes);
-        } else {
-            let target = &mut self.chart.lines[line];
-            target.notes = parsed.notes;
-            target.cache = parsed.cache;
-            target.height = parsed.height;
-            refresh_hints(&mut self.chart);
-        }
+        let target = &mut self.chart.lines[line];
+        let old_len = target.notes.len();
+        target.notes = parsed.notes;
+        target.cache = parsed.cache;
+        target.height = parsed.height;
+        let mut sources = Vec::with_capacity(target.notes.len());
+        self.note_ends[line] = picking::line_sources(
+            doc,
+            line,
+            target,
+            &mut self.chart.bpm_list.borrow_mut(),
+            &mut sources,
+        );
         let mut ids = std::mem::take(&mut self.picking.sources);
-        let target = &self.chart.lines[line];
-        let mut bpm = self.chart.bpm_list.borrow_mut();
-        if let Some(key) = added
-            && ids[offset..offset + old_len].iter().all(Option::is_some)
-            && let Some((pos, id, end)) = picking::appended_source(doc, line, target, &mut bpm, key)
-        {
-            ids.insert(offset + pos, Some(id));
-            self.note_ends[line] = Some(self.note_ends[line].map_or(end, |last| last.max(end)));
-        } else {
-            let mut sources = Vec::with_capacity(target.notes.len());
-            self.note_ends[line] = picking::line_sources(doc, line, target, &mut bpm, &mut sources);
-            ids.splice(offset..offset + old_len, sources);
-        }
-        drop(bpm);
+        ids.splice(offset..offset + old_len, sources);
         self.picking.replace_sources(ids);
+        refresh_hints(&mut self.chart);
         self.judge = Judge::new(&self.chart);
         self.sound_schedule.ready = false;
         self.update_track_length();
     }
 }
+
+mod notes;
 
 // The parser's final speed segment depends on the maximum end time across
 // the entire chart. Bezier keys on visual tracks also share a global map.

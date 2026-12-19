@@ -465,3 +465,35 @@ fn android_back_dismisses_dropdowns_and_header_menus_before_leaving_the_editor()
     app.android_back(&ctx);
     assert!(app.close_requested);
 }
+
+#[test]
+fn grid_release_opens_note_properties_without_an_extra_frame() {
+    let mut app = Workbench::new(ChartDocument::empty("Inspector", 120.).unwrap(), None);
+    app.timeline.tool = Tool::Select;
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note {
+            start_time: Beat::ONE,
+            end_time: Beat::ONE,
+            ..Default::default()
+        },
+    });
+    let ctx = egui::Context::default();
+    let size = Vec2::new(873., 393.);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    let grid = crate::grid_input::geometry(app.timeline.area, &app);
+    let at = egui::pos2(grid.x(0.), grid.y(1.));
+    frame(&mut app, &ctx, size, vec![pointer(at, true)], false);
+    assert!(app.draft.is_none());
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![pointer(at, false), egui::Event::PointerGone],
+        false,
+    );
+    assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
+    assert_eq!(app.draft.unwrap().id, NoteId { line: 0, index: 0 });
+}

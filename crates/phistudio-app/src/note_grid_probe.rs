@@ -477,7 +477,7 @@ pub async fn run_text() -> Result<()> {
             .replace_chart(app.editor.document(), None, &app.project_options)
             .await?;
         preview.set_editor_options(&app.options, app.line)?;
-        app.note_highlights = preview.highlighted_notes();
+        preview.update_highlights(&mut app.note_highlights);
         app.preview.texture = Some(egui::TextureId::User(preview.texture_id()));
         std::fs::write(
             out.join(format!("{mode:?}-{count}.rpe.json")),

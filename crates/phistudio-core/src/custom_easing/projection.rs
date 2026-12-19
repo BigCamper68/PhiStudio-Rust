@@ -14,6 +14,10 @@ pub enum TrackOwner {
 }
 
 pub fn has_bindings(root: &Value) -> bool {
+    needs_projection(root, false)
+}
+
+pub(crate) fn needs_projection(root: &Value, bake_speed_bezier: bool) -> bool {
     root["judgeLineList"]
         .as_array()
         .into_iter()
@@ -27,11 +31,24 @@ pub fn has_bindings(root: &Value) -> bool {
                     .into_iter()
                     .flatten()
                     .any(|layer| {
-                        EventType::ALL
-                            .into_iter()
-                            .any(|kind| bound_track(&layer[kind.key()]))
+                        EventType::ALL.into_iter().any(|kind| {
+                            let track = &layer[kind.key()];
+                            bound_track(track)
+                                || (bake_speed_bezier
+                                    && kind == EventType::Speed
+                                    && track
+                                        .as_array()
+                                        .is_some_and(|rows| rows.iter().any(speed_bezier)))
+                        })
                     })
         })
+}
+
+fn speed_bezier(raw: &Value) -> bool {
+    !bound(raw)
+        && raw["easingType"].as_i64().is_some_and(|id| id > 1)
+        && raw["bezier"].as_u64().is_some_and(|flag| flag != 0)
+        && raw["startTime"] != raw["endTime"]
 }
 
 fn bound(event: &Value) -> bool {
@@ -152,13 +169,7 @@ impl<'a, F: Fn() -> bool> Projection<'a, F> {
         mut keep: impl FnMut(usize, &Value) -> bool,
         compile: impl Fn(&Value, Option<Beat>) -> Result<Vec<Value>, ChartError>,
     ) -> Result<(), ChartError> {
-        let native_bezier = |raw: &Value| {
-            bake_speed_bezier
-                && !bound(raw)
-                && raw["easingType"].as_i64().is_some_and(|id| id > 1)
-                && raw["bezier"].as_u64().is_some_and(|flag| flag != 0)
-                && raw["startTime"] != raw["endTime"]
-        };
+        let native_bezier = |raw: &Value| bake_speed_bezier && speed_bezier(raw);
         if !track.iter().any(|raw| bound(raw) || native_bezier(raw)) {
             return Ok(());
         }

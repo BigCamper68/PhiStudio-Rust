@@ -62,7 +62,7 @@ impl FileManager {
         }
         let root = self.root.clone();
         let snapshot = matches!(request, FileRequest::ProviderSnapshot(_))
-            .then(|| app.editor.document().clone());
+            .then(|| app.editor.document_snapshot());
         let options = app.project_options.clone();
         let assets = app.asset_root().map(ToOwned::to_owned);
         let chart = app.file.clone();

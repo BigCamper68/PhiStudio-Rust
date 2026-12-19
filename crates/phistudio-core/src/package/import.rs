@@ -103,11 +103,15 @@ pub fn import_project_checked(
         files.push(PathBuf::from("chart.data"));
     }
     check()?;
-    let description = prepare_workspace(staged.path(), files, display_name)?;
+    let (description, summaries) = prepare_workspace(staged.path(), files, display_name)?;
     check()?;
     crate::storage::write_json(&staged.path().join(DESCRIPTION), &description)?;
-    // Validate before publishing, including the persisted description paths.
-    described_project(staged.path(), &description)?;
+    // Recheck the paths on both sides of the atomic rename. The working
+    // files were just written from validated documents in this private stage.
+    let describe = |root: &Path| {
+        metadata::describe_with(root, &description, |i, _, _| Ok(summaries[i].clone()))
+    };
+    describe(staged.path())?;
     check()?;
     let suffix = staged
         .path()
@@ -123,7 +127,7 @@ pub fn import_project_checked(
     }
     fs::rename(staged.path(), &workspace)?;
     let _ = staged.keep();
-    described_project(&workspace, &description)
+    describe(&workspace)
 }
 
 pub(super) fn read_text(path: &Path) -> Result<String, ChartError> {
@@ -137,11 +141,11 @@ pub(super) fn read_text(path: &Path) -> Result<String, ChartError> {
     Ok(text)
 }
 
-pub(super) fn prepare_workspace(
+fn prepare_workspace(
     workspace: &Path,
     mut files: Vec<PathBuf>,
     name: &str,
-) -> Result<Description, ChartError> {
+) -> Result<(Description, Vec<metadata::ChartSummary>), ChartError> {
     files.sort();
     let common = common_directory(&files)?;
     let payload = workspace.join("source");
@@ -161,6 +165,7 @@ pub(super) fn prepare_workspace(
     }
     fs::create_dir_all(workspace.join("working"))?;
     let mut charts = Vec::new();
+    let mut summaries = Vec::new();
     let mut errors = Vec::new();
     let mut total_generated = 0_u64;
     for path in &files {
@@ -224,6 +229,7 @@ pub(super) fn prepare_workspace(
                 "Converted chart data exceeds the package size limit",
             ));
         }
+        summaries.push(metadata::ChartSummary::new(&decoded.document, &options));
         charts.push(StoredChart {
             source: PathBuf::from("source").join(path),
             working,
@@ -262,11 +268,14 @@ pub(super) fn prepare_workspace(
             None
         }
     };
-    Ok(Description {
-        phistudio_workspace: 1,
-        source_name: name.into(),
-        assets: PathBuf::from("source").join(common),
-        charts,
-        suggested,
-    })
+    Ok((
+        Description {
+            phistudio_workspace: 1,
+            source_name: name.into(),
+            assets: PathBuf::from("source").join(common),
+            charts,
+            suggested,
+        },
+        summaries,
+    ))
 }

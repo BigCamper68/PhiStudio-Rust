@@ -424,8 +424,12 @@ pub(crate) async fn run(options: Options) -> Result<()> {
                 app.resource_warning = preview.resource_warning().map(str::to_owned);
                 rendered_options = app.project_options.clone();
             }
-            if incremental != Some(phistudio_prpr::PreviewEdit::Events) {
-                app.sync_preview_notes(&preview);
+            match incremental {
+                Some(phistudio_prpr::PreviewEdit::Events) => {}
+                Some(phistudio_prpr::PreviewEdit::NoteProperties) => {
+                    app.sync_preview_extent(&preview)
+                }
+                _ => app.sync_preview_notes(&preview),
             }
             rendered = key;
         }

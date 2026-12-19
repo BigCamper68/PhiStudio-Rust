@@ -325,3 +325,33 @@ fn atomic_save_reopens_edits_and_failure_does_not_mark_saved() {
         editor.document().as_json()
     );
 }
+
+#[test]
+fn export_snapshot_stays_at_its_revision_during_grouped_edits_and_navigation() {
+    use phistudio_core::{ChartDocument, Command, Editor, Note, NoteId, tools::Track};
+    let mut editor = Editor::new(ChartDocument::empty("Snapshot", 120.).unwrap());
+    let saved = editor.document_snapshot();
+    assert!(std::ptr::eq(editor.document(), saved.as_ref()));
+    let id = NoteId { line: 0, index: 0 };
+    assert!(
+        editor
+            .execute_batch(
+                "Insert",
+                vec![Command::AddNote {
+                    line: 0,
+                    note: Note::default()
+                }]
+            )
+            .unwrap()
+    );
+    let change = editor.track_changes_since(0).unwrap();
+    assert_eq!(change[0].track, Track::Notes(0));
+    let written = editor.document_snapshot();
+    assert!(editor.undo());
+    assert_eq!(saved.as_json(), editor.document().as_json());
+    assert!(editor.redo());
+    assert_eq!(editor.document().as_json(), written.as_json());
+    editor.execute(Command::DeleteNote(id)).unwrap();
+    assert_eq!(written.note_count(), 1);
+    assert_eq!(saved.note_count(), 0);
+}

@@ -340,7 +340,7 @@ impl FileManager {
                     app.error = Some(error);
                 }
                 let snapshot = matches!(request, FileRequest::SaveWorkspace)
-                    .then(|| app.editor.document().clone());
+                    .then(|| app.editor.document_snapshot());
                 let previous_delete = matches!(request, FileRequest::TrashProject { .. })
                     .then(|| app.files.last_deleted.clone())
                     .flatten();
@@ -419,7 +419,7 @@ impl FileManager {
             }
             FileRequest::ExportCurrent | FileRequest::ExportProject(_) => {
                 let version = app.plugin_version();
-                let snapshot = app.editor.document().clone();
+                let snapshot = app.editor.document_snapshot();
                 let options = app.project_options.clone();
                 let chart = app.file.clone();
                 let assets = app.asset_root().map(ToOwned::to_owned);

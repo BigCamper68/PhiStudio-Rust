@@ -1,7 +1,7 @@
 //! Serialize checkpoint writes and clears so an old worker cannot resurrect
 //! discarded edits after a save, project switch, or recovery decision.
 use crate::workbench::Workbench;
-use phistudio_core::{ProjectLocation, RecoverySnapshot, clear_recovery, save_recovery};
+use phistudio_core::{ProjectLocation, clear_recovery, save_recovery_view};
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver},
@@ -31,16 +31,11 @@ impl Key {
         }
     }
 }
-fn snapshot(app: &Workbench) -> RecoverySnapshot {
-    RecoverySnapshot {
-        document: app.editor.document().clone(),
-        location: app.file.clone().map(|chart| ProjectLocation {
-            chart,
-            assets: app.asset_root().map(ToOwned::to_owned),
-        }),
-        beat: app.transport.beat,
-        line: app.line,
-    }
+fn location(app: &Workbench) -> Option<ProjectLocation> {
+    app.file.clone().map(|chart| ProjectLocation {
+        chart,
+        assets: app.asset_root().map(ToOwned::to_owned),
+    })
 }
 pub struct Checkpoints {
     root: Option<PathBuf>,
@@ -99,22 +94,25 @@ impl Checkpoints {
             .checkpoint
             .clone()
             .map(|room| (room, app.editor.room_keys()));
-        let value = (key.dirty || checkpoint.is_some()).then(|| snapshot(app));
+        let document = (key.dirty || checkpoint.is_some()).then(|| app.editor.document_snapshot());
+        let location = location(app);
+        let beat = app.transport.beat;
+        let line = app.line;
         let dirty = key.dirty;
         let root = root.clone();
         let (sender, receiver) = mpsc::channel();
         self.pending = Some((key, receiver));
         self.last_attempt = Instant::now();
         std::thread::spawn(move || {
-            let result = match &value {
-                Some(value) if dirty => save_recovery(&root, value),
+            let result = match document.as_deref() {
+                Some(doc) if dirty => save_recovery_view(&root, doc, location.clone(), beat, line),
                 _ => clear_recovery(&root),
             }
             .and_then(|()| {
-                if let (Some((room, keys)), Some(value)) = (checkpoint, value)
-                    && let Some(location) = value.location
+                if let (Some((room, keys)), Some(doc), Some(location)) =
+                    (checkpoint, document, location)
                 {
-                    room.save(&root, &location.chart, &value.document, keys)?;
+                    room.save(&root, &location.chart, &doc, keys)?;
                 }
                 Ok(())
             })
@@ -138,7 +136,13 @@ impl Checkpoints {
         if discard || !key.dirty {
             clear_recovery(root)
         } else {
-            save_recovery(root, &snapshot(app))
+            save_recovery_view(
+                root,
+                app.editor.document(),
+                location(app),
+                app.transport.beat,
+                app.line,
+            )
         }
         .map_err(|e| e.to_string())?;
         if !discard && let (Some(room), Some(chart)) = (&app.multiplayer.checkpoint, &app.file) {
@@ -158,6 +162,42 @@ impl Checkpoints {
 #[cfg(test)]
 mod startup_tests {
     use super::*;
+    use phistudio_core::{RecoverySnapshot, save_recovery};
+
+    #[test]
+    fn background_recovery_keeps_the_requested_revision_across_undo() {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Inspector", 120.).unwrap(),
+            None,
+        );
+        app.files.recovery_loading = false;
+        app.editor
+            .execute(phistudio_core::Command::AddNote {
+                line: 0,
+                note: Default::default(),
+            })
+            .unwrap();
+        let mut checkpoints = Checkpoints::new(Some(root.path().to_owned()));
+        checkpoints.last_attempt -= Duration::from_secs(u64::from(app.options.recovery_seconds));
+        checkpoints.update(&mut app);
+        assert!(app.editor.undo());
+        let (_, result) = checkpoints.pending.take().unwrap();
+        result
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap()
+            .unwrap();
+        let saved = phistudio_core::load_recovery(root.path()).unwrap().unwrap();
+        assert_eq!(saved.document.note_count(), 1);
+        assert_eq!(app.editor.document().note_count(), 0);
+        checkpoints.flush(&app, false).unwrap();
+        assert!(
+            phistudio_core::load_recovery(root.path())
+                .unwrap()
+                .is_none()
+        );
+    }
+
     #[test]
     fn pending_startup_recovery_is_never_cleared_by_the_blank_home_document() {
         let root = tempfile::tempdir().unwrap();

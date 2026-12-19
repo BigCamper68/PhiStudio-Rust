@@ -183,7 +183,7 @@ struct Entry {
 #[derive(Debug)]
 pub struct Editor {
     identity: std::sync::Arc<()>,
-    document: ChartDocument,
+    document: std::sync::Arc<ChartDocument>,
     keys: identity::Keys,
     history: Vec<Entry>,
     room: std::sync::Weak<()>,
@@ -211,7 +211,7 @@ impl Editor {
     pub fn new(document: ChartDocument) -> Self {
         Self {
             keys: identity::Keys::new(document.as_json()),
-            document,
+            document: document.into(),
             identity: Default::default(),
             history: Vec::new(),
             room: Default::default(),
@@ -229,6 +229,11 @@ impl Editor {
     }
     pub fn document(&self) -> &ChartDocument {
         &self.document
+    }
+    /// Share a revision with a file worker without duplicating its JSON tree
+    /// on the UI thread. A concurrent edit detaches before mutating it.
+    pub fn document_snapshot(&self) -> std::sync::Arc<ChartDocument> {
+        self.document.clone()
     }
     pub fn revision(&self) -> u64 {
         self.revision

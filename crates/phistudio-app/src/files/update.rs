@@ -45,17 +45,18 @@ impl FileManager {
         {
             let key = (
                 app.session,
-                app.editor.revision(),
+                app.editor.current_state_id(),
                 path.clone(),
                 app.asset_root().map(std::path::Path::to_owned),
             );
             if self.recorded.as_ref() != Some(&key) {
-                let result = phistudio_core::remember_project(
+                let result = phistudio_core::remember_loaded_project(
                     root,
                     phistudio_core::ProjectLocation {
                         chart: key.2.clone(),
                         assets: key.3.clone(),
                     },
+                    app.editor.document(),
                 );
                 if let Err(error) = result {
                     app.error = Some(format!("Could not remember the project: {error}"));

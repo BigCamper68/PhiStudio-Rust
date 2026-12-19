@@ -34,12 +34,25 @@ struct WriteEnvelope<'a> {
 }
 
 pub fn save_recovery(root: &Path, snapshot: &RecoverySnapshot) -> Result<(), ChartError> {
-    let location = snapshot
-        .location
-        .clone()
-        .map(|p| checked_location(root, p))
-        .transpose()?;
-    if !snapshot.beat.is_finite() || snapshot.beat < 0. {
+    save_recovery_view(
+        root,
+        &snapshot.document,
+        snapshot.location.clone(),
+        snapshot.beat,
+        snapshot.line,
+    )
+}
+
+/// Synchronous checkpoints can borrow the live document for the whole write.
+pub fn save_recovery_view(
+    root: &Path,
+    document: &ChartDocument,
+    location: Option<ProjectLocation>,
+    beat: f64,
+    line: usize,
+) -> Result<(), ChartError> {
+    let location = location.map(|p| checked_location(root, p)).transpose()?;
+    if !beat.is_finite() || beat < 0. {
         return Err(ChartError::Invalid("Invalid recovery position".into()));
     }
     let directory = root.join("recovery");
@@ -53,10 +66,10 @@ pub fn save_recovery(root: &Path, snapshot: &RecoverySnapshot) -> Result<(), Cha
         &directory.join("session.json"),
         &WriteEnvelope {
             version: 1,
-            document: snapshot.document.as_json(),
+            document: document.as_json(),
             location,
-            beat: snapshot.beat,
-            line: snapshot.line,
+            beat,
+            line,
         },
     )
 }

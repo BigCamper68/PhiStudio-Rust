@@ -93,8 +93,13 @@ pub use project_management::{
     discard_trashed_project, restore_project, trash_project,
 };
 pub use project_options::{DEFAULT_BACKGROUND_DIM, ProjectOptions};
-pub use recovery::{RecoverySnapshot, clear_recovery, load_recovery, save_recovery};
-pub use storage::{ProjectLocation, last_project, load_chart, remember_project, save_chart};
+pub use recovery::{
+    RecoverySnapshot, clear_recovery, load_recovery, save_recovery, save_recovery_view,
+};
+pub use storage::{
+    ProjectLocation, last_project, load_chart, remember_loaded_project, remember_project,
+    save_chart,
+};
 pub use timing::{BpmChange, TempoMap};
 pub use xy::linked_selection;
 

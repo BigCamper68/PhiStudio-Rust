@@ -31,16 +31,43 @@ pub(super) fn described_project(
     workspace: &Path,
     description: &Description,
 ) -> Result<ImportedProject, ChartError> {
+    describe_with(workspace, description, |_, stored, path| {
+        let doc = load_chart(path)?;
+        Ok(ChartSummary::new(&doc, &stored.options))
+    })
+}
+
+#[derive(Clone)]
+pub(super) struct ChartSummary {
+    name: String,
+    notes: usize,
+    events: usize,
+}
+impl ChartSummary {
+    pub fn new(doc: &ChartDocument, options: &ProjectOptions) -> Self {
+        Self {
+            name: options.display_field(doc, "name").into(),
+            notes: doc.note_count(),
+            events: doc.event_count(),
+        }
+    }
+}
+
+pub(super) fn describe_with(
+    workspace: &Path,
+    description: &Description,
+    mut summarize: impl FnMut(usize, &StoredChart, &Path) -> Result<ChartSummary, ChartError>,
+) -> Result<ImportedProject, ChartError> {
     let assets = safe_inside(workspace, &description.assets, true)?;
     let mut charts = Vec::new();
-    for stored in &description.charts {
+    for (index, stored) in description.charts.iter().enumerate() {
         let path = safe_inside(workspace, &stored.working, false)?;
         let source = safe_inside(workspace, &stored.source, false)?;
-        let document = load_chart(&path)?;
+        let summary = summarize(index, stored, &path)?;
         charts.push(ChartChoice {
-            name: stored.options.display_field(&document, "name").into(),
-            notes: document.note_count(),
-            events: document.event_count(),
+            name: summary.name,
+            notes: summary.notes,
+            events: summary.events,
             path,
             format: stored.format,
             source,

@@ -93,7 +93,7 @@ impl AutomaticVersions {
             chart,
             assets: app.asset_root().map(ToOwned::to_owned),
         };
-        let doc = app.editor.document().clone();
+        let doc = app.editor.document_snapshot();
         let options = stamp.options.clone();
         let limit = stamp.limit;
         let (tx, rx) = mpsc::channel();

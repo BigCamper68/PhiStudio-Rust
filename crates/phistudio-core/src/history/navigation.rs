@@ -66,7 +66,16 @@ impl Editor {
         if step != self.revision || revision.checked_add(1) != Some(step) {
             return None;
         }
-        let mut changes = match &self.history.get(index)?.delta {
+        // Selection moves and single-command transactions wrap their
+        // actual edit in a group. No other operations can affect this step.
+        let mut delta = &self.history.get(index)?.delta;
+        while let Delta::Group(group) = delta {
+            let [only] = group.as_slice() else {
+                return None;
+            };
+            delta = only;
+        }
+        let mut changes = match delta {
             Delta::Note {
                 id, before, after, ..
             } => vec![TrackChange {

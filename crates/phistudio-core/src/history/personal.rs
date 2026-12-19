@@ -108,7 +108,7 @@ impl Editor {
         let changed = if !entry.remote.is_empty() || entry.forwarded.is_some() {
             self.navigate_across_peers(index, redo)
         } else {
-            entry.delta.apply(&mut self.document, redo);
+            entry.delta.apply(Arc::make_mut(&mut self.document), redo);
             assert!(self.keys.apply(&entry.keys, redo));
             self.state = if redo { entry.after } else { entry.before };
             self.cursor = index + usize::from(redo);
@@ -131,9 +131,9 @@ impl Editor {
         assert!(target_ids.apply(&entry.keys, redo));
         if matches!(entry.delta, Delta::Join(_)) {
             let (before, after, old, new) = if redo {
-                (&self.document, &target, &self.keys, &target_ids)
+                (self.document.as_ref(), &target, &self.keys, &target_ids)
             } else {
-                (&target, &self.document, &target_ids, &self.keys)
+                (&target, self.document.as_ref(), &target_ids, &self.keys)
             };
             let entry = &mut self.history[index];
             self.cursor = index + usize::from(redo);
@@ -148,7 +148,7 @@ impl Editor {
             } else {
                 entry.after = previous;
             }
-            self.document = target;
+            self.document = target.into();
             self.keys = target_ids;
             return true;
         }
@@ -185,18 +185,18 @@ impl Editor {
             self.next_state += 1;
             self.revision += 1;
             if redo {
-                delta.apply(&mut self.document, true);
+                delta.apply(Arc::make_mut(&mut self.document), true);
                 entry.delta = Delta::Patch(delta);
                 entry.keys = self.keys.diff(&ids);
                 entry.before = previous;
                 entry.after = self.state;
             } else {
-                let mut next = self.document.clone();
+                let mut next = self.document.as_ref().clone();
                 delta.apply(&mut next, true);
                 entry.delta =
                     Delta::Patch(patch::between(&next, &self.document).unwrap_or_default());
                 entry.keys = ids.diff(&self.keys);
-                self.document = next;
+                self.document = next.into();
                 entry.before = self.state;
                 entry.after = previous;
             }
@@ -660,7 +660,7 @@ mod interleaved {
     #[test]
     fn interleaved_duplicate_edits_keep_history_and_identity_tables_aligned() {
         let mut a = Editor::new(ChartDocument::empty("Chart", 120.).unwrap());
-        let mut b = Editor::new(a.document.clone());
+        let mut b = Editor::new(a.document().clone());
         b.install_room_keys(&a.collaboration_snapshot());
         let mut seed = 937_u64;
         for _ in 0..600 {

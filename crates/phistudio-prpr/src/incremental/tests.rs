@@ -215,7 +215,8 @@ fn appended_ids_follow_native_order_and_defer_ambiguous_notes_to_the_line_map() 
         let line = &mut chart.lines[0];
         line.notes.append(&mut partial.notes);
         line.cache = prpr::core::JudgeLineCache::new(&mut line.notes);
-        let change = picking::appended_source(doc, 0, line, &mut chart.bpm_list.borrow_mut(), key);
+        let change =
+            picking::inserted_source(doc, 0, line, &mut chart.bpm_list.borrow_mut(), index, key);
         if index == 3 {
             assert!(change.is_none());
             break;
@@ -226,4 +227,48 @@ fn appended_ids_follow_native_order_and_defer_ambiguous_notes_to_the_line_map() 
         let reference = full(doc, false);
         assert_eq!(ids, picking::source_map(doc, &reference).0);
     }
+}
+
+#[test]
+fn inserting_between_source_rows_preserves_order_and_retimes_cross_line_hints() {
+    let mut editor = fixture();
+    for (line, beat) in [(0, 3), (0, 4), (0, 1), (0, 2), (1, 3)] {
+        let start = Beat::new(beat, 0, 1).unwrap();
+        editor
+            .execute(Command::AddNote {
+                line,
+                note: Note {
+                    start_time: start,
+                    end_time: start,
+                    ..Default::default()
+                },
+            })
+            .unwrap();
+    }
+    let doc = editor.document();
+    let mut chart = full(doc, false);
+    let mut ids = picking::source_map(doc, &chart).0;
+    let line = &mut chart.lines[0];
+    let removed = ids
+        .iter()
+        .position(|id| id.is_some_and(|id| id.line == 0 && id.index == 1))
+        .unwrap();
+    ids.remove(removed);
+    line.notes.remove(removed);
+    notes::restore_order(&mut line.notes, &ids[..3], 1);
+    let times: Vec<_> = line.notes.iter().map(|note| note.time).collect();
+    assert_eq!(times, [1.5, 0.5, 1.]);
+    line.notes[0].time = times[1];
+    notes::update_hints(&mut chart, Some(times[0]), Some(times[1]));
+    let hints = |chart: &Chart| {
+        chart
+            .lines
+            .iter()
+            .flat_map(|l| l.notes.iter().map(|n| n.multiple_hint))
+            .collect::<Vec<_>>()
+    };
+    let actual = hints(&chart);
+    assert_eq!(actual, [true, true, false, false]);
+    refresh_hints(&mut chart);
+    assert_eq!(actual, hints(&chart));
 }

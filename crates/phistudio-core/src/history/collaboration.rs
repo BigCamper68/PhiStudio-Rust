@@ -78,7 +78,7 @@ impl Editor {
             note,
             identity: self.identity.clone(),
             revision: self.revision,
-            document: Arc::new(self.document.clone()),
+            document: Arc::new(self.document.as_ref().clone()),
             keys: Arc::new(self.keys.clone()),
         }
     }
@@ -97,7 +97,7 @@ impl Editor {
         {
             return false;
         }
-        edit.delta.apply(&mut self.document, true);
+        edit.delta.apply(Arc::make_mut(&mut self.document), true);
         let changes = self.keys.diff(&edit.keys);
         self.keys = edit.keys;
         self.record_with_keys(Delta::Join(edit.delta), "Join room", changes);
@@ -110,7 +110,7 @@ impl Editor {
         {
             return false;
         }
-        edit.delta.apply(&mut self.document, true);
+        edit.delta.apply(Arc::make_mut(&mut self.document), true);
         let changes = self.keys.diff(&edit.keys);
         self.keys = edit.keys;
         self.record_remote(edit.delta, changes);

@@ -1,11 +1,53 @@
 //! Revision-scoped read models. A new document/session invalidates them together.
 use crate::note_index::NoteIndex;
-use phistudio_core::{Editor, LineSummary, Note, tools::Track};
+use phistudio_core::{Editor, LineSummary, Note, TrackChange, tools::Track};
+use serde::Deserialize;
 use std::{collections::BTreeMap, sync::Arc};
 struct Notes {
     values: Arc<Vec<(usize, Note)>>,
     index: NoteIndex,
 }
+impl Notes {
+    fn apply(&mut self, change: &TrackChange<'_>) -> Option<()> {
+        let added = match change.after {
+            Some((index, raw)) => Some((index, Note::deserialize(raw).ok()?)),
+            None => None,
+        };
+        let values = Arc::make_mut(&mut self.values);
+        if let (Some((before, _)), Some((after, note))) = (change.before, &added)
+            && before == *after
+        {
+            let old = &mut values.get_mut(before)?.1;
+            let timing = (old.start_time, old.end_time, old.kind)
+                != (note.start_time, note.end_time, note.kind);
+            *old = note.clone();
+            if timing {
+                self.index = NoteIndex::new(values);
+            }
+            return Some(());
+        }
+        let mut first = values.len();
+        if let Some((index, _)) = change.before {
+            first = index;
+            values.remove(index);
+        }
+        if let Some((index, note)) = added {
+            first = first.min(index);
+            values.insert(index, (index, note));
+        }
+        for (index, (id, _)) in values.iter_mut().enumerate().skip(first) {
+            *id = index;
+        }
+        self.index = NoteIndex::new(values);
+        Some(())
+    }
+}
+
+fn extent(raw: &serde_json::Value) -> Option<f64> {
+    let n = Note::deserialize(raw).ok()?;
+    Some(n.end_time.as_f64().max(n.start_time.as_f64()))
+}
+
 #[derive(Default)]
 pub(super) struct DocumentView {
     key: Option<(u64, u64)>,
@@ -26,9 +68,23 @@ impl DocumentView {
         {
             for change in changes {
                 if let Track::Notes(line) = change.track {
-                    self.notes.remove(&line);
-                    self.last_note = None;
-                    self.lines = None;
+                    if let Some(notes) = self.notes.get_mut(&line)
+                        && notes.apply(&change).is_none()
+                    {
+                        self.notes.remove(&line);
+                    }
+                    if change.before.is_some() != change.after.is_some() {
+                        self.lines = None;
+                    }
+                    if let Some(last) = self.last_note {
+                        let old = change.before.and_then(|(_, n)| extent(n));
+                        let new = change.after.and_then(|(_, n)| extent(n));
+                        self.last_note = if old.is_some() && old == last && new < old {
+                            None
+                        } else {
+                            Some(last.into_iter().chain(new).reduce(f64::max))
+                        };
+                    }
                 }
             }
             self.counts = None;
@@ -95,7 +151,11 @@ impl DocumentView {
 }
 impl super::Workbench {
     pub(crate) fn sync_preview_notes(&mut self, preview: &phistudio_prpr::Preview) {
-        self.note_highlights = preview.highlighted_notes();
+        preview.update_highlights(&mut self.note_highlights);
+        self.sync_preview_extent(preview);
+    }
+
+    pub(crate) fn sync_preview_extent(&mut self, preview: &phistudio_prpr::Preview) {
         if self.render_error.is_none() {
             self.view.refresh(&self.editor, self.session);
             self.view.last_note = Some(preview.last_note_beat());

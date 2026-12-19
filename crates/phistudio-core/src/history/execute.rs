@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Arc;
 
 impl Editor {
     /// Apply an extension's edits as one validated, plugin-independent Undo entry.
@@ -22,7 +23,7 @@ impl Editor {
         let Some(delta) = crate::patch::prepare(&self.document, operations)? else {
             return Ok(false);
         };
-        delta.apply(&mut self.document, true);
+        delta.apply(Arc::make_mut(&mut self.document), true);
         self.record(Delta::Patch(delta), label);
         Ok(true)
     }
@@ -32,7 +33,7 @@ impl Editor {
         let Some((delta, label)) = Delta::prepare(&self.document, command)? else {
             return Ok(false);
         };
-        delta.apply(&mut self.document, true);
+        delta.apply(Arc::make_mut(&mut self.document), true);
         self.record(delta, label);
         Ok(true)
     }
@@ -54,7 +55,7 @@ impl Editor {
             return Ok(false);
         };
         let delta = Delta::Lines(delta);
-        delta.apply(&mut self.document, true);
+        delta.apply(Arc::make_mut(&mut self.document), true);
         self.record(delta, label);
         Ok(true)
     }
@@ -76,13 +77,13 @@ impl Editor {
         for command in commands {
             match Delta::prepare(&self.document, command) {
                 Ok(Some((delta, _))) => {
-                    delta.apply(&mut self.document, true);
+                    delta.apply(Arc::make_mut(&mut self.document), true);
                     deltas.push(delta);
                 }
                 Ok(None) => {}
                 Err(error) => {
                     for delta in deltas.iter().rev() {
-                        delta.apply(&mut self.document, false);
+                        delta.apply(Arc::make_mut(&mut self.document), false);
                     }
                     return Err(error);
                 }
@@ -116,7 +117,7 @@ impl Editor {
             )?
         {
             let delta = Delta::Lines(delta);
-            delta.apply(&mut self.document, true);
+            delta.apply(Arc::make_mut(&mut self.document), true);
             deltas.push(delta);
         }
         let result = (|| {
@@ -126,7 +127,9 @@ impl Editor {
                 &edit.additions,
                 "Note Tracing",
             )?;
-            if let Some((delta, mut selected, _)) = plan.prepare_apply(&mut self.document, false)? {
+            if let Some((delta, mut selected, _)) =
+                plan.prepare_apply(Arc::make_mut(&mut self.document), false)?
+            {
                 deltas.push(Delta::Tools(delta));
                 selected.events.retain(|id| {
                     self.document
@@ -142,7 +145,7 @@ impl Editor {
             Ok(selected) => selected,
             Err(error) => {
                 for delta in deltas.iter().rev() {
-                    delta.apply(&mut self.document, false);
+                    delta.apply(Arc::make_mut(&mut self.document), false);
                 }
                 return Err(error);
             }
@@ -154,7 +157,7 @@ impl Editor {
                 before: Some(before),
                 after,
             };
-            delta.apply(&mut self.document, true);
+            delta.apply(Arc::make_mut(&mut self.document), true);
             deltas.push(delta);
         }
         if !deltas.is_empty() {
@@ -169,7 +172,8 @@ impl Editor {
         linked: bool,
     ) -> Result<Option<crate::tools::Selection>, ChartError> {
         self.require_write()?;
-        let Some((delta, selection, label)) = plan.prepare_apply(&mut self.document, linked)?
+        let Some((delta, selection, label)) =
+            plan.prepare_apply(Arc::make_mut(&mut self.document), linked)?
         else {
             return Ok(None);
         };
@@ -182,7 +186,9 @@ impl Editor {
         plan: crate::story_tools::StoryEdit,
     ) -> Result<Option<Vec<crate::story_tools::StoryId>>, ChartError> {
         self.require_write()?;
-        let Some((delta, selection, label)) = plan.prepare_apply(&mut self.document)? else {
+        let Some((delta, selection, label)) =
+            plan.prepare_apply(Arc::make_mut(&mut self.document))?
+        else {
             return Ok(None);
         };
         self.record(Delta::Advanced(delta), label);
@@ -207,7 +213,8 @@ impl Editor {
         let mut deltas = Vec::new();
         let mut selection = crate::tools::Selection::default();
         if let Some(tool) = edit.tool
-            && let Some((delta, selected, _)) = tool.prepare_apply(&mut self.document, false)?
+            && let Some((delta, selected, _)) =
+                tool.prepare_apply(Arc::make_mut(&mut self.document), false)?
         {
             selection = selected;
             deltas.push(Delta::Tools(delta));
@@ -219,7 +226,7 @@ impl Editor {
                 before: edit.before,
                 after: edit.after,
             };
-            delta.apply(&mut self.document, true);
+            delta.apply(Arc::make_mut(&mut self.document), true);
             deltas.push(delta);
         }
         if !deltas.is_empty() {
@@ -249,13 +256,14 @@ impl Editor {
         let mut deltas: Vec<Delta> = vec![];
         let mut selected = crate::objects::ObjectSelection::default();
         if let Some(normal) = plan.normal
-            && let Some((delta, selection, _)) = normal.prepare_apply(&mut self.document, false)?
+            && let Some((delta, selection, _)) =
+                normal.prepare_apply(Arc::make_mut(&mut self.document), false)?
         {
             selected.normal = selection;
             deltas.push(Delta::Tools(delta));
         }
         if let Some(story) = plan.story {
-            match story.prepare_apply(&mut self.document) {
+            match story.prepare_apply(Arc::make_mut(&mut self.document)) {
                 Ok(Some((delta, selection, _))) => {
                     selected.story = selection;
                     deltas.push(Delta::Advanced(delta));
@@ -263,7 +271,7 @@ impl Editor {
                 Ok(None) => {}
                 Err(error) => {
                     for delta in deltas.iter().rev() {
-                        delta.apply(&mut self.document, false);
+                        delta.apply(Arc::make_mut(&mut self.document), false);
                     }
                     return Err(error);
                 }
@@ -309,7 +317,7 @@ impl Editor {
             })
             .collect();
         let delta = Delta::Group(deltas);
-        delta.apply(&mut self.document, true);
+        delta.apply(Arc::make_mut(&mut self.document), true);
         self.record(delta, "Compose text");
         Ok(selection)
     }
@@ -343,7 +351,7 @@ impl Editor {
                         name: format!("Line {index}"),
                     },
                 )? {
-                    delta.apply(&mut self.document, true);
+                    delta.apply(Arc::make_mut(&mut self.document), true);
                     deltas.push(delta);
                 }
             }
@@ -361,7 +369,7 @@ impl Editor {
             }
             Err(error) => {
                 for delta in deltas.iter().rev() {
-                    delta.apply(&mut self.document, false);
+                    delta.apply(Arc::make_mut(&mut self.document), false);
                 }
                 Err(error)
             }
@@ -379,13 +387,13 @@ impl Editor {
             return plan.apply(self).map(|result| result.is_some());
         }
         let tools = plan
-            .prepare_apply(&mut self.document, false)?
+            .prepare_apply(Arc::make_mut(&mut self.document), false)?
             .map(|(delta, _, _)| delta);
         let story = match crate::advanced::erase_story(&self.document, stories) {
             Ok(story) => story,
             Err(error) => {
                 if let Some(delta) = &tools {
-                    delta.apply(&mut self.document, false);
+                    delta.apply(Arc::make_mut(&mut self.document), false);
                 }
                 return Err(error);
             }
@@ -395,7 +403,7 @@ impl Editor {
             deltas.push(Delta::Tools(delta));
         }
         if let Some(delta) = story {
-            delta.apply(&mut self.document, true);
+            delta.apply(Arc::make_mut(&mut self.document), true);
             deltas.push(Delta::Advanced(delta));
         }
         if deltas.is_empty() {

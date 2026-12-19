@@ -63,8 +63,25 @@ pub(crate) fn checked_location(
 
 /// Remember only an already imported/saved working copy, never a content URI.
 pub fn remember_project(root: &Path, location: ProjectLocation) -> Result<(), ChartError> {
+    remember(root, location, None)
+}
+
+/// Use the clean editor's already validated chart for the project library.
+pub fn remember_loaded_project(
+    root: &Path,
+    location: ProjectLocation,
+    document: &ChartDocument,
+) -> Result<(), ChartError> {
+    remember(root, location, Some(document))
+}
+
+fn remember(
+    root: &Path,
+    location: ProjectLocation,
+    loaded: Option<&ChartDocument>,
+) -> Result<(), ChartError> {
     let location = checked_location(root, location)?;
-    crate::library::record_opened_project(root, &location)?;
+    crate::library::record_project(root, &location, loaded)?;
     let mut staged = tempfile::NamedTempFile::new_in(root)?;
     {
         let mut output = BufWriter::with_capacity(64 * 1024, staged.as_file_mut());

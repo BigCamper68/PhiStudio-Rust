@@ -82,6 +82,10 @@ pub(super) fn safe_inside(
 }
 
 pub(crate) fn inventory(workspace: &Path) -> Result<Vec<PathBuf>, ChartError> {
+    inventory_with_size(workspace).map(|(files, _)| files)
+}
+
+pub(crate) fn inventory_with_size(workspace: &Path) -> Result<(Vec<PathBuf>, u64), ChartError> {
     fn walk(
         base: &Path,
         directory: &Path,
@@ -123,6 +127,7 @@ pub(crate) fn inventory(workspace: &Path) -> Result<Vec<PathBuf>, ChartError> {
         Ok(())
     }
     let mut files = Vec::new();
-    walk(workspace, workspace, &mut files, 0, &mut 0, &mut 0)?;
-    Ok(files)
+    let mut total = 0;
+    walk(workspace, workspace, &mut files, 0, &mut 0, &mut total)?;
+    Ok((files, total))
 }

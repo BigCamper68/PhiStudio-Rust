@@ -1,11 +1,12 @@
 //! Compare a live edit to a full refresh on an extracted RPE JSON file.
 //! Run with a graphics context and pass the chart path followed by optional
 //! `--modern`. Requires line 0, a free Alpha slot at beats 1–2 on layer 3,
-//! and a chart whose global end beat is at least 2.
+//! and a chart whose global end beat is at least 2. Add `--edits` to also
+//! edit, move, remove, undo and redo the first existing note on that line.
 use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
 use phistudio_core::{
-    Beat, ChartDocument, Command, Editor, EventType, LineEvent, Note, ProjectOptions,
+    Beat, ChartDocument, Command, Editor, EventType, LineEvent, Note, NoteId, ProjectOptions,
 };
 use phistudio_prpr::Preview;
 use std::time::Instant;
@@ -48,21 +49,27 @@ async fn run() -> Result<()> {
     preview.set_playback(1., false, true)?;
     preview.render(1., preview.target_viewport());
     next_frame().await;
-    for (label, cmd) in [
+    enum Step {
+        Edit(Box<Command>),
+        Undo,
+        Redo,
+    }
+    let edit = |command| Step::Edit(Box::new(command));
+    let mut steps = vec![
         (
             "note",
-            Command::AddNote {
+            edit(Command::AddNote {
                 line: 0,
                 note: Note {
                     start_time: Beat::ONE,
                     end_time: Beat::ONE,
                     ..Default::default()
                 },
-            },
+            }),
         ),
         (
             "event",
-            Command::AddEvent {
+            edit(Command::AddEvent {
                 line: 0,
                 layer: 3,
                 kind: EventType::Alpha,
@@ -72,31 +79,73 @@ async fn run() -> Result<()> {
                     end: 40.,
                     ..Default::default()
                 },
-            },
+            }),
         ),
-    ] {
+    ];
+    if std::env::args().skip(2).any(|s| s == "--edits") {
+        let id = NoteId { line: 0, index: 0 };
+        let mut note = editor.document().note(0, 0)?;
+        note.size += 0.1;
+        steps.push((
+            "value",
+            edit(Command::UpdateNote {
+                id,
+                note: note.clone(),
+            }),
+        ));
+        note.x += 1.;
+        steps.push((
+            "move",
+            edit(Command::UpdateNote {
+                id,
+                note: note.clone(),
+            }),
+        ));
+        let tick = Beat::new(0, 1, 4)?;
+        note.start_time = note.start_time.checked_add(tick)?;
+        note.end_time = note.end_time.checked_add(tick)?;
+        steps.extend([
+            ("retime", edit(Command::UpdateNote { id, note })),
+            ("delete", edit(Command::DeleteNote(id))),
+            ("undo", Step::Undo),
+            ("redo", Step::Redo),
+        ]);
+    }
+    let mut hints = phistudio_prpr::NoteHighlights::default();
+    for (label, step) in steps {
         let t = Instant::now();
-        ensure!(editor.execute(cmd)?);
+        ensure!(match step {
+            Step::Edit(cmd) => editor.execute(*cmd)?,
+            Step::Undo => editor.undo(),
+            Step::Redo => editor.redo(),
+        });
         let edit = t.elapsed();
         let t = Instant::now();
-        ensure!(
-            preview
-                .try_apply_edit(&editor, editor.revision() - 1, &options)
-                .await
-                .is_some(),
-            "full refresh needed"
-        );
+        let result = preview
+            .try_apply_edit(&editor, editor.revision() - 1, &options)
+            .await
+            .context("full refresh needed")?;
         let update = t.elapsed();
         let t = Instant::now();
-        let highlights = preview.highlighted_notes();
+        preview.update_highlights(&mut hints);
         preview.set_editor_options(&Default::default(), 0)?;
         let misc = t.elapsed();
         let t = Instant::now();
         preview.set_playback(1., false, false)?;
         preview.render(1., preview.target_viewport());
         let render = t.elapsed();
+        let highlights = preview.highlighted_notes();
+        for line in 0..editor.document().line_count() {
+            for (index, _) in editor.document().iter_notes(line) {
+                let id = NoteId { line, index };
+                ensure!(
+                    hints.contains(&id) == highlights.contains(&id),
+                    "incorrect grid highlight"
+                );
+            }
+        }
         println!(
-            "{label} edit={edit:?} update={update:?} misc={misc:?} render={render:?} highlights={}",
+            "{label} {result:?} edit={edit:?} update={update:?} misc={misc:?} render={render:?} highlights={}",
             highlights.len()
         );
         let image = preview.snapshot();

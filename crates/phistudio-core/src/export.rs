@@ -102,9 +102,9 @@ pub fn prepare_project_export_with_plugin_data_checked(
     let exported = document.with_plugin_data_export(policy)?;
     let document = exported.as_ref();
     let root = assets.map(Path::canonicalize).transpose()?;
-    let mut files = root
+    let (mut files, asset_bytes) = root
         .as_deref()
-        .map(crate::package::inventory)
+        .map(crate::package::inventory_with_size)
         .transpose()?
         .unwrap_or_default();
     files.sort();
@@ -231,16 +231,20 @@ pub fn prepare_project_export_with_plugin_data_checked(
         .filter_map(serde_json::Value::as_str)
         .map(str::len)
         .sum();
-    let (mut noise_chart, noise_resources) =
-        crate::noise_fields::export::prepare(document, &files)?;
-    crate::normalize_rpe_fields(&mut noise_chart);
-    crate::custom_easing::projection::expand_portable(
-        &mut noise_chart,
-        document.tempo(),
-        options.modern_speed(document),
-        || !active(),
-    )?;
-    let chart_bytes = serde_json::to_vec_pretty(&noise_chart)?;
+    let modern = options.modern_speed(document);
+    let (chart_bytes, noise_resources) = if ready_for_export(document, modern)? {
+        (serde_json::to_vec(document.as_json())?, Default::default())
+    } else {
+        let (mut chart, resources) = crate::noise_fields::export::prepare(document, &files)?;
+        crate::normalize_rpe_fields(&mut chart);
+        crate::custom_easing::projection::expand_portable(
+            &mut chart,
+            document.tempo(),
+            modern,
+            || !active(),
+        )?;
+        (serde_json::to_vec(&chart)?, resources)
+    };
     check()?;
     if chart_bytes.len() > ChartDocument::MAX_JSON_BYTES {
         return Err(invalid("Chart exceeds 256 MiB"));
@@ -250,8 +254,16 @@ pub fn prepare_project_export_with_plugin_data_checked(
     let mut file = builder.tempfile()?;
     {
         let mut zip = ZipWriter::new(file.as_file_mut());
-        let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        // Preserve the usual compression near the 256 MiB package limit.
+        let generated = chart_bytes.len()
+            + source_bytes
+            + manifest.len()
+            + extra.as_ref().map_or(0, Vec::len)
+            + noise_resources.values().map(Vec::len).sum::<usize>();
+        let fast = asset_bytes + (generated as u64) < 240 * 1024 * 1024;
+        let options = SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .compression_level(fast.then_some(1));
         let mut total = 0;
         let mut count = 0;
         for path in files {
@@ -285,7 +297,22 @@ pub fn prepare_project_export_with_plugin_data_checked(
                 Some(bytes) => Box::new(io::Cursor::new(bytes)),
                 None => Box::new(File::open(source_path)?.take(128 * 1024 * 1024 + 1)),
             };
-            zip.start_file(path_text(&path)?, options)
+            // Audio and image codecs already compress their payloads.
+            let method = match path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some(
+                    "mp3" | "ogg" | "flac" | "m4a" | "mp4" | "webm" | "png" | "jpg" | "jpeg"
+                    | "webp",
+                ) if fast => {
+                    SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)
+                }
+                _ => options,
+            };
+            zip.start_file(path_text(&path)?, method)
                 .map_err(|e| invalid(e.to_string()))?;
             let mut size = 0;
             let mut buffer = vec![0; 64 * 1024];
@@ -363,6 +390,29 @@ pub fn prepare_project_export_with_plugin_data_checked(
             }
         ),
     })
+}
+
+// Export the borrowed tree only when no playback conversion is needed.
+// Keep the original preparation path for imported encodings and extensions.
+fn ready_for_export(document: &ChartDocument, modern: bool) -> Result<bool, ChartError> {
+    let root = document.as_json();
+    if !crate::noise_fields::fields(document)?.is_empty()
+        || root["META"]["offset"].is_f64()
+        || root["judgeLineList"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|line| {
+                line.get("rotateWithFather")
+                    .is_some_and(|v| !v.is_boolean())
+                    || line.get("attachUI").is_some_and(|v| !v.is_null())
+            })
+    {
+        return Ok(false);
+    }
+    let mut tempos = serde_json::json!({"BPMList":root["BPMList"]});
+    Ok(!crate::document::order_rpe_tempos(&mut tempos)?
+        && !crate::custom_easing::projection::needs_projection(root, modern))
 }
 
 fn filtered_chart_resource(

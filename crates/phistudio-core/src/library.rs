@@ -252,6 +252,14 @@ pub(crate) fn record_opened_project(
     root: &Path,
     location: &ProjectLocation,
 ) -> Result<(), ChartError> {
+    record_project(root, location, None)
+}
+
+pub(crate) fn record_project(
+    root: &Path,
+    location: &ProjectLocation,
+    loaded: Option<&ChartDocument>,
+) -> Result<(), ChartError> {
     let projects = projects_root(root)?;
     let Ok(relative) = location.chart.strip_prefix(&projects) else {
         return Ok(());
@@ -261,7 +269,13 @@ pub(crate) fn record_opened_project(
     };
     let workspace = checked_workspace(root, &projects.join(folder))?;
     let location = checked_location(&workspace, location.clone())?;
-    let document = load_chart(&location.chart)?;
+    let saved;
+    let document = if let Some(loaded) = loaded {
+        loaded
+    } else {
+        saved = load_chart(&location.chart)?;
+        &saved
+    };
     let source_name = crate::package::workspace_source_name(&workspace)?.unwrap_or_else(|| {
         read_record(root, &workspace).ok().flatten().map_or_else(
             || {
@@ -294,7 +308,7 @@ pub(crate) fn record_opened_project(
         display_name,
         cover,
         version: 1,
-        name: options.display_field(&document, "name").into(),
+        name: options.display_field(document, "name").into(),
         source_name,
         chart: location.chart.strip_prefix(&workspace).unwrap().to_owned(),
         assets: location.assets.map(|p| {

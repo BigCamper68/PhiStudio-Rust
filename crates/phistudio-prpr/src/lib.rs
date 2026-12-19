@@ -7,6 +7,7 @@ mod cover;
 mod incremental;
 pub use incremental::PreviewEdit;
 mod inspection;
+pub use inspection::NoteHighlights;
 mod lifecycle;
 mod line_audio;
 mod line_guides;

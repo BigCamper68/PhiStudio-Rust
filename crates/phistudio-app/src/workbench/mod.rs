@@ -89,7 +89,7 @@ pub struct Workbench {
     pub selected: Option<NoteId>,
     pub(crate) tools: crate::toolkit::ToolsState,
     pub skin: Option<phistudio_prpr::EditorSkin>,
-    pub(crate) note_highlights: std::collections::BTreeSet<NoteId>,
+    pub(crate) note_highlights: phistudio_prpr::NoteHighlights,
     pub draft: Option<NoteDraft>,
     pub events: crate::authoring_ui::EventState,
     pub(crate) line_draft: Option<crate::authoring_ui::LineDraft>,
@@ -334,7 +334,7 @@ impl Workbench {
         self.dialogs(ctx);
         self.header(ctx);
         let jump = self.toolbar(ctx);
-        let resizing_sidebar = self.sidebar(ctx, canceled, jump);
+        let (resizing_sidebar, sidebar) = self.sidebar(ctx, canceled, jump);
         egui::CentralPanel::default()
             .frame(Frame::none())
             .show(ctx, |ui| {
@@ -349,6 +349,9 @@ impl Workbench {
                     self.paint_staged_notes(ui);
                 }
             });
+        if let Some(sidebar) = sidebar {
+            self.finish_sidebar(ctx, sidebar);
+        }
     }
 }
 

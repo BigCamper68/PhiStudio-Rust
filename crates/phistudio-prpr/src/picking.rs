@@ -66,14 +66,14 @@ pub(super) fn native_key(n: &prpr::core::Note) -> [u64; 7] {
 
 // Stable native sorting leaves all old IDs in the same relative order.
 // Ambiguous and unmatched keys use the full per-line FIFO mapping below.
-pub(super) fn appended_source(
+pub(super) fn inserted_source(
     doc: &ChartDocument,
     line: usize,
     parsed: &prpr::core::JudgeLine,
     bpm: &mut prpr::core::BpmList,
+    index: usize,
     added: [u64; 7],
 ) -> Option<(usize, NoteId, f64)> {
-    let index = parsed.notes.len().checked_sub(1)?;
     let note = doc.note(line, index).ok()?;
     if source_key(&note, bpm) != added {
         return None;

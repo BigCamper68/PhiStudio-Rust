@@ -123,7 +123,7 @@ pub async fn run() -> Result<()> {
     let mut app = Workbench::new(document, None);
     let mut preview = Preview::new(app.editor.document(), None, &app.project_options).await?;
     app.skin = Some(preview.editor_skin());
-    app.note_highlights = preview.highlighted_notes();
+    preview.update_highlights(&mut app.note_highlights);
     app.select(Some(NoteId { line: 0, index: 0 }));
     let mut gui = Gui::new();
     if std::env::args().nth(2).as_deref() == Some("stem-separation") {

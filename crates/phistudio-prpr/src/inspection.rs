@@ -1,5 +1,19 @@
 use super::*;
 
+/// Direct source-index lookup for grid drawing, including dense chords.
+#[derive(Default)]
+pub struct NoteHighlights(Vec<Vec<bool>>);
+
+impl NoteHighlights {
+    pub fn contains(&self, id: &phistudio_core::NoteId) -> bool {
+        self.0
+            .get(id.line)
+            .and_then(|line| line.get(id.index))
+            .copied()
+            .unwrap_or(false)
+    }
+}
+
 impl Preview {
     pub fn resource_warning(&self) -> Option<&str> {
         self.resource_warning.as_deref()
@@ -27,6 +41,21 @@ impl Preview {
     }
 
     pub fn highlighted_notes(&self) -> std::collections::BTreeSet<phistudio_core::NoteId> {
+        self.highlighted_ids().collect()
+    }
+
+    pub fn update_highlights(&self, target: &mut NoteHighlights) {
+        target.0.resize_with(self.line_count(), Vec::new);
+        for (row, line) in target.0.iter_mut().zip(&self.chart.lines) {
+            row.clear();
+            row.resize(line.notes.len(), false);
+        }
+        for id in self.highlighted_ids() {
+            target.0[id.line][id.index] = true;
+        }
+    }
+
+    fn highlighted_ids(&self) -> impl Iterator<Item = phistudio_core::NoteId> + '_ {
         self.chart
             .lines
             .iter()
@@ -34,7 +63,6 @@ impl Preview {
             .enumerate()
             .filter(|(_, n)| n.multiple_hint)
             .filter_map(|(i, _)| self.picking.sources.get(i).copied().flatten())
-            .collect()
     }
 
     pub fn skin_report(&self) -> serde_json::Value {
