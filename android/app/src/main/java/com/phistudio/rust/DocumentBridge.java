@@ -2,6 +2,9 @@ package com.phistudio.rust;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import org.json.JSONArray;
+import java.util.ArrayList;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -73,7 +76,8 @@ final class DocumentBridge {
     void requestMedia(String kind, long requestedToken) {
         if (pending) { MainActivity.documentResult(requestedToken,-1,"","","Another file picker is still open"); return; }
         boolean shader = "shader".equals(kind);
-        boolean resource = "resource".equals(kind);
+        boolean multiple = "resources".equals(kind);
+        boolean resource = multiple || "resource".equals(kind);
         boolean plugin = "plugin".equals(kind);
         boolean skin = "skin".equals(kind);
         boolean hitsound = "hitsound".equals(kind);
@@ -84,6 +88,7 @@ final class DocumentBridge {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(shader || audio || skin || resource || plugin ? "*/*" : "image/*");
+        if (multiple) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         if (audio) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*","application/ogg","video/mp4","application/octet-stream"});
         try { activity.startActivityForResult(intent, REQUEST); }
         catch (RuntimeException error) { pending=false; mediaKind=null; MainActivity.documentResult(requestedToken,-1,"","",describe(error)); }
@@ -114,9 +119,16 @@ final class DocumentBridge {
         pending=false;
         final String exporting = exportPath;
         final boolean readingMedia = mediaKind != null;
+        final boolean multiple = "resources".equals(mediaKind);
         final long limit = snapshotLimit;
         mediaKind = null;
         exportPath = null;
+        if (result == Activity.RESULT_OK && data != null && multiple) {
+            ClipData clips = data.getClipData();
+            Uri single = data.getData();
+            io.execute(() -> copyResources(currentToken, clips, single, limit));
+            return true;
+        }
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) {
             MainActivity.documentResult(currentToken,0,"","",""); return true;
         }
@@ -149,6 +161,36 @@ final class DocumentBridge {
         });
         return true;
     }
+    private void copyResources(long currentToken, ClipData clips, Uri single, long limit) {
+        ArrayList<File> snapshots = new ArrayList<>();
+        try {
+            int count = clips != null ? clips.getItemCount() : (single == null ? 0 : 1);
+            if (count < 1 || count > 2048) throw new IOException("Invalid resource selection");
+            long remaining = 1024L * 1024 * 1024;
+            JSONArray entries = new JSONArray();
+            for (int i = 0; i < count; i++) {
+                Uri uri = clips != null ? clips.getItemAt(i).getUri() : single;
+                if (uri == null) throw new IOException("Could not read the file");
+                File snapshot = File.createTempFile("phistudio-media-", ".media", activity.getCacheDir());
+                snapshots.add(snapshot);
+                try (InputStream input = activity.getContentResolver().openInputStream(uri);
+                     FileOutputStream output = new FileOutputStream(snapshot)) {
+                    if (input == null) throw new IOException("Could not read the file");
+                    copy(input, output, Math.min(remaining, limit));
+                    output.getFD().sync();
+                }
+                remaining -= snapshot.length();
+                entries.put(new JSONArray().put(snapshot.getAbsolutePath()).put(displayName(uri)));
+            }
+            MainActivity.documentResult(currentToken, 1, "", entries.toString(), "");
+            snapshots.clear(); // The Rust batch now owns the snapshots.
+        } catch (Exception error) {
+            MainActivity.documentResult(currentToken, -1, "", "", describe(error));
+        } finally {
+            for (File snapshot : snapshots) snapshot.delete();
+        }
+    }
+
     private String displayName(Uri uri) {
         try (Cursor cursor=activity.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
             if (cursor!=null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);

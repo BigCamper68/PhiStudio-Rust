@@ -56,7 +56,12 @@ impl FileManager {
     ) -> anyhow::Result<()> {
         self.checkpoint(app, false).map_err(anyhow::Error::msg)?;
         self.token += 1;
-        mobile::request_media(kind.protocol(), self.token)?;
+        let protocol = if kind == MediaKind::Resource && app.workspace.resource_target.is_none() {
+            "resources"
+        } else {
+            kind.protocol()
+        };
+        mobile::request_media(protocol, self.token)?;
         self.pending = Some(Pending {
             provider: None,
             artifact: None,

@@ -2672,5 +2672,22 @@
   "Select a resource": "リソースを選択",
   "GIF first frame": "GIF の最初のフレーム",
   "Replace…": "置換…",
-  "Delete?": "削除しますか？"
+  "Delete?": "削除しますか？",
+  "Resource actions": "リソース操作",
+  "Where used": "使用箇所",
+  "Rendered sound": "処理済みの音声",
+  "Project music": "プロジェクトの楽曲",
+  "Project illustration": "プロジェクトのイラスト",
+  "Other matches in project data: {0}": "プロジェクト内のその他の一致: {0}",
+  "Rename resource": "リソースの名前を変更",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "この譜面の参照を更新します。元のファイルは取り消しや保存済みの譜面のために残ります。",
+  "This file is managed by the package manifest": "パッケージ設定で管理されているファイルです",
+  "No editable references in this chart": "この譜面に編集可能な参照はありません",
+  "Resource exported": "リソースを書き出しました",
+  "Export resource": "リソースを書き出す",
+  "Invalid resource name": "無効なファイル名です",
+  "Resource name already exists": "同じ名前のファイルがあります",
+  "Reserved resource name": "予約済みの名前です",
+  "Invalid resource selection": "ファイルの選択が無効です",
+  "One file path per line": "1 行に 1 ファイルのパス"
 }

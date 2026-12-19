@@ -217,8 +217,13 @@ impl FileManager {
                             }
                         }
                         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                        Ok(WorkerResult::ExportWritten { templates }) => {
-                            app.status = if templates {
+                        Ok(WorkerResult::ExportWritten {
+                            templates,
+                            resource,
+                        }) => {
+                            app.status = if resource {
+                                "Resource exported"
+                            } else if templates {
                                 "Curve templates exported"
                             } else {
                                 "Project package exported"
@@ -323,7 +328,15 @@ impl FileManager {
             if let Some(error) = result.error {
                 app.error = Some(error);
             } else if pending.export.is_some() {
-                app.status = if pending
+                app.status = if pending.export.as_ref().is_some_and(|p| {
+                    phistudio_core::resources::ResourceKind::from_name(&p.name).is_some()
+                }) {
+                    if result.canceled {
+                        "File selection canceled"
+                    } else {
+                        "Resource exported"
+                    }
+                } else if pending
                     .export
                     .as_ref()
                     .is_some_and(|p| p.name.ends_with(".rpencurve"))
@@ -354,6 +367,15 @@ impl FileManager {
                 }
             } else if result.canceled {
                 app.status = "File selection canceled".into();
+            } else if pending.media == Some(MediaKind::Resource)
+                && app.workspace.resource_target.is_none()
+            {
+                match crate::media::resource_snapshots(&result.name) {
+                    Ok(files) => app.workspace_request(
+                        crate::workspace_ui::WorkspaceJob::ImportResources(files),
+                    ),
+                    Err(error) => app.error = Some(error),
+                }
             }
         }
         if app.files.busy {

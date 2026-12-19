@@ -1,6 +1,10 @@
 //! Exercise the real inventory, import, worker previews and compact navigation.
 use super::*;
-use crate::{files::FileManager, media::MediaFile, workspace_ui::View};
+use crate::{
+    files::FileManager,
+    media::MediaFile,
+    workspace_ui::{View, WorkspaceJob},
+};
 
 pub(super) async fn run(
     gui: &mut Gui,
@@ -9,7 +13,18 @@ pub(super) async fn run(
     out: &std::path::Path,
 ) -> Result<()> {
     let root = tempfile::tempdir()?;
-    let doc = ChartDocument::empty("Project resources", 120.)?;
+    let mut raw = ChartDocument::empty("Project resources", 120.)?
+        .as_json()
+        .clone();
+    let mut lines = Vec::new();
+    for name in ["Intro", "Drop", "Outro"] {
+        let mut line = raw["judgeLineList"][0].clone();
+        line["Texture"] = "click.png".into();
+        line["Name"] = name.into();
+        lines.push(line);
+    }
+    raw["judgeLineList"] = lines.into();
+    let doc = ChartDocument::from_value(raw)?;
     let loc = phistudio_core::create_project(root.path(), &doc)?;
     let assets = loc.assets.clone().unwrap();
     let source =
@@ -30,13 +45,14 @@ pub(super) async fn run(
     let mut files = FileManager::new(Some(root.path().into()));
     files.update(app);
     app.open_workspace(View::Resources);
-    for stage in ["list", "import"] {
+    for stage in ["list", "actions", "uses", "rename", "import"] {
         if stage == "import" {
-            app.accept_resource_file(MediaFile::new(
-                source.join("click_mh.png"),
-                "tap.png".into(),
-                false,
-            ));
+            app.workspace_request(WorkspaceJob::ImportResources(vec![
+                MediaFile::new(source.join("click_mh.png"), "tap.png".into(), false),
+                MediaFile::new(source.join("click.ogg"), "tap.ogg".into(), false),
+            ]));
+        } else if stage != "list" {
+            app.workspace.browser.probe_page(stage);
         }
         let until = get_time() + 30.;
         let mut settled = 0;
@@ -59,7 +75,7 @@ pub(super) async fn run(
             next_frame().await;
         }
         ensure!(
-            app.workspace.resources.len() == if stage == "list" { 8 } else { 9 },
+            app.workspace.resources.len() == if stage == "import" { 10 } else { 8 },
             "Unexpected resource inventory"
         );
         read_framebuffer().export_png(

@@ -1,4 +1,5 @@
 //! Resource inventory and selection. Decoding stays on the workspace and thumbnail workers.
+mod details;
 mod preview;
 pub(crate) use preview::Preview;
 
@@ -31,12 +32,26 @@ pub(crate) struct Browser {
     selected: Option<String>,
     compact_detail: bool,
     reveal: bool,
+    pub(super) reveal_name: Option<String>,
     inspect: bool,
     preview: Option<Result<Preview, String>>,
     background: preview::Background,
+    usages: Vec<resources::Usage>,
+    revision: Option<u64>,
+    page: details::Page,
 }
 
 impl Browser {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) fn probe_page(&mut self, stage: &str) {
+        self.select("click.png", true);
+        self.page = match stage {
+            "uses" => details::Page::Uses(0),
+            "actions" => details::Page::Actions,
+            "rename" => details::Page::Rename("glow.png".into()),
+            _ => details::Page::Preview,
+        };
+    }
     pub(super) fn refresh(&mut self, entries: &[Resource], changed: Option<&str>) {
         let imported = changed.and_then(|name| entries.iter().find(|r| r.name == name));
         if let Some(file) = imported {
@@ -48,7 +63,7 @@ impl Browser {
             }
         }
         self.rebuild(entries);
-        self.preview = None;
+        self.clear_details();
         self.inspect = self.selected.is_some();
         self.reveal = true;
     }
@@ -91,7 +106,7 @@ impl Browser {
             self.selected = None;
             self.compact_detail = false;
             self.inspect = false;
-            self.preview = None;
+            self.clear_details();
         }
     }
 
@@ -99,20 +114,34 @@ impl Browser {
         self.compact_detail = compact;
         if self.selected.as_deref() != Some(name) || !matches!(self.preview, Some(Ok(_))) {
             self.selected = Some(name.into());
-            self.preview = None;
+            self.clear_details();
             self.inspect = true;
         }
     }
 
-    pub(super) fn accept(&mut self, name: &str, preview: Result<Preview, String>) {
+    fn clear_details(&mut self) {
+        self.preview = None;
+        self.usages.clear();
+        self.revision = None;
+        self.page = Default::default();
+    }
+    pub(super) fn accept(
+        &mut self,
+        name: &str,
+        revision: u64,
+        usages: Vec<resources::Usage>,
+        preview: Result<Preview, String>,
+    ) {
         if self.selected.as_deref() == Some(name) && !self.inspect {
+            self.revision = Some(revision);
+            self.usages = usages;
             self.preview = Some(preview);
         }
     }
 
     pub(super) fn close(&mut self) {
         self.compact_detail = false;
-        self.preview = None;
+        self.clear_details();
         self.inspect = false;
     }
 }
@@ -123,6 +152,9 @@ impl Workbench {
             return true;
         }
         let browser = &mut self.workspace.browser;
+        if browser.page.back() {
+            return true;
+        }
         let detail = std::mem::take(&mut browser.compact_detail);
         if !detail {
             browser.close();
@@ -135,16 +167,25 @@ impl Workbench {
         let compact = ui.available_width() < 530.;
         let mut state = std::mem::take(&mut self.workspace.browser);
         let entries = std::mem::take(&mut self.workspace.resources);
+        if state.revision.is_some_and(|r| r != self.editor.revision()) {
+            state.clear_details();
+            state.inspect = true;
+            self.workspace.confirm_delete = None;
+        }
         if !compact {
             state.compact_detail = false;
         }
         let detail = state.compact_detail;
         ui.style_mut().wrap = Some(true);
-        ui.set_enabled(!self.files.busy && self.files.media.is_none());
+        ui.set_enabled(
+            !self.files.busy && self.files.media.is_none() && self.files.export_package.is_none(),
+        );
         if detail {
             ui.horizontal(|ui| {
                 if ui.button(tr("Back")).clicked() {
-                    state.compact_detail = false;
+                    if !state.page.back() {
+                        state.compact_detail = false;
+                    }
                     self.workspace.confirm_delete = None;
                     self.workspace.audition = Some(None);
                 }
@@ -217,16 +258,22 @@ impl Workbench {
 
     fn resource_actions(&mut self, ui: &mut Ui) {
         let ready = !self.workspace.loading;
+        let rename = self.workspace.renamed_state == Some(self.editor.current_state_id());
         if ui
             .add_enabled(
-                ready && self.workspace.resource_undo.is_some(),
+                ready && (rename || self.workspace.resource_undo.is_some()),
                 egui::Button::new(tr("Undo")),
             )
             .on_hover_text(tr("Undo resource change"))
             .clicked()
-            && let Some(change) = self.workspace.resource_undo.take()
         {
-            self.workspace_request(WorkspaceJob::UndoResource(change));
+            if rename {
+                self.history_step_now(false);
+                self.workspace.renamed_state = None;
+                self.workspace_request(WorkspaceJob::Resources);
+            } else if let Some(change) = self.workspace.resource_undo.take() {
+                self.workspace_request(WorkspaceJob::UndoResource(change));
+            }
         }
         if ui
             .add_enabled(ready, egui::Button::new("↻"))
@@ -307,6 +354,7 @@ impl Workbench {
                     egui::WidgetInfo::labeled(egui::WidgetType::SelectableLabel, &r.name)
                 });
                 if response.clicked() {
+                    state.page = Default::default();
                     state.select(&r.name, compact);
                     self.workspace.confirm_delete = None;
                     self.workspace.audition = Some(None);

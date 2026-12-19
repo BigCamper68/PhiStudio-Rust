@@ -2672,5 +2672,22 @@
   "Select a resource": "Selecciona un recurso",
   "GIF first frame": "GIF, primer fotograma",
   "Replace…": "Reemplazar…",
-  "Delete?": "¿Eliminar?"
+  "Delete?": "¿Eliminar?",
+  "Resource actions": "Acciones del recurso",
+  "Where used": "Dónde se usa",
+  "Rendered sound": "Sonido procesado",
+  "Project music": "Música del proyecto",
+  "Project illustration": "Portada del proyecto",
+  "Other matches in project data: {0}": "Otras coincidencias en el proyecto: {0}",
+  "Rename resource": "Renombrar recurso",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "Se actualizarán las referencias de esta partitura. Se conserva el original para deshacer y para las partituras guardadas.",
+  "This file is managed by the package manifest": "El manifiesto del paquete gestiona este archivo",
+  "No editable references in this chart": "No hay referencias editables en esta partitura",
+  "Resource exported": "Recurso exportado",
+  "Export resource": "Exportar recurso",
+  "Invalid resource name": "Nombre de recurso no válido",
+  "Resource name already exists": "Ya existe un archivo con ese nombre",
+  "Reserved resource name": "Nombre de recurso reservado",
+  "Invalid resource selection": "Selección de archivos no válida",
+  "One file path per line": "Una ruta por línea"
 }

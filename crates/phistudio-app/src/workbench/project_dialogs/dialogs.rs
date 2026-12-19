@@ -206,8 +206,21 @@ impl Workbench {
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .show(ctx, |ui| {
-                ui.label(crate::i18n::tr("File path"));
-                ui.add(egui::TextEdit::singleline(&mut self.files.media_path).desired_width(350.));
+                let batch = kind == crate::media::MediaKind::Resource
+                    && self.workspace.resource_target.is_none();
+                if batch {
+                    ui.label(crate::i18n::tr("One file path per line"));
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.files.media_path)
+                            .desired_rows(4)
+                            .desired_width(350.),
+                    );
+                } else {
+                    ui.label(crate::i18n::tr("File path"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.files.media_path).desired_width(350.),
+                    );
+                }
                 if crate::theme::rows::enabled_row(
                     ui,
                     "Use file",
@@ -215,10 +228,32 @@ impl Workbench {
                 )
                 .clicked()
                 {
-                    self.files.request = Some(FileRequest::MediaPath {
-                        kind,
-                        path: std::path::PathBuf::from(self.files.media_path.trim()),
-                    });
+                    if batch {
+                        let files = self
+                            .files
+                            .media_path
+                            .lines()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(|s| {
+                                let path = std::path::PathBuf::from(s);
+                                let name = path
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned();
+                                crate::media::MediaFile::new(path, name, false)
+                            })
+                            .collect();
+                        self.workspace_request(crate::workspace_ui::WorkspaceJob::ImportResources(
+                            files,
+                        ));
+                    } else {
+                        self.files.request = Some(FileRequest::MediaPath {
+                            kind,
+                            path: std::path::PathBuf::from(self.files.media_path.trim()),
+                        });
+                    }
                     self.files.media = None;
                 }
             });
@@ -230,7 +265,11 @@ impl Workbench {
         if let Some(package) = &self.files.export_package {
             let mut open = true;
             let mut write = false;
-            crate::i18n::window(if package.name.ends_with(".phisounds.json") {
+            let resource =
+                phistudio_core::resources::ResourceKind::from_name(&package.name).is_some();
+            crate::i18n::window(if resource {
+                "Export resource"
+            } else if package.name.ends_with(".phisounds.json") {
                 "Export sound pack…"
             } else if package.name.ends_with(".phiversions.zip") {
                 "Export history…"
@@ -243,26 +282,26 @@ impl Workbench {
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .show(ctx, |ui| {
                 ui.label(&package.name);
-                ui.label(crate::i18n::tr(
-                    if package.name.ends_with(".phisounds.json") {
-                        "Sound pack destination (.phisounds.json)"
-                    } else if package.name.ends_with(".phiversions.zip") {
-                        "History archive path"
-                    } else {
-                        "Package destination (.pez)"
-                    },
-                ));
+                ui.label(crate::i18n::tr(if resource {
+                    "File path"
+                } else if package.name.ends_with(".phisounds.json") {
+                    "Sound pack destination (.phisounds.json)"
+                } else if package.name.ends_with(".phiversions.zip") {
+                    "History archive path"
+                } else {
+                    "Package destination (.pez)"
+                }));
                 ui.add(egui::TextEdit::singleline(&mut self.files.export_path).desired_width(360.));
                 write = ui
                     .add_enabled(
                         !self.files.export_path.trim().is_empty(),
-                        egui::Button::new(crate::i18n::tr(
-                            if package.name.ends_with(".phisounds.json") {
-                                "Export sound pack…"
-                            } else {
-                                "Export project"
-                            },
-                        )),
+                        egui::Button::new(crate::i18n::tr(if resource {
+                            "Export…"
+                        } else if package.name.ends_with(".phisounds.json") {
+                            "Export sound pack…"
+                        } else {
+                            "Export project"
+                        })),
                     )
                     .clicked();
             });

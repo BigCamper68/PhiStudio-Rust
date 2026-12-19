@@ -18,7 +18,7 @@ impl WorkspaceContext {
 
     pub(super) fn document(&self) -> Result<&ChartDocument, ChartError> {
         self.document
-            .as_ref()
+            .as_deref()
             .ok_or_else(|| invalid("Project snapshot is unavailable"))
     }
 
@@ -91,6 +91,25 @@ impl WorkspaceContext {
                 .configured(settings.scale, settings.offset)?;
                 Ok(WorkspaceResult::Insert(clipboard, settings))
             }
+            RenameResource { name, filename } => {
+                let doc = self
+                    .document
+                    .as_ref()
+                    .ok_or_else(|| invalid("Project snapshot is unavailable"))?;
+                Ok(WorkspaceResult::ResourceRename(Box::new(
+                    resources::prepare_rename(
+                        self.assets()?,
+                        doc,
+                        &self.options,
+                        &name,
+                        &filename,
+                    )?,
+                )))
+            }
+            ExportResource(name) => Ok(WorkspaceResult::ResourceExport(resources::export(
+                self.assets()?,
+                &name,
+            )?)),
             InspectResource(name) => {
                 let assets = self.assets()?;
                 let path = assets.join(core_path(&name)?);
@@ -99,13 +118,36 @@ impl WorkspaceContext {
                 }
                 let result = super::resources_panel::Preview::load(&path, &name)
                     .map_err(|e| format!("Could not load resource: {e:#}"));
-                Ok(WorkspaceResult::Inspected(name, result))
+                let usages = resources::usages(self.document()?, &self.options, &name);
+                Ok(WorkspaceResult::Inspected {
+                    name,
+                    revision: self.revision,
+                    usages,
+                    preview: result,
+                })
             }
-            Resources | ImportResource { .. } | DeleteResource(_) | UndoResource(_) => {
+            Resources
+            | ImportResources(_)
+            | ImportResource { .. }
+            | DeleteResource(_)
+            | UndoResource(_) => {
                 let assets = self.assets()?;
                 let mut undo = None;
                 let mut changed = false;
                 match job {
+                    ImportResources(files) => {
+                        for file in &files {
+                            file.clone()
+                                .validate(MediaKind::Resource)
+                                .map_err(|e| invalid(&format!("{} · {e}", file.name())))?;
+                        }
+                        let sources = files
+                            .iter()
+                            .map(|f| (f.path(), f.name()))
+                            .collect::<Vec<_>>();
+                        undo = Some(resources::import_many(assets, &sources)?);
+                        changed = true;
+                    }
                     ImportResource { file, replace } => {
                         undo = Some(if let Some(name) = replace {
                             resources::replace(&self.root, assets, &name, file.path(), file.name())?
@@ -125,21 +167,17 @@ impl WorkspaceContext {
                         changed = true;
                     }
                     UndoResource(change) => {
-                        resources::undo(change)?;
+                        resources::undo_checked(change, self.document()?, &self.options)?;
                         changed = true;
                     }
                     _ => {}
                 }
                 Ok(WorkspaceResult::Resources {
-                    entries: if let Some(refs) = &self.resource_references {
-                        resources::list_with_references(
-                            assets,
-                            refs.clone(),
-                            self.location.as_ref().map(|l| l.chart.as_path()),
-                        )?
-                    } else {
-                        resources::list(assets, self.document()?, &self.options)?
-                    },
+                    entries: resources::list_with_references(
+                        assets,
+                        resources::references(self.document()?, &self.options)?,
+                        self.location.as_ref().map(|l| l.chart.as_path()),
+                    )?,
                     undo,
                     changed,
                 })

@@ -190,6 +190,7 @@ void ps_set_clipboard(const char *text) {
 @property(nonatomic) uint64_t token;
 @property(nonatomic) uint64_t limit;
 @property(nonatomic) BOOL exporting;
+@property(nonatomic) BOOL multiple;
 @property(nonatomic, strong) NSURL *exportDirectory;
 @end
 static PSDocumentDelegate *document;
@@ -248,22 +249,46 @@ static NSString *copySnapshot(NSURL *source, uint64_t limit, NSError **error) {
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     if (self.exporting) { documentResult(self, nil, nil, nil, NO); return; }
+    if (self.multiple && (urls.count == 0 || urls.count > 2048)) {
+        documentResult(self, nil, nil, @"Invalid resource selection", NO);
+        return;
+    }
     NSURL *url = urls.firstObject;
     if (!url) { documentResult(self, nil, nil, @"No file was selected.", NO); return; }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BOOL scoped = [url startAccessingSecurityScopedResource];
-        __block NSString *path = nil;
-        __block NSError *copyError = nil;
-        NSError *coordinateError = nil;
-        NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
-        [coordinator coordinateReadingItemAtURL:url options:0 error:&coordinateError byAccessor:^(NSURL *readURL) {
-            path = copySnapshot(readURL, self.limit, &copyError);
-        }];
-        if (scoped) [url stopAccessingSecurityScopedResource];
-        NSString *error = (coordinateError ?: copyError).localizedDescription;
-        if (!path && !error) error = @"Could not read the selected file.";
+        NSMutableArray<NSArray<NSString *> *> *entries = [NSMutableArray array];
+        NSString *failure = nil;
+        uint64_t remaining = 1024ULL * 1024 * 1024;
+        for (NSURL *item in (self.multiple ? urls : @[url])) {
+            BOOL scoped = [item startAccessingSecurityScopedResource];
+            __block NSString *path = nil;
+            __block NSError *copyError = nil;
+            NSError *coordinateError = nil;
+            NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
+            [coordinator coordinateReadingItemAtURL:item options:0 error:&coordinateError byAccessor:^(NSURL *readURL) {
+                path = copySnapshot(readURL, MIN(self.limit, remaining), &copyError);
+            }];
+            if (scoped) [item stopAccessingSecurityScopedResource];
+            if (path) [entries addObject:@[path, item.lastPathComponent ?: @""]];
+            failure = (coordinateError ?: copyError).localizedDescription;
+            if (!path || failure) {
+                failure = failure ?: @"Could not read the selected file.";
+                break;
+            }
+            remaining -= [[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil] fileSize];
+        }
+        NSString *payload = nil;
+        if (self.multiple && !failure) {
+            NSData *json = [NSJSONSerialization dataWithJSONObject:entries options:0 error:nil];
+            payload = json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : nil;
+            if (!payload) failure = @"Invalid resource selection";
+        }
+        if (failure) {
+            for (NSArray *entry in entries) [NSFileManager.defaultManager removeItemAtPath:entry[0] error:nil];
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
-            documentResult(self, path, url.lastPathComponent, error, NO);
+            NSString *path = self.multiple || failure ? nil : entries.firstObject.firstObject;
+            documentResult(self, path, self.multiple ? payload : url.lastPathComponent, failure, NO);
         });
     });
 }
@@ -283,11 +308,12 @@ void ps_pick_document(const char *kindValue, uint64_t token) {
     document = [PSDocumentDelegate new];
     document.token = token;
     document.limit = 256ULL * 1024 * 1024;
+    document.multiple = [kind isEqualToString:@"resources"];
     NSArray<UTType *> *types;
     if ([kind isEqualToString:@"shader"]) {
         types = @[UTTypeData];
         document.limit = 1024 * 1024;
-    } else if ([kind isEqualToString:@"resource"]) {
+    } else if (document.multiple || [kind isEqualToString:@"resource"]) {
         types = @[UTTypeData];
         document.limit = 128ULL * 1024 * 1024;
     } else if ([kind isEqualToString:@"plugin"]) {
@@ -306,7 +332,7 @@ void ps_pick_document(const char *kindValue, uint64_t token) {
     }
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
     picker.delegate = document;
-    picker.allowsMultipleSelection = NO;
+    picker.allowsMultipleSelection = document.multiple;
     [controller presentViewController:picker animated:YES completion:nil];
 }
 void ps_export_document(const char *pathValue, const char *nameValue, uint64_t token) {

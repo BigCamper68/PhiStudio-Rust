@@ -219,9 +219,42 @@ impl MediaFile {
     }
 }
 
+// A successful multi-document callback has no single path. Both system
+// bridges return a JSON array of (owned snapshot path, original display name).
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+pub(crate) fn resource_snapshots(payload: &str) -> Result<Vec<MediaFile>, String> {
+    let entries: Vec<(PathBuf, String)> =
+        serde_json::from_str(payload).map_err(|_| "Invalid resource selection".to_owned())?;
+    if entries.is_empty() || entries.len() > 2048 {
+        return Err("Invalid resource selection".into());
+    }
+    Ok(entries
+        .into_iter()
+        .map(|(path, name)| MediaFile::new(path, name, true))
+        .collect())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    #[test]
+    fn batch_snapshots_keep_paths_and_display_names_separate() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = [
+            folder.path().join("one.media"),
+            folder.path().join("two.media"),
+        ];
+        for path in &paths {
+            std::fs::write(path, b"x").unwrap();
+        }
+        let payload =
+            serde_json::to_string(&[(&paths[0], "alpha.png"), (&paths[1], "sound.ogg")]).unwrap();
+        let files = resource_snapshots(&payload).unwrap();
+        assert_eq!(files[1].name(), "sound.ogg");
+        assert_eq!(files[0].path(), paths[0]);
+        drop(files);
+        assert!(paths.iter().all(|p| !p.exists()));
+    }
     pub(crate) fn wav_bytes() -> Vec<u8> {
         let data_len = 960_u32;
         let mut bytes = Vec::new();

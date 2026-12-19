@@ -125,26 +125,10 @@ impl FileManager {
                     app.error = Some(error);
                     return;
                 }
-                let resource_references =
-                    if matches!(job, crate::workspace_ui::WorkspaceJob::Resources) {
-                        match phistudio_core::resources::references(
-                            app.editor.document(),
-                            &app.project_options,
-                        ) {
-                            Ok(refs) => Some(refs),
-                            Err(error) => {
-                                app.workspace.loading = false;
-                                app.error = Some(error.to_string());
-                                return;
-                            }
-                        }
-                    } else {
-                        None
-                    };
                 let context = crate::workspace_ui::WorkspaceContext {
-                    resource_references,
+                    revision: app.editor.revision(),
                     root,
-                    document: job.needs_document().then(|| app.editor.document().clone()),
+                    document: job.needs_document().then(|| app.editor.document_snapshot()),
                     location: app
                         .file
                         .clone()
@@ -494,6 +478,10 @@ impl FileManager {
                                 .write_to(&path)
                                 .map(|()| WorkerResult::ExportWritten {
                                     templates: package.name.ends_with(".rpencurve"),
+                                    resource: phistudio_core::resources::ResourceKind::from_name(
+                                        &package.name,
+                                    )
+                                    .is_some(),
                                 })
                                 .map_err(|e| e.to_string()),
                         );

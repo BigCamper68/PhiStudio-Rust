@@ -2672,5 +2672,22 @@
   "Select a resource": "选择资源",
   "GIF first frame": "GIF 首帧",
   "Replace…": "替换…",
-  "Delete?": "确认删除？"
+  "Delete?": "确认删除？",
+  "Resource actions": "资源操作",
+  "Where used": "使用位置",
+  "Rendered sound": "已处理音效",
+  "Project music": "项目音乐",
+  "Project illustration": "项目曲绘",
+  "Other matches in project data: {0}": "项目中的其他匹配项：{0}",
+  "Rename resource": "重命名资源",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "将更新当前谱面的引用。保留原文件以支持撤销和已保存的谱面。",
+  "This file is managed by the package manifest": "此文件由包清单管理",
+  "No editable references in this chart": "当前谱面没有可编辑的引用",
+  "Resource exported": "已导出资源",
+  "Export resource": "导出资源",
+  "Invalid resource name": "文件名无效",
+  "Resource name already exists": "文件名已存在",
+  "Reserved resource name": "此名称已保留",
+  "Invalid resource selection": "所选文件无效",
+  "One file path per line": "每行一个文件路径"
 }

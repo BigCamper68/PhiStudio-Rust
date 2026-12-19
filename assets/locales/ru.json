@@ -2672,5 +2672,22 @@
   "Select a resource": "Выберите ресурс",
   "GIF first frame": "GIF, первый кадр",
   "Replace…": "Заменить…",
-  "Delete?": "Удалить?"
+  "Delete?": "Удалить?",
+  "Resource actions": "Действия с ресурсом",
+  "Where used": "Где используется",
+  "Rendered sound": "Обработанный звук",
+  "Project music": "Музыка проекта",
+  "Project illustration": "Обложка проекта",
+  "Other matches in project data: {0}": "Других совпадений в данных проекта: {0}",
+  "Rename resource": "Переименовать ресурс",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "Ссылки в этом чарте обновятся. Исходный файл останется в проекте для отмены и сохранённых чартов.",
+  "This file is managed by the package manifest": "Имя файла задано в описании пакета",
+  "No editable references in this chart": "В этом чарте нет ссылок, которые можно обновить",
+  "Resource exported": "Ресурс экспортирован",
+  "Export resource": "Экспорт ресурса",
+  "Invalid resource name": "Недопустимое имя файла",
+  "Resource name already exists": "Файл с таким именем уже есть",
+  "Reserved resource name": "Это имя зарезервировано",
+  "Invalid resource selection": "Некорректный набор файлов",
+  "One file path per line": "Каждый путь с новой строки"
 }

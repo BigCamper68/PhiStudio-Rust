@@ -1,3 +1,4 @@
+use super::super::tests::run;
 use super::*;
 
 fn inventory() -> Vec<Resource> {
@@ -63,10 +64,10 @@ fn quick_selection_does_not_accept_an_old_preview() {
     state.select("a/Light.png", false);
     state.inspect = false;
     state.select("b/Light.png", false);
-    state.accept("a/Light.png", Err("Previous file".into()));
+    state.accept("a/Light.png", 0, vec![], Err("Previous file".into()));
     assert!(state.inspect && state.preview.is_none());
     state.inspect = false;
-    state.accept("b/Light.png", Err("Corrupt image".into()));
+    state.accept("b/Light.png", 0, vec![], Err("Corrupt image".into()));
     assert!(matches!(state.preview, Some(Err(_))));
     state.select("b/Light.png", false);
     assert!(state.inspect);
@@ -140,20 +141,8 @@ fn import_inspect_and_undo_follow_the_actual_generated_path() {
     app.workspace.browser.filter = 1;
     let source = root.path().join("sound.wav");
     std::fs::write(&source, crate::media::tests::wav_bytes()).unwrap();
-    let mut run = |app: &mut Workbench, job: WorkspaceJob| {
-        app.workspace_request(job);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
-        loop {
-            files.update(app);
-            assert!(app.error.is_none(), "{:?}", app.error);
-            if !app.files.busy && !app.workspace.loading && app.files.request.is_none() {
-                break;
-            }
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    };
     run(
+        &mut files,
         &mut app,
         WorkspaceJob::ImportResource {
             file: MediaFile::new(source, "sound.wav".into(), false),
@@ -164,10 +153,72 @@ fn import_inspect_and_undo_follow_the_actual_generated_path() {
     assert_eq!(app.workspace.browser.selected.as_ref(), Some(&path));
     assert_eq!(app.workspace.browser.filter, 0);
     app.workspace.browser.inspect = false;
-    run(&mut app, WorkspaceJob::InspectResource(path));
+    run(&mut files, &mut app, WorkspaceJob::InspectResource(path));
     assert!(matches!(app.workspace.browser.preview, Some(Ok(_))));
     let undo = app.workspace.resource_undo.take().unwrap();
-    run(&mut app, WorkspaceJob::UndoResource(undo));
+    run(&mut files, &mut app, WorkspaceJob::UndoResource(undo));
     assert!(app.workspace.resources.is_empty() && app.workspace.browser.selected.is_none());
     assert!(app.workspace.browser.preview.is_none() && !app.editor.is_dirty());
+}
+
+#[test]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn batch_import_then_relink_export_and_undo_through_the_worker() {
+    let root = tempfile::tempdir().unwrap();
+    let mut raw = ChartDocument::empty("Batch", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    let mut note = serde_json::to_value(core::Note::default()).unwrap();
+    let old = "phistudio-media/hit.wav";
+    note["hitsound"] = old.into();
+    raw["judgeLineList"][0]["notes"] = serde_json::json!([note]);
+    raw["judgeLineList"][0]["numOfNotes"] = 1.into();
+    let doc = ChartDocument::from_value(raw.clone()).unwrap();
+    let loc = core::create_project(root.path(), &doc).unwrap();
+    let mut app = Workbench::new(doc.clone(), None);
+    app.replace_document(doc, Some(loc.chart), loc.assets);
+    let mut files = crate::files::FileManager::new(Some(root.path().to_owned()));
+    files.update(&mut app);
+    app.workspace.view = Some(View::Resources);
+    let source = root.path().join("sound.wav");
+    let bytes = crate::media::tests::wav_bytes();
+    std::fs::write(&source, &bytes).unwrap();
+    let sound = MediaFile::new(source, "hit.wav".into(), false);
+    run(
+        &mut files,
+        &mut app,
+        WorkspaceJob::ImportResources(vec![sound.clone(), sound]),
+    );
+    assert_eq!(app.workspace.resources.len(), 2);
+    assert_eq!(app.workspace.browser.selected.as_deref(), Some(old));
+    run(
+        &mut files,
+        &mut app,
+        WorkspaceJob::RenameResource {
+            name: old.into(),
+            filename: "tick.wav".into(),
+        },
+    );
+    let new = "phistudio-media/tick.wav";
+    assert_eq!(app.workspace.browser.selected.as_deref(), Some(new));
+    assert_eq!(
+        app.editor.document().as_json()["judgeLineList"][0]["notes"][0]["hitsound"],
+        new
+    );
+    assert_eq!(
+        app.workspace.renamed_state,
+        Some(app.editor.current_state_id())
+    );
+    run(
+        &mut files,
+        &mut app,
+        WorkspaceJob::ExportResource(new.into()),
+    );
+    let export = app.files.export_package.take().unwrap();
+    assert_eq!(export.name, "tick.wav");
+    assert_eq!(std::fs::read(export.path()).unwrap(), bytes);
+    app.history_step_now(false);
+    assert_eq!(app.editor.document().as_json(), &raw);
+    assert!(!app.editor.is_dirty());
 }

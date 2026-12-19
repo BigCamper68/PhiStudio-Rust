@@ -2672,5 +2672,22 @@
   "Select a resource": "리소스 선택",
   "GIF first frame": "GIF 첫 프레임",
   "Replace…": "교체…",
-  "Delete?": "삭제할까요?"
+  "Delete?": "삭제할까요?",
+  "Resource actions": "리소스 작업",
+  "Where used": "사용 위치",
+  "Rendered sound": "처리된 소리",
+  "Project music": "프로젝트 음악",
+  "Project illustration": "프로젝트 일러스트",
+  "Other matches in project data: {0}": "프로젝트의 기타 일치 항목: {0}",
+  "Rename resource": "리소스 이름 변경",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "이 채보의 참조가 변경됩니다. 실행 취소와 저장된 채보를 위해 원본 파일을 유지합니다.",
+  "This file is managed by the package manifest": "패키지 설정에서 관리하는 파일입니다",
+  "No editable references in this chart": "이 채보에는 편집 가능한 참조가 없습니다",
+  "Resource exported": "리소스를 내보냈습니다",
+  "Export resource": "리소스 내보내기",
+  "Invalid resource name": "잘못된 파일 이름입니다",
+  "Resource name already exists": "같은 이름의 파일이 있습니다",
+  "Reserved resource name": "예약된 이름입니다",
+  "Invalid resource selection": "잘못된 파일 선택입니다",
+  "One file path per line": "한 줄에 파일 경로 하나"
 }

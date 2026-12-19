@@ -1,9 +1,9 @@
 use super::*;
-fn run(files: &mut crate::files::FileManager, app: &mut Workbench, job: WorkspaceJob) {
+pub(super) fn run(files: &mut crate::files::FileManager, app: &mut Workbench, job: WorkspaceJob) {
     app.workspace_request(job);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
     files.update(app);
-    while app.files.busy || app.workspace.loading {
+    while app.files.busy || app.workspace.loading || app.files.request.is_some() {
         assert!(
             std::time::Instant::now() < deadline,
             "file worker timed out"

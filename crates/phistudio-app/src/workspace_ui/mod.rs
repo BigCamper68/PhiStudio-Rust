@@ -50,6 +50,7 @@ pub(crate) struct WorkspaceState {
     pub offset: [f64; 2],
     pub mirrored: bool,
     pub resource_target: Option<String>,
+    pub renamed_state: Option<u64>,
     pub resource_undo: Option<resources::ResourceUndo>,
     pub audition: Option<Option<phistudio_prpr::ResourceAudioClip>>,
 }
@@ -75,6 +76,7 @@ impl Default for WorkspaceState {
             offset: [0.; 2],
             mirrored: false,
             resource_target: None,
+            renamed_state: None,
             resource_undo: None,
             audition: None,
         }
@@ -111,6 +113,12 @@ pub(crate) enum WorkspaceJob {
     },
     Resources,
     InspectResource(String),
+    ExportResource(String),
+    RenameResource {
+        name: String,
+        filename: String,
+    },
+    ImportResources(Vec<MediaFile>),
     ImportResource {
         file: MediaFile,
         replace: Option<String>,
@@ -137,6 +145,10 @@ impl WorkspaceJob {
         matches!(
             self,
             Self::Repository { .. }
+                | Self::Resources
+                | Self::InspectResource(_)
+                | Self::RenameResource { .. }
+                | Self::ImportResources(_)
                 | Self::ImportResource { .. }
                 | Self::DeleteResource(_)
                 | Self::UndoResource(_)
@@ -154,9 +166,9 @@ impl WorkspaceJob {
     }
 }
 pub(crate) struct WorkspaceContext {
-    pub resource_references: Option<std::collections::BTreeMap<String, usize>>,
+    pub revision: u64,
     pub root: PathBuf,
-    pub document: Option<ChartDocument>,
+    pub document: Option<Arc<ChartDocument>>,
     pub location: Option<ProjectLocation>,
     pub options: ProjectOptions,
     pub session: u64,
@@ -183,7 +195,14 @@ pub(crate) enum WorkspaceResult {
         undo: Option<resources::ResourceUndo>,
         changed: bool,
     },
-    Inspected(String, Result<resources_panel::Preview, String>),
+    Inspected {
+        name: String,
+        revision: u64,
+        usages: Vec<resources::Usage>,
+        preview: Result<resources_panel::Preview, String>,
+    },
+    ResourceExport(core::ProjectExport),
+    ResourceRename(Box<resources::PreparedRename>),
     Library(core::ProjectLibrary),
 }
 fn invalid(s: &str) -> ChartError {

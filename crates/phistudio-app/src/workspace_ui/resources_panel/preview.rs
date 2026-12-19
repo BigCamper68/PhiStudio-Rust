@@ -222,6 +222,10 @@ impl Workbench {
             ui.label(tr("Select a resource"));
             return;
         };
+        if !matches!(state.page, super::details::Page::Preview) {
+            self.resource_page(ui, state, file);
+            return;
+        }
         let height = (ui.available_height() - 42.).max(1.);
         let name = &file.name;
         ScrollArea::vertical()
@@ -262,7 +266,12 @@ impl Workbench {
                     }
                     None => {}
                 }
-                ui.colored_label(theme::muted(), references(file));
+                if file.references > 0 && ui.link(format!("{} ›", references(file))).clicked() {
+                    state.page = super::details::Page::Uses(0);
+                    self.workspace.audition = Some(None);
+                } else if file.references == 0 {
+                    ui.colored_label(theme::muted(), references(file));
+                }
             });
         let ready = !self.workspace.loading;
         if self.workspace.confirm_delete.as_ref() == Some(name) && file.references == 0 {
@@ -275,11 +284,29 @@ impl Workbench {
                 self.workspace.confirm_delete = None;
             }
         } else {
-            let [replace, delete] = rows::pair(
-                ui,
-                ("Replace from file…", ready),
-                ("Delete", ready && file.references == 0),
-            );
+            let [replace, delete] = ui
+                .horizontal(|ui| {
+                    let width = (ui.available_width() - 42.).max(1.);
+                    let buttons = ui
+                        .allocate_ui(vec2(width, 36.), |ui| {
+                            rows::pair(
+                                ui,
+                                ("Replace from file…", ready),
+                                ("Delete", ready && file.references == 0),
+                            )
+                        })
+                        .inner;
+                    if ui
+                        .add_enabled(ready, egui::Button::new("•••").min_size(vec2(36., 36.)))
+                        .on_hover_text(tr("Resource actions"))
+                        .clicked()
+                    {
+                        state.page = super::details::Page::Actions;
+                        self.workspace.audition = Some(None);
+                    }
+                    buttons
+                })
+                .inner;
             if replace.clicked() {
                 self.workspace.resource_target = Some(name.clone());
                 self.workspace.audition = Some(None);

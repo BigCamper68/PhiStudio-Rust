@@ -2672,5 +2672,22 @@
   "Select a resource": "Select a resource",
   "GIF first frame": "GIF first frame",
   "Replace…": "Replace…",
-  "Delete?": "Delete?"
+  "Delete?": "Delete?",
+  "Resource actions": "Resource actions",
+  "Where used": "Where used",
+  "Rendered sound": "Rendered sound",
+  "Project music": "Project music",
+  "Project illustration": "Project illustration",
+  "Other matches in project data: {0}": "Other matches in project data: {0}",
+  "Rename resource": "Rename resource",
+  "Links in this chart will change. The original file stays available for Undo and saved charts.": "Links in this chart will change. The original file stays available for Undo and saved charts.",
+  "This file is managed by the package manifest": "This file is managed by the package manifest",
+  "No editable references in this chart": "No editable references in this chart",
+  "Resource exported": "Resource exported",
+  "Export resource": "Export resource",
+  "Invalid resource name": "Invalid resource name",
+  "Resource name already exists": "Resource name already exists",
+  "Reserved resource name": "Reserved resource name",
+  "Invalid resource selection": "Invalid resource selection",
+  "One file path per line": "One file path per line"
 }

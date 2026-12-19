@@ -188,6 +188,7 @@ enum WorkerResult {
     },
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     ExportWritten {
+        resource: bool,
         templates: bool,
     },
     Library(phistudio_core::ProjectLibrary),

@@ -143,6 +143,7 @@ impl Workbench {
                 self.workspace.resources = entries;
                 let imported = undo.as_ref().map(|u| u.name().to_owned());
                 if changed {
+                    self.workspace.renamed_state = None;
                     self.workspace.resource_undo = undo;
                     self.asset_revision = self.asset_revision.wrapping_add(1);
                     self.sync_plugin_project();
@@ -153,9 +154,15 @@ impl Workbench {
                     if !changed {
                         self.line_tools.invalidate_thumbnails();
                     }
+                    let reveal = self
+                        .workspace
+                        .browser
+                        .reveal_name
+                        .take()
+                        .or_else(|| imported.clone());
                     self.workspace
                         .browser
-                        .refresh(&self.workspace.resources, imported.as_deref());
+                        .refresh(&self.workspace.resources, reveal.as_deref());
                 } else {
                     self.workspace.browser = Default::default();
                 }
@@ -167,8 +174,49 @@ impl Workbench {
                 }
                 self.status = "Project resources updated".into();
             }
-            Inspected(name, inspection) => {
-                self.workspace.browser.accept(&name, inspection);
+            Inspected {
+                name,
+                revision,
+                usages,
+                preview,
+            } => {
+                self.workspace
+                    .browser
+                    .accept(&name, revision, usages, preview);
+            }
+            ResourceRename(change) => {
+                let name = change.name().to_owned();
+                let anchor = self.anchor();
+                match self.editor.rename_resource(*change) {
+                    Ok(undo) => {
+                        self.workspace.renamed_state =
+                            undo.is_none().then(|| self.editor.current_state_id());
+                        if undo.is_none() {
+                            self.after_external_edit(anchor);
+                        }
+                        self.workspace.resource_undo = undo;
+                        self.asset_revision = self.asset_revision.wrapping_add(1);
+                        self.sync_plugin_project();
+                        self.project_covers = None;
+                        self.workspace.audition = Some(None);
+                        if self.workspace.view == Some(View::Resources) {
+                            self.workspace.browser.reveal_name = Some(name);
+                            self.workspace_request(WorkspaceJob::Resources);
+                        }
+                    }
+                    Err(e) => self.error = Some(e.to_string()),
+                }
+            }
+            ResourceExport(package) => {
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                {
+                    self.files.request = Some(FileRequest::ReadyFileExport(package));
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    self.files.export_path = package.name.clone();
+                    self.files.export_package = Some(package);
+                }
             }
             Library(library) => {
                 self.library = Some(library);

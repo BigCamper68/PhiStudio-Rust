@@ -97,6 +97,7 @@ impl Workbench {
         workspace.view = None;
         workspace.resources.clear();
         workspace.resource_undo = None;
+        workspace.renamed_state = None;
         workspace.browser = Default::default();
         workspace.resource_target = None;
         workspace.audition = Some(None);
