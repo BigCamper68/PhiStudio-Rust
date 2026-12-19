@@ -1,11 +1,15 @@
 //! Bounded media inventory and reversible file changes inside private assets.
+mod changes;
+mod usage;
 use crate::{ChartDocument, ChartError, ProjectOptions};
+pub use changes::{PreparedRename, import_many, prepare_rename, undo_checked};
 use std::{
     collections::BTreeMap,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
 };
+pub use usage::{Usage, usages};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResourceKind {
     Image,
@@ -46,6 +50,8 @@ pub struct ResourceUndo {
     name: String,
     before: Option<tempfile::NamedTempFile>,
     after: Option<(u64, u64)>,
+    additional: Vec<(String, (u64, u64))>,
+    restore_name: Option<String>,
 }
 impl ResourceUndo {
     pub fn name(&self) -> &str {
@@ -258,6 +264,8 @@ pub fn add(assets: &Path, source: &Path, name: &str) -> Result<(String, Resource
     let undo = ResourceUndo {
         assets: assets.to_owned(),
         name: name.clone(),
+        additional: vec![],
+        restore_name: None,
         before: None,
         after: Some(fingerprint(&target)?),
     };
@@ -287,6 +295,8 @@ pub fn replace(
     Ok(ResourceUndo {
         assets: assets.to_owned(),
         name: name.into(),
+        additional: vec![],
+        restore_name: None,
         before: Some(before),
         after: Some(fingerprint(&target)?),
     })
@@ -313,6 +323,8 @@ pub fn delete(
     Ok(ResourceUndo {
         assets: assets.to_owned(),
         name: name.into(),
+        additional: vec![],
+        restore_name: None,
         before: Some(before),
         after: None,
     })
@@ -327,10 +339,44 @@ pub fn undo(change: ResourceUndo) -> Result<(), ChartError> {
     if actual != change.after {
         return Err(invalid("Resource changed since this operation"));
     }
+    for (name, expected) in &change.additional {
+        if fingerprint(&path(&change.assets, name)?)? != *expected {
+            return Err(invalid("Resource changed since this operation"));
+        }
+    }
+    if let Some(name) = &change.restore_name {
+        let old = path(&change.assets, name)?;
+        changes::move_file(&target, &old)?;
+        return Ok(());
+    }
+    for (name, _) in &change.additional {
+        fs::remove_file(path(&change.assets, name)?)?;
+    }
     if let Some(before) = change.before {
         copy(before.path(), &target)?;
     } else {
         fs::remove_file(target)?;
     }
     Ok(())
+}
+
+/// Snapshot the original bytes for the platform save dialog.
+pub fn export(assets: &Path, name: &str) -> Result<crate::ProjectExport, ChartError> {
+    ResourceKind::from_name(name).ok_or_else(|| invalid("Unsupported resource"))?;
+    let source = path(assets, name)?;
+    let name = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| invalid("Invalid resource path"))?
+        .to_owned();
+    let mut file = tempfile::NamedTempFile::new()?;
+    let len = std::io::copy(
+        &mut fs::File::open(source)?.take(128 * 1024 * 1024 + 1),
+        &mut file,
+    )?;
+    if len > 128 * 1024 * 1024 {
+        return Err(invalid("Media exceeds 128 MiB"));
+    }
+    file.as_file().sync_all()?;
+    Ok(crate::ProjectExport { file, name })
 }
