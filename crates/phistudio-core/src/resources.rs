@@ -1,8 +1,10 @@
 //! Bounded media inventory and reversible file changes inside private assets.
 mod changes;
+mod cleanup;
+pub use cleanup::{MissingFile, Review, ReviewedFile, remove_reviewed, review};
 mod usage;
 use crate::{ChartDocument, ChartError, ProjectOptions};
-pub use changes::{PreparedRename, import_many, prepare_rename, undo_checked};
+pub use changes::{PreparedRename, import_many, prepare_relink, prepare_rename, undo_checked};
 use std::{
     collections::BTreeMap,
     fs,
@@ -48,10 +50,15 @@ pub struct Resource {
 pub struct ResourceUndo {
     assets: PathBuf,
     name: String,
-    before: Option<tempfile::NamedTempFile>,
+    before: Option<Backup>,
     after: Option<(u64, u64)>,
     additional: Vec<(String, (u64, u64))>,
     restore_name: Option<String>,
+}
+#[derive(Debug)]
+enum Backup {
+    File(tempfile::NamedTempFile),
+    Group(cleanup::Removed),
 }
 impl ResourceUndo {
     pub fn name(&self) -> &str {
@@ -297,7 +304,7 @@ pub fn replace(
         name: name.into(),
         additional: vec![],
         restore_name: None,
-        before: Some(before),
+        before: Some(Backup::File(before)),
         after: Some(fingerprint(&target)?),
     })
 }
@@ -325,11 +332,18 @@ pub fn delete(
         name: name.into(),
         additional: vec![],
         restore_name: None,
-        before: Some(before),
+        before: Some(Backup::File(before)),
         after: None,
     })
 }
 pub fn undo(change: ResourceUndo) -> Result<(), ChartError> {
+    restore(&change)
+}
+
+fn restore(change: &ResourceUndo) -> Result<(), ChartError> {
+    if let Some(Backup::Group(removed)) = &change.before {
+        return removed.restore(&change.assets);
+    }
     let target = path(&change.assets, &change.name)?;
     let actual = if target.exists() {
         Some(fingerprint(&target)?)
@@ -352,7 +366,7 @@ pub fn undo(change: ResourceUndo) -> Result<(), ChartError> {
     for (name, _) in &change.additional {
         fs::remove_file(path(&change.assets, name)?)?;
     }
-    if let Some(before) = change.before {
+    if let Some(Backup::File(before)) = &change.before {
         copy(before.path(), &target)?;
     } else {
         fs::remove_file(target)?;

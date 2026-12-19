@@ -13,7 +13,9 @@ pub use import::{import_project, import_project_checked};
 
 mod metadata;
 use metadata::{described_project, read_description};
-pub(crate) use metadata::{export_chart_source, inspect_workspace, workspace_source_name};
+pub(crate) use metadata::{
+    export_chart_source, inspect_workspace, resource_charts, workspace_source_name,
+};
 pub use metadata::{load_project_options, load_project_options_with_assets};
 mod generation;
 use crate::{

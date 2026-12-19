@@ -93,10 +93,11 @@ pub fn import_many(assets: &Path, sources: &[(&Path, &str)]) -> Result<ResourceU
 }
 
 pub fn undo_checked(
-    change: ResourceUndo,
+    change: impl std::borrow::Borrow<ResourceUndo>,
     doc: &ChartDocument,
     options: &ProjectOptions,
 ) -> Result<(), ChartError> {
+    let change = change.borrow();
     if change.before.is_none() {
         let entries = list(&change.assets, doc, options)?;
         if entries.iter().any(|r| {
@@ -109,7 +110,7 @@ pub fn undo_checked(
             ));
         }
     }
-    undo(change)
+    restore(change)
 }
 
 pub(super) fn move_file(source: &Path, dest: &Path) -> Result<(), ChartError> {
@@ -136,7 +137,7 @@ enum RenameAction {
         hash: (u64, u64),
     },
     Relink {
-        staged: tempfile::NamedTempFile,
+        staged: Option<tempfile::NamedTempFile>,
         patch: crate::patch::PatchDelta,
     },
 }
@@ -193,15 +194,7 @@ pub fn prepare_rename(
     if uses.is_empty() && entry.references != 0 {
         return Err(invalid("No editable references in this chart"));
     }
-    let operations = uses
-        .into_iter()
-        .filter_map(Usage::pointer)
-        .map(|path| PatchOperation::Replace {
-            path,
-            value: serde_json::Value::String(new.clone()),
-        })
-        .collect();
-    let patch = crate::patch::prepare_edits(doc, operations, false)?;
+    let patch = link_patch(doc, uses, &new)?;
     let source = path(assets, old)?;
     let hash = fingerprint(&source)?;
     let action = if let Some(patch) = patch {
@@ -219,7 +212,10 @@ pub fn prepare_rename(
             return Err(invalid("Resource changed since this operation"));
         }
         crate::package::inventory(assets)?;
-        RenameAction::Relink { staged, patch }
+        RenameAction::Relink {
+            staged: Some(staged),
+            patch,
+        }
     } else {
         RenameAction::Move { hash }
     };
@@ -232,7 +228,79 @@ pub fn prepare_rename(
     })
 }
 
+fn link_patch(
+    doc: &ChartDocument,
+    uses: Vec<Usage>,
+    new: &str,
+) -> Result<Option<crate::patch::PatchDelta>, ChartError> {
+    let operations = uses
+        .into_iter()
+        .filter_map(Usage::pointer)
+        .map(|path| PatchOperation::Replace {
+            path,
+            value: serde_json::Value::String(new.to_owned()),
+        })
+        .collect();
+    crate::patch::prepare_edits(doc, operations, false)
+}
+
+/// Repair only known fields of the current chart. Never modify a manifest
+/// or substitute a different media type for an absent file.
+pub fn prepare_relink(
+    assets: &Path,
+    doc: &Arc<ChartDocument>,
+    options: &ProjectOptions,
+    old: &str,
+    new: &str,
+) -> Result<PreparedRename, ChartError> {
+    if cleanup::builtin(old)
+        || cleanup::builtin(new)
+        || ResourceKind::from_name(old).is_none()
+        || ResourceKind::from_name(old) != ResourceKind::from_name(new)
+        || path(assets, old)?.try_exists()?
+        || !path(assets, new)?.is_file()
+        || crate::package::relative(new)?
+            .to_string_lossy()
+            .replace('\\', "/")
+            != new
+    {
+        return Err(invalid("Resource changed since this operation"));
+    }
+    let mut uses = Vec::new();
+    usage::visit(doc, options, |name, usage| {
+        if cleanup::normalized(name) == old {
+            uses.push(usage);
+        }
+    });
+    if uses
+        .iter()
+        .any(|u| matches!(u, Usage::PackageMusic | Usage::PackageIllustration))
+    {
+        return Err(invalid("This file is managed by the package manifest"));
+    }
+    let patch = link_patch(doc, uses, new)?
+        .ok_or_else(|| invalid("No editable references in this chart"))?;
+    Ok(PreparedRename {
+        source: Arc::downgrade(doc),
+        assets: assets.into(),
+        old: old.into(),
+        new: new.into(),
+        action: RenameAction::Relink {
+            staged: None,
+            patch,
+        },
+    })
+}
+
 impl PreparedRename {
+    pub(crate) fn label(&self) -> &'static str {
+        if matches!(self.action, RenameAction::Relink { staged: None, .. }) {
+            "Relink resource"
+        } else {
+            "Rename resource"
+        }
+    }
+
     pub fn name(&self) -> &str {
         &self.new
     }
@@ -249,7 +317,11 @@ impl PreparedRename {
             RenameAction::Relink { staged, patch } => {
                 // Previous chart versions, the last Save and chart Undo must all
                 // keep resolving the original bytes until explicitly cleaned up.
-                staged.persist_noclobber(dest).map_err(|e| e.error)?;
+                if let Some(staged) = staged {
+                    staged.persist_noclobber(dest).map_err(|e| e.error)?;
+                } else if source.try_exists()? || !dest.is_file() {
+                    return Err(invalid("Resource changed since this operation"));
+                }
                 Ok((Some(patch), None))
             }
             RenameAction::Move { hash } => {

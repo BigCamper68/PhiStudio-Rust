@@ -244,3 +244,20 @@ pub(crate) fn export_chart_source(
         .ok()
         .map(|path| (path.to_owned(), true)))
 }
+
+/// Imported projects can keep the editable chart outside the asset tree.
+pub(crate) fn resource_charts(assets: &Path) -> Result<Vec<(PathBuf, ProjectOptions)>, ChartError> {
+    let assets = assets.canonicalize()?;
+    for ancestor in assets.ancestors().take(67) {
+        if let Some(description) = read_description(ancestor)?
+            && safe_inside(ancestor, &description.assets, true)? == assets
+        {
+            return description
+                .charts
+                .into_iter()
+                .map(|chart| Ok((safe_inside(ancestor, &chart.working, false)?, chart.options)))
+                .collect();
+        }
+    }
+    Ok(Vec::new())
+}

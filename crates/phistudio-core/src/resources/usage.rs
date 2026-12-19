@@ -37,9 +37,22 @@ impl Usage {
 
 pub fn usages(doc: &ChartDocument, options: &ProjectOptions, name: &str) -> Vec<Usage> {
     let mut found = Vec::new();
-    let mut check = |value: Option<&str>, usage| {
-        if value.is_some_and(|s| s == name || (s.contains('\\') && s.replace('\\', "/") == name)) {
+    visit(doc, options, |path, usage| {
+        if path == name || (path.contains('\\') && path.replace('\\', "/") == name) {
             found.push(usage);
+        }
+    });
+    found
+}
+
+pub(super) fn visit(
+    doc: &ChartDocument,
+    options: &ProjectOptions,
+    mut visit: impl FnMut(&str, Usage),
+) {
+    let mut check = |value: Option<&str>, usage| {
+        if let Some(path) = value.filter(|s| !s.is_empty()) {
+            visit(path, usage);
         }
     };
     let root = doc.as_json();
@@ -66,5 +79,4 @@ pub fn usages(doc: &ChartDocument, options: &ProjectOptions, name: &str) -> Vec<
             }
         }
     }
-    found
 }

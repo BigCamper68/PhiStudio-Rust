@@ -420,10 +420,11 @@ impl Editor {
         change: crate::resources::PreparedRename,
     ) -> Result<Option<crate::resources::ResourceUndo>, ChartError> {
         self.require_write()?;
+        let label = change.label();
         let (delta, undo) = change.publish(&self.document)?;
         if let Some(delta) = delta {
             delta.apply(Arc::make_mut(&mut self.document), true);
-            self.record(Delta::Patch(delta), "Rename resource");
+            self.record(Delta::Patch(delta), label);
         }
         Ok(undo)
     }
