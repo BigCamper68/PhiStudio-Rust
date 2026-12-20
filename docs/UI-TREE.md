@@ -94,7 +94,7 @@ The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset
 - `padding: [x,y]` sets button padding. `rounding` controls widget corners. `opacity` scales standard widget visuals from 0 to 1. Custom painting can override these defaults.
 - `animation: {"kind":"pulse","seconds":1.6,"minimum":0.6}` and `{"kind":"hover","seconds":0.2,"idle":0.5}` animate standard visuals.
 - `font` and `icon` reference package-relative font files and PNGs. The worker accepts up to 1 MiB per file, 256 × 256 pixels per icon, four fonts and 32 resources per delivery. The host qualifies names by package and adds the default fallback faces. Icons appear alongside controls.
-- Give two controls the same `drag_group` ID to display grips. Drag a grip onto another group member's first or second half to move before or after it. Session moves follow normal composition rules and reset on patch changes or activation changes. Try Highlight on two controls in UI Explorer.
+- Grips appear when at least two controls in the composed tree share a `drag_group` ID and are neither hidden nor disabled. A single highlight reserves no grip space. Drag a grip onto another group member's first or second half to move before or after it. Session moves follow normal composition rules and reset on patch changes or activation changes. Try Highlight on two controls in UI Explorer.
 
 ## DevTools
 

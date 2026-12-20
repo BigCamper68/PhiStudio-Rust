@@ -52,6 +52,25 @@ pub(crate) fn strip<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
+/// Paint the grip as geometry so it works with every locale and plugin font.
+pub(crate) fn drag_grip(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(24., 24.), egui::Sense::drag());
+    if ui.is_rect_visible(rect) {
+        let color = if response.dragged() || response.hovered() {
+            accent()
+        } else {
+            muted()
+        };
+        for x in [-2.5, 2.5] {
+            for y in [-5., 0., 5.] {
+                ui.painter()
+                    .circle_filled(rect.center() + vec2(x, y), 1.5, color);
+            }
+        }
+    }
+    response.on_hover_cursor(egui::CursorIcon::Grab)
+}
+
 fn compact(key: &str) -> Option<&'static str> {
     Some(match key {
         "Append keyframe" => "Add",

@@ -143,8 +143,8 @@ impl Workbench {
                     (!self.modal_open() || matches!(node.content, UiContent::Section))
                         && style.disabled != Some(true),
                 );
-                if style.drag_group.is_some() {
-                    self.plugins.composition.handle(ui, &node.id);
+                if let Some(group) = &style.drag_group {
+                    self.plugins.composition.handle(ui, &node.id, group);
                 }
                 let alpha = decorate(ui, style);
                 if let Some(texture) = style

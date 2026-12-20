@@ -12,6 +12,7 @@ pub(crate) struct Composition {
     moves: UiPatch,
     pub(super) draft: UiPatch,
     dragging: Option<String>,
+    drag_groups: BTreeMap<String, usize>,
     pub(super) assets: BTreeMap<String, phistudio_plugins::UiAsset>,
     pub icons: BTreeMap<String, egui::TextureHandle>,
     fonts: BTreeMap<String, egui::FontData>,
@@ -27,6 +28,7 @@ impl Default for Composition {
             moves: Default::default(),
             draft: Default::default(),
             dragging: None,
+            drag_groups: BTreeMap::new(),
             assets: Default::default(),
             icons: Default::default(),
             fonts: Default::default(),
@@ -122,6 +124,17 @@ impl Composition {
         }
         tree.apply("session", &self.moves);
         tree.apply("devtools", &self.draft);
+        // A single highlighted control has no drop target. Keep its original
+        // layout and let scroll gestures pass through until it has a peer.
+        self.drag_groups.clear();
+        for node in tree.children.values().flatten() {
+            if let Some(group) = &node.style.drag_group
+                && node.style.hidden != Some(true)
+                && node.style.disabled != Some(true)
+            {
+                *self.drag_groups.entry(group.clone()).or_default() += 1;
+            }
+        }
         self.tree = Arc::new(tree);
         self.dirty = false;
     }
@@ -160,9 +173,12 @@ impl Composition {
         self.sync_assets(ctx);
     }
 
-    pub fn handle(&mut self, ui: &mut egui::Ui, id: &str) {
-        let response = ui.add(egui::Label::new("⋮⋮").sense(egui::Sense::drag()));
-        crate::scroll::reserve(ui, response.rect);
+    pub fn handle(&mut self, ui: &mut egui::Ui, id: &str, group: &str) {
+        if !ui.is_enabled() || self.drag_groups.get(group).copied().unwrap_or_default() < 2 {
+            return;
+        }
+        let response = crate::theme::rows::drag_grip(ui);
+        crate::scroll::reserve(ui, response.rect.intersect(ui.clip_rect()));
         if response.drag_started() {
             self.dragging = Some(id.into());
         }
@@ -272,6 +288,52 @@ pub(super) fn bounds(n: &phistudio_sdk::UiBounds) -> egui::Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_highlight_reserves_no_space_and_shared_grips_are_font_independent() {
+        let ctx = egui::Context::default();
+        let mut state = Composition::default();
+        for (peer_hidden, peer_disabled, expected) in
+            [(false, false, 6), (true, false, 0), (false, true, 0)]
+        {
+            let edits = ["editor.file.projects", "editor.file.import"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, id)| UiEdit::Style {
+                    id: id.into(),
+                    style: phistudio_sdk::UiStyle {
+                        drag_group: Some("example".into()),
+                        hidden: Some(i == 1 && peer_hidden),
+                        disabled: Some(i == 1 && peer_disabled),
+                        ..Default::default()
+                    },
+                })
+                .collect();
+            state.set_draft(UiPatch { priority: 0, edits });
+            state.refresh(&Registry::default(), None);
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let start = ui.cursor();
+                    state.handle(ui, "editor.file.projects", "example");
+                    assert_eq!(start == ui.cursor(), expected == 0);
+                });
+            });
+            assert!(
+                !output
+                    .shapes
+                    .iter()
+                    .any(|s| matches!(s.1, egui::Shape::Text(_)))
+            );
+            assert_eq!(
+                output
+                    .shapes
+                    .iter()
+                    .filter(|s| matches!(s.1, egui::Shape::Circle(_)))
+                    .count(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn drop_only_targets_visible_members_of_same_group() {
         let mut state = Composition::default();

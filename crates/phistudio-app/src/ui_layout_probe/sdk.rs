@@ -155,6 +155,78 @@ pub(super) async fn run(
             get_screen_data().export_png(out.join(format!("{name}.png")).to_str().unwrap());
         }
         app.plugins.devtools.close();
+
+        // Exercise the real Wasm guest against a vertically laid out menu.
+        for (widget, value) in [
+            ("region", serde_json::json!("editor.file")),
+            ("node", serde_json::json!("editor.file.projects")),
+            ("highlight", serde_json::Value::Null),
+        ] {
+            app.plugin_ui_event(
+                origin.plugin.clone(),
+                phistudio_sdk::UiEvent {
+                    panel: "tree".into(),
+                    widget: widget.into(),
+                    value,
+                },
+                widget == "highlight",
+            );
+            settle(gui, app, preview).await?;
+        }
+        let menu = app
+            .plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .find(|n| n.id == "editor.menus.file")
+            .ok_or_else(|| anyhow::anyhow!("Missing File menu"))?;
+        let [x, y, w, h] = menu.rect;
+        let pos = pos2(x + w * 0.5, y + h * 0.5);
+        for pressed in [true, false] {
+            gui.probe_input(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Default::default(),
+                    },
+                ],
+                false,
+            );
+            paint(gui, app, preview, 210.)?;
+            next_frame().await;
+        }
+        for _ in 0..5 {
+            paint(gui, app, preview, 210.)?;
+            next_frame().await;
+        }
+        paint(gui, app, preview, 210.)?;
+        let id = "editor.file.projects";
+        ensure!(
+            app.plugins
+                .composition
+                .tree
+                .get(id)
+                .is_some_and(|n| n.style.color.is_some()),
+            "UI Explorer did not highlight Projects"
+        );
+        let item = app
+            .plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .find(|n| n.id == id)
+            .ok_or_else(|| anyhow::anyhow!("Missing Projects menu entry"))?;
+        ensure!(
+            item.rect[3] <= 42.,
+            "Single highlight added an extra row: {:?}",
+            item.rect
+        );
+        get_screen_data().export_png(out.join("highlight-projects.png").to_str().unwrap());
     }
     ensure!(
         app.editor.document().as_json() == &original && !app.editor.is_dirty(),
