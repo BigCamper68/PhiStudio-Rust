@@ -176,6 +176,14 @@ impl Workbench {
             x,
             ..Default::default()
         };
+        if self.has_gesture_hook(phistudio_sdk::BEFORE_NOTE_PLACE) {
+            self.guard_note(line, None, note, above);
+        } else {
+            self.place_after_hooks(line, note, above);
+        }
+    }
+    pub(crate) fn place_after_hooks(&mut self, line: usize, note: Note, above: Option<bool>) {
+        let kind = note.kind;
         match phistudio_core::tools::create_note(self.editor.document(), line, note) {
             Ok(edit) => {
                 self.create_notes(Action::Tool {

@@ -10,7 +10,7 @@ enum Source {
     User,
     Service(Box<HostCall>, Option<EditorReveal>),
 }
-struct Snapshot {
+pub(super) struct Snapshot {
     selection: Selection,
     story: Vec<StoryId>,
     clipboard: Option<Arc<ObjectClipboard>>,
@@ -26,7 +26,7 @@ struct Snapshot {
     assets: u64,
 }
 impl Snapshot {
-    fn capture(app: &Workbench) -> Self {
+    pub(super) fn capture(app: &Workbench) -> Self {
         Self {
             selection: app.selection(),
             story: app.story_selection(),
@@ -43,7 +43,7 @@ impl Snapshot {
             assets: app.asset_revision,
         }
     }
-    fn current(&self, app: &Workbench) -> bool {
+    pub(super) fn current(&self, app: &Workbench) -> bool {
         self.selection == app.selection()
             && self.story == app.story_selection()
             && match (&self.clipboard, &app.tools.clipboard) {
@@ -96,7 +96,7 @@ pub(super) struct EditorActions {
 
 impl Workbench {
     pub(crate) fn plugin_editor_action_modal(&self) -> bool {
-        self.plugins.editor_actions.pending.is_some()
+        self.plugins.editor_actions.pending.is_some() || self.plugins.hooks.pending.is_some()
     }
     pub(crate) fn plugin_editor_action_holds_interaction(
         &self,
@@ -135,6 +135,9 @@ impl Workbench {
             })
     }
     pub(crate) fn cancel_plugin_editor_action(&mut self) -> bool {
+        if self.plugins.hooks.cancel() {
+            return true;
+        }
         let Some(pending) = self.plugins.editor_actions.pending.take() else {
             return false;
         };
@@ -233,7 +236,7 @@ impl Workbench {
             info.origin.as_ref().filter(|origin| {
                 self.plugins.runtime.as_ref().is_some_and(|r| r.is_current(origin))
                     && info.contributions.iter().any(|c|
-                        matches!(c, Contribution::Hook { point, .. } if point == ACTION_BEFORE_HOOK))
+                        matches!(c, Contribution::Hook { point, .. } if point == ACTION_BEFORE_HOOK || (action==EditorAction::DeleteSelection && point==BEFORE_DELETE)))
             }).cloned()
         }).collect();
         if expected.is_empty() {

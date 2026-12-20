@@ -84,6 +84,7 @@ impl Worker {
                 "ui.buttons.v1",
                 "ui.tree.v1",
                 "ui.tree.v2",
+                "editor.hooks.v2",
                 "editor.navigation",
                 "drawing.paths",
                 "ui.dialog",

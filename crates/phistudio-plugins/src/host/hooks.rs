@@ -18,11 +18,20 @@ impl Host {
         context: EditorContext,
         active: impl Fn(&Origin) -> bool,
     ) -> Result<HookResult, HostError> {
+        let specialized = match point {
+            ACTION_BEFORE_HOOK if payload["action"]["kind"] == "delete_selection" => {
+                Some(BEFORE_DELETE)
+            }
+            FILE_BEFORE_HOOK if payload["action"] == "save" => Some(BEFORE_SAVE),
+            _ => None,
+        };
         let mut hooks: Vec<_> = self
             .contributions()
             .filter_map(|(id, c)| match c {
-                Contribution::Hook { point: p, priority } if p == point => {
-                    Some((*priority, id.to_owned()))
+                Contribution::Hook { point: p, priority }
+                    if p == point || specialized == Some(p.as_str()) =>
+                {
+                    Some((*priority, id.to_owned(), p.clone()))
                 }
                 _ => None,
             })
@@ -39,7 +48,7 @@ impl Host {
             replacement: None,
         };
         let mut effect_bytes = 0;
-        for (_, id) in hooks {
+        for (_, id, point) in hooks {
             let origin = Origin {
                 plugin: id.clone(),
                 generation: self.slots[&id].generation,
@@ -53,7 +62,7 @@ impl Host {
             let response = self.call(
                 &id,
                 Request::Hook {
-                    point: point.into(),
+                    point,
                     payload: result.payload.clone(),
                     context: context.clone(),
                 },
@@ -112,7 +121,7 @@ pub(super) fn validate_response(request: &Request, response: &Response) -> Resul
         replacement.validate_replacement(&original)?;
     }
     if let Request::Hook { point, payload, .. } = request
-        && point == FILE_BEFORE_HOOK
+        && matches!(point.as_str(), FILE_BEFORE_HOOK | BEFORE_SAVE)
         && let Some(HookDecision::Replace {
             payload: replacement,
         }) = &response.hook
@@ -124,7 +133,7 @@ pub(super) fn validate_response(request: &Request, response: &Response) -> Resul
         replacement.validate_replacement(&original)?;
     }
     if let Request::Hook { point, payload, .. } = request
-        && point == ACTION_BEFORE_HOOK
+        && matches!(point.as_str(), ACTION_BEFORE_HOOK | BEFORE_DELETE)
         && let Some(HookDecision::Replace {
             payload: replacement,
         }) = &response.hook
@@ -134,6 +143,17 @@ pub(super) fn validate_response(request: &Request, response: &Response) -> Resul
         let replacement: ActionIntercept = serde_json::from_value(replacement.clone())
             .map_err(|e| format!("Invalid action replacement: {e}"))?;
         replacement.validate_replacement(&original)?;
+    }
+    if let Request::Hook { point, payload, .. } = request
+        && matches!(point.as_str(), BEFORE_NOTE_MOVE | BEFORE_NOTE_PLACE)
+        && let Some(HookDecision::Replace {
+            payload: replacement,
+        }) = &response.hook
+    {
+        let parse = |value: &Value| {
+            serde_json::from_value::<NoteProposal>(value.clone()).map_err(|e| e.to_string())
+        };
+        parse(replacement)?.validate_replacement(&parse(payload)?)?;
     }
     if let Some(HookDecision::Cancel { reason }) = &response.hook
         && reason.len() > 16_384

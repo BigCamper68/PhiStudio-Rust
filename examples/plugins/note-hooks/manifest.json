@@ -1,0 +1,21 @@
+{
+  "api": 1,
+  "minimum_editor": ">=1.35.0",
+  "id": "example.note-hooks",
+  "name": "Note hooks",
+  "version": "0.1.0",
+  "description": "Snap placed and moved notes to a 45-unit grid. Protect notes from erasing or deleting while this example is enabled.",
+  "authors": [
+    "PhiStudio contributors"
+  ],
+  "backend": {
+    "kind": "wasm",
+    "entry": "plugin.wasm"
+  },
+  "capabilities": [
+    "hooks",
+    "document_read",
+    "document_edit",
+    "ui"
+  ]
+}

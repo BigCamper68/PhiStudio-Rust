@@ -32,6 +32,19 @@ impl Workbench {
     }
 
     pub fn execute(&mut self, command: Command) {
+        if let Command::UpdateNote { id, note } = &command
+            && self.has_gesture_hook(phistudio_sdk::BEFORE_NOTE_MOVE)
+            && let Ok(old) = self.editor.document().note(id.line, id.index)
+            && (old.x != note.x
+                || old.start_time != note.start_time
+                || old.end_time != note.end_time)
+        {
+            self.guard_note(id.line, Some(id.index), note.clone(), None);
+            return;
+        }
+        self.execute_after_hooks(command);
+    }
+    pub(crate) fn execute_after_hooks(&mut self, command: Command) {
         let anchor = self.anchor();
         let line_remap = self.pending_line_remap(&command);
         let sound = crate::editor_sounds::command_event(&command);

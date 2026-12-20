@@ -756,6 +756,17 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
         return Err("Hook decisions are only valid in hook callbacks".into());
     }
     hooks::validate_response(request, response)?;
+    if matches!(request,Request::Hook{point,..} if matches!(point.as_str(),BEFORE_NOTE_MOVE|BEFORE_NOTE_PLACE))
+        && matches!(response.hook, Some(HookDecision::Replace { .. }))
+    {
+        grant(slot, Capability::DocumentEdit)?;
+    }
+    for contribution in &response.contributions {
+        if matches!(contribution,Contribution::Hook{point,..} if matches!(point.as_str(),BEFORE_NOTE_MOVE|BEFORE_NOTE_PLACE))
+        {
+            grant(slot, Capability::DocumentRead)?;
+        }
+    }
     let contributions = if activating {
         &response.contributions
     } else {
@@ -928,6 +939,9 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                 grant(slot, Capability::Layout)?;
                 let valid = match request {
                     Request::Activate { .. } => version.is_none(),
+                    Request::Event { topic, context, .. } if topic == ON_UI_CREATED => {
+                        *version == Some(context.version)
+                    }
                     Request::Command { context, .. } | Request::Ui { context, .. } => {
                         *version == Some(context.version)
                     }

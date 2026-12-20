@@ -816,3 +816,18 @@ page. Either can appear in an owned dialog. Selection events contain an index
 string or a relative resource path. Keep the matching document/assets version.
 `Widget::mini_timeline` renders up to 4096 note heads using the native Canvas
 theme. See [SDK services](../../docs/SDK-SERVICES.md) for edit previews.
+
+### Editing hooks v2
+
+Check `editor.hooks.v2`. Register `Contribution::Hook` with a signed priority. Lower numbers run first, then plugin IDs. A replacement is checked before the next listener. Cancel stops the chain. Callbacks run on the plugin worker. Back, a changed selection, a stale document and revoked participants invalidate pending gesture continuations.
+
+| Point | Payload and scope |
+|---|---|
+| `BEFORE_NOTE_PLACE` | `NoteProposal::Single` before native placement and note defaults. The index is absent. |
+| `BEFORE_NOTE_MOVE` | `Single` for a native position/time update or resize, `Shift` for a group drag containing notes. |
+| `BEFORE_DELETE` | `ActionIntercept` for Delete Selection and eraser commits. Eraser counts describe its targets. |
+| `BEFORE_SAVE` | `FileIntercept` for explicit chart and project saves. Recovery writes are private. |
+
+Note hooks require Hooks and DocumentRead. Replacing X or timing also requires DocumentEdit. Beat arrays use normalized RPE triples. A group replacement changes the relative shift. Identity, kind and selection counts stay fixed. Delete and save support cancellation. They join the existing action and file chains for matching operations. Plugin transactions and batch generators keep their own atomic commit paths.
+
+Use `Contribution::Event` for notifications. `ON_EDITOR_OPEN` and `ON_UI_CREATED` target each activation once per editor session. The latter includes viewport size and pixel density and accepts a versioned UI patch. `ON_SELECTION_CHANGED` provides the current selection in the context. `ON_PREVIEW_FRAME` reports beat and playback changes with at most one frame job pending. Use render callbacks for drawing. See [Note hooks](../../examples/plugins/note-hooks/src/lib.rs) for a complete guest.

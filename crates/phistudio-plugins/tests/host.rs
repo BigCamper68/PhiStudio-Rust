@@ -864,3 +864,83 @@ fn ui_patches_check_grants_and_cannot_bind_a_foreign_callback() {
     assert!(!accepts(duplicate.clone(), &[Ui, Layout]));
     assert!(accepts(duplicate, &[Ui, Layout, EditorControl]));
 }
+
+#[test]
+fn save_filters_share_priority_order_and_never_see_open_requests() {
+    let mut host = Host::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    for (id, point, priority) in [("general", FILE_BEFORE_HOOK, 10), ("save", BEFORE_SAVE, -5)] {
+        let seen = seen.clone();
+        install(
+            &mut host,
+            manifest(id),
+            plugin(move |r| {
+                let mut response = Response::default();
+                match r {
+                    Request::Activate { .. } => response.contributions.push(Contribution::Hook {
+                        point: point.into(),
+                        priority,
+                    }),
+                    Request::Hook { point, .. } => seen.lock().unwrap().push(point.clone()),
+                    _ => {}
+                }
+                Ok(response)
+            }),
+        );
+        host.enable(id).unwrap();
+    }
+    for action in [FileAction::Save, FileAction::Open] {
+        let context = EditorContext::default();
+        let file = FileIntercept {
+            action,
+            content: FileContent::Chart,
+            version: context.version,
+            name: None,
+        };
+        host.hook(FILE_BEFORE_HOOK, json!(file), context).unwrap();
+    }
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        [BEFORE_SAVE, FILE_BEFORE_HOOK, FILE_BEFORE_HOOK]
+    );
+}
+
+#[test]
+fn note_move_hooks_cannot_retarget_another_note() {
+    let mut host = Host::default();
+    install(
+        &mut host,
+        manifest("move"),
+        plugin(|r| {
+            let mut response = Response::default();
+            match r {
+                Request::Activate { .. } => response.contributions.push(Contribution::Hook {
+                    point: BEFORE_NOTE_MOVE.into(),
+                    priority: 0,
+                }),
+                Request::Hook { payload, .. } => {
+                    let mut payload = payload.clone();
+                    payload["index"] = json!(7);
+                    response.hook = Some(HookDecision::Replace { payload });
+                }
+                _ => {}
+            }
+            Ok(response)
+        }),
+    );
+    host.enable("move").unwrap();
+    let context = EditorContext::default();
+    let proposal = NoteIntercept {
+        version: context.version,
+        line: 0,
+        index: Some(0),
+        kind: 1,
+        start: [1, 0, 1],
+        end: [1, 0, 1],
+        x: 0.,
+    };
+    assert!(
+        host.hook(BEFORE_NOTE_MOVE, json!(proposal), context)
+            .is_err()
+    );
+}

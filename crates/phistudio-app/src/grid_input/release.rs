@@ -127,26 +127,30 @@ pub(super) fn finish(app: &mut Workbench) {
         Some(Gesture::Erase {
             selection, stories, ..
         }) => {
-            let anchor = app.anchor();
-            let result = app.link_selection(&selection).and_then(|selection| {
-                app.editor.erase_objects(
-                    &selection,
-                    stories
-                        .into_iter()
-                        .map(|id| (id.line, id.kind, id.index))
-                        .collect(),
-                )
-            });
-            match result {
-                Ok(changed) => {
-                    if changed {
-                        app.remember_anchor(anchor);
-                        app.transport.playing = false;
-                        app.select(None);
-                    }
-                    app.error = None;
-                }
-                Err(error) => app.error = Some(error.to_string()),
+            if app.has_gesture_hook(phistudio_sdk::BEFORE_DELETE) {
+                let payload = phistudio_sdk::ActionIntercept {
+                    action: phistudio_sdk::EditorAction::DeleteSelection,
+                    version: app.plugin_version(),
+                    source: None,
+                    line: app.line,
+                    beat: app.transport.beat,
+                    playing: app.transport.playing,
+                    selection: phistudio_sdk::EditorSelectionCounts {
+                        notes: selection.notes.len(),
+                        events: selection.events.len(),
+                        story: stories.len(),
+                    },
+                };
+                app.guard_gesture(
+                    phistudio_sdk::BEFORE_DELETE,
+                    serde_json::json!(payload),
+                    move |app, _| {
+                        erase(app, selection, stories);
+                        Ok(())
+                    },
+                );
+            } else {
+                erase(app, selection, stories);
             }
         }
         Some(Gesture::SelectionMove {
@@ -157,12 +161,40 @@ pub(super) fn finish(app: &mut Workbench) {
             moved: true,
             ..
         }) => {
-            app.apply_object_tool(phistudio_core::objects::transform(
-                app.editor.document(),
-                &selection,
-                &stories,
-                Transform::Shift { beats, x },
-            ));
+            if !selection.notes.is_empty() && app.has_gesture_hook(phistudio_sdk::BEFORE_NOTE_MOVE)
+            {
+                let payload = phistudio_sdk::ShiftIntercept {
+                    version: app.plugin_version(),
+                    beats: beats.triple(),
+                    x,
+                    selection: phistudio_sdk::EditorSelectionCounts {
+                        notes: selection.notes.len(),
+                        events: selection.events.len(),
+                        story: stories.len(),
+                    },
+                };
+                app.guard_gesture(
+                    phistudio_sdk::BEFORE_NOTE_MOVE,
+                    serde_json::json!(payload),
+                    move |app, value| {
+                        let (beats, x) = crate::plugins::hooks::shift(value)?;
+                        app.apply_object_tool(phistudio_core::objects::transform(
+                            app.editor.document(),
+                            &selection,
+                            &stories,
+                            Transform::Shift { beats, x },
+                        ));
+                        Ok(())
+                    },
+                );
+            } else {
+                app.apply_object_tool(phistudio_core::objects::transform(
+                    app.editor.document(),
+                    &selection,
+                    &stories,
+                    Transform::Shift { beats, x },
+                ));
+            }
         }
         Some(Gesture::Tap {
             origin,
@@ -236,5 +268,33 @@ pub(super) fn finish(app: &mut Workbench) {
         // Commits can remap source IDs and reselect the edited objects. Only an
         // explicit selection/creation should reveal Properties, not that remap.
         app.windows.scroll_to_properties = properties_scroll;
+    }
+}
+
+fn erase(
+    app: &mut Workbench,
+    selection: Selection,
+    stories: std::collections::BTreeSet<crate::advanced_ui::StoryId>,
+) {
+    let anchor = app.anchor();
+    let result = app.link_selection(&selection).and_then(|selection| {
+        app.editor.erase_objects(
+            &selection,
+            stories
+                .into_iter()
+                .map(|id| (id.line, id.kind, id.index))
+                .collect(),
+        )
+    });
+    match result {
+        Ok(changed) => {
+            if changed {
+                app.remember_anchor(anchor);
+                app.transport.playing = false;
+                app.select(None);
+            }
+            app.error = None;
+        }
+        Err(error) => app.error = Some(error.to_string()),
     }
 }

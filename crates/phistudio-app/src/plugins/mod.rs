@@ -12,6 +12,7 @@ mod drawing;
 mod editor_actions;
 mod file_hooks;
 pub use file_hooks::FileApproval;
+pub(crate) mod hooks;
 mod images;
 mod input;
 mod inspection;
@@ -75,6 +76,7 @@ pub(crate) struct State {
     input: input::Input,
     providers: providers::Providers,
     file_hooks: file_hooks::FileHooks,
+    hooks: hooks::Hooks,
     editor_actions: editor_actions::EditorActions,
     calls: VecDeque<HostCall>,
     inspections: VecDeque<HostCall>,
@@ -348,6 +350,11 @@ impl Workbench {
                     .devtools
                     .log(format!("#{} {message}", completion.id));
             }
+            if self.plugins.hooks.jobs.remove(&completion.id) {
+                self.plugins.pending.remove(&completion.id);
+                self.finish_gesture_hook(completion);
+                continue;
+            }
             if self.plugins.editor_actions.jobs.remove(&completion.id) {
                 self.plugins.pending.remove(&completion.id);
                 self.complete_plugin_editor_action(completion.id, completion.result);
@@ -517,6 +524,7 @@ impl Workbench {
                 );
             }
         }
+        self.send_editor_events();
         let changed = self.plugins.observed != Some(version);
         let opened = self
             .plugins

@@ -1065,3 +1065,54 @@ fn devtools_preview_keeps_installed_files_and_reloads_the_original() {
     );
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+#[ignore = "build examples/plugins/note-hooks first"]
+fn installed_note_hooks_replace_cancel_and_reject_stale_gestures() {
+    use phistudio_core::{Beat, Command, NoteId, NoteKind};
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Hooks", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    let source = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/note-hooks");
+    app.plugin_action(Action::Install(Box::new(source)));
+    settle(&mut app);
+    app.enable_test_plugin("example.note-hooks".into());
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    frame(&mut app, &ctx, vec![]);
+    settle(&mut app);
+    assert_eq!(app.status, "Note hooks ready");
+    let place = |app: &mut Workbench| {
+        app.place_note_with_defaults(0, NoteKind::Tap, Beat::ONE, Beat::ONE, 51.)
+    };
+    place(&mut app);
+    assert!(app.plugin_editor_action_modal());
+    settle(&mut app);
+    let id = NoteId { line: 0, index: 0 };
+    let mut note = app.editor.document().note(0, 0).unwrap();
+    assert_eq!(note.x, 45.);
+    note.x = 83.;
+    app.execute(Command::UpdateNote { id, note });
+    settle(&mut app);
+    assert_eq!(app.editor.document().note(0, 0).unwrap().x, 90.);
+    app.select(Some(id));
+    app.delete_selected();
+    settle(&mut app);
+    assert!(app.editor.document().note(0, 0).is_ok());
+    let revision = app.editor.revision();
+    place(&mut app);
+    app.cancel_plugin_editor_action();
+    settle(&mut app);
+    assert_eq!(app.editor.revision(), revision);
+    place(&mut app);
+    app.select(None);
+    settle(&mut app);
+    assert_eq!(app.editor.revision(), revision);
+    app.history_step(false);
+    settle(&mut app);
+    assert_eq!(app.editor.document().note(0, 0).unwrap().x, 45.);
+    app.plugins.shutdown().unwrap();
+}

@@ -110,7 +110,7 @@ impl Workbench {
                     .as_ref()
                     .is_some_and(|r| r.is_current(origin))
                     && p.contributions.iter().any(
-                        |c| matches!(c,Contribution::Hook {point,..} if point == FILE_BEFORE_HOOK),
+                        |c| matches!(c,Contribution::Hook {point,..} if point == FILE_BEFORE_HOOK || (action==FileAction::Save && point==phistudio_sdk::BEFORE_SAVE)),
                     )
                     })
                     .cloned()
