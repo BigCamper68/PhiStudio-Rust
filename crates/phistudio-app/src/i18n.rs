@@ -3,6 +3,9 @@ use phistudio_core::Language;
 use std::{cell::Cell, collections::HashMap, sync::LazyLock};
 
 thread_local! { static CURRENT: Cell<Language> = const { Cell::new(Language::English) }; }
+pub(crate) fn language() -> Language {
+    CURRENT.get()
+}
 pub(crate) struct Scope(Language);
 impl Scope {
     pub(crate) fn enter(language: Language) -> Self {

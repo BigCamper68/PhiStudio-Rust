@@ -3,7 +3,7 @@
   "minimum_editor": ">=1.35.0",
   "id": "example.ui-explorer",
   "name": "UI Explorer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inspect live editor IDs and try moving, hiding and styling controls from Windows.",
   "authors": ["PhiStudio contributors"],
   "backend": {"kind":"wasm","entry":"plugin.wasm"},

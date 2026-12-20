@@ -16,83 +16,84 @@ impl Workbench {
                 "noise-field-navigation"
             },
             |ui| {
-                if !keys {
-                    self.noise_x_navigation(ui);
-                    egui::ComboBox::from_id_source("noise-format")
-                        .width(90.)
-                        .selected_text(match self.noise.format {
-                            Format::Native => "Phigros",
-                            Format::Next => "rpe-next",
-                        })
-                        .touch_show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.noise.format, Format::Next, "rpe-next");
-                            ui.selectable_value(&mut self.noise.format, Format::Native, "Phigros");
-                        });
-                    ui.checkbox(&mut self.noise.subtract, crate::i18n::tr("Subtract"));
+                if keys {
+                    self.ui_region(ui, "editor.timeline.noise.right", |app, ui, id| {
+                        if app.advanced.right_mode != RightMode::NoiseFields {
+                            return;
+                        }
+                        match id {
+                            "editor.timeline.noise.right.mode" => app.workspace_selector(ui),
+                            "editor.timeline.noise.right.field" => app.noise_field_picker(ui, grid),
+                            _ => {}
+                        }
+                    });
                 } else {
-                    self.workspace_selector(ui);
-                    if self.advanced.right_mode != RightMode::NoiseFields {
-                        return;
-                    }
-                    let mut jump = false;
-                    let mut selected = self.noise.selected;
-                    let label = selected
-                        .and_then(|i| {
-                            self.noise
-                                .rows
-                                .get(i)
-                                .map(|v| format!("#{} · {}", i + 1, noise::name(v)))
-                        })
-                        .unwrap_or_else(|| crate::i18n::tr("Select field"));
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let mut job =
-                        egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), 74.);
-                    job.wrap.max_rows = 1;
-                    let label = ui.fonts(|fonts| fonts.layout_job(job));
-                    egui::ComboBox::from_id_source("noise-field-list")
-                        .width(104.)
-                        .selected_text(label)
-                        .touch_show_ui(ui, |ui| {
-                            for (i, field) in self.noise.rows.iter().enumerate() {
-                                jump |= ui
-                                    .selectable_value(
-                                        &mut selected,
-                                        Some(i),
-                                        format!("#{} · {}", i + 1, noise::name(field)),
-                                    )
-                                    .clicked();
+                    self.ui_region(ui, "editor.timeline.noise.left", |app, ui, id| match id {
+                        "editor.timeline.noise.left.format" => {
+                            egui::ComboBox::from_id_source("noise-format")
+                                .width(90.)
+                                .selected_text(match app.noise.format {
+                                    Format::Native => "Phigros",
+                                    Format::Next => "rpe-next",
+                                })
+                                .touch_show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut app.noise.format,
+                                        Format::Next,
+                                        "rpe-next",
+                                    );
+                                    ui.selectable_value(
+                                        &mut app.noise.format,
+                                        Format::Native,
+                                        "Phigros",
+                                    );
+                                });
+                        }
+                        "editor.timeline.noise.left.subtract" => {
+                            let title = app.ui_section_title(id, "Subtract");
+                            ui.checkbox(&mut app.noise.subtract, title);
+                        }
+                        _ => {
+                            if crate::timeline::offset_control(ui, id, &mut app.noise.offset, 80.) {
+                                app.timeline.cancel_gesture();
                             }
-                        });
-                    if jump && let Some(index) = selected {
-                        self.jump_noise_field(index, grid);
-                    }
+                        }
+                    });
                 }
             },
         );
     }
-    fn noise_x_navigation(&mut self, ui: &mut egui::Ui) {
-        let mut x = self.noise.offset + 1.;
-        let mut changed = false;
-        if ui.add_sized([32., 28.], egui::Button::new("<")).clicked() {
-            x -= 1.;
-            changed = true;
-        }
-        changed |= ui
-            .add_sized(
-                [80., 28.],
-                crate::numeric::Value::new(&mut x)
-                    .speed(0.05)
-                    .prefix("X ")
-                    .max_decimals(2),
-            )
-            .changed();
-        if ui.add_sized([32., 28.], egui::Button::new(">")).clicked() {
-            x += 1.;
-            changed = true;
-        }
-        if changed {
-            self.noise.offset = x - 1.;
-            self.timeline.cancel_gesture();
+    fn noise_field_picker(&mut self, ui: &mut egui::Ui, grid: crate::grid_input::Grid) {
+        let mut jump = false;
+        let mut selected = self.noise.selected;
+        let label = selected
+            .and_then(|i| {
+                self.noise
+                    .rows
+                    .get(i)
+                    .map(|v| format!("#{} · {}", i + 1, noise::name(v)))
+            })
+            .unwrap_or_else(|| crate::i18n::tr("Select field"));
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let mut job = egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), 74.);
+        job.wrap.max_rows = 1;
+        let label = ui.fonts(|fonts| fonts.layout_job(job));
+        egui::ComboBox::from_id_source("noise-field-list")
+            .width(104.)
+            .selected_text(label)
+            .touch_show_ui(ui, |ui| {
+                for (i, field) in self.noise.rows.iter().enumerate() {
+                    jump |= ui
+                        .selectable_value(
+                            &mut selected,
+                            Some(i),
+                            format!("#{} · {}", i + 1, noise::name(field)),
+                        )
+                        .clicked();
+                }
+            });
+        if jump && let Some(index) = selected {
+            self.jump_noise_field(index, grid);
         }
     }
     pub(crate) fn jump_noise_field(&mut self, index: usize, grid: crate::grid_input::Grid) -> bool {
@@ -124,12 +125,20 @@ impl Workbench {
         true
     }
     pub(crate) fn noise_toolbar(&mut self, ui: &mut egui::Ui) {
-        if ui
-            .button(crate::i18n::tr("Noise Field generators"))
-            .clicked()
-        {
-            self.open_noise_generator();
-        }
+        self.ui_region(ui, "editor.noise.toolbar", |app, ui, id| match id {
+            "editor.noise.toolbar.generate" => {
+                if ui
+                    .button(app.ui_section_title(id, "Noise Field generators"))
+                    .clicked()
+                {
+                    app.open_noise_generator();
+                }
+            }
+            "editor.noise.toolbar.inversion" => app.noise_inversion(ui),
+            _ => {}
+        });
+    }
+    fn noise_inversion(&mut self, ui: &mut egui::Ui) {
         if !self.noise.animation
             && self
                 .noise

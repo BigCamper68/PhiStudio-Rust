@@ -114,6 +114,7 @@ fn tables_trees_tabs_and_masked_inputs_use_real_touch_routing() {
                     &mut widgets,
                     &mut events,
                     &Default::default(),
+                    Default::default(),
                 )
             });
         })

@@ -103,7 +103,7 @@ impl Workbench {
                 if matches!(node.content, UiContent::Section) {
                     section(self, ui, &node.id);
                 } else {
-                    self.ui_leaf(ui, node, tree, menu);
+                    self.ui_leaf(ui, node, tree, menu, 1.);
                 }
                 let end = ui.cursor();
                 let mut rect = ui.min_rect();
@@ -168,7 +168,7 @@ impl Workbench {
                     if matches!(node.content, UiContent::Section) {
                         section(self, ui, &node.id);
                     } else {
-                        self.ui_leaf(ui, node, tree, menu);
+                        self.ui_leaf(ui, node, tree, menu, alpha);
                     }
                 };
                 if let Some(rgba) = style.background {
@@ -193,12 +193,14 @@ impl Workbench {
                 response.response.enabled() && style.disabled != Some(true),
             );
             if let Some(tip) = &style.tooltip {
-                response.response.on_hover_text(tr(tip));
+                response.response.on_hover_text(
+                    self.tree_caption(node.owner.as_deref().unwrap_or_default(), tip),
+                );
             }
         }
     }
 
-    fn ui_leaf(&mut self, ui: &mut Ui, node: &UiNode, tree: &UiTree, menu: bool) {
+    fn ui_leaf(&mut self, ui: &mut Ui, node: &UiNode, tree: &UiTree, menu: bool, alpha: f32) {
         let title = node.style.title.as_deref();
         let owner = node.owner.as_deref().unwrap_or_default();
         match &node.content {
@@ -211,11 +213,9 @@ impl Workbench {
                         ui,
                         key,
                         title,
-                        node.style
-                            .color
-                            .map(color)
-                            .or(ui.visuals().override_text_color),
+                        node.style.color.map(color),
                         menu,
+                        alpha,
                     ),
                     "editor.header" => self.header_control(ui, key, title, menu),
                     "editor.file" => self.file_control(ui, key, title, menu),
@@ -232,7 +232,7 @@ impl Workbench {
                 self.plugin_page(ui, (owner.into(), id.clone()));
             }
             UiContent::Label { text } => {
-                ui.label(tr(title.unwrap_or(text)));
+                ui.label(self.tree_caption(owner, title.unwrap_or(text)));
             }
             UiContent::Group { axis } => {
                 let draw =
@@ -247,7 +247,7 @@ impl Workbench {
                 }
             }
             UiContent::Menu { title: label } => {
-                ui.menu_button(tr(title.unwrap_or(label)), |ui| {
+                ui.menu_button(self.tree_caption(owner, title.unwrap_or(label)), |ui| {
                     self.ui_children(ui, tree, &node.id, true, &mut |_, _, _| {});
                 });
             }
@@ -259,6 +259,16 @@ impl Workbench {
         }
     }
 
+    fn tree_caption(&self, owner: &str, text: &str) -> String {
+        self.plugins
+            .registry
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == owner)
+            .and_then(|p| p.origin.as_ref())
+            .map_or_else(|| tr(text), |origin| self.plugin_caption(origin, text))
+    }
+
     fn toolbar_control(
         &mut self,
         ui: &mut Ui,
@@ -266,6 +276,7 @@ impl Workbench {
         title: Option<&str>,
         tint: Option<Color32>,
         menu: bool,
+        alpha: f32,
     ) {
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
         let shaders = self.advanced.right_mode.dedicated();
@@ -330,7 +341,9 @@ impl Workbench {
                     return;
                 }
                 let selected = self.timeline.tool == tool && !self.plugin_tool_active();
-                let color = tint.unwrap_or(default_color);
+                // The global text override belongs to the theme. Only an explicit
+                // node tint replaces a tool's semantic color.
+                let color = tint.unwrap_or(default_color).linear_multiply(alpha);
                 let response = ui.add_enabled(
                     shaders || tool != Tool::Event || self.events.layer < 4,
                     egui::SelectableLabel::new(

@@ -1,6 +1,29 @@
 use phistudio_sdk::{DrawLayer, DrawPrimitive, DrawSpace, TreeNode, Widget, valid_id};
 use std::collections::BTreeSet;
 
+pub fn translations(
+    locales: &std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+) -> Result<(), String> {
+    if locales.len() > 32
+        || locales.iter().any(|(code, entries)| {
+            code.is_empty()
+                || code.len() > 32
+                || !code.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                || entries.len() > 1024
+                || entries.iter().any(|(key, value)| {
+                    key.trim().is_empty()
+                        || key.len() > 512
+                        || value.trim().is_empty()
+                        || value.len() > 1024
+                        || value.chars().any(char::is_control)
+                })
+        })
+    {
+        return Err("Invalid plugin translation catalogue".into());
+    }
+    Ok(())
+}
+
 pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
     fn walk(
         widgets: &[Widget],
@@ -17,6 +40,15 @@ pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
                 return Err("Panel exceeds 2048 widgets".into());
             }
             let id = match widget {
+                Widget::ActionRow { children } => {
+                    if !(1..=2).contains(&children.len())
+                        || children.iter().any(|w| !matches!(w, Widget::Button { .. }))
+                    {
+                        return Err("An action row requires one or two buttons".into());
+                    }
+                    walk(children, depth + 1, count, ids)?;
+                    None
+                }
                 Widget::Row { children } | Widget::Column { children } => {
                     walk(children, depth + 1, count, ids)?;
                     None
@@ -326,4 +358,22 @@ fn nested_authoring_widgets_validate_ranges_and_ids() {
         }])
         .is_err()
     );
+}
+
+#[test]
+fn action_rows_accept_only_one_or_two_distinct_buttons() {
+    let button = |id: &str| Widget::Button {
+        id: id.into(),
+        text: id.into(),
+        enabled: true,
+    };
+    let valid = |children| widgets(&[Widget::ActionRow { children }]).is_ok();
+    assert!(valid(vec![button("left")]));
+    assert!(valid(vec![button("left"), button("right")]));
+    assert!(!valid(vec![]));
+    assert!(!valid(vec![button("same"), button("same")]));
+    assert!(!valid(vec![button("a"), button("b"), button("c")]));
+    assert!(!valid(vec![Widget::Label {
+        text: "Label".into()
+    }]));
 }

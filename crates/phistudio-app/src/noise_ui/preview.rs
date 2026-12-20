@@ -269,16 +269,43 @@ impl Workbench {
                     .fill(panel())
                     .inner_margin(6.)
                     .show(ui, |ui| {
-                        let [confirm, discard] =
-                            crate::theme::rows::pair(ui, (apply, true), ("Cancel", true));
-                        done = confirm.clicked();
-                        cancel = discard.clicked();
                         ui.horizontal(|ui| {
-                            ui.checkbox(
-                                &mut self.options.noise_preview_grid,
-                                crate::i18n::tr("Field preview grid"),
-                            );
-                            ui.label(format!("{:.3}", self.transport.beat));
+                            let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                            self.ui_region(ui, "editor.noise.preview", |app, ui, id| {
+                                let key = if id == "editor.noise.preview.apply" {
+                                    apply
+                                } else {
+                                    "Cancel"
+                                };
+                                let clicked = crate::theme::rows::caption_button(
+                                    ui,
+                                    key,
+                                    app.ui_section_title(id, key),
+                                    true,
+                                    false,
+                                    width,
+                                )
+                                .clicked();
+                                if id == "editor.noise.preview.apply" {
+                                    done = clicked;
+                                } else {
+                                    cancel = clicked;
+                                }
+                            });
+                        });
+                        ui.horizontal(|ui| {
+                            self.ui_region(ui, "editor.noise.preview.options", |app, ui, id| {
+                                match id {
+                                    "editor.noise.preview.options.grid" => {
+                                        let title = app.ui_section_title(id, "Field preview grid");
+                                        ui.checkbox(&mut app.options.noise_preview_grid, title);
+                                    }
+                                    "editor.noise.preview.options.beat" => {
+                                        ui.label(format!("{:.3}", app.transport.beat));
+                                    }
+                                    _ => {}
+                                }
+                            });
                         });
                         ui.small(crate::i18n::tr(help));
                         if let Some(error) = &self.error {

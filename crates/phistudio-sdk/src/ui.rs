@@ -77,6 +77,10 @@ pub enum Widget {
         id: String,
         colors: Vec<[u8; 4]>,
     },
+    /// One or two Button children with equal widths and single-line captions.
+    ActionRow {
+        children: Vec<Widget>,
+    },
     Row {
         children: Vec<Widget>,
     },

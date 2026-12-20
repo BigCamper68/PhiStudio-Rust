@@ -109,31 +109,37 @@ impl Workbench {
             .unwrap_or_default();
         let mut open = true;
         let mut events = vec![];
-        crate::i18n::window(&title)
-            .id(egui::Id::new((
-                "plugin-dialog",
-                &dialog.origin.plugin,
-                &dialog.panel,
-            )))
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(420.)
-            .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
-            .resize(|r| {
-                r.max_size([
-                    (ctx.screen_rect().width() - 32.).max(180.),
-                    (ctx.screen_rect().height() - 90.).max(100.),
-                ])
-            })
-            .show(ctx, |ui| {
-                ui.set_enabled(!busy);
-                egui::ScrollArea::vertical()
-                    .id_source("dialog-body")
-                    .max_height((ctx.screen_rect().height() - 130.).max(80.))
-                    .touch_show(ui, |ui| {
-                        widgets::show(ui, &dialog.panel, &mut panel.widgets, &mut events, &images)
-                    });
-            });
+        let labels = widgets::Labels::new(&self.plugins.registry, &panel.origin);
+        crate::window::Window::new(
+            labels.tr(&title),
+            egui::Id::new(("plugin-dialog", &dialog.origin.plugin, &dialog.panel)),
+        )
+        .open(&mut open)
+        .collapsible(false)
+        .default_width(420.)
+        .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
+        .resize(|r| {
+            r.max_size([
+                (ctx.screen_rect().width() - 32.).max(180.),
+                (ctx.screen_rect().height() - 90.).max(100.),
+            ])
+        })
+        .show(ctx, |ui| {
+            ui.set_enabled(!busy);
+            egui::ScrollArea::vertical()
+                .id_source("dialog-body")
+                .max_height((ctx.screen_rect().height() - 130.).max(80.))
+                .touch_show(ui, |ui| {
+                    widgets::show(
+                        ui,
+                        &dialog.panel,
+                        &mut panel.widgets,
+                        &mut events,
+                        &images,
+                        labels,
+                    )
+                });
+        });
         if !open {
             self.plugins.dismiss_dialog();
         }

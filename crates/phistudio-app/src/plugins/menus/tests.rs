@@ -884,6 +884,22 @@ fn installed_tree_mods_share_a_control_and_release_only_their_own_changes() {
         &frame(&mut app, &ctx, vec![]),
         "editor.toolbar.tools"
     ));
+    for language in phistudio_core::Language::ALL {
+        app.options.language = language;
+        let output = frame(&mut app, &ctx, vec![]);
+        let title = match language.code() {
+            "ru" => "Обновить дерево",
+            "es" => "Actualizar árbol",
+            "ja" => "ツリーを更新",
+            "ko" => "트리 새로 고침",
+            "zh-CN" => "刷新树",
+            "zh-TW" => "重新整理樹狀圖",
+            _ => "Refresh tree",
+        };
+        assert!(visible(&output, title), "{language:?}");
+        assert!(visible(&output, "editor.toolbar.tools"));
+    }
+    app.options.language = phistudio_core::Language::English;
     click(&mut app, &ctx, "Highlight");
     settle(&mut app);
     let highlighted = |app: &Workbench| {
@@ -1024,6 +1040,19 @@ fn devtools_pick_consumes_touch_and_preview_is_reversible() {
             .hidden,
         None
     );
+    click(&mut app, &ctx, "Pick element");
+    let empty = app.timeline.area.center();
+    assert!(
+        app.plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .all(|node| !tree::bounds(node).contains(empty))
+    );
+    pick_at(&mut app, &ctx, empty);
+    assert!(app.plugins.devtools.selected.is_empty());
+    assert!(!visible(&frame(&mut app, &ctx, vec![]), "Copy ID"));
     app.back();
     assert!(!app.plugins.devtools.open);
     app.plugins.shutdown().unwrap();
@@ -1217,5 +1246,144 @@ fn installed_step_editor_paints_undoes_rotates_and_releases_owned_tool() {
     settle(&mut app);
     assert!(app.plugins.layout.is_none());
     assert!(!app.plugin_tool_active());
+    app.plugins.shutdown().unwrap();
+}
+
+fn pick_at(app: &mut Workbench, ctx: &egui::Context, pos: egui::Pos2) {
+    assert!(app.plugins.devtools.picking);
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert!(!app.plugins.devtools.picking);
+}
+
+#[test]
+fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
+    use crate::advanced_ui::RightMode;
+    let mut app = fixture();
+    app.windows.sidebar = false;
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    for (mode, prefix, controls) in [
+        (
+            RightMode::Shaders,
+            "shaders",
+            &[
+                ("left.previous", "<"),
+                ("left.x", "X"),
+                ("left.next", ">"),
+                ("left.preset", "New: chromatic"),
+                ("right.mode", "Shaders"),
+                ("right.effect", "Select effect"),
+            ][..],
+        ),
+        (
+            RightMode::NoiseFields,
+            "noise",
+            &[
+                ("left.previous", "<"),
+                ("left.x", "X"),
+                ("left.next", ">"),
+                ("left.format", "rpe-next"),
+                ("left.subtract", "Subtract"),
+                ("right.mode", "Noise Fields"),
+                ("right.field", "Select field"),
+            ][..],
+        ),
+    ] {
+        app.change_grid_mode(mode);
+        frame(&mut app, &ctx, vec![]);
+        for &(suffix, text) in controls {
+            app.plugins.devtools.open = true;
+            app.plugins.devtools.picking = true;
+            let size = egui::vec2(1000., 720.);
+            // DragValue precision depends on pixel density and input settings.
+            let pos = if suffix == "left.x" {
+                let left = control_at_size(&mut app, &ctx, "<", size);
+                let right = control_at_size(&mut app, &ctx, ">", size);
+                left + (right - left) * 0.5
+            } else {
+                // "Select field" also appears as a hint painted on the empty grid.
+                let out = frame(&mut app, &ctx, vec![]);
+                out.shapes
+                    .iter()
+                    .filter_map(|s| match &s.1 {
+                        egui::Shape::Text(t) if t.galley.job.text == text => {
+                            let center = t.pos + t.galley.rect.center().to_vec2();
+                            s.0.contains(center).then_some(center)
+                        }
+                        _ => None,
+                    })
+                    .min_by(|a, b| a.y.total_cmp(&b.y))
+                    .unwrap_or_else(|| panic!("Missing {text}"))
+            };
+            pick_at(&mut app, &ctx, pos);
+            assert_eq!(
+                app.plugins.devtools.selected,
+                format!("editor.timeline.{prefix}.{suffix}"),
+                "{text} at {pos:?}"
+            );
+            assert!(!ctx.memory(|m| m.any_popup_open()));
+            assert!(app.advanced.right_mode == mode);
+        }
+    }
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+fn toolbar_uses_semantic_colors_under_the_editor_theme_and_respects_explicit_tints() {
+    use crate::{advanced_ui::RightMode, theme};
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    ctx.set_style(theme::style());
+    let check = |app: &mut Workbench, label: &str, expected: egui::Color32| {
+        let out = frame(app, &ctx, vec![]);
+        let color = out.shapes.iter().find_map(|s| match &s.1 {
+            egui::Shape::Text(t) if t.galley.job.text == label && t.pos.y > 650. => {
+                Some(t.galley.job.sections[0].format.color)
+            }
+            _ => None,
+        });
+        assert_eq!(color, Some(expected), "{label}");
+    };
+    frame(&mut app, &ctx, vec![]);
+    for (label, color) in [
+        ("Tap", theme::tap()),
+        ("Hold", theme::hold()),
+        ("Flick", theme::flick()),
+        ("Drag", theme::drag()),
+        ("+ Event", theme::accent()),
+        ("Erase", theme::flick()),
+    ] {
+        check(&mut app, label, color);
+    }
+    app.plugins.composition.set_draft(UiPatch {
+        edits: vec![UiEdit::Style {
+            id: "editor.toolbar.tap".into(),
+            style: UiStyle {
+                color: Some([123, 45, 67, 255]),
+                ..Default::default()
+            },
+        }],
+        ..Default::default()
+    });
+    frame(&mut app, &ctx, vec![]);
+    check(&mut app, "Tap", egui::Color32::from_rgb(123, 45, 67));
+    app.change_grid_mode(RightMode::Shaders);
+    check(&mut app, "+ Shader", theme::accent());
+    app.change_grid_mode(RightMode::NoiseFields);
+    check(&mut app, "+ Field", theme::accent());
     app.plugins.shutdown().unwrap();
 }

@@ -172,7 +172,7 @@ impl Workbench {
             }
             let selected = self.plugin_tool_selected(&origin, &id);
             if ui
-                .selectable_label(selected, crate::i18n::tr(&title))
+                .selectable_label(selected, self.plugin_caption(&origin, &title))
                 .clicked()
             {
                 if selected {

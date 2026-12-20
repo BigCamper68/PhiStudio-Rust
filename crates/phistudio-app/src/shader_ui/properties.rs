@@ -8,12 +8,16 @@ impl Workbench {
             ui.colored_label(flick(), crate::i18n::tr(e));
             return;
         }
-        self.shader_page_selector(ui);
-        if self.shaders.page != ShaderPage::Effect
-            && crate::theme::rows::row(ui, "Back to effect").clicked()
-        {
-            self.shader_navigate(ShaderPage::Effect, None);
-        }
+        self.ui_region(ui, "editor.shader.inspector", |app, ui, id| match id {
+            "editor.shader.inspector.page" => app.shader_page_selector(ui),
+            "editor.shader.inspector.back"
+                if app.shaders.page != ShaderPage::Effect
+                    && crate::theme::rows::row(ui, "Back to effect").clicked() =>
+            {
+                app.shader_navigate(ShaderPage::Effect, None);
+            }
+            _ => {}
+        });
         match self.shaders.page {
             ShaderPage::Parameters => {
                 self.shader_parameter_ui(ui);

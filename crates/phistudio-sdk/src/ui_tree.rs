@@ -215,6 +215,7 @@ const REGIONS: &[(&str, &[&str])] = &[
             "*plugins",
             "*compact",
             "help",
+            "devtools",
         ],
     ),
     (
@@ -258,6 +259,25 @@ const REGIONS: &[(&str, &[&str])] = &[
         &["*title", "*camera", "*lock", "*audio", "*multi"],
     ),
     ("editor.timeline.events", &["*mode", "*layer"]),
+    (
+        "editor.timeline.shaders.left",
+        &["*previous", "*x", "*next", "*preset"],
+    ),
+    (
+        "editor.timeline.shaders.right",
+        &["*mode", "*effect", "*parameter"],
+    ),
+    (
+        "editor.timeline.noise.left",
+        &["*previous", "*x", "*next", "*format", "*subtract"],
+    ),
+    ("editor.timeline.noise.right", &["*mode", "*field"]),
+    ("editor.noise.toolbar", &["*generate", "*inversion"]),
+    ("editor.shader.inspector", &["*page", "*back"]),
+    ("editor.shader.source", &["*apply", "*discard", "*revert"]),
+    ("editor.noise.picker", &["*hint", "*cancel"]),
+    ("editor.noise.preview", &["*apply", "*cancel"]),
+    ("editor.noise.preview.options", &["*grid", "*beat"]),
     (
         "editor.tools.pages",
         &[

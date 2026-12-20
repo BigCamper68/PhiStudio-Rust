@@ -107,7 +107,10 @@ impl Workbench {
                         .get(&(origin.plugin.clone(), panel.clone()))
                         .is_some_and(|p| p.origin == *origin);
                     if ui
-                        .add_enabled(ready && !modal, egui::Button::new(crate::i18n::tr(title)))
+                        .add_enabled(
+                            ready && !modal,
+                            egui::Button::new(self.plugin_caption(origin, title)),
+                        )
                         .clicked()
                     {
                         self.open_plugin_panel(origin, panel);
@@ -124,7 +127,10 @@ impl Workbench {
                         separated = true
                     }
                     if ui
-                        .add_enabled(!modal, egui::Button::new(crate::i18n::tr(title)))
+                        .add_enabled(
+                            !modal,
+                            egui::Button::new(self.plugin_caption(origin, title)),
+                        )
                         .clicked()
                     {
                         self.open_plugin_track(origin, id);
@@ -180,6 +186,7 @@ impl Workbench {
     fn plugin_actions(&mut self, ui: &mut egui::Ui, info: &phistudio_plugins::PluginInfo) {
         let id = &info.manifest.id;
         let busy = self.plugins.busy();
+        let labels = widgets::Labels::from_info(info, self.options.language);
         for contribution in &info.contributions {
             match contribution {
                 Contribution::Resource {
@@ -189,7 +196,7 @@ impl Workbench {
                     ..
                 } => {
                     if !title.is_empty() {
-                        ui.label(title);
+                        ui.label(labels.tr(title));
                     }
                     let provider = phistudio_plugins::Provider::Resource {
                         id: resource.clone(),
@@ -215,7 +222,7 @@ impl Workbench {
                     encode,
                     ..
                 } => {
-                    ui.label(title);
+                    ui.label(labels.tr(title));
                     ui.horizontal_wrapped(|ui| {
                         for (enabled, label, operation) in [
                             (
@@ -252,10 +259,7 @@ impl Workbench {
                     id: tool, title, ..
                 } => {
                     if ui
-                        .add_enabled(
-                            !self.modal_open(),
-                            egui::Button::new(crate::i18n::tr(title)),
-                        )
+                        .add_enabled(!self.modal_open(), egui::Button::new(labels.tr(title)))
                         .clicked()
                         && let Some(origin) = &info.origin
                     {
@@ -273,7 +277,7 @@ impl Workbench {
                         if ui
                             .add_enabled(
                                 !busy && !self.modal_open(),
-                                egui::Button::new(crate::i18n::tr(title)),
+                                egui::Button::new(labels.tr(title)),
                             )
                             .clicked()
                         {

@@ -103,10 +103,14 @@ impl Workbench {
         button: &phistudio_sdk::LayoutButton,
     ) -> bool {
         if let LayoutTarget::Tool { id } = &button.target {
-            ui.selectable_label(self.plugin_tool_selected(owner, id), tr(&button.title))
-                .clicked()
+            ui.selectable_label(
+                self.plugin_tool_selected(owner, id),
+                self.plugin_caption(owner, &button.title),
+            )
+            .clicked()
         } else {
-            ui.button(tr(&button.title)).clicked()
+            ui.button(self.plugin_caption(owner, &button.title))
+                .clicked()
         }
     }
     fn layout_target(&mut self, owner: &Origin, target: &LayoutTarget) {
@@ -479,7 +483,10 @@ impl Workbench {
                         ui.horizontal(|ui| {
                             for (i, page) in pages.iter().enumerate() {
                                 if ui
-                                    .selectable_label(selected == i, tr(&page.title))
+                                    .selectable_label(
+                                        selected == i,
+                                        self.plugin_caption(owner, &page.title),
+                                    )
                                     .clicked()
                                 {
                                     selected = i;
@@ -511,8 +518,7 @@ impl Workbench {
             }
             Floating { title, size, child } => {
                 let enabled = ui.is_enabled();
-                crate::i18n::window(title)
-                    .id(id.with("window"))
+                crate::window::Window::new(self.plugin_caption(owner, title), id.with("window"))
                     .default_size(*size)
                     .show(ui.ctx(), |ui| {
                         let area = ui.available_rect_before_wrap();
@@ -523,7 +529,7 @@ impl Workbench {
             Menu { title, buttons } => {
                 ui.painter().rect_filled(rect, 0., panel());
                 ui.add_space(4.);
-                ui.menu_button(tr(title), |ui| {
+                ui.menu_button(self.plugin_caption(owner, title), |ui| {
                     egui::ScrollArea::vertical()
                         .max_height((ui.ctx().screen_rect().height() - 72.).max(40.))
                         .touch_show(ui, |ui| {

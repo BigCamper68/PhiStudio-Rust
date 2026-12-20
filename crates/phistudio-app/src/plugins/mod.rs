@@ -732,6 +732,7 @@ impl Workbench {
                 }
             }
             Effect::Notify { message } => {
+                let message = self.plugin_caption(&owned.origin, &message);
                 self.plugins
                     .devtools
                     .log(format!("{} · {message}", owned.origin.plugin));

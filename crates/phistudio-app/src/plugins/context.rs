@@ -91,7 +91,7 @@ impl Workbench {
                                 current
                                     && snapshot.arguments.version == self.plugin_version()
                                     && !self.plugins.busy(),
-                                egui::Button::new(crate::i18n::tr(title)),
+                                egui::Button::new(self.plugin_caption(origin, title)),
                             )
                             .clicked()
                         {

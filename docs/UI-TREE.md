@@ -74,6 +74,21 @@ target/debug/examples/ui-layout-probe artifacts/tree-ui-explorer ui-explorer 873
 
 Check for `ui.tree.v2` and call the editor service with the same versioned query as `ui_tree`. Use `ui_tree_v2` for all style fields or `ui_frame` for the previous frame of rendered controls. Legacy `ui_tree` omits new style keys for strict API 1 clients. Each `UiBounds` carries the ID, parent, clipped allocation in logical points and enabled state of the enclosing UI. Rectangles can overlap, especially around compound sections. Convert to physical pixels with `pixels_per_point`. Hidden, collapsed and fully clipped nodes have no rectangle. A control can still reject an action according to its own state.
 
+Each dedicated timeline has separate navigation controls. The following IDs are sections that can be reordered within their native row. Only visible controls report bounds.
+
+| Region | Control suffixes |
+| --- | --- |
+| `editor.timeline.shaders.left` | `previous`, `x`, `next`, `preset` |
+| `editor.timeline.shaders.right` | `mode`, `effect`, `parameter` |
+| `editor.timeline.noise.left` | `previous`, `x`, `next`, `format`, `subtract` |
+| `editor.timeline.noise.right` | `mode`, `field` |
+| `editor.shader.inspector` | `page`, `back` |
+| `editor.shader.source` | `apply`, `discard`, `revert` |
+| `editor.noise.toolbar` | `generate`, `inversion` |
+| `editor.noise.picker` | `hint`, `cancel` |
+| `editor.noise.preview` | `apply`, `cancel` |
+| `editor.noise.preview.options` | `grid`, `beat` |
+
 The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset, alpha, area, volume, hint, color, below, fake) and `editor.note.actions`. Additional roots include `editor.timeline.notes`, `editor.timeline.events`, `editor.tools.pages`, `editor.settings.grid` and `editor.context.<target>` (kebab case). Use section-local ordering for stateful fields. Embed an owned panel containing `InteractiveCanvas` to implement a custom drawn widget with its own input.
 
 - `padding: [x,y]` sets button padding. `rounding` controls widget corners. `opacity` scales standard widget visuals from 0 to 1. Custom painting can override these defaults.
@@ -83,7 +98,7 @@ The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset
 
 ## DevTools
 
-Open Windows → DevTools. Pick element hides the window until the next pointer release. It consumes the gesture, highlights the smallest matching registered rectangle and shows its ID, handler owner, parent, position and size. Use the searchable tree to select hidden nodes. Controls with custom painting or overlapping rectangles may require selection by ID.
+Open Windows → DevTools. Select the page from the drop-down at the top. Pick element hides the window until the next pointer release. It consumes the gesture, highlights the smallest matching registered rectangle and shows its ID, handler owner, parent, position and size. A tap outside registered bounds clears the selection. Back beside Copy ID clears the selection and returns to the tree. Search accepts a full ID, a partial ID or a custom caption, including hidden nodes. Controls with custom painting or overlapping rectangles may require selection by ID.
 
 Hide, disable, rename or move the selection after a sibling ID. The JSON tab accepts a full patch and can copy JSON or a Rust decoding statement. Apply validates the draft. Missing targets are reported with the edit index. Undo keeps 32 previous drafts. Reset removes the local override. Closing DevTools keeps it visible in the editor until reset or recovery via Back. The local draft composes last, outside chart history.
 

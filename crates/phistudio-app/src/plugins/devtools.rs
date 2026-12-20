@@ -1,6 +1,10 @@
 //! Local editor inspection. Picking consumes the gesture before any tool sees it.
 use super::*;
-use crate::{i18n::tr, scroll::TouchScroll as _, theme};
+use crate::{
+    i18n::tr,
+    scroll::{TouchCombo as _, TouchScroll as _},
+    theme::{self, rows},
+};
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -12,7 +16,9 @@ pub(crate) struct DevTools {
     pub open: bool,
     pub picking: bool,
     tab: usize,
-    selected: String,
+    pub(super) selected: String,
+    reveal: bool,
+    diagnostics: String,
     filter: String,
     caption: String,
     destination: String,
@@ -38,9 +44,11 @@ impl DevTools {
         }
         self.log.push_back(message.chars().take(1024).collect());
     }
-    fn select(&mut self, id: String) {
+    pub(crate) fn select(&mut self, id: String) {
         self.selected = id;
+        self.reveal = true;
         self.caption.clear();
+        self.destination.clear();
     }
     fn apply(&mut self, composition: &mut tree::Composition, patch: UiPatch) {
         if let Err(error) = patch.validate() {
@@ -61,130 +69,164 @@ impl DevTools {
         self.apply(composition, patch);
     }
 
+    fn navigation(&mut self, ui: &mut egui::Ui) {
+        let pages = ["UI Tree", "JSON", "Log", "Diagnostics", "Reload plugins"];
+        egui::ComboBox::from_id_source("devtools-page")
+            .width(ui.available_width())
+            .selected_text(rows::combo(ui, tr(pages[self.tab])))
+            .touch_show_ui(ui, |ui| {
+                for (i, title) in pages.iter().enumerate() {
+                    ui.selectable_value(&mut self.tab, i, tr(title));
+                }
+            });
+        if self.tab == 0 && rows::row(ui, "Pick element").clicked() {
+            self.picking = true;
+        }
+        ui.separator();
+    }
+
     fn inspector(&mut self, ui: &mut egui::Ui, c: &mut tree::Composition) {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(tr("Pick element")).clicked() {
-                self.picking = true;
-            }
-            if ui.button(tr("Undo")).clicked()
-                && let Some(previous) = self.history.pop_back()
-            {
-                c.set_draft(previous);
-                self.json.clear();
-                self.error.clear();
-            }
-            if ui.button(tr("Reset")).clicked() {
-                self.apply(c, UiPatch::default());
-            }
-        });
+        if std::mem::take(&mut self.reveal) {
+            ui.scroll_to_cursor(Some(egui::Align::Min));
+        }
+        let [undo, reset] = rows::pair(
+            ui,
+            ("Undo", !self.history.is_empty()),
+            ("Reset", !c.draft.edits.is_empty()),
+        );
+        if undo.clicked()
+            && let Some(previous) = self.history.pop_back()
+        {
+            c.set_draft(previous);
+            self.json.clear();
+            self.error.clear();
+        }
+        if reset.clicked() {
+            self.apply(c, UiPatch::default());
+        }
         let tree = c.tree.clone();
         if let Some(node) = tree.get(&self.selected) {
             let id = node.id.clone();
-            ui.strong(&id);
-            ui.small(node.owner.as_deref().unwrap_or("PhiStudio"));
-            for entry in c.frame.nodes.iter().filter(|n| n.id == id) {
+            ui.separator();
+            ui.colored_label(theme::accent(), egui::RichText::new(&id).strong());
+            let owner = node.owner.as_deref().unwrap_or("PhiStudio");
+            let mut entries = c.frame.nodes.iter().filter(|n| n.id == id).peekable();
+            if entries.peek().is_none() {
+                ui.small(format!("{owner}  ·  {}", tr("Off screen")));
+            }
+            for entry in entries {
                 let [x, y, w, h] = entry.rect;
-                ui.label(format!(
-                    "{} · ({x:.1}, {y:.1}) · {w:.1} × {h:.1} pt",
-                    entry.parent
+                ui.small(format!(
+                    "{owner}  ·  ({x:.1}, {y:.1})  ·  {w:.1} × {h:.1} pt"
                 ));
+                ui.small(&entry.parent);
             }
-            if !c.frame.nodes.iter().any(|n| n.id == id) {
-                ui.small(tr("Off screen"));
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Copy ID")).clicked() {
-                    ui.output_mut(|o| o.copied_text = id.clone());
-                }
-                let hidden = node.style.hidden.unwrap_or(false);
-                if ui
-                    .button(tr(if hidden { "Show" } else { "Hide" }))
-                    .clicked()
-                {
-                    self.add(
-                        c,
-                        UiEdit::Style {
-                            id: id.clone(),
-                            style: UiStyle {
-                                hidden: Some(!hidden),
-                                ..Default::default()
-                            },
+            let hidden = node.style.hidden.unwrap_or(false);
+            let disabled = node.style.disabled.unwrap_or(false);
+            let [visibility, toggle] = rows::pair(
+                ui,
+                (if hidden { "Show" } else { "Hide" }, true),
+                (if disabled { "Enable" } else { "Disable" }, true),
+            );
+            if visibility.clicked() || toggle.clicked() {
+                self.add(
+                    c,
+                    UiEdit::Style {
+                        id: id.clone(),
+                        style: UiStyle {
+                            hidden: visibility.clicked().then_some(!hidden),
+                            disabled: toggle.clicked().then_some(!disabled),
+                            ..Default::default()
                         },
-                    );
-                }
-                let disabled = node.style.disabled.unwrap_or(false);
-                if ui
-                    .button(tr(if disabled { "Enable" } else { "Disable" }))
-                    .clicked()
-                {
-                    self.add(
-                        c,
-                        UiEdit::Style {
-                            id: id.clone(),
-                            style: UiStyle {
-                                disabled: Some(!disabled),
-                                ..Default::default()
-                            },
-                        },
-                    );
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.caption).desired_width(125.));
-                if ui.button(tr("Rename")).clicked() {
-                    self.add(
-                        c,
-                        UiEdit::Style {
-                            id: id.clone(),
-                            style: UiStyle {
-                                title: Some(self.caption.clone()),
-                                ..Default::default()
-                            },
-                        },
-                    );
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.destination)
-                        .hint_text("editor.sidebar.preview")
-                        .desired_width(175.),
+                    },
                 );
-                if ui.button(tr("Move after")).clicked() {
-                    self.add(
-                        c,
-                        UiEdit::Move {
-                            id: id.clone(),
-                            at: UiPlacement::After(self.destination.clone()),
+            }
+            let [copy, back] = rows::pair(ui, ("Copy ID", true), ("Back", true));
+            if back.clicked() {
+                self.select(String::new());
+                ui.ctx().request_repaint();
+                return;
+            }
+            if copy.clicked() {
+                ui.output_mut(|o| o.copied_text = id.clone());
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut self.caption)
+                    .hint_text(tr("Name"))
+                    .desired_width(ui.available_width()),
+            );
+            if rows::enabled_row(ui, "Rename", !self.caption.trim().is_empty()).clicked() {
+                self.add(
+                    c,
+                    UiEdit::Style {
+                        id: id.clone(),
+                        style: UiStyle {
+                            title: Some(self.caption.trim().into()),
+                            ..Default::default()
                         },
-                    );
-                }
-            });
+                    },
+                );
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut self.destination)
+                    .hint_text("editor.sidebar.preview")
+                    .desired_width(ui.available_width()),
+            );
+            if rows::enabled_row(ui, "Move after", !self.destination.trim().is_empty()).clicked() {
+                self.add(
+                    c,
+                    UiEdit::Move {
+                        id: id.clone(),
+                        at: UiPlacement::After(self.destination.trim().into()),
+                    },
+                );
+            }
             ui.collapsing(tr("Properties"), |ui| {
                 ui.monospace(serde_json::to_string_pretty(node).unwrap_or_default());
             });
         }
         ui.separator();
-        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text(tr("Search")));
-        let query = self.filter.to_lowercase();
+        ui.add(
+            egui::TextEdit::singleline(&mut self.filter)
+                .hint_text(tr("Search"))
+                .desired_width(ui.available_width()),
+        );
+        let query = self.filter.trim().to_lowercase();
         for (root, list) in &tree.children {
             let hits = |node: &&phistudio_sdk::UiNode| {
-                root.to_lowercase().contains(&query) || node.id.to_lowercase().contains(&query)
+                root.to_lowercase().contains(&query)
+                    || node.id.to_lowercase().contains(&query)
+                    || node
+                        .style
+                        .title
+                        .as_ref()
+                        .is_some_and(|s| s.to_lowercase().contains(&query))
             };
             if !list.iter().any(|n| hits(&n)) {
                 continue;
             }
             egui::CollapsingHeader::new(root)
-                .id_source(("dev", root, &query))
+                .id_source(("dev", root, !query.is_empty()))
                 .default_open(!query.is_empty())
                 .show(ui, |ui| {
                     for node in list.iter().filter(hits) {
+                        let name = node
+                            .id
+                            .strip_prefix(root)
+                            .and_then(|s| s.strip_prefix('.'))
+                            .unwrap_or(&node.id);
+                        let text = if node.style.hidden == Some(true) {
+                            egui::RichText::new(name).weak().strikethrough()
+                        } else {
+                            egui::RichText::new(name)
+                        };
                         if ui
-                            .selectable_label(node.id == self.selected, &node.id)
+                            .selectable_label(node.id == self.selected, text)
+                            .on_hover_text(&node.id)
                             .clicked()
                         {
                             self.select(node.id.clone());
-                            ui.scroll_to_cursor(Some(egui::Align::Max));
+                            ui.ctx().request_repaint();
                         }
                     }
                 });
@@ -232,46 +274,50 @@ impl DevTools {
         if self.json.is_empty() {
             self.json = serde_json::to_string_pretty(&c.draft).unwrap_or_default();
         }
-        ui.horizontal_wrapped(|ui|{
-            if ui.button(tr("Apply")).clicked(){
-                match serde_json::from_str::<UiPatch>(&self.json){
-                    Ok(patch)=>self.apply(c,patch),
-                    Err(e)=>self.error=e.to_string()
-                }
-            }
-            if ui.button(tr("Copy JSON")).clicked(){ui.output_mut(|o|o.copied_text=self.json.clone());}
-            if ui.button(tr("Copy Rust")).clicked(){
-                ui.output_mut(|o|o.copied_text=format!("let patch: phistudio_sdk::UiPatch = serde_json::from_str({:?}).map_err(|e| e.to_string())?;",self.json));
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.package_id)
-                    .desired_width(145.)
-                    .hint_text("local.my-mod"),
+        let [copy_json, copy_rust] = rows::pair(ui, ("Copy JSON", true), ("Copy Rust", true));
+        if copy_json.clicked() {
+            ui.output_mut(|o| o.copied_text = self.json.clone());
+        }
+        if copy_rust.clicked() {
+            let snippet = format!(
+                "let patch: phistudio_sdk::UiPatch = serde_json::from_str({:?}).map_err(|e| e.to_string())?;",
+                self.json
             );
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            ui.add(
-                egui::TextEdit::singleline(&mut self.folder)
-                    .desired_width(110.)
-                    .hint_text(tr("Folder")),
-            );
-            if ui
-                .add_enabled(
-                    self.export_job.is_none(),
-                    egui::Button::new(tr("Export ZIP")),
-                )
-                .clicked()
-            {
-                self.pack();
-            }
-        });
+            ui.output_mut(|o| o.copied_text = snippet);
+        }
         ui.add(
             egui::TextEdit::multiline(&mut self.json)
                 .code_editor()
-                .desired_rows(10)
+                .desired_rows(7)
                 .desired_width(ui.available_width()),
         );
+        if rows::row(ui, "Apply").clicked() {
+            match serde_json::from_str::<UiPatch>(&self.json) {
+                Ok(patch) => self.apply(c, patch),
+                Err(e) => self.error = e.to_string(),
+            }
+        }
+        ui.separator();
+        ui.add(
+            egui::TextEdit::singleline(&mut self.package_id)
+                .desired_width(ui.available_width())
+                .hint_text("local.my-mod"),
+        );
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        ui.add(
+            egui::TextEdit::singleline(&mut self.folder)
+                .desired_width(ui.available_width())
+                .hint_text(tr("Folder")),
+        );
+        if rows::enabled_row(
+            ui,
+            "Export ZIP",
+            self.export_job.is_none() && !self.package_id.trim().is_empty(),
+        )
+        .clicked()
+        {
+            self.pack();
+        }
     }
 }
 
@@ -307,7 +353,7 @@ impl Workbench {
         if let Some(pos) = release {
             let dev = &mut self.plugins.devtools;
             dev.picking = false;
-            if let Some(node) = self
+            let selected = self
                 .plugins
                 .composition
                 .frame
@@ -315,9 +361,9 @@ impl Workbench {
                 .iter()
                 .filter(|n| tree::bounds(n).contains(pos))
                 .min_by(|a, b| tree::bounds(a).area().total_cmp(&tree::bounds(b).area()))
-            {
-                dev.select(node.id.clone());
-            }
+                .map(|node| node.id.clone())
+                .unwrap_or_default();
+            dev.select(selected);
         }
     }
     pub(crate) fn devtools_window(&mut self, ctx: &egui::Context) {
@@ -367,30 +413,37 @@ impl Workbench {
             );
         } else {
             let mut open = true;
-            egui::Window::new(tr("DevTools"))
+            crate::i18n::window("DevTools")
                 .open(&mut open)
+                .expandable()
                 .min_width(220.)
-                .default_width(335.)
-                .resizable(true)
+                .default_pos([
+                    ((ctx.screen_rect().width() - 362.) * 0.55).max(0.),
+                    if ctx.screen_rect().height() < 500. {
+                        36.
+                    } else {
+                        72.
+                    },
+                ])
+                .default_size([350., (ctx.screen_rect().height() - 112.).clamp(170., 520.)])
+                .resize(|r| {
+                    r.max_size([
+                        (ctx.screen_rect().width() - 32.).max(220.),
+                        (ctx.screen_rect().height() - 84.).max(145.),
+                    ])
+                })
                 .show(ctx, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for (n, title) in
-                            ["UI Tree", "JSON", "Log", "Diagnostics", "Reload plugins"]
-                                .iter()
-                                .enumerate()
-                        {
-                            ui.selectable_value(&mut dev.tab, n, tr(title));
-                        }
-                    });
+                    dev.navigation(ui);
                     egui::ScrollArea::vertical()
                         .id_source(("devtools", dev.tab))
-                        .max_height((ctx.screen_rect().height() - 152.).max(80.))
+                        .auto_shrink([false, false])
+                        .max_height(ui.available_height().max(48.))
                         .touch_show_y(ui, |ui| {
                             match dev.tab {
                                 0 => dev.inspector(ui, &mut self.plugins.composition),
                                 1 => dev.export(ui, &mut self.plugins.composition),
                                 2 => {
-                                    if ui.button(tr("Clear")).clicked() {
+                                    if rows::row(ui, "Clear").clicked() {
                                         dev.log.clear();
                                     }
                                     for msg in self
@@ -403,7 +456,17 @@ impl Workbench {
                                         ui.label(msg);
                                     }
                                 }
-                                3 => self.plugin_diagnostics(ui, ""),
+                                3 => {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut dev.diagnostics)
+                                            .hint_text(tr("Search"))
+                                            .desired_width(ui.available_width()),
+                                    );
+                                    self.plugin_diagnostics(
+                                        ui,
+                                        &dev.diagnostics.trim().to_lowercase(),
+                                    );
+                                }
                                 _ => self.devtools_reload(ui, &mut dev),
                             }
                             if !dev.error.is_empty() {
@@ -436,10 +499,7 @@ impl Workbench {
 
     fn devtools_reload(&mut self, ui: &mut egui::Ui, dev: &mut DevTools) {
         let available = !self.plugins.busy();
-        if ui
-            .add_enabled(available, egui::Button::new(tr("Reload plugins")))
-            .clicked()
-        {
+        if rows::enabled_row(ui, "Reload plugins", available).clicked() {
             self.plugins.settings.clear();
             self.plugin_action(Action::Reload);
             dev.consent = false;
@@ -449,7 +509,11 @@ impl Workbench {
             tr("Trust this temporary build with the installed plugin’s permissions"),
         );
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        ui.text_edit_singleline(&mut self.plugins.import_path);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.plugins.import_path)
+                .desired_width(ui.available_width())
+                .hint_text("plugin.zip"),
+        );
         let mut preview = None;
         for info in &self.plugins.registry.plugins {
             if info.origin.is_some()
@@ -459,13 +523,7 @@ impl Workbench {
                 )
             {
                 ui.label(&info.manifest.id);
-                if ui
-                    .add_enabled(
-                        dev.consent && available,
-                        egui::Button::new(tr("Preview ZIP")),
-                    )
-                    .clicked()
-                {
+                if rows::enabled_row(ui, "Preview ZIP", dev.consent && available).clicked() {
                     preview = Some(info.manifest.id.clone());
                 }
             }
@@ -481,6 +539,57 @@ impl Workbench {
                 plugin,
                 source: Box::new(PathBuf::from(&self.plugins.import_path)),
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn inspector_pairs_stay_side_by_side_as_width_and_language_change() {
+        let ctx = egui::Context::default();
+        ctx.set_style(theme::style());
+        let mut dev = DevTools::default();
+        dev.select("editor.toolbar.tap".into());
+        let mut composition = tree::Composition::default();
+        for language in phistudio_core::Language::ALL {
+            let _scope = crate::i18n::Scope::enter(language);
+            for width in [460., 220., 320.] {
+                let out = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width + 16., 900.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            ui.set_width(width);
+                            dev.navigation(ui);
+                            dev.inspector(ui, &mut composition);
+                        });
+                    },
+                );
+                let pos = |key: &str| {
+                    let label = tr(key);
+                    out.shapes
+                        .iter()
+                        .find_map(|s| match &s.1 {
+                            egui::Shape::Text(t) if t.galley.job.text == label => {
+                                assert_eq!(t.galley.rows.len(), 1);
+                                assert!(s.0.right() <= width + 16.);
+                                Some(t.pos)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("Missing {label} at {width}"))
+                };
+                for (a, b) in [("Undo", "Reset"), ("Hide", "Disable")] {
+                    assert!(pos(a).x < pos(b).x && (pos(a).y - pos(b).y).abs() < 1.);
+                }
+            }
         }
     }
 }

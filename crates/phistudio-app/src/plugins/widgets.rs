@@ -6,6 +6,49 @@ pub(crate) use canvas::begin_frame;
 pub(super) use canvas::show as surface;
 mod rich;
 
+/// Borrow only this activation's dictionary. Never translate values or event IDs.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Labels<'a>(Option<&'a std::collections::BTreeMap<String, String>>);
+
+impl<'a> Labels<'a> {
+    pub fn new(registry: &'a super::Registry, origin: &super::Origin) -> Self {
+        Self::for_language(registry, origin, crate::i18n::language())
+    }
+    pub fn for_language(
+        registry: &'a super::Registry,
+        origin: &super::Origin,
+        language: phistudio_core::Language,
+    ) -> Self {
+        registry
+            .plugins
+            .iter()
+            .find(|p| p.origin.as_ref() == Some(origin))
+            .map(|p| Self::from_info(p, language))
+            .unwrap_or_default()
+    }
+    pub fn from_info(
+        info: &'a phistudio_plugins::PluginInfo,
+        language: phistudio_core::Language,
+    ) -> Self {
+        Self(info.contributions.iter().find_map(|c| match c {
+            phistudio_sdk::Contribution::Translations { locales } => locales.get(language.code()),
+            _ => None,
+        }))
+    }
+    pub fn tr(self, key: &str) -> String {
+        self.0
+            .and_then(|table| table.get(key))
+            .cloned()
+            .unwrap_or_else(|| crate::i18n::tr(key))
+    }
+}
+
+impl super::Workbench {
+    pub(crate) fn plugin_caption(&self, owner: &super::Origin, text: &str) -> String {
+        Labels::for_language(&self.plugins.registry, owner, self.options.language).tr(text)
+    }
+}
+
 /// Events are collected while drawing and dispatched after all UI borrows end.
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -13,15 +56,16 @@ pub(super) fn show(
     widgets: &mut [Widget],
     events: &mut Vec<(UiEvent, bool)>,
     images: &super::images::Textures,
+    labels: Labels<'_>,
 ) {
     for widget in widgets {
         let event = match widget {
             Widget::Label { text } => {
-                ui.label(crate::i18n::tr(text.as_str()));
+                ui.label(labels.tr(text.as_str()));
                 None
             }
             Widget::Password { id, text, value } => {
-                ui.label(crate::i18n::tr(text.as_str()));
+                ui.label(labels.tr(text.as_str()));
                 ui.add(
                     egui::TextEdit::singleline(&mut rich::SecretBuffer(&mut value.0))
                         .password(true)
@@ -37,7 +81,7 @@ pub(super) fn show(
                 rows,
                 selected,
                 height,
-            } => rich::table(ui, id, columns, rows, selected, *height)
+            } => rich::table(ui, id, columns, rows, selected, *height, labels)
                 .map(|value| (id.clone(), value, false)),
             Widget::Tree {
                 id,
@@ -46,7 +90,7 @@ pub(super) fn show(
             } => {
                 let mut clicked = None;
                 ui.push_id(id.as_str(), |ui| {
-                    rich::tree(ui, nodes, selected, &mut clicked)
+                    rich::tree(ui, nodes, selected, &mut clicked, labels)
                 });
                 clicked.map(|value| (id.clone(), json!(value), false))
             }
@@ -56,7 +100,7 @@ pub(super) fn show(
                     ui.horizontal_wrapped(|ui| {
                         for tab in tabs.iter() {
                             if ui
-                                .selectable_label(selected == &tab.id, crate::i18n::tr(&tab.title))
+                                .selectable_label(selected == &tab.id, labels.tr(&tab.title))
                                 .clicked()
                                 && selected != &tab.id
                             {
@@ -67,18 +111,18 @@ pub(super) fn show(
                     });
                     if let Some(tab) = tabs.iter_mut().find(|t| &t.id == selected) {
                         ui.push_id(&tab.id, |ui| {
-                            show(ui, panel, &mut tab.children, events, images)
+                            show(ui, panel, &mut tab.children, events, images, labels)
                         });
                     }
                 });
                 changed.then(|| (id.clone(), json!(selected), false))
             }
             Widget::Button { id, text, enabled } => ui
-                .add_enabled(*enabled, egui::Button::new(crate::i18n::tr(text.as_str())))
+                .add_enabled(*enabled, egui::Button::new(labels.tr(text.as_str())))
                 .clicked()
                 .then(|| (id.clone(), Value::Null, true)),
             Widget::Bool { id, text, value } => ui
-                .checkbox(value, crate::i18n::tr(text.as_str()))
+                .checkbox(value, labels.tr(text.as_str()))
                 .changed()
                 .then(|| (id.clone(), json!(*value), false)),
             Widget::Number {
@@ -90,7 +134,7 @@ pub(super) fn show(
             } => {
                 let mut changed = false;
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(crate::i18n::tr(text.as_str()));
+                    ui.label(labels.tr(text.as_str()));
                     changed = ui
                         .add(
                             crate::numeric::Value::new(value)
@@ -105,12 +149,12 @@ pub(super) fn show(
             Widget::Text { id, text, value } => {
                 let mut changed = false;
                 ui.vertical(|ui| {
-                    ui.label(crate::i18n::tr(text.as_str()));
+                    ui.label(labels.tr(text.as_str()));
                     changed = ui
                         .add(
                             egui::TextEdit::singleline(value)
                                 .id_source(id.as_str())
-                                .desired_width(ui.available_width().clamp(1., 180.)),
+                                .desired_width(ui.available_width().clamp(1., 360.)),
                         )
                         .changed();
                 });
@@ -123,21 +167,22 @@ pub(super) fn show(
                 options,
             } => {
                 let old = value.clone();
-                ui.label(crate::i18n::tr(text.as_str()));
+                ui.label(labels.tr(text.as_str()));
+                let caption = labels.tr(options
+                    .iter()
+                    .find(|(k, _)| k == value)
+                    .map_or(value.as_str(), |(_, s)| s.as_str()));
+                let width = if ui.layout().main_dir().is_horizontal() {
+                    ui.spacing().combo_width
+                } else {
+                    ui.available_width().clamp(1., 360.)
+                };
                 egui::ComboBox::from_id_source(id.as_str())
-                    .selected_text(crate::i18n::tr(
-                        options
-                            .iter()
-                            .find(|(k, _)| k == value)
-                            .map_or(value.as_str(), |(_, s)| s.as_str()),
-                    ))
+                    .width(width)
+                    .selected_text(crate::theme::rows::combo(ui, &caption))
                     .touch_show_ui(ui, |ui| {
                         for (key, label) in options {
-                            ui.selectable_value(
-                                value,
-                                key.clone(),
-                                crate::i18n::tr(label.as_str()),
-                            );
+                            ui.selectable_value(value, key.clone(), labels.tr(label.as_str()));
                         }
                     });
                 (*value != old).then(|| (id.clone(), json!(value), false))
@@ -147,9 +192,9 @@ pub(super) fn show(
                 title,
                 children,
             } => {
-                egui::CollapsingHeader::new(crate::i18n::tr(title.as_str()))
+                egui::CollapsingHeader::new(labels.tr(title.as_str()))
                     .id_source(id.as_str())
-                    .show(ui, |ui| show(ui, panel, children, events, images));
+                    .show(ui, |ui| show(ui, panel, children, events, images, labels));
                 None
             }
             Widget::Curve { id, points } => ui
@@ -160,12 +205,36 @@ pub(super) fn show(
                 .push_id(id.as_str(), |ui| gradient(ui, colors))
                 .inner
                 .then(|| (id.clone(), json!(colors), false)),
+            Widget::ActionRow { children } => {
+                let mut hit = None;
+                ui.horizontal(|ui| {
+                    let count = children.len().max(1) as f32;
+                    let width =
+                        (ui.available_width() - ui.spacing().item_spacing.x * (count - 1.)) / count;
+                    for child in children {
+                        if let Widget::Button { id, text, enabled } = child
+                            && crate::theme::rows::caption_button(
+                                ui,
+                                text,
+                                labels.tr(text),
+                                *enabled,
+                                false,
+                                width,
+                            )
+                            .clicked()
+                        {
+                            hit = Some((id.clone(), Value::Null, true));
+                        }
+                    }
+                });
+                hit
+            }
             Widget::Row { children } => {
-                ui.horizontal_wrapped(|ui| show(ui, panel, children, events, images));
+                ui.horizontal_wrapped(|ui| show(ui, panel, children, events, images, labels));
                 None
             }
             Widget::Column { children } => {
-                ui.vertical(|ui| show(ui, panel, children, events, images));
+                ui.vertical(|ui| show(ui, panel, children, events, images, labels));
                 None
             }
             Widget::InteractiveCanvas {

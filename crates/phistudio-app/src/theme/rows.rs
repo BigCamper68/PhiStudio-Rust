@@ -103,7 +103,17 @@ pub(crate) fn pair(ui: &mut Ui, left: (&str, bool), right: (&str, bool)) -> [Res
 }
 
 fn button(ui: &mut Ui, key: &str, enabled: bool, link: bool, width: f32) -> Response {
-    let label = tr(key);
+    caption_button(ui, key, tr(key), enabled, link, width)
+}
+
+pub(crate) fn caption_button(
+    ui: &mut Ui,
+    key: &str,
+    label: String,
+    enabled: bool,
+    link: bool,
+    width: f32,
+) -> Response {
     let response = ui.add_enabled(enabled, |ui: &mut Ui| {
         let size = vec2(width.max(1.), ui.spacing().interact_size.y.max(36.));
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -118,7 +128,10 @@ fn button(ui: &mut Ui, key: &str, enabled: bool, link: bool, width: f32) -> Resp
                 || key == "Discard recovery"
             {
                 flick()
-            } else if key.starts_with("Apply") || key.starts_with("Paste at cursor") {
+            } else if key.starts_with("Apply")
+                || key.starts_with("Paste at cursor")
+                || matches!(key, "Pick element" | "Refresh tree" | "Highlight")
+            {
                 accent()
             } else {
                 style.text_color()
@@ -198,7 +211,42 @@ fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Color32) -> b
                 line(p(-2.5, sign * 2.5), p(6., -sign * 5.));
             }
         }
-        "Copy" | "Duplicate" => {
+        "Pick element" | "Highlight" => {
+            painter.circle_stroke(c, 5., stroke);
+            painter.circle_filled(c, 1.5, color);
+            for sign in [-1., 1.] {
+                line(p(0., sign * 5.), p(0., sign * 8.));
+                line(p(sign * 5., 0.), p(sign * 8., 0.));
+            }
+        }
+        "Refresh tree" | "Reset my edits" | "Reset" => {
+            let path = (0..=20)
+                .map(|i| {
+                    let a = 0.15 + i as f32 * 0.26;
+                    p(6. * a.cos(), 6. * a.sin())
+                })
+                .collect();
+            painter.add(egui::Shape::line(path, stroke));
+            line(p(3.6, -4.8), p(-0.4, -4.2));
+            line(p(3.6, -4.8), p(2.6, -8.));
+        }
+        "Undo" => {
+            line(p(-7., -2.), p(-3., -6.));
+            line(p(-7., -2.), p(-3., 2.));
+            line(p(-7., -2.), p(2., -2.));
+            painter.add(egui::Shape::line(
+                vec![
+                    p(2., -2.),
+                    p(5., -1.),
+                    p(6., 1.),
+                    p(6., 3.),
+                    p(4., 5.),
+                    p(-2., 5.),
+                ],
+                stroke,
+            ));
+        }
+        "Copy" | "Copy ID" | "Copy JSON" | "Copy Rust" | "Duplicate" => {
             frame(p(-3., -3.), p(6., 6.));
             painter.add(egui::Shape::line(
                 vec![p(-6., 3.), p(-6., -6.), p(3., -6.)],

@@ -831,3 +831,18 @@ Check `editor.hooks.v2`. Register `Contribution::Hook` with a signed priority. L
 Note hooks require Hooks and DocumentRead. Replacing X or timing also requires DocumentEdit. Beat arrays use normalized RPE triples. A group replacement changes the relative shift. Identity, kind and selection counts stay fixed. Delete and save support cancellation. They join the existing action and file chains for matching operations. Plugin transactions and batch generators keep their own atomic commit paths.
 
 Use `Contribution::Event` for notifications. `ON_EDITOR_OPEN` and `ON_UI_CREATED` target each activation once per editor session. The latter includes viewport size and pixel density and accepts a versioned UI patch. `ON_SELECTION_CHANGED` provides the current selection in the context. `ON_PREVIEW_FRAME` reports beat and playback changes with at most one frame job pending. Use render callbacks for drawing. See [Note hooks](../../examples/plugins/note-hooks/src/lib.rs) for a complete guest.
+
+## Localized panels and action rows
+
+On hosts with `ui.translations.v1`, a UI plugin can return one `Contribution::Translations` during activation. Use the English captions from the widget definitions as keys. The [UI Explorer example](../../examples/plugins/ui-explorer) embeds its catalogue in the guest.
+
+```rust
+let translations = Contribution::Translations {
+    locales: serde_json::from_str(include_str!("../locales.json"))
+        .map_err(|error| error.to_string())?,
+};
+```
+
+The outer keys are language codes (`en`, `es`, `ja`, `ko`, `ru`, `zh-CN`, `zh-TW`). Each value maps an English caption to its translation. The host accepts up to 32 locales with 1024 entries each, subject to the normal response size limit. Keys use at most 512 UTF-8 bytes and single-line translations at most 1024. Missing strings use the editor catalogue and then the original text. Lookup is scoped to the owning activation. Open panels, menu entries, editor buttons and layout controls follow language changes at draw time. Text input, choice keys, command IDs and event payloads keep their original values. For text drawn by the plugin itself use `context.workspace().map(|w| w.language)` when the workspace is available.
+
+On hosts with `ui.action_row.v1`, use `Widget::ActionRow { children }` with one or two ordinary buttons. They share the available width equally, keep a single line and use the same touch targets as Tools. The event still uses the child button ID. Use `Widget::Row` for free-flowing content.

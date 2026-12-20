@@ -202,18 +202,35 @@ impl Workbench {
     }
 
     fn shader_code_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(code) = &mut self.shaders.code else {
-            return;
-        };
         let mut save = false;
         let mut cancel = false;
         rows::strip(ui, |ui| {
-            save = ui.button(tr("Apply source")).clicked();
-            cancel = ui.button(tr("Discard edits")).clicked();
-            if ui.button(tr("Revert source")).clicked() {
-                code.text.clone_from(&code.original);
-            }
+            self.ui_region(ui, "editor.shader.source", |app, ui, id| match id {
+                "editor.shader.source.apply" => {
+                    save = ui
+                        .button(app.ui_section_title(id, "Apply source"))
+                        .clicked()
+                }
+                "editor.shader.source.discard" => {
+                    cancel = ui
+                        .button(app.ui_section_title(id, "Discard edits"))
+                        .clicked()
+                }
+                "editor.shader.source.revert" => {
+                    if ui
+                        .button(app.ui_section_title(id, "Revert source"))
+                        .clicked()
+                        && let Some(code) = &mut app.shaders.code
+                    {
+                        code.text.clone_from(&code.original);
+                    }
+                }
+                _ => {}
+            });
         });
+        let Some(code) = &mut self.shaders.code else {
+            return;
+        };
         if save {
             self.save_shader_code();
             return;

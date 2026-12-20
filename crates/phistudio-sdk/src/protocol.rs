@@ -124,6 +124,10 @@ impl Request {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Contribution {
+    /// Plugin-local UI strings indexed by editor language code and English caption.
+    Translations {
+        locales: BTreeMap<String, BTreeMap<String, String>>,
+    },
     /// Author-defined placement replaces automatic menu, toolbar and Tools entries.
     /// Register once during activation. An empty list opts out of all automatic entries.
     Buttons {
@@ -281,6 +285,7 @@ pub enum EditorMenu {
 impl Contribution {
     pub fn id(&self) -> &str {
         match self {
+            Self::Translations { .. } => "translations",
             Self::Buttons { .. } => "buttons",
             Self::Editor { id, .. }
             | Self::Menu { id, .. }
@@ -303,7 +308,8 @@ impl Contribution {
         Some(match self {
             Self::Command { .. } | Self::Event { .. } => return None,
             Self::Buttons { buttons } if buttons.is_empty() => return None,
-            Self::Buttons { .. }
+            Self::Translations { .. }
+            | Self::Buttons { .. }
             | Self::Panel { .. }
             | Self::Menu { .. }
             | Self::ContextMenu { .. } => Capability::Ui,

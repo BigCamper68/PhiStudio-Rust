@@ -31,6 +31,7 @@ pub(super) fn table(
     rows: &[TableRow],
     selected: &mut Option<String>,
     height: f32,
+    labels: super::Labels<'_>,
 ) -> Option<Value> {
     let mut clicked = None;
     egui::ScrollArea::vertical()
@@ -41,7 +42,7 @@ pub(super) fn table(
                 .striped(true)
                 .show(ui, |ui| {
                     for title in columns {
-                        ui.strong(crate::i18n::tr(title));
+                        ui.strong(labels.tr(title));
                     }
                     ui.end_row();
                     for row in rows {
@@ -50,7 +51,7 @@ pub(super) fn table(
                                 .push_id((&row.id, column), |ui| {
                                     ui.selectable_label(
                                         selected.as_deref() == Some(row.id.as_str()),
-                                        crate::i18n::tr(cell),
+                                        labels.tr(cell),
                                     )
                                 })
                                 .inner
@@ -72,6 +73,7 @@ pub(super) fn tree(
     nodes: &[TreeNode],
     selected: &mut Option<String>,
     clicked: &mut Option<String>,
+    labels: super::Labels<'_>,
 ) {
     for node in nodes {
         ui.push_id(&node.id, |ui| {
@@ -81,7 +83,7 @@ pub(super) fn tree(
                     if ui
                         .selectable_label(
                             selected.as_deref() == Some(&node.id),
-                            crate::i18n::tr(&node.text),
+                            labels.tr(&node.text),
                         )
                         .clicked()
                     {
@@ -99,7 +101,7 @@ pub(super) fn tree(
                     if ui
                         .selectable_label(
                             selected.as_deref() == Some(&node.id),
-                            crate::i18n::tr(&node.text),
+                            labels.tr(&node.text),
                         )
                         .clicked()
                     {
@@ -107,7 +109,7 @@ pub(super) fn tree(
                         *clicked = Some(node.id.clone());
                     }
                 })
-                .body(|ui| tree(ui, &node.children, selected, clicked));
+                .body(|ui| tree(ui, &node.children, selected, clicked, labels));
             }
         });
     }

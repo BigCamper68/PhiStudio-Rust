@@ -20,16 +20,22 @@ pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
     if app.noise_note_picker_active() {
         ui.horizontal_wrapped(|ui| {
-            ui.label(crate::i18n::tr("Tap a note in the grid"));
-            if ui
-                .add_enabled(
-                    !app.modal_open(),
-                    egui::Button::new(crate::i18n::tr("Cancel")),
-                )
-                .clicked()
-            {
-                app.finish_noise_note_pick(None);
-            }
+            app.ui_region(ui, "editor.noise.picker", |app, ui, id| match id {
+                "editor.noise.picker.hint" => {
+                    ui.label(app.ui_section_title(id, "Tap a note in the grid"));
+                }
+                "editor.noise.picker.cancel"
+                    if ui
+                        .add_enabled(
+                            !app.modal_open(),
+                            egui::Button::new(app.ui_section_title(id, "Cancel")),
+                        )
+                        .clicked() =>
+                {
+                    app.finish_noise_note_pick(None);
+                }
+                _ => {}
+            });
         });
     }
     if app.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
@@ -358,6 +364,35 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             );
         }
     }
+}
+
+/// Shared controls for the shader and noise timeline cameras.
+pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, width: f32) -> bool {
+    let mut x = *offset + 1.;
+    let changed = match id.rsplit('.').next() {
+        Some("previous") if ui.add_sized([32., 28.], egui::Button::new("<")).clicked() => {
+            x -= 1.;
+            true
+        }
+        Some("next") if ui.add_sized([32., 28.], egui::Button::new(">")).clicked() => {
+            x += 1.;
+            true
+        }
+        Some("x") => ui
+            .add_sized(
+                [width, 28.],
+                crate::numeric::Value::new(&mut x)
+                    .speed(0.05)
+                    .prefix("X ")
+                    .max_decimals(2),
+            )
+            .changed(),
+        _ => false,
+    };
+    if changed {
+        *offset = x - 1.;
+    }
+    changed
 }
 
 pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {

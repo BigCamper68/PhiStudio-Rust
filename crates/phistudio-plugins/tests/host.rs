@@ -944,3 +944,34 @@ fn note_move_hooks_cannot_retarget_another_note() {
             .is_err()
     );
 }
+
+#[test]
+fn translations_require_ui_and_bounded_single_line_values() {
+    for (code, value, grant_ui, allowed) in [
+        ("ru", "Обновить дерево", true, true),
+        ("zh-TW", "重新整理", true, true),
+        ("ru", "Обновить", false, false),
+        ("ru", "two\nlines", true, false),
+        ("bad code", "caption", true, false),
+    ] {
+        let mut host = Host::default();
+        let mut guest = manifest("example.translations");
+        if !grant_ui {
+            guest.capabilities.remove(&Capability::Ui);
+        }
+        install(
+            &mut host,
+            guest,
+            plugin(move |r| {
+                let mut out = Response::default();
+                if matches!(r, Request::Activate { .. }) {
+                    out.contributions.push(Contribution::Translations {
+                        locales: [(code.into(), [("Refresh".into(), value.into())].into())].into(),
+                    });
+                }
+                Ok(out)
+            }),
+        );
+        assert_eq!(host.enable("example.translations").is_ok(), allowed);
+    }
+}

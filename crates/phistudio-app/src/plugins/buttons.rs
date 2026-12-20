@@ -38,7 +38,7 @@ impl Workbench {
         let selected = matches!(target, ButtonTarget::Tool { id }
                 if self.plugin_tool_selected(origin, id));
 
-        let title = crate::i18n::tr(title);
+        let title = widgets::Labels::new(&self.plugins.registry, origin).tr(title);
         let hit = if matches!(target, ButtonTarget::Tool { .. }) {
             ui.add_enabled(enabled, egui::SelectableLabel::new(selected, title))
                 .clicked()

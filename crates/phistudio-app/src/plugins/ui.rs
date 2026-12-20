@@ -55,6 +55,7 @@ impl Workbench {
             if !panel.open {
                 continue;
             }
+            let labels = widgets::Labels::new(&self.plugins.registry, &panel.origin);
             let images = self
                 .plugins
                 .runtime
@@ -68,37 +69,39 @@ impl Workbench {
             let mut open = true;
             let mut dock = false;
             let mut workspace = false;
-            crate::i18n::window(&title)
-                .id(egui::Id::new(("plugin-panel", &plugin, &id)))
-                .open(&mut open)
-                .default_width(360.)
-                .default_pos([
-                    64.,
-                    if ctx.screen_rect().height() < 500. {
-                        36.
-                    } else {
-                        72.
-                    },
+            crate::window::Window::new(
+                labels.tr(&title),
+                egui::Id::new(("plugin-panel", &plugin, &id)),
+            )
+            .open(&mut open)
+            .default_width(360.)
+            .default_pos([
+                64.,
+                if ctx.screen_rect().height() < 500. {
+                    36.
+                } else {
+                    72.
+                },
+            ])
+            .resize(|r| {
+                r.max_size([
+                    (ctx.screen_rect().width() - 32.).max(180.),
+                    (ctx.screen_rect().height() - 100.).max(120.),
                 ])
-                .resize(|r| {
-                    r.max_size([
-                        (ctx.screen_rect().width() - 32.).max(180.),
-                        (ctx.screen_rect().height() - 100.).max(120.),
-                    ])
-                })
-                .show(ctx, |ui| {
-                    ui.set_enabled(!busy);
-                    egui::ScrollArea::vertical()
-                        .id_source(("plugin-scroll", &plugin, &id))
-                        .max_height((ctx.screen_rect().height() - 130.).max(100.))
-                        .touch_show(ui, |ui| {
-                            widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
-                            ui.separator();
-                            dock = allow_docking
-                                && crate::theme::rows::row(ui, "Dock in sidebar").clicked();
-                            workspace = crate::theme::rows::row(ui, "Open workspace").clicked();
-                        });
-                });
+            })
+            .show(ctx, |ui| {
+                ui.set_enabled(!busy);
+                egui::ScrollArea::vertical()
+                    .id_source(("plugin-scroll", &plugin, &id))
+                    .max_height((ctx.screen_rect().height() - 130.).max(100.))
+                    .touch_show(ui, |ui| {
+                        widgets::show(ui, &id, &mut panel.widgets, &mut events, &images, labels);
+                        ui.separator();
+                        dock = allow_docking
+                            && crate::theme::rows::row(ui, "Dock in sidebar").clicked();
+                        workspace = crate::theme::rows::row(ui, "Open workspace").clicked();
+                    });
+            });
             panel.open = open && !workspace;
             if workspace {
                 self.plugins.workspace_panel = Some((plugin.clone(), id.clone()));
@@ -144,6 +147,7 @@ impl Workbench {
                 continue;
             };
             let mut events = vec![];
+            let labels = widgets::Labels::new(&self.plugins.registry, &panel.origin);
             let images = self
                 .plugins
                 .runtime
@@ -157,8 +161,8 @@ impl Workbench {
             ui.push_id((&plugin, &id), |ui| {
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.separator();
-                    ui.strong(crate::i18n::tr(&title));
-                    widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
+                    ui.strong(labels.tr(&title));
+                    widgets::show(ui, &id, &mut panel.widgets, &mut events, &images, labels);
                 });
             });
             for (event, document) in events {
@@ -338,10 +342,11 @@ impl Workbench {
             })
             .unwrap_or_default();
         let mut events = vec![];
+        let labels = widgets::Labels::new(&self.plugins.registry, &panel.origin);
         ui.push_id(&key, |ui| {
-            ui.strong(crate::i18n::tr(title));
+            ui.strong(labels.tr(&title));
             ui.add_enabled_ui(enabled, |ui| {
-                widgets::show(ui, &key.1, &mut panel.widgets, &mut events, &images)
+                widgets::show(ui, &key.1, &mut panel.widgets, &mut events, &images, labels)
             });
         });
         for (event, document) in events {
@@ -369,7 +374,11 @@ impl Workbench {
                         .panels
                         .contains_key(&(origin.plugin.clone(), id.clone()))
                 {
-                    entries.push((origin.clone(), id.clone(), title.clone()));
+                    entries.push((
+                        origin.clone(),
+                        id.clone(),
+                        widgets::Labels::new(&self.plugins.registry, origin).tr(title),
+                    ));
                 }
             }
         }

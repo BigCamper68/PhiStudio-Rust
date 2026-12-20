@@ -811,6 +811,9 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
         if let Some(capability) = contribution.capability() {
             grant(slot, capability)?;
         }
+        if activating && let Contribution::Translations { locales } = contribution {
+            crate::validation::translations(locales)?;
+        }
         if activating && let Contribution::Editor { title, layout, .. } = contribution {
             if title.trim().is_empty() || title.len() > 256 {
                 return Err("Invalid editor title".into());

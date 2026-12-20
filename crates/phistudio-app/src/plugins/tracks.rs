@@ -81,7 +81,7 @@ impl Workbench {
                         ui.set_clip_rect(header.intersect(ui.clip_rect()));
                         ui.horizontal(|ui| {
                             close = ui.button("×").clicked();
-                            ui.label(&title);
+                            ui.label(self.plugin_caption(&origin, &title));
                         });
                     });
                     if close {
@@ -183,54 +183,55 @@ impl Workbench {
                 continue;
             }
             let mut open = true;
-            crate::i18n::window(&title)
-                .id(egui::Id::new(("plugin-track", &key)))
-                .open(&mut open)
-                .default_width(320.)
-                .default_height(240.)
-                .default_pos([(ctx.screen_rect().right() - 356.).max(16.), 80.])
-                .resize(|r| {
-                    r.max_size([
-                        (ctx.screen_rect().width() - 32.).max(180.),
-                        (ctx.screen_rect().height() - 100.).max(100.),
-                    ])
-                })
-                .show(ctx, |ui| {
-                    let size =
-                        egui::vec2(ui.available_width().max(1.), ui.available_height().max(48.));
-                    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                    ui.painter().rect_filled(rect, 0., crate::theme::base());
-                    let timeline = TimelineViewport {
-                        beat: self.grid_beat(),
-                        pixels_per_beat: self.timeline.zoom,
-                        baseline: rect.height() - 24.,
-                        x_min: self.timeline.camera_x - 675.,
-                        x_max: self.timeline.camera_x + 675.,
-                        division: if self.options.snap_time {
-                            self.timeline.division
-                        } else {
-                            1920
-                        },
-                        lanes: self.timeline.lanes,
-                    };
-                    super::drawing::paint_clock(ui.painter(), rect, &timeline);
-                    let viewport = Viewport {
-                        size: [rect.width(), rect.height()],
-                        timeline: Some(timeline),
-                    };
-                    self.plugin_track_input(ui, &origin, &id, rect, viewport.clone());
-                    self.paint_plugin_view(
-                        ui.painter(),
-                        rect,
-                        origin.clone(),
-                        RenderTarget {
-                            kind: RenderKind::Track,
-                            id: id.clone(),
-                        },
-                        "track",
-                        viewport,
-                    );
-                });
+            crate::window::Window::new(
+                widgets::Labels::new(&self.plugins.registry, &origin).tr(&title),
+                egui::Id::new(("plugin-track", &key)),
+            )
+            .open(&mut open)
+            .default_width(320.)
+            .default_height(240.)
+            .default_pos([(ctx.screen_rect().right() - 356.).max(16.), 80.])
+            .resize(|r| {
+                r.max_size([
+                    (ctx.screen_rect().width() - 32.).max(180.),
+                    (ctx.screen_rect().height() - 100.).max(100.),
+                ])
+            })
+            .show(ctx, |ui| {
+                let size = egui::vec2(ui.available_width().max(1.), ui.available_height().max(48.));
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                ui.painter().rect_filled(rect, 0., crate::theme::base());
+                let timeline = TimelineViewport {
+                    beat: self.grid_beat(),
+                    pixels_per_beat: self.timeline.zoom,
+                    baseline: rect.height() - 24.,
+                    x_min: self.timeline.camera_x - 675.,
+                    x_max: self.timeline.camera_x + 675.,
+                    division: if self.options.snap_time {
+                        self.timeline.division
+                    } else {
+                        1920
+                    },
+                    lanes: self.timeline.lanes,
+                };
+                super::drawing::paint_clock(ui.painter(), rect, &timeline);
+                let viewport = Viewport {
+                    size: [rect.width(), rect.height()],
+                    timeline: Some(timeline),
+                };
+                self.plugin_track_input(ui, &origin, &id, rect, viewport.clone());
+                self.paint_plugin_view(
+                    ui.painter(),
+                    rect,
+                    origin.clone(),
+                    RenderTarget {
+                        kind: RenderKind::Track,
+                        id: id.clone(),
+                    },
+                    "track",
+                    viewport,
+                );
+            });
             if let Some(state) = self.plugins.rendering.tracks.get_mut(&key) {
                 state.open = open;
             }

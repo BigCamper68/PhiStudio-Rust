@@ -33,7 +33,7 @@ fn inspect(context: &EditorContext) -> Effect {
 
 impl Explorer {
     fn panel(&mut self) -> Effect {
-        let mut widgets = vec![Widget::Row {
+        let mut widgets = vec![Widget::ActionRow {
             children: vec![
                 button("refresh", "Refresh tree"),
                 button("reset", "Reset my edits"),
@@ -70,11 +70,10 @@ impl Explorer {
                 .iter()
                 .find(|n| n.id == self.selected)
                 .unwrap_or(&nodes[0]);
-            let owner = node.owner.as_deref().unwrap_or("host");
             widgets.push(Widget::Label {
-                text: format!("Owner · {owner}"),
+                text: node.owner.clone().unwrap_or_else(|| "PhiStudio".into()),
             });
-            widgets.push(Widget::Row {
+            widgets.push(Widget::ActionRow {
                 children: vec![
                     button("highlight", "Highlight"),
                     button(
@@ -88,12 +87,14 @@ impl Explorer {
                 ],
             });
             if !matches!(node.content, UiContent::Section | UiContent::Overlay { .. }) {
-                widgets.push(Widget::Row {
+                widgets.push(Widget::ActionRow {
                     children: vec![
                         button("sidebar", "Below Preview"),
                         button("toolbar", "Start of toolbar"),
-                        button("float", "Float"),
                     ],
+                });
+                widgets.push(Widget::ActionRow {
+                    children: vec![button("float", "Float")],
                 });
             }
             if matches!(
@@ -108,7 +109,9 @@ impl Explorer {
                     text: "New caption".into(),
                     value: self.caption.clone(),
                 });
-                widgets.push(button("rename", "Rename"));
+                widgets.push(Widget::ActionRow {
+                    children: vec![button("rename", "Rename")],
+                });
             }
             for message in self.tree.skipped.iter().take(6) {
                 widgets.push(Widget::Label {
@@ -129,6 +132,10 @@ impl Plugin for Explorer {
         match request {
             Request::Activate { .. } => {
                 response.contributions = vec![
+                    Contribution::Translations {
+                        locales: serde_json::from_str(include_str!("../locales.json"))
+                            .map_err(|e| e.to_string())?,
+                    },
                     Contribution::Panel {
                         id: "tree".into(),
                         title: "UI Explorer".into(),
@@ -153,6 +160,7 @@ impl Plugin for Explorer {
                 match event.widget.as_str() {
                     "region" | "node" => {
                         if let Some(value) = event.value.as_str() {
+                            self.caption.clear();
                             if event.widget == "region" {
                                 self.parent = value.into();
                             } else {

@@ -167,10 +167,6 @@ impl Workbench {
                                 }
                                 _ => {}
                             });
-                            if ui.button(crate::i18n::tr("DevTools")).clicked() {
-                                app.plugins.devtools.open = true;
-                                ui.close_menu();
-                            }
                         });
                 });
             }
@@ -325,6 +321,13 @@ impl Workbench {
     ) {
         let label = |default: &str| crate::i18n::tr(title.unwrap_or(default));
         let close = match key {
+            "devtools" => {
+                let open = ui.button(label("DevTools")).clicked();
+                if open {
+                    self.plugins.devtools.open = true;
+                }
+                open
+            }
             "sidebar" => {
                 ui.checkbox(&mut self.windows.sidebar, label("Sidebar"));
                 false

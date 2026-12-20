@@ -135,6 +135,27 @@ pub(super) async fn run(
             .to_str()
             .ok_or_else(|| anyhow::anyhow!("Output path is not UTF-8"))?,
     );
+    if mode == "ui-explorer" {
+        app.options.language = Language::Russian;
+        for name in ["ui-explorer-ru", "devtools-ru"] {
+            if name == "devtools-ru" {
+                app.plugins
+                    .panels
+                    .get_mut(&(origin.plugin.clone(), "tree".into()))
+                    .unwrap()
+                    .open = false;
+                app.plugins.devtools.open = true;
+                app.plugins.devtools.select("editor.toolbar.tap".into());
+            }
+            for _ in 0..8 {
+                paint(gui, app, preview, 210.)?;
+                next_frame().await;
+            }
+            paint(gui, app, preview, 210.)?;
+            get_screen_data().export_png(out.join(format!("{name}.png")).to_str().unwrap());
+        }
+        app.plugins.devtools.close();
+    }
     ensure!(
         app.editor.document().as_json() == &original && !app.editor.is_dirty(),
         "SDK example changed the chart"
