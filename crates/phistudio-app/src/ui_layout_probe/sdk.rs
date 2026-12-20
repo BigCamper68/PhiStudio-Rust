@@ -93,6 +93,13 @@ pub(super) async fn run(
                 .any(|w| matches!(w,phistudio_sdk::Widget::Choice {id,..} if id=="node")),
             "Missing live node selector"
         );
+    } else if mode == "step-editor" {
+        app.open_custom_editor(origin.clone(), "sequencer");
+        settle(gui, app, preview).await?;
+        ensure!(
+            app.plugins.layout.is_some() && app.preview.rect.is_positive(),
+            "Missing editor surface or preview"
+        );
     } else if mode == "editor-shell" {
         app.plugin_command(&origin.plugin, "open", serde_json::Value::Null);
         settle(gui, app, preview).await?;

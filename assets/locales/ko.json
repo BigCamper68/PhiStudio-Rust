@@ -2726,5 +2726,6 @@
   "Trust this temporary build with the installed plugin’s permissions": "이 임시 빌드에 설치된 플러그인의 권한 허용",
   "JSON mod": "JSON 모드",
   "Export ZIP": "ZIP 내보내기",
-  "Folder": "폴더"
+  "Folder": "폴더",
+  "Expected an interactive canvas": "대화형 캔버스 필요"
 }

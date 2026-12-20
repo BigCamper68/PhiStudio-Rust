@@ -3,6 +3,7 @@ use phistudio_sdk::{UiEvent, Widget};
 use serde_json::{Value, json};
 mod canvas;
 pub(crate) use canvas::begin_frame;
+pub(super) use canvas::show as surface;
 mod rich;
 
 /// Events are collected while drawing and dispatched after all UI borrows end.

@@ -106,3 +106,19 @@ Handle `Request::Ui` with `event.canvas_frame()`. Each frame includes time in se
 The optional transform maps local coordinates to screen points by uniform scale and translation. Pointer coordinates use the inverse transform. Drawing is clipped to the canvas. Stroke widths, circle radii and font sizes remain in screen points. Use prepared images, convex polygons and cubic Bézier strokes alongside ordinary primitives. The `drawing.paths` feature also covers static panels, preview overlays and timeline tracks.
 
 Animation, intermediate pointer events and cancellation are read-only for editor operations. Send an updated `Effect::Panel` for feedback. An uncanceled last release or a focused key press can trigger an interactive action. Keep expensive work off the frame path.
+
+## Registered editors and tools
+
+Check for `editor.custom.v1`. Register `Contribution::Editor { id, title, layout }` and a button targeting `ButtonTarget::Editor { id }`. Use `Contribution::Buttons` or insert the button through a tree patch. The editor definition alone creates no menu entry. The host checks both orientations, panel ownership, shortcuts, native actions and permissions during activation. A user click mounts the layout under its owning activation.
+
+`LayoutNode::Surface { id }` fills a slot with an owned window panel containing one `InteractiveCanvas`. Its frame size follows the slot, including changes due to rotation or split resizing. The layout needs UI, Layout and Input. A normal `Panel` keeps its own header and widget heights. Use `LayoutTarget::Tool { id }` in a bar or menu to select or release an owned input tool. Active tools are highlighted. Reset releases tools owned by the editor plugin.
+
+Subscribe to `ON_EDITOR_MOUNTED` and `ON_EDITOR_UNMOUNTED` for owner-only notifications with the editor ID in `payload.editor`. The unmount notification is best effort when switching sessions or unloading. Use document versions to invalidate cached data independently. `context.note_rows(request_id, offset)` requests a projected page of the active line's notes. Follow `DocumentItems.next_offset` until it is absent. Services and DocumentRead are required. `ChartEdit::insert_tap` and `remove_note` create individual operations in a versioned transaction. Group the stroke into one transaction on release, and cancel it on lost input or a changed document.
+
+The [Step editor](../examples/plugins/step-editor) includes a touch grid, native timeline and preview, a mirrored placement tool, history and portrait layout. Run the integration check after building the examples.
+
+```sh
+cargo test --locked -p phistudio-app --lib -- installed_step_editor --ignored
+cargo build --locked -p phistudio-app --example ui-layout-probe
+target/debug/examples/ui-layout-probe artifacts/step-editor step-editor 873x393
+```

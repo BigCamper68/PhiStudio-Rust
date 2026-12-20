@@ -811,6 +811,14 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
         if let Some(capability) = contribution.capability() {
             grant(slot, capability)?;
         }
+        if activating && let Contribution::Editor { title, layout, .. } = contribution {
+            if title.trim().is_empty() || title.len() > 256 {
+                return Err("Invalid editor title".into());
+            }
+            for access in layout.required_access(contributions)? {
+                grant(slot, access)?;
+            }
+        }
         if activating && let Contribution::Buttons { buttons } = contribution {
             validate_buttons(slot, contributions, buttons)?;
         }
@@ -1115,6 +1123,9 @@ fn validate_button_target(
             grant(slot, Capability::EditorControl)?;
             true
         }
+        ButtonTarget::Editor { id } => owned.iter().any(|c| {
+            matches!(c, Contribution::Editor { id: key, .. } if key == id)
+        }),
         ButtonTarget::Command { id } => owned.iter().any(|c| {
             matches!(c, Contribution::Command { id: key, .. } if key == id)
         }),

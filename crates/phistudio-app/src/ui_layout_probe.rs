@@ -127,7 +127,7 @@ pub async fn run() -> Result<()> {
     preview.update_highlights(&mut app.note_highlights);
     if !matches!(
         std::env::args().nth(2).as_deref(),
-        Some("move-tools" | "ui-explorer")
+        Some("move-tools" | "ui-explorer" | "step-editor")
     ) {
         app.select(Some(NoteId { line: 0, index: 0 }));
     }
@@ -184,7 +184,7 @@ pub async fn run() -> Result<()> {
     if std::env::args().nth(2).as_deref() == Some("catalog") {
         return sdk::catalog(&mut gui, &mut app, &mut preview, &out).await;
     }
-    if let Some(mode @ ("sdk" | "editor-shell" | "move-tools" | "ui-explorer")) =
+    if let Some(mode @ ("sdk" | "editor-shell" | "move-tools" | "ui-explorer" | "step-editor")) =
         std::env::args().nth(2).as_deref()
     {
         return sdk::run(&mut gui, &mut app, &mut preview, &out, mode).await;

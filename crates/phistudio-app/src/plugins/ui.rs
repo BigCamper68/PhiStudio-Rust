@@ -220,6 +220,91 @@ impl Workbench {
                 }
             });
     }
+    pub(crate) fn custom_editor_event(&mut self, owner: &Origin, id: &str, topic: &str) {
+        if !self.plugins.registry.plugins.iter().any(|info| {
+            info.origin.as_ref() == Some(owner)
+                && info
+                    .contributions
+                    .iter()
+                    .any(|c| matches!(c, Contribution::Event { topic: t } if t == topic))
+        }) || self
+            .plugins
+            .runtime
+            .as_ref()
+            .is_none_or(|r| !r.is_current(owner))
+        {
+            return;
+        }
+        let context = self.plugin_context(false);
+        let version = context.version;
+        if let Err(error) = self.plugins.submit(
+            Action::Notify {
+                plugin: owner.plugin.clone(),
+                topic: topic.into(),
+                payload: json!({"editor":id}),
+                context,
+            },
+            Some(version),
+        ) {
+            self.error = Some(error);
+        }
+    }
+
+    pub(crate) fn editor_surface(&mut self, ui: &mut egui::Ui, owner: &Origin, id: &str) {
+        let key = (owner.plugin.clone(), id.into());
+        let Some(runtime) = self.plugins.runtime.as_ref() else {
+            return;
+        };
+        let Some(panel) = self
+            .plugins
+            .panels
+            .get_mut(&key)
+            .filter(|p| &p.origin == owner)
+        else {
+            return;
+        };
+        if !runtime.is_current(owner) {
+            return;
+        }
+        panel.open = false;
+        let images = self
+            .plugins
+            .images
+            .widgets(ui.ctx(), runtime, owner, &panel.widgets);
+        let [
+            Widget::InteractiveCanvas {
+                id: widget,
+                fps,
+                transform,
+                layers,
+                ..
+            },
+        ] = panel.widgets.as_slice()
+        else {
+            ui.label(crate::i18n::tr("Expected an interactive canvas"));
+            return;
+        };
+        let response = ui.push_id(&key, |ui| {
+            widgets::surface(
+                ui,
+                widget,
+                ui.available_height().max(1.),
+                *fps,
+                *transform,
+                layers,
+                &images,
+            )
+        });
+        if let Some(value) = response.inner {
+            let event = UiEvent {
+                panel: key.1,
+                widget: widget.clone(),
+                value,
+            };
+            self.plugin_ui_event(key.0, event, false);
+        }
+    }
+
     pub(crate) fn plugin_page(&mut self, ui: &mut egui::Ui, key: (String, String)) -> bool {
         let Some(title) = self
             .plugins

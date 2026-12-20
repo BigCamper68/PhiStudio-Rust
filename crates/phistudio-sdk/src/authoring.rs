@@ -29,6 +29,36 @@ impl EditorContext {
             .flatten()
             .filter_map(|v| serde_json::from_value(v.clone()).ok())
     }
+    /// Request a bounded projection of the active line for an editor surface.
+    pub fn note_rows(&self, request_id: impl Into<String>, offset: usize) -> crate::Effect {
+        crate::Effect::Call {
+            call: crate::ServiceCall {
+                request_id: request_id.into(),
+                service: crate::ServiceRef {
+                    provider: "host".into(),
+                    id: "document".into(),
+                    version: crate::VersionReq::STAR,
+                },
+                method: "rows".into(),
+                arguments: json!(crate::DocumentRows {
+                    version: self.version,
+                    path: format!("/judgeLineList/{}/notes", self.line),
+                    offset,
+                    limit: 512,
+                    fields: [
+                        "type",
+                        "positionX",
+                        "startTime",
+                        "endTime",
+                        "above",
+                        "isFake"
+                    ]
+                    .map(String::from)
+                    .into()
+                }),
+            },
+        }
+    }
     pub fn transaction(
         &self,
         label: impl Into<String>,
@@ -64,6 +94,25 @@ impl ChartEdit {
             json!(x),
         )
     }
+    /// Append to an existing RPE note array. Use normalized exact beat triples.
+    pub fn insert_tap(&mut self, line: usize, beat: [i32; 3], x: f64) -> Result<(), String> {
+        if beat[1] < 0 || beat[1] >= beat[2] || !x.is_finite() {
+            return Err("Invalid tap position".into());
+        }
+        self.insert_note(line,json!({"type":1,"startTime":beat,"endTime":beat,"positionX":x,
+            "above":1,"isFake":0,"alpha":255,"size":1.0,"speed":1.0,"visibleTime":999999.0,"yOffset":0.0}))
+    }
+    /// When deleting multiple notes, remove higher source indices first.
+    pub fn remove_note(&mut self, note: ContextNote) -> Result<(), String> {
+        if self.0.len() >= MAX_PATCH_OPERATIONS {
+            return Err("Transaction exceeds operation limit".into());
+        }
+        self.0.push(PatchOperation::Remove {
+            path: format!("/judgeLineList/{}/notes/{}", note.line, note.index),
+        });
+        Ok(())
+    }
+
     pub fn insert_note(&mut self, line: usize, note: Value) -> Result<(), String> {
         if !note.is_object() {
             return Err("Expected a note object".into());

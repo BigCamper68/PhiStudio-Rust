@@ -35,7 +35,7 @@ pub(crate) fn begin_frame(
     });
 }
 
-pub(super) fn show(
+pub(in crate::plugins) fn show(
     ui: &mut Ui,
     name: &str,
     height: f32,

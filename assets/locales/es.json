@@ -2726,5 +2726,6 @@
   "Trust this temporary build with the installed plugin’s permissions": "Confiar a esta compilación temporal los permisos del complemento instalado",
   "JSON mod": "Mod JSON",
   "Export ZIP": "Exportar ZIP",
-  "Folder": "Carpeta"
+  "Folder": "Carpeta",
+  "Expected an interactive canvas": "Se esperaba un lienzo interactivo"
 }

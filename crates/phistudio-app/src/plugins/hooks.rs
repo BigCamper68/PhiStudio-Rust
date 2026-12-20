@@ -244,7 +244,10 @@ impl Workbench {
                 continue;
             }
             let ui = key.3 == ON_UI_CREATED;
-            if ui && self.plugins.composition.frame.nodes.is_empty() {
+            if ui
+                && self.plugins.composition.frame.nodes.is_empty()
+                && self.plugins.layout.is_none()
+            {
                 continue;
             }
             let payload = if ui {
@@ -270,17 +273,20 @@ impl Workbench {
             .any(|p| subscribed(p, ON_SELECTION_CHANGED))
         {
             let context = self.plugin_context(false);
-            if self
+            // Scrolling changes workspace.visible_beats without changing selection.
+            let mut selection = context.selection.clone();
+            if let Some(fields) = selection.as_object_mut() {
+                fields.remove("workspace");
+                fields.insert("line".into(), json!(self.line));
+            }
+            let changed = self
                 .plugins
                 .hooks
                 .selection
                 .as_ref()
-                .is_none_or(|(session, last)| {
-                    *session != version.session || last != &context.selection
-                })
-            {
-                let selection = context.selection.clone();
-                if self
+                .is_none_or(|(session, last)| *session != version.session || last != &selection);
+            if changed
+                && self
                     .plugins
                     .submit(
                         Action::Event {
@@ -291,9 +297,8 @@ impl Workbench {
                         Some(version),
                     )
                     .is_ok()
-                {
-                    self.plugins.hooks.selection = Some((version.session, selection));
-                }
+            {
+                self.plugins.hooks.selection = Some((version.session, selection));
             }
         } else {
             self.plugins.hooks.selection = None;

@@ -53,6 +53,7 @@ impl Workbench {
             ui.close_menu();
         }
         match target.clone() {
+            ButtonTarget::Editor { id } => self.open_custom_editor(origin, &id),
             ButtonTarget::Command { id } => self.plugin_command(&origin.plugin, &id, Value::Null),
             ButtonTarget::Panel { id } => self.open_plugin_panel(&origin, &id),
             ButtonTarget::Track { id } => self.open_plugin_track(&origin, &id),

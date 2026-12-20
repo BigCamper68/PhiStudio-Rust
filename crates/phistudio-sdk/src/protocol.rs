@@ -152,6 +152,12 @@ pub enum Contribution {
         #[serde(default)]
         snapshot: bool,
     },
+    /// A named workspace launched only through an explicitly placed editor button.
+    Editor {
+        id: String,
+        title: String,
+        layout: Box<crate::EditorLayout>,
+    },
     Tool {
         id: String,
         title: String,
@@ -249,6 +255,7 @@ pub enum ButtonLocation {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ButtonTarget {
+    Editor { id: String },
     Command { id: String },
     Panel { id: String },
     Track { id: String },
@@ -275,7 +282,8 @@ impl Contribution {
     pub fn id(&self) -> &str {
         match self {
             Self::Buttons { .. } => "buttons",
-            Self::Menu { id, .. }
+            Self::Editor { id, .. }
+            | Self::Menu { id, .. }
             | Self::Command { id, .. }
             | Self::Panel { id, .. }
             | Self::Tool { id, .. }
@@ -299,6 +307,7 @@ impl Contribution {
             | Self::Panel { .. }
             | Self::Menu { .. }
             | Self::ContextMenu { .. } => Capability::Ui,
+            Self::Editor { .. } => Capability::Layout,
             Self::Tool { .. } => Capability::Input,
             Self::Track { .. } | Self::TimelineTrack { .. } => Capability::Timeline,
             Self::Preview { .. } | Self::PreviewEffect { .. } => Capability::Preview,

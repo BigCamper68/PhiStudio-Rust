@@ -127,6 +127,10 @@ pub struct LayoutTab {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LayoutNode {
+    /// Fit an owned single-canvas window panel to the whole slot.
+    Surface {
+        id: String,
+    },
     Native {
         view: NativeView,
     },
@@ -186,6 +190,7 @@ pub struct LayoutButton {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LayoutTarget {
+    Tool { id: String },
     Command { id: String },
     Action { action: EditorAction },
     Navigate { page: EditorPage },
@@ -335,6 +340,7 @@ impl LayoutNode {
         &self,
         owned: &[Contribution],
         targets: &mut Vec<LayoutTarget>,
+        access: &mut BTreeSet<crate::Capability>,
     ) -> Result<(), String> {
         let mut views = BTreeSet::new();
         let mut panels = BTreeSet::new();
@@ -350,7 +356,10 @@ impl LayoutNode {
             use LayoutNode::*;
             let valid = match node {
                 Native { view } => views.insert(*view),
-                Panel { id } => {
+                Surface { id } | Panel { id } => {
+                    if matches!(node, Surface { .. }) {
+                        access.insert(crate::Capability::Input);
+                    }
                     panels.insert(id)
                         && owned.iter().any(|entry| {
                             matches!(entry, Contribution::Panel {
@@ -390,6 +399,13 @@ impl LayoutNode {
                             return Err("Invalid button title".into());
                         }
                         match &button.target {
+                            LayoutTarget::Tool { id }
+                                if !owned.iter().any(
+                                    |c| matches!(c,Contribution::Tool{id:key,..} if key==id),
+                                ) =>
+                            {
+                                return Err("Unknown layout tool".into());
+                            }
                             LayoutTarget::Command { id } => check_command(owned, id)?,
                             LayoutTarget::Action { action } => action.validate()?,
                             _ => {}
@@ -422,6 +438,8 @@ fn check_command(owned: &[Contribution], id: &str) -> Result<(), String> {
     }
 }
 
+pub const ON_EDITOR_MOUNTED: &str = "host.editor.mounted";
+pub const ON_EDITOR_UNMOUNTED: &str = "host.editor.unmounted";
 impl EditorLayout {
     pub fn validate(&self, owned: &[Contribution]) -> Result<(), String> {
         self.required_access(owned).map(|_| ())
@@ -450,10 +468,13 @@ impl EditorLayout {
             check_command(owned, id)?;
         }
         for root in std::iter::once(&self.root).chain(&self.portrait) {
-            root.validate_tree(owned, &mut targets)?;
+            root.validate_tree(owned, &mut targets, &mut access)?;
         }
         for target in targets {
             match target {
+                LayoutTarget::Tool { .. } => {
+                    access.insert(Capability::Input);
+                }
                 LayoutTarget::Action { action } => {
                     access.insert(Capability::EditorControl);
                     if action.edits_document() {
@@ -507,6 +528,43 @@ mod tests {
         assert!(layout.validate(&[]).is_err());
     }
 
+    #[test]
+    fn surfaces_and_tools_check_ownership_on_both_orientations() {
+        let mut layout = EditorLayout {
+            root: LayoutNode::Surface {
+                id: "surface".into(),
+            },
+            ..Default::default()
+        };
+        let mut owned = vec![Contribution::Panel {
+            id: "surface".into(),
+            title: "Surface".into(),
+            location: PanelLocation::Window,
+            snapshot: false,
+        }];
+        assert!(layout.validate(&[]).is_err());
+        assert!(
+            layout
+                .required_access(&owned)
+                .unwrap()
+                .contains(&crate::Capability::Input)
+        );
+        layout.portrait = Some(LayoutNode::Bar {
+            buttons: vec![LayoutButton {
+                title: "Brush".into(),
+                target: LayoutTarget::Tool { id: "brush".into() },
+            }],
+        });
+        assert!(layout.validate(&owned).is_err());
+        owned.push(Contribution::Tool {
+            id: "brush".into(),
+            title: "Brush".into(),
+            surfaces: crate::default_input_surfaces(),
+            buttons: crate::default_input_buttons(),
+            gesture: Default::default(),
+        });
+        layout.validate(&owned).unwrap();
+    }
     #[test]
     fn layout_validation_includes_hidden_and_portrait_views() {
         let mut layout = EditorLayout::default();

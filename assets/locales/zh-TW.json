@@ -2726,5 +2726,6 @@
   "Trust this temporary build with the installed plugin’s permissions": "信任此暫時版本並授予已安裝外掛的權限",
   "JSON mod": "JSON 模組",
   "Export ZIP": "匯出 ZIP",
-  "Folder": "資料夾"
+  "Folder": "資料夾",
+  "Expected an interactive canvas": "需要互動畫布"
 }

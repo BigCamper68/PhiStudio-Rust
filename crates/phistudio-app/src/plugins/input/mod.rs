@@ -79,7 +79,7 @@ impl Workbench {
         self.cancel_plugin_input();
         self.plugins.input.tool = None;
     }
-    pub(super) fn select_plugin_tool(&mut self, origin: &Origin, id: Option<&str>) {
+    pub(crate) fn select_plugin_tool(&mut self, origin: &Origin, id: Option<&str>) {
         if id.is_none() {
             if self
                 .plugins
@@ -134,7 +134,7 @@ impl Workbench {
             gesture,
         });
     }
-    pub(super) fn plugin_tool_selected(&self, origin: &Origin, id: &str) -> bool {
+    pub(crate) fn plugin_tool_selected(&self, origin: &Origin, id: &str) -> bool {
         self.plugins
             .input
             .tool

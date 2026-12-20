@@ -2726,5 +2726,6 @@
   "Trust this temporary build with the installed plugin’s permissions": "Доверяю временной сборке разрешения установленного плагина",
   "JSON mod": "JSON-мод",
   "Export ZIP": "Экспорт ZIP",
-  "Folder": "Папка"
+  "Folder": "Папка",
+  "Expected an interactive canvas": "Ожидался интерактивный холст"
 }

@@ -9,6 +9,7 @@ use phistudio_sdk::{
 
 pub(crate) struct EditorShell {
     owner: Origin,
+    editor_id: Option<String>,
     session: u64,
     tree: Arc<EditorLayout>,
     viewport: Option<Rect>,
@@ -39,12 +40,39 @@ impl Workbench {
             self.plugins.workspace_panel = None;
             self.plugins.layout = Some(EditorShell {
                 owner,
+                editor_id: None,
                 session: self.session,
                 tree: tree.into(),
                 viewport: None,
                 jump: None,
                 sidebar: true,
             });
+        }
+    }
+
+    pub(crate) fn open_custom_editor(&mut self, owner: Origin, id: &str) {
+        let Some(layout) = self
+            .plugins
+            .registry
+            .plugins
+            .iter()
+            .filter(|info| info.origin.as_ref() == Some(&owner))
+            .flat_map(|info| &info.contributions)
+            .find_map(|c| match c {
+                phistudio_sdk::Contribution::Editor {
+                    id: key, layout, ..
+                } if key == id => Some(layout.clone()),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        self.install_editor_layout(owner.clone(), Some(layout));
+        if let Some(shell) = self.plugins.layout.as_mut()
+            && shell.owner == owner
+        {
+            shell.editor_id = Some(id.into());
+            self.custom_editor_event(&owner, id, phistudio_sdk::ON_EDITOR_MOUNTED);
         }
     }
 
@@ -68,6 +96,19 @@ impl Workbench {
                 .is_some_and(|shell| !shell.sidebar)
     }
 
+    fn layout_button(
+        &self,
+        ui: &mut Ui,
+        owner: &Origin,
+        button: &phistudio_sdk::LayoutButton,
+    ) -> bool {
+        if let LayoutTarget::Tool { id } = &button.target {
+            ui.selectable_label(self.plugin_tool_selected(owner, id), tr(&button.title))
+                .clicked()
+        } else {
+            ui.button(tr(&button.title)).clicked()
+        }
+    }
     fn layout_target(&mut self, owner: &Origin, target: &LayoutTarget) {
         if self.modal_open()
             || self
@@ -79,6 +120,10 @@ impl Workbench {
             return;
         }
         match target {
+            LayoutTarget::Tool { id } => {
+                let selected = self.plugin_tool_selected(owner, id);
+                self.select_plugin_tool(owner, (!selected).then_some(id.as_str()));
+            }
             LayoutTarget::Command { id } => {
                 self.plugin_command(&owner.plugin, id, serde_json::Value::Null)
             }
@@ -124,8 +169,14 @@ impl Workbench {
     }
 
     pub(super) fn reset_editor_layout(&mut self) -> bool {
-        if self.plugins.layout.take().is_none() {
+        let Some(shell) = self.plugins.layout.take() else {
             return false;
+        };
+        if let Some(id) = shell.editor_id {
+            if shell.session == self.session {
+                self.custom_editor_event(&shell.owner, &id, phistudio_sdk::ON_EDITOR_UNMOUNTED);
+            }
+            self.select_plugin_tool(&shell.owner, None);
         }
         self.cancel_layout_input();
         true
@@ -224,7 +275,13 @@ impl Workbench {
             .as_ref()
             .filter(|_| portrait)
             .unwrap_or(&tree.root);
-        let id = Id::new(("editor-layout", &owner.plugin, owner.generation, portrait));
+        let id = Id::new((
+            "editor-layout",
+            &owner.plugin,
+            owner.generation,
+            &shell.editor_id,
+            portrait,
+        ));
         if shell.viewport != Some(screen) {
             self.cancel_layout_input();
             if let Some(shell) = &mut self.plugins.layout {
@@ -292,6 +349,7 @@ impl Workbench {
         match node {
             Space => {}
             Native { view } => self.layout_native(ui, *view, canceled),
+            Surface { id } => self.editor_surface(ui, owner, id),
             Panel { id } => {
                 let key = (owner.plugin.clone(), id.clone());
                 if !self.plugin_dialog_modal()
@@ -470,7 +528,7 @@ impl Workbench {
                         .max_height((ui.ctx().screen_rect().height() - 72.).max(40.))
                         .touch_show(ui, |ui| {
                             for button in buttons {
-                                if ui.button(tr(&button.title)).clicked() {
+                                if self.layout_button(ui, owner, button) {
                                     self.layout_target(owner, &button.target);
                                     ui.close_menu();
                                 }
@@ -486,7 +544,7 @@ impl Workbench {
                     .touch_show_x(ui, |ui| {
                         ui.horizontal(|ui| {
                             for button in buttons {
-                                if ui.button(tr(&button.title)).clicked() {
+                                if self.layout_button(ui, owner, button) {
                                     self.layout_target(owner, &button.target);
                                 }
                             }

@@ -2726,5 +2726,6 @@
   "Trust this temporary build with the installed plugin’s permissions": "Trust this temporary build with the installed plugin’s permissions",
   "JSON mod": "JSON mod",
   "Export ZIP": "Export ZIP",
-  "Folder": "Folder"
+  "Folder": "Folder",
+  "Expected an interactive canvas": "Expected an interactive canvas"
 }

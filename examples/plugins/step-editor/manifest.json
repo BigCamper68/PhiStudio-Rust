@@ -1,0 +1,24 @@
+{
+  "api": 1,
+  "minimum_editor": ">=1.35.0",
+  "id": "example.step-editor",
+  "name": "Step editor",
+  "version": "0.1.0",
+  "description": "A touch step sequencer with a native preview, timeline and mirrored-pair tool.",
+  "authors": [
+    "PhiStudio contributors"
+  ],
+  "backend": {
+    "kind": "wasm",
+    "entry": "plugin.wasm"
+  },
+  "capabilities": [
+    "ui",
+    "layout",
+    "input",
+    "services",
+    "document_read",
+    "document_edit",
+    "editor_control"
+  ]
+}

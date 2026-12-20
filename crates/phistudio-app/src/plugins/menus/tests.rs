@@ -1148,3 +1148,74 @@ fn json_mod_round_trip_moves_tools_and_unloads_without_wasm() {
     assert!(control_at_size(&mut app, &ctx, "Tools", size).y > size.y - 64.);
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+#[ignore = "build examples/plugins/step-editor first"]
+fn installed_step_editor_paints_undoes_rotates_and_releases_owned_tool() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Steps", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    let source = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/step-editor");
+    app.plugin_action(Action::Install(Box::new(source)));
+    settle(&mut app);
+    app.enable_test_plugin("example.step-editor".into());
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    let size = egui::vec2(873., 393.);
+    click_at_size(&mut app, &ctx, "Windows", size);
+    click_at_size(&mut app, &ctx, "Step editor", size);
+    settle(&mut app);
+    assert!(app.shell_allows_portrait());
+    let mut touch = crate::touch::TouchRouter::default();
+    for _ in 0..3 {
+        frame_at_size(&mut app, &ctx, vec![], size);
+        settle(&mut app);
+    }
+    let point = egui::pos2(32., 91.);
+    let press = |app: &mut Workbench, touch: &mut crate::touch::TouchRouter| {
+        for (phase, t) in [(egui::TouchPhase::Start, 0.1), (egui::TouchPhase::End, 0.2)] {
+            let events = touch.event_with_context(&ctx, phase, 1, point, t).0;
+            frame_at_size(app, &ctx, events, size);
+            settle(app);
+        }
+    };
+    press(&mut app, &mut touch);
+    assert_eq!(app.editor.document().note(0, 0).unwrap().x, -630.);
+    tap_at_size(&mut app, &ctx, &mut touch, "Undo", false, size);
+    settle(&mut app);
+    assert!(app.editor.document().notes(0).is_empty());
+    click_at_size(&mut app, &ctx, "Redo", size);
+    settle(&mut app);
+    assert_eq!(app.editor.document().notes(0).len(), 1);
+    press(&mut app, &mut touch);
+    assert!(app.editor.document().notes(0).is_empty());
+    let portrait = egui::vec2(393., 873.);
+    let output = frame_at_size(&mut app, &ctx, vec![], portrait);
+    assert!(visible(&output, "Undo"));
+    frame_at_size(&mut app, &ctx, vec![], size);
+    click_at_size(&mut app, &ctx, "Timeline", size);
+    click_at_size(&mut app, &ctx, "Pairs", size);
+    assert!(app.plugin_tool_active());
+    let grid = crate::grid_input::geometry(app.timeline.area, &app);
+    let point = egui::pos2(grid.x(270.), grid.y(1.));
+    for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+        let (events, _) = touch.event(phase, 1, point);
+        frame_at_size(&mut app, &ctx, events, size);
+    }
+    settle(&mut app);
+    let notes = app.editor.document().notes(0);
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0].1.x, -notes[1].1.x);
+    assert_eq!(notes[0].1.start_time, notes[1].1.start_time);
+    click_at_size(&mut app, &ctx, "Undo", size);
+    settle(&mut app);
+    assert!(app.editor.document().notes(0).is_empty());
+    click_at_size(&mut app, &ctx, "Exit", size);
+    settle(&mut app);
+    assert!(app.plugins.layout.is_none());
+    assert!(!app.plugin_tool_active());
+    app.plugins.shutdown().unwrap();
+}
