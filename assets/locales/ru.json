@@ -2707,5 +2707,21 @@
   "Relink resource": "Заменить ссылку",
   "Update {0} references in this chart?": "Обновить ссылки в текущем чарте ({0})?",
   "Could not verify project references": "Не удалось проверить ссылки проекта",
-  "Undo is available until the next resource change or project close.": "Отменить можно до следующего изменения ресурсов или закрытия проекта."
+  "Undo is available until the next resource change or project close.": "Отменить можно до следующего изменения ресурсов или закрытия проекта.",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "Дерево UI",
+  "Log": "Журнал",
+  "Pick element": "Выбрать элемент",
+  "Off screen": "Вне экрана",
+  "Copy ID": "Копировать ID",
+  "Show": "Показать",
+  "Hide": "Скрыть",
+  "Enable": "Включить",
+  "Disable": "Отключить",
+  "Move after": "Переместить после",
+  "Copy JSON": "Копировать JSON",
+  "Copy Rust": "Копировать Rust",
+  "Preview ZIP": "Пробный запуск ZIP",
+  "Trust this temporary build with the installed plugin’s permissions": "Доверяю временной сборке разрешения установленного плагина"
 }

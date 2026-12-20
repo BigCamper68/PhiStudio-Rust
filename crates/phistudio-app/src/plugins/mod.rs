@@ -6,6 +6,7 @@ pub(crate) mod community;
 mod context;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod development;
+mod devtools;
 mod dialogs;
 mod drawing;
 mod editor_actions;
@@ -58,6 +59,7 @@ pub(crate) struct State {
     closed_dialogs: Vec<(Origin, String)>,
     pub runtime: Option<Runtime>,
     pub registry: Registry,
+    pub(crate) devtools: devtools::DevTools,
     pub(crate) composition: tree::Composition,
     pub docked: BTreeSet<String>,
     pub(crate) layout: Option<crate::workbench::EditorShell>,
@@ -341,6 +343,11 @@ impl Workbench {
             });
         }
         for completion in completed {
+            if let Err(message) = &completion.result {
+                self.plugins
+                    .devtools
+                    .log(format!("#{} {message}", completion.id));
+            }
             if self.plugins.editor_actions.jobs.remove(&completion.id) {
                 self.plugins.pending.remove(&completion.id);
                 self.complete_plugin_editor_action(completion.id, completion.result);
@@ -716,7 +723,12 @@ impl Workbench {
                     });
                 }
             }
-            Effect::Notify { message } => self.status = message,
+            Effect::Notify { message } => {
+                self.plugins
+                    .devtools
+                    .log(format!("{} · {message}", owned.origin.plugin));
+                self.status = message;
+            }
             Effect::Complete { .. } | Effect::Fail { .. } => {
                 self.error = Some("Provider completion was not handled by the worker".into())
             }

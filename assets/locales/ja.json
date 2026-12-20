@@ -2707,5 +2707,21 @@
   "Relink resource": "再リンク",
   "Update {0} references in this chart?": "この譜面の参照を {0} 件更新しますか？",
   "Could not verify project references": "プロジェクトの参照を確認できませんでした",
-  "Undo is available until the next resource change or project close.": "次にリソースを変更するかプロジェクトを閉じるまで取り消せます。"
+  "Undo is available until the next resource change or project close.": "次にリソースを変更するかプロジェクトを閉じるまで取り消せます。",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "UI ツリー",
+  "Log": "ログ",
+  "Pick element": "要素を選択",
+  "Off screen": "画面外",
+  "Copy ID": "ID をコピー",
+  "Show": "表示",
+  "Hide": "非表示",
+  "Enable": "有効化",
+  "Disable": "無効化",
+  "Move after": "後ろに移動",
+  "Copy JSON": "JSON をコピー",
+  "Copy Rust": "Rust をコピー",
+  "Preview ZIP": "ZIP を試す",
+  "Trust this temporary build with the installed plugin’s permissions": "この一時ビルドにインストール済みプラグインの権限を許可する"
 }

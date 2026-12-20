@@ -2707,5 +2707,21 @@
   "Relink resource": "Vincular recurso",
   "Update {0} references in this chart?": "¿Actualizar {0} referencias de esta partitura?",
   "Could not verify project references": "No se pudieron verificar las referencias del proyecto",
-  "Undo is available until the next resource change or project close.": "Puedes deshacer hasta el próximo cambio de recursos o hasta cerrar el proyecto."
+  "Undo is available until the next resource change or project close.": "Puedes deshacer hasta el próximo cambio de recursos o hasta cerrar el proyecto.",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "Árbol de interfaz",
+  "Log": "Registro",
+  "Pick element": "Elegir elemento",
+  "Off screen": "Fuera de pantalla",
+  "Copy ID": "Copiar ID",
+  "Show": "Mostrar",
+  "Hide": "Ocultar",
+  "Enable": "Activar",
+  "Disable": "Desactivar",
+  "Move after": "Mover detrás de",
+  "Copy JSON": "Copiar JSON",
+  "Copy Rust": "Copiar Rust",
+  "Preview ZIP": "Probar ZIP",
+  "Trust this temporary build with the installed plugin’s permissions": "Confiar a esta compilación temporal los permisos del complemento instalado"
 }

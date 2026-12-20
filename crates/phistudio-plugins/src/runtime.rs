@@ -76,6 +76,11 @@ pub enum Action {
         context: EditorContext,
     },
     Reload,
+    /// Explicit local development override. Never replaces the installed package.
+    PreviewPackage {
+        plugin: String,
+        source: Box<dyn PackageSource>,
+    },
     Install(Box<dyn PackageSource>),
     Catalog {
         manifest: Box<Manifest>,
@@ -226,6 +231,7 @@ impl Runtime {
                     provider_jobs: BTreeMap::new(),
                     assets: shared_assets,
                     package_roots: BTreeMap::new(),
+                    preview_package: None,
                 };
                 let initial = state.start().and_then(|effects| {
                     let mut result = Output {
@@ -560,7 +566,7 @@ impl Drop for ShutdownRegistry {
 
 fn revocations(registry: &Registry, action: &Action) -> BTreeSet<String> {
     let mut ids = match action {
-        Action::Reload => registry
+        Action::Reload | Action::PreviewPackage { .. } => registry
             .plugins
             .iter()
             .map(|p| p.manifest.id.clone())
@@ -617,6 +623,7 @@ struct Worker {
     provider_jobs: BTreeMap<u64, providers::Files>,
     assets: Arc<Mutex<assets::Assets>>,
     package_roots: BTreeMap<String, PathBuf>,
+    preview_package: Option<(String, tempfile::TempDir)>,
 }
 impl Worker {
     fn io_service(&mut self, call: HostCall) -> Option<ServiceOutcome> {
@@ -757,6 +764,17 @@ impl Worker {
         if self.root.is_some() {
             for found in discover(&self.library()?).map_err(|e| e.to_string())? {
                 let result = found.package.and_then(|package| {
+                    let package = if let Some((id, temp)) = &self.preview_package
+                        && id == &package.manifest.id
+                    {
+                        let dev = crate::Package::open(&temp.path().join(id))?;
+                        if package.manifest != dev.manifest {
+                            return Err("Preview manifest changed".into());
+                        }
+                        dev
+                    } else {
+                        package
+                    };
                     let instance = package.load(WasmLimits::default())?;
                     let root = package.root().to_path_buf();
                     let manifest = package.manifest;
@@ -957,7 +975,38 @@ impl Worker {
                 }
                 context = c;
             }
+            Action::PreviewPackage { plugin, source } => {
+                let installed = self
+                    .host
+                    .manifests()
+                    .find(|m| m.id == plugin)
+                    .ok_or("Missing plugin")?;
+                if !matches!(installed.backend, Backend::Wasm { .. })
+                    || self.host.status(&plugin) != Some(&Status::Enabled)
+                {
+                    return Err("Preview requires an enabled portable plugin".into());
+                }
+                let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+                install_package(source.path(), temp.path(), |package| {
+                    if &package.manifest != installed {
+                        return Err("Preview requires an identical manifest".into());
+                    }
+                    package.prepare(WasmLimits::default()).map(drop)
+                })?;
+                let previous = self.preview_package.replace((plugin.clone(), temp));
+                output.effects = self.start()?;
+                if self.host.status(&plugin) != Some(&Status::Enabled) {
+                    let failure = format!(
+                        "Preview failed for {plugin}: {:?}",
+                        self.host.status(&plugin)
+                    );
+                    self.preview_package = previous;
+                    output.effects = self.start()?;
+                    self.diagnostics.push(failure);
+                }
+            }
             Action::Reload => {
+                self.preview_package = None;
                 let ids: Vec<_> = self.host.manifests().map(|m| m.id.clone()).collect();
                 for id in ids {
                     self.host.uninstall(&id);

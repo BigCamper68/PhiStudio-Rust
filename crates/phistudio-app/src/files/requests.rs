@@ -52,6 +52,14 @@ impl FileManager {
             request @ FileRequest::ProviderWrite { .. } => self.provider_request(app, request),
             #[cfg(any(target_os = "android", target_os = "ios"))]
             request @ FileRequest::ProviderExport(_) => self.provider_request(app, request),
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            FileRequest::PreviewPlugin(plugin) => {
+                if let Err(error) = self.pick(app) {
+                    app.error = Some(format!("{error:#}"));
+                } else if let Some(pending) = &mut self.pending {
+                    pending.plugin = Some(PluginPick::Preview(plugin));
+                }
+            }
             FileRequest::PluginPackage => {
                 #[cfg(any(target_os = "android", target_os = "ios"))]
                 if let Err(error) = self.pick_plugin(app) {
@@ -97,7 +105,7 @@ impl FileManager {
                         self.pending = Some(Pending {
                             provider: None,
                             artifact: None,
-                            plugin: false,
+                            plugin: None,
                             repository: None,
                             token: self.token,
                             export: None,

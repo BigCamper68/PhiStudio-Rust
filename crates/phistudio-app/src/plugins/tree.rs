@@ -10,6 +10,7 @@ pub(crate) struct Composition {
     dirty: bool,
     pub frame: phistudio_sdk::UiFrame,
     moves: UiPatch,
+    pub(super) draft: UiPatch,
     dragging: Option<String>,
     pub(super) assets: BTreeMap<String, phistudio_plugins::UiAsset>,
     pub icons: BTreeMap<String, egui::TextureHandle>,
@@ -24,6 +25,7 @@ impl Default for Composition {
             dirty: false,
             frame: Default::default(),
             moves: Default::default(),
+            draft: Default::default(),
             dragging: None,
             assets: Default::default(),
             icons: Default::default(),
@@ -43,11 +45,16 @@ impl Composition {
         }
     }
 
+    pub(super) fn set_draft(&mut self, patch: UiPatch) {
+        self.draft = patch;
+        self.dirty = true;
+    }
     pub(crate) fn restore(&mut self) -> bool {
-        if self.patches.is_empty() {
+        if self.patches.is_empty() && self.draft.edits.is_empty() {
             return false;
         }
         self.patches.clear();
+        self.draft.edits.clear();
         self.moves.edits.clear();
         self.dirty = true;
         true
@@ -114,6 +121,7 @@ impl Composition {
             tree.apply(&origin.plugin, patch);
         }
         tree.apply("session", &self.moves);
+        tree.apply("devtools", &self.draft);
         self.tree = Arc::new(tree);
         self.dirty = false;
     }

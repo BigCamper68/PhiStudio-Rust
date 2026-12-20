@@ -2707,5 +2707,21 @@
   "Relink resource": "重新关联资源",
   "Update {0} references in this chart?": "更新当前谱面的 {0} 个引用？",
   "Could not verify project references": "无法检查项目引用",
-  "Undo is available until the next resource change or project close.": "下次更改资源或关闭项目前可以撤销。"
+  "Undo is available until the next resource change or project close.": "下次更改资源或关闭项目前可以撤销。",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "界面树",
+  "Log": "日志",
+  "Pick element": "选择元素",
+  "Off screen": "屏幕外",
+  "Copy ID": "复制 ID",
+  "Show": "显示",
+  "Hide": "隐藏",
+  "Enable": "启用",
+  "Disable": "禁用",
+  "Move after": "移至其后",
+  "Copy JSON": "复制 JSON",
+  "Copy Rust": "复制 Rust",
+  "Preview ZIP": "试运行 ZIP",
+  "Trust this temporary build with the installed plugin’s permissions": "信任此临时版本并授予已安装插件的权限"
 }

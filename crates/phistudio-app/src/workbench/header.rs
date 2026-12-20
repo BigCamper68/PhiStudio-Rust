@@ -167,6 +167,10 @@ impl Workbench {
                                 }
                                 _ => {}
                             });
+                            if ui.button(crate::i18n::tr("DevTools")).clicked() {
+                                app.plugins.devtools.open = true;
+                                ui.close_menu();
+                            }
                         });
                 });
             }

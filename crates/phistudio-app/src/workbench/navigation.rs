@@ -128,6 +128,10 @@ impl Workbench {
     }
 
     pub fn back(&mut self) {
+        if self.plugins.devtools.open && !self.modal_open() {
+            self.plugins.devtools.close();
+            return;
+        }
         if self.multiplayer.open {
             if self.show_projects {
                 self.multiplayer.stop();

@@ -15,7 +15,7 @@ impl FileManager {
                 self.token += 1;
                 mobile::request_media("plugin", self.token)?;
                 self.pending = Some(Pending {
-                    plugin: false,
+                    plugin: None,
                     repository: None,
                     token: self.token,
                     export: None,
@@ -45,7 +45,7 @@ impl FileManager {
             match result {
                 Ok(()) => {
                     self.pending = Some(Pending {
-                        plugin: false,
+                        plugin: None,
                         repository: None,
                         token: self.token,
                         export: None,

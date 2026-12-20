@@ -80,3 +80,11 @@ The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset
 - `animation: {"kind":"pulse","seconds":1.6,"minimum":0.6}` and `{"kind":"hover","seconds":0.2,"idle":0.5}` animate standard visuals.
 - `font` and `icon` reference package-relative font files and PNGs. The worker accepts up to 1 MiB per file, 256 × 256 pixels per icon, four fonts and 32 resources per delivery. The host qualifies names by package and adds the default fallback faces. Icons appear alongside controls.
 - Give two controls the same `drag_group` ID to display grips. Drag a grip onto another group member's first or second half to move before or after it. Session moves follow normal composition rules and reset on patch changes or activation changes. Try Highlight on two controls in UI Explorer.
+
+## DevTools
+
+Open Windows → DevTools. Pick element hides the window until the next pointer release. It consumes the gesture, highlights the smallest matching registered rectangle and shows its ID, handler owner, parent, position and size. Use the searchable tree to select hidden nodes. Controls with custom painting or overlapping rectangles may require selection by ID.
+
+Hide, disable, rename or move the selection after a sibling ID. The JSON tab accepts a full patch and can copy JSON or a Rust decoding statement. Apply validates the draft. Missing targets are reported with the edit index. Undo keeps 32 previous drafts. Reset removes the local override. Closing DevTools keeps it visible in the editor until reset or recovery via Back. The local draft composes last, outside chart history.
+
+Log shows host diagnostics and the last 128 bounded error/notification messages. Diagnostics shows per-plugin callback costs, peak time, failures and reported memory. Reload plugins restores installed builds. For a trusted development build with the same manifest as an enabled portable plugin, confirm the permission reuse and choose Preview ZIP. Desktop uses the path field. Android and iOS use the system picker. The worker stages the build in a temporary directory, reloads activations, and falls back if activation fails. The installed files remain unchanged. The temporary build shares permissions and persistent plugin data with the original. Preview one package at a time.

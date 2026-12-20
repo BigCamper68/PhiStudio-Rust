@@ -388,7 +388,7 @@ impl Workbench {
             self.review_plugin_permissions(info);
         }
     }
-    fn plugin_diagnostics(&self, ui: &mut egui::Ui, filter: &str) {
+    pub(super) fn plugin_diagnostics(&self, ui: &mut egui::Ui, filter: &str) {
         let mut found = false;
         for p in &self.plugins.registry.plugins {
             let d = &p.diagnostics;

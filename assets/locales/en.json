@@ -2707,5 +2707,21 @@
   "Relink resource": "Relink resource",
   "Update {0} references in this chart?": "Update {0} references in this chart?",
   "Could not verify project references": "Could not verify project references",
-  "Undo is available until the next resource change or project close.": "Undo is available until the next resource change or project close."
+  "Undo is available until the next resource change or project close.": "Undo is available until the next resource change or project close.",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "UI Tree",
+  "Log": "Log",
+  "Pick element": "Pick element",
+  "Off screen": "Off screen",
+  "Copy ID": "Copy ID",
+  "Show": "Show",
+  "Hide": "Hide",
+  "Enable": "Enable",
+  "Disable": "Disable",
+  "Move after": "Move after",
+  "Copy JSON": "Copy JSON",
+  "Copy Rust": "Copy Rust",
+  "Preview ZIP": "Preview ZIP",
+  "Trust this temporary build with the installed plugin’s permissions": "Trust this temporary build with the installed plugin’s permissions"
 }

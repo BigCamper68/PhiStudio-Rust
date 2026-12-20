@@ -353,8 +353,17 @@ impl FileManager {
                 }
                 .into();
             } else if let Some(path) = result.path {
-                if pending.plugin {
-                    app.install_plugin(MediaFile::new(path, result.name, true));
+                if let Some(action) = pending.plugin {
+                    let source = MediaFile::new(path, result.name, true);
+                    match action {
+                        PluginPick::Install => app.install_plugin(source),
+                        PluginPick::Preview(plugin) => {
+                            app.plugin_action(phistudio_plugins::Action::PreviewPackage {
+                                plugin,
+                                source: Box::new(source),
+                            })
+                        }
+                    }
                 } else if let Some(workspace) = pending.repository {
                     app.repository_request(
                         workspace,

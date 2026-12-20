@@ -210,6 +210,7 @@ impl Workbench {
     }
 
     pub(crate) fn local_ui(&mut self, ctx: &egui::Context, canceled: bool) {
+        self.devtools_input(ctx, canceled);
         self.editor_focused = ctx.input(|i| i.raw.has_focus);
         self.speed_curve.input_canceled = canceled;
         self.custom_easing.input_canceled = canceled;
@@ -344,6 +345,7 @@ impl Workbench {
         self.dialogs(ctx);
         self.ui_overlays(ctx);
         if self.draw_editor_layout(ctx, canceled) {
+            self.devtools_window(ctx);
             return;
         }
         self.header(ctx);
@@ -366,6 +368,7 @@ impl Workbench {
         if let Some(sidebar) = sidebar {
             self.finish_sidebar(ctx, sidebar);
         }
+        self.devtools_window(ctx);
     }
 }
 

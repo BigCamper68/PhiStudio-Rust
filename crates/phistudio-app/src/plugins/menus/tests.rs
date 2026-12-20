@@ -969,3 +969,99 @@ fn live_tree_reports_clipped_native_control_geometry() {
     );
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn devtools_pick_consumes_touch_and_preview_is_reversible() {
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1000., 720.);
+    let pos = control_at_size(&mut app, &ctx, "Tools", size);
+    click(&mut app, &ctx, "Windows");
+    click(&mut app, &ctx, "DevTools");
+    click(&mut app, &ctx, "Pick element");
+    assert!(app.plugins.devtools.picking);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert!(!app.tools_visible());
+    assert!(visible(
+        &frame(&mut app, &ctx, vec![]),
+        "editor.toolbar.tools"
+    ));
+    click(&mut app, &ctx, "Hide");
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.plugins
+            .composition
+            .tree
+            .get("editor.toolbar.tools")
+            .unwrap()
+            .style
+            .hidden,
+        Some(true)
+    );
+    click(&mut app, &ctx, "Reset");
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.plugins
+            .composition
+            .tree
+            .get("editor.toolbar.tools")
+            .unwrap()
+            .style
+            .hidden,
+        None
+    );
+    app.back();
+    assert!(!app.plugins.devtools.open);
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "build examples/plugins/move-tools first"]
+fn devtools_preview_keeps_installed_files_and_reloads_the_original() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    let source = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/move-tools");
+    app.plugin_action(Action::Install(Box::new(source.clone())));
+    settle(&mut app);
+    let plugin = "example.move-tools".to_owned();
+    app.enable_test_plugin(plugin.clone());
+    settle(&mut app);
+    let origin = app.plugins.registry.plugins[0].origin.clone().unwrap();
+    app.plugin_action(Action::PreviewPackage {
+        plugin,
+        source: Box::new(source),
+    });
+    settle(&mut app);
+    let preview = app.plugins.registry.plugins[0].origin.clone().unwrap();
+    assert_ne!(origin, preview);
+    app.plugin_action(Action::Reload);
+    settle(&mut app);
+    assert_ne!(
+        app.plugins.registry.plugins[0].origin.as_ref(),
+        Some(&preview)
+    );
+    assert!(
+        !app.plugins.composition.tree.children["editor.toolbar"]
+            .iter()
+            .any(|n| n.id == "editor.toolbar.tools")
+    );
+    app.plugins.shutdown().unwrap();
+}

@@ -2707,5 +2707,21 @@
   "Relink resource": "리소스 다시 연결",
   "Update {0} references in this chart?": "이 채보의 참조 {0}개를 업데이트할까요?",
   "Could not verify project references": "프로젝트 참조를 확인할 수 없습니다",
-  "Undo is available until the next resource change or project close.": "다음 리소스 변경 또는 프로젝트를 닫기 전까지 실행 취소할 수 있습니다."
+  "Undo is available until the next resource change or project close.": "다음 리소스 변경 또는 프로젝트를 닫기 전까지 실행 취소할 수 있습니다.",
+  "DevTools": "DevTools",
+  "JSON": "JSON",
+  "UI Tree": "UI 트리",
+  "Log": "로그",
+  "Pick element": "요소 선택",
+  "Off screen": "화면 밖",
+  "Copy ID": "ID 복사",
+  "Show": "표시",
+  "Hide": "숨기기",
+  "Enable": "활성화",
+  "Disable": "비활성화",
+  "Move after": "뒤로 이동",
+  "Copy JSON": "JSON 복사",
+  "Copy Rust": "Rust 복사",
+  "Preview ZIP": "ZIP 미리 보기",
+  "Trust this temporary build with the installed plugin’s permissions": "이 임시 빌드에 설치된 플러그인의 권한 허용"
 }

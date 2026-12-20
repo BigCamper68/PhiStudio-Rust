@@ -42,6 +42,8 @@ pub enum FileRequest {
     #[cfg(any(target_os = "android", target_os = "ios"))]
     ProviderExport(phistudio_plugins::Artifact),
     PluginPackage,
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    PreviewPlugin(String),
     ImportRepository(PathBuf),
     Workspace(crate::workspace_ui::WorkspaceJob),
     ImportSkin(MediaFile),
@@ -224,10 +226,15 @@ pub struct FileManager {
     recorded: Option<(u64, u64, PathBuf, Option<PathBuf>)>,
 }
 #[cfg(any(target_os = "android", target_os = "ios"))]
+enum PluginPick {
+    Install,
+    Preview(String),
+}
+#[cfg(any(target_os = "android", target_os = "ios"))]
 struct Pending {
     provider: Option<phistudio_plugins::Operation>,
     artifact: Option<phistudio_plugins::Artifact>,
-    plugin: bool,
+    plugin: Option<PluginPick>,
     repository: Option<PathBuf>,
     token: u64,
     export: Option<phistudio_core::ProjectExport>,

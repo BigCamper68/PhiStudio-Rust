@@ -5,7 +5,7 @@ impl FileManager {
     pub(super) fn pick_plugin(&mut self, app: &mut Workbench) -> anyhow::Result<()> {
         self.pick(app)?;
         if let Some(pending) = &mut self.pending {
-            pending.plugin = true;
+            pending.plugin = Some(PluginPick::Install);
         }
         Ok(())
     }
@@ -65,7 +65,7 @@ impl FileManager {
         self.pending = Some(Pending {
             provider: None,
             artifact: None,
-            plugin: false,
+            plugin: None,
             repository: None,
             token: self.token,
             export: None,
@@ -141,7 +141,7 @@ impl FileManager {
         self.pending = Some(Pending {
             provider: None,
             artifact: None,
-            plugin: false,
+            plugin: None,
             repository: None,
             token: self.token,
             export: Some(package),
@@ -161,7 +161,7 @@ impl FileManager {
         self.pending = Some(Pending {
             provider: None,
             artifact: None,
-            plugin: false,
+            plugin: None,
             repository: None,
             token: self.token,
             export: None,
