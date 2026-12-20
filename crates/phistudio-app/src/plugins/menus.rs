@@ -5,6 +5,19 @@ use phistudio_sdk::{EditorMenu, Setting};
 #[cfg(test)]
 mod tests;
 
+pub(super) fn has_actions(info: &phistudio_plugins::PluginInfo) -> bool {
+    !info.manifest.settings.is_empty()
+        || info.contributions.iter().any(|c| {
+            matches!(
+                c,
+                Contribution::Command { .. }
+                    | Contribution::Tool { .. }
+                    | Contribution::Format { .. }
+                    | Contribution::Resource { .. }
+            )
+        })
+}
+
 impl Workbench {
     pub(crate) fn open_plugin_track(&mut self, origin: &Origin, id: &str) {
         if self
@@ -58,6 +71,9 @@ impl Workbench {
         }
     }
     pub(crate) fn plugin_editor_menu(&mut self, ui: &mut egui::Ui, menu: EditorMenu) {
+        if !self.options.show_plugin_menus {
+            return;
+        }
         let plugins = self.plugins.registry.plugins.clone();
         let modal = self.modal_open();
         let mut separated = false;
@@ -133,46 +149,43 @@ impl Workbench {
                 .contributions
                 .iter()
                 .any(|c| matches!(c, Contribution::Menu { .. }));
-            if menu == EditorMenu::File
-                && legacy
-                && (!info.manifest.settings.is_empty()
-                    || info.contributions.iter().any(|c| {
-                        matches!(
-                            c,
-                            Contribution::Command { .. }
-                                | Contribution::Tool { .. }
-                                | Contribution::Format { .. }
-                                | Contribution::Resource { .. }
-                        )
-                    }))
-            {
+            if menu == EditorMenu::File && legacy && has_actions(&info) {
                 if !separated {
                     ui.separator();
                     separated = true
                 }
-                ui.push_id(&info.manifest.id, |ui| {
-                    let title = format!("{} · {}", info.manifest.name, crate::i18n::tr("More…"));
-                    let response = egui::CollapsingHeader::new(title)
-                        .id_source("plugin-actions")
-                        .show(ui, |ui| self.plugin_actions(ui, &info));
-                    // Keep the actions visible as the section expands at the
-                    // bottom of a short File menu.
-                    let reveal = response.header_response.clicked()
-                        || (!response.fully_closed() && !response.fully_open());
-                    if reveal
-                        && egui::collapsing_header::CollapsingState::load(
-                            ui.ctx(),
-                            response.header_response.id,
-                        )
-                        .is_some_and(|state| state.is_open())
-                        && let Some(body) = response.body_response
-                    {
-                        ui.scroll_to_rect(response.header_response.rect.union(body.rect), None);
-                    }
-                });
+                self.plugin_action_section(ui, &info);
             }
         }
     }
+
+    pub(super) fn plugin_action_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        info: &phistudio_plugins::PluginInfo,
+    ) {
+        ui.push_id(&info.manifest.id, |ui| {
+            let title = format!("{} · {}", info.manifest.name, crate::i18n::tr("More…"));
+            let response = egui::CollapsingHeader::new(title)
+                .id_source("plugin-actions")
+                .show(ui, |ui| self.plugin_actions(ui, info));
+            // Keep the actions visible as the section expands at the
+            // bottom of a short menu or sidebar.
+            let reveal = response.header_response.clicked()
+                || (!response.fully_closed() && !response.fully_open());
+            if reveal
+                && egui::collapsing_header::CollapsingState::load(
+                    ui.ctx(),
+                    response.header_response.id,
+                )
+                .is_some_and(|state| state.is_open())
+                && let Some(body) = response.body_response
+            {
+                ui.scroll_to_rect(response.header_response.rect.union(body.rect), None);
+            }
+        });
+    }
+
     fn plugin_actions(&mut self, ui: &mut egui::Ui, info: &phistudio_plugins::PluginInfo) {
         let id = &info.manifest.id;
         let busy = self.plugins.busy();

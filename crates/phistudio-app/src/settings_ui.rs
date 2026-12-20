@@ -81,7 +81,11 @@ impl Category {
                 },
                 Group {
                     draw: Workbench::settings_interface,
-                    labels: &["Fullscreen application", "Interface size: {0}%"],
+                    labels: &[
+                        "Fullscreen application",
+                        "Interface size: {0}%",
+                        "Show plugins in File and Windows",
+                    ],
                 },
                 Group {
                     draw: Workbench::settings_reset,
@@ -492,6 +496,10 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Use the whole display, including the camera cutout area on Android.",
         ));
+        ui.checkbox(
+            &mut self.options.show_plugin_menus,
+            tr("Show plugins in File and Windows"),
+        );
         egui::ComboBox::from_id_source("editor-ui-scale")
             .selected_text({
                 let __i18n_arg_0 = &(self.options.ui_scale * 100.);

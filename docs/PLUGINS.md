@@ -51,6 +51,14 @@ Reopening a plugin uses its current panel model. Enabling a plugin does not
 automatically open a window. Inline Sidebar and Inspector contributions stay
 in their original sections.
 
+To hide plugin entries, clear **Show plugins in File and Windows** in
+**Settings → General**. This option is on by default. Plugins remain enabled.
+When entries are hidden, **Tools → Plugins** also lists tracks and expandable
+action groups for commands, tools, file providers and settings.
+
+The [Sidebar Tools example](../examples/plugins/sidebar-tools/README.md)
+adds a second shortcut to the native Tools page without a menu entry.
+
 ## Workspaces and catalog
 
 In a floating plugin window, **Open workspace** displays its controls in the

@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "minimum_editor": ">=1.35.0",
+  "id": "example.sidebar-tools",
+  "name": "Sidebar Tools",
+  "version": "0.1.0",
+  "description": "Open the built-in Tools page from an extra button below Preview in the sidebar.",
+  "authors": ["PhiStudio contributors"],
+  "backend": {"kind":"wasm","entry":"plugin.wasm"},
+  "capabilities": ["ui","layout","services","editor_control"]
+}

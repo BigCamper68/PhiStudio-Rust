@@ -23,4 +23,5 @@ and **Open workspace** for the central view.
 | [Project data](project-data/README.md) | 1 | document_read, document_edit, services, ui |
 | [Project pack](project-pack/README.md) | 0 | formats, services, document_read, project_read |
 | [SDK Lab](sdk-lab/README.md) | 2 | ui, services, audio, timeline, network |
+| [Sidebar Tools](sidebar-tools/README.md) | 0 | ui, layout, services, editor_control |
 | [Service interception lab](service-lab/README.md) | 1 | hooks, services, ui |

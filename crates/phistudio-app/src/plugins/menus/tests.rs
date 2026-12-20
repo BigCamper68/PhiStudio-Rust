@@ -570,3 +570,111 @@ fn editor_layout_relocates_native_controls_and_back_restores_the_document() {
     assert!(!app.close_requested);
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn hiding_plugin_menus_keeps_commands_panels_and_tracks_in_tools() {
+    for explicit in [false, true] {
+        let mut app = fixture_with_menu(explicit);
+        let ctx = egui::Context::default();
+        assert!(app.options.show_plugin_menus);
+        app.options.show_plugin_menus = false;
+        let saved = serde_json::to_value(app.preferences()).unwrap();
+        app.options.show_plugin_menus = true;
+        app.apply_preferences(&serde_json::from_value(saved).unwrap());
+        assert!(!app.options.show_plugin_menus);
+        for menu in ["File", "Windows"] {
+            click(&mut app, &ctx, menu);
+            let output = frame(&mut app, &ctx, vec![]);
+            for label in [
+                "Menu fixture panel",
+                "Menu fixture panel · More…",
+                "Menu fixture track",
+                "Hidden loader command",
+            ] {
+                assert!(!visible(&output, label), "{label} visible under {menu}");
+            }
+            click(&mut app, &ctx, menu);
+        }
+        app.open_panel(crate::workbench::Panel::Tools);
+        click(&mut app, &ctx, "Plugins");
+        for _ in 0..15 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        let output = frame(&mut app, &ctx, vec![]);
+        assert!(visible(&output, "Menu fixture panel"));
+        assert!(visible(&output, "Menu fixture track"));
+        click(
+            &mut app,
+            &ctx,
+            if explicit {
+                "Menu fixture · More…"
+            } else {
+                "Menu fixture panel · More…"
+            },
+        );
+        for _ in 0..15 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        click(&mut app, &ctx, "Hidden loader command");
+        settle(&mut app);
+        assert!(
+            matches!(&app.plugins.panels[&("test.menu".into(),"view".into())].widgets[0],Widget::Label{text} if text=="Updated payload")
+        );
+        app.plugins.shutdown().unwrap();
+    }
+}
+
+#[test]
+#[ignore = "build examples/plugins/sidebar-tools/plugin.wasm first"]
+fn installed_sidebar_tools_opens_native_tools_by_touch_and_leaves_no_menu_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Sidebar", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/sidebar-tools");
+    app.plugin_action(Action::Install(Box::new(source)));
+    settle(&mut app);
+    let id = "example.sidebar-tools";
+    app.enable_test_plugin(id.into());
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    let size = egui::vec2(873., 393.);
+    for menu in ["File", "Windows"] {
+        click_at_size(&mut app, &ctx, menu, size);
+        let out = frame_at_size(&mut app, &ctx, vec![], size);
+        assert!(!visible(&out, "Sidebar Tools · More…"));
+        assert!(!visible(&out, "Sidebar Tools"));
+        click_at_size(&mut app, &ctx, menu, size);
+    }
+    let mut router = crate::touch::TouchRouter::default();
+    let sidebar_button = |app: &mut Workbench| {
+        let output = frame_at_size(app, &ctx, vec![], size);
+        output.shapes.iter().find_map(|s| match &s.1 {
+            egui::Shape::Text(t)
+                if t.galley.job.text == "Tools"
+                    && t.pos.x > size.x * 0.65
+                    && t.pos.y < size.y - 64. =>
+            {
+                let pos = t.pos + t.galley.rect.center().to_vec2();
+                s.0.contains(pos).then_some(pos)
+            }
+            _ => None,
+        })
+    };
+    let point = sidebar_button(&mut app).expect("Sidebar Tools must fit below Preview");
+    for (phase, time) in [(egui::TouchPhase::Start, 0.1), (egui::TouchPhase::End, 0.2)] {
+        let events = router.event_with_context(&ctx, phase, 1, point, time).0;
+        frame_at_size(&mut app, &ctx, events, size);
+    }
+    settle(&mut app);
+    assert!(app.tools_visible(), "{}", app.status);
+    assert!(!app.editor.is_dirty() && app.plugins.layout.is_none());
+    app.back();
+    assert!(sidebar_button(&mut app).is_some());
+    app.plugin_action(Action::Disable(id.into()));
+    settle(&mut app);
+    assert!(sidebar_button(&mut app).is_none());
+    app.plugins.shutdown().unwrap();
+}
