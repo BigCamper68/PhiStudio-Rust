@@ -9,6 +9,7 @@ use std::{
 
 struct Extension {
     explicit_menu: bool,
+    buttons: Option<Vec<EditorButton>>,
 }
 impl Plugin for Extension {
     fn call(&mut self, request: &Request) -> Result<Response, String> {
@@ -52,6 +53,18 @@ impl Plugin for Extension {
                         .contributions
                         .retain(|c| !matches!(c, Contribution::Menu { .. }));
                 }
+                if let Some(buttons) = &self.buttons {
+                    response.contributions.push(Contribution::Buttons {
+                        buttons: buttons.clone(),
+                    });
+                    response.contributions.push(Contribution::Tool {
+                        id: "stamp".into(),
+                        title: "Automatic stamp".into(),
+                        surfaces: default_input_surfaces(),
+                        buttons: default_input_buttons(),
+                        gesture: ToolGesture::default(),
+                    });
+                }
                 response
             }
             Request::Command { .. } => Response {
@@ -71,8 +84,14 @@ fn fixture() -> Workbench {
     fixture_with_menu(true)
 }
 fn fixture_with_menu(explicit_menu: bool) -> Workbench {
+    fixture_with_buttons(explicit_menu, None)
+}
+fn fixture_with_buttons(explicit_menu: bool, buttons: Option<Vec<EditorButton>>) -> Workbench {
     let manifest=serde_json::from_value(json!({"api":1,"id":"test.menu","name":"Menu fixture","version":"1.0.0","backend":{"kind":"builtin"},"capabilities":["ui","timeline"],"settings":{"flag":{"kind":"bool","title":"Hidden loader setting","default":false}}})).unwrap();
     let mut manifest: Manifest = manifest;
+    if buttons.is_some() {
+        manifest.capabilities.insert(Capability::Input);
+    }
     if !explicit_menu {
         manifest.name = "Menu fixture panel".into();
     }
@@ -83,7 +102,12 @@ fn fixture_with_menu(explicit_menu: bool) -> Workbench {
             vec![Builtin {
                 manifest,
                 enabled: true,
-                create: Arc::new(move || Box::new(Extension { explicit_menu })),
+                create: Arc::new(move || {
+                    Box::new(Extension {
+                        explicit_menu,
+                        buttons: buttons.clone(),
+                    })
+                }),
             }],
         )
         .unwrap(),
@@ -572,56 +596,95 @@ fn editor_layout_relocates_native_controls_and_back_restores_the_document() {
 }
 
 #[test]
-fn hiding_plugin_menus_keeps_commands_panels_and_tracks_in_tools() {
+fn empty_button_list_suppresses_automatic_entries_but_respects_explicit_menus() {
     for explicit in [false, true] {
-        let mut app = fixture_with_menu(explicit);
+        let mut app = fixture_with_buttons(explicit, Some(vec![]));
         let ctx = egui::Context::default();
-        assert!(app.options.show_plugin_menus);
-        app.options.show_plugin_menus = false;
-        let saved = serde_json::to_value(app.preferences()).unwrap();
-        app.options.show_plugin_menus = true;
-        app.apply_preferences(&serde_json::from_value(saved).unwrap());
-        assert!(!app.options.show_plugin_menus);
-        for menu in ["File", "Windows"] {
-            click(&mut app, &ctx, menu);
-            let output = frame(&mut app, &ctx, vec![]);
-            for label in [
-                "Menu fixture panel",
-                "Menu fixture panel · More…",
-                "Menu fixture track",
-                "Hidden loader command",
-            ] {
-                assert!(!visible(&output, label), "{label} visible under {menu}");
-            }
-            click(&mut app, &ctx, menu);
+        assert_eq!(
+            app.plugins.registry.plugins[0].editor_buttons(),
+            Some([].as_slice())
+        );
+        for label in ["File", "Windows"] {
+            click(&mut app, &ctx, label);
+            let out = frame(&mut app, &ctx, vec![]);
+            assert_eq!(
+                visible(&out, "Menu fixture panel"),
+                explicit && label == "File"
+            );
+            assert!(!visible(&out, "Menu fixture panel · More…"));
+            assert!(!visible(&out, "Menu fixture track"));
+            click(&mut app, &ctx, label);
         }
         app.open_panel(crate::workbench::Panel::Tools);
-        click(&mut app, &ctx, "Plugins");
-        for _ in 0..15 {
-            frame(&mut app, &ctx, vec![]);
-        }
-        let output = frame(&mut app, &ctx, vec![]);
-        assert!(visible(&output, "Menu fixture panel"));
-        assert!(visible(&output, "Menu fixture track"));
-        click(
-            &mut app,
-            &ctx,
-            if explicit {
-                "Menu fixture · More…"
-            } else {
-                "Menu fixture panel · More…"
-            },
-        );
-        for _ in 0..15 {
-            frame(&mut app, &ctx, vec![]);
-        }
-        click(&mut app, &ctx, "Hidden loader command");
-        settle(&mut app);
-        assert!(
-            matches!(&app.plugins.panels[&("test.menu".into(),"view".into())].widgets[0],Widget::Label{text} if text=="Updated payload")
-        );
+        let out = frame(&mut app, &ctx, vec![]);
+        assert!(!visible(&out, "Plugins"));
+        assert!(!visible(&out, "Automatic stamp"));
         app.plugins.shutdown().unwrap();
     }
+}
+
+#[test]
+fn buttons_are_placed_in_order_and_dispatch_owned_targets() {
+    use ButtonLocation::*;
+    let command = ButtonTarget::Command { id: "run".into() };
+    let buttons = [
+        ("second", SidebarAfterPreview, 20, command.clone()),
+        ("first", SidebarAfterPreview, -1, command.clone()),
+        ("above", SidebarBeforePreview, 0, command.clone()),
+        ("left", ToolbarBeforeTools, 0, command.clone()),
+        ("right", ToolbarAfterTools, 0, command.clone()),
+        ("inspect", Inspector, 0, command),
+        ("stamp", Tools, 0, ButtonTarget::Tool { id: "stamp".into() }),
+        ("view", File, 0, ButtonTarget::Panel { id: "view".into() }),
+        (
+            "track",
+            Windows,
+            0,
+            ButtonTarget::Track { id: "track".into() },
+        ),
+    ]
+    .into_iter()
+    .map(|(id, location, order, target)| EditorButton {
+        id: id.into(),
+        title: format!("btn-{id}"),
+        location,
+        order,
+        target,
+    })
+    .collect();
+    let mut app = fixture_with_buttons(false, Some(buttons));
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1250., 720.);
+    let mut at = |label| control_at_size(&mut app, &ctx, label, size);
+    assert!(at("btn-above").y < at("btn-first").y);
+    assert!(at("btn-first").y < at("btn-second").y);
+    assert!(at("btn-left").x < at("Tools").x);
+    assert!(at("Tools").x < at("btn-right").x);
+    click_at_size(&mut app, &ctx, "btn-second", size);
+    settle(&mut app);
+    assert!(
+        matches!(&app.plugins.panels[&("test.menu".into(),"view".into())].widgets[0],Widget::Label{text} if text=="Updated payload")
+    );
+    app.open_panel(crate::workbench::Panel::Properties);
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "btn-inspect"));
+    app.open_panel(crate::workbench::Panel::Tools);
+    click(&mut app, &ctx, "btn-stamp");
+    assert!(app.plugin_tool_active());
+    click(&mut app, &ctx, "btn-stamp");
+    assert!(!app.plugin_tool_active());
+    click(&mut app, &ctx, "File");
+    let out = frame(&mut app, &ctx, vec![]);
+    assert!(!visible(&out, "Menu fixture panel · More…"));
+    assert!(!visible(&out, "btn-track"));
+    click(&mut app, &ctx, "btn-view");
+    assert!(app.plugins.panels[&("test.menu".into(), "view".into())].open);
+    click(&mut app, &ctx, "Windows");
+    let out = frame(&mut app, &ctx, vec![]);
+    assert!(!visible(&out, "Menu fixture track"));
+    assert!(!visible(&out, "btn-view"));
+    click(&mut app, &ctx, "btn-track");
+    assert!(app.plugins.rendering.tracks[&("test.menu".into(), "track".into())].open);
+    app.plugins.shutdown().unwrap();
 }
 
 #[test]
@@ -639,6 +702,13 @@ fn installed_sidebar_tools_opens_native_tools_by_touch_and_leaves_no_menu_entry(
     let id = "example.sidebar-tools";
     app.enable_test_plugin(id.into());
     settle(&mut app);
+    assert!(matches!(
+        app.plugins.registry.plugins[0].editor_buttons(),
+        Some([EditorButton {
+            location: ButtonLocation::SidebarAfterPreview,
+            ..
+        }])
+    ));
     let ctx = egui::Context::default();
     let size = egui::vec2(873., 393.);
     for menu in ["File", "Windows"] {

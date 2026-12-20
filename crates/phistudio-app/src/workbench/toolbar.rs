@@ -199,6 +199,7 @@ impl Workbench {
                     if ui.button(crate::i18n::tr("Edit")).clicked() {
                         self.toggle_panel(Panel::Edit);
                     }
+                    self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::ToolbarBeforeTools);
                     if noise {
                         self.noise_toolbar(ui);
                     } else if shaders {
@@ -206,6 +207,7 @@ impl Workbench {
                     } else if ui.button(crate::i18n::tr("Tools")).clicked() {
                         self.toggle_panel(Panel::Tools);
                     }
+                    self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::ToolbarAfterTools);
                     if ui
                         .selectable_label(self.tools.additive, crate::i18n::tr("Add"))
                         .on_hover_text(crate::i18n::tr(

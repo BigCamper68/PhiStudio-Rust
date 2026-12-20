@@ -81,6 +81,7 @@ impl Worker {
             .into(),
             extensions: [
                 "ui.layout.v1",
+                "ui.buttons.v1",
                 "editor.navigation",
                 "drawing.paths",
                 "ui.dialog",

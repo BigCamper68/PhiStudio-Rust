@@ -778,6 +778,10 @@ must catch exceptions inside their callbacks. The
 [`note-shift` example](../../examples/plugins/note-shift) exports both backends
 from the same implementation and provides native packaging instructions.
 
+## Editor buttons
+
+Return `Contribution::Buttons` at activation to place shortcuts and suppress automatic entries for your plugin. See the [locations and targets](../../docs/EDITOR-LAYOUT.md#editor-buttons) and [Sidebar Tools example](../../examples/plugins/sidebar-tools/).
+
 ## Editor shell extensions
 
 Use the [layout reference](../../docs/EDITOR-LAYOUT.md) and [Studio Layout example](../../examples/plugins/editor-shell/) for the feature-gated API 1 extensions.

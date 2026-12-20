@@ -51,13 +51,17 @@ Reopening a plugin uses its current panel model. Enabling a plugin does not
 automatically open a window. Inline Sidebar and Inspector contributions stay
 in their original sections.
 
-To hide plugin entries, clear **Show plugins in File and Windows** in
-**Settings → General**. This option is on by default. Plugins remain enabled.
-When entries are hidden, **Tools → Plugins** also lists tracks and expandable
-action groups for commands, tools, file providers and settings.
+## Choosing where buttons appear
+
+During activation, register one `Contribution::Buttons` to choose exactly where
+your plugin appears. The editor then skips automatic entries for this plugin
+in File, Windows, Tools → Plugins and the toolbar. Explicit `Menu`, context
+menus and inline panels still work. An empty button list is useful for a
+background plugin. Omitting the contribution keeps legacy placement.
 
 The [Sidebar Tools example](../examples/plugins/sidebar-tools/README.md)
-adds a second shortcut to the native Tools page without a menu entry.
+adds one shortcut below Preview. See the [button API](EDITOR-LAYOUT.md#editor-buttons)
+for locations, targets and permissions.
 
 ## Workspaces and catalog
 

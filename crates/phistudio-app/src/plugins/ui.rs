@@ -150,9 +150,7 @@ impl Workbench {
             ui.push_id((&plugin, &id), |ui| {
                 ui.add_enabled_ui(!busy, |ui| {
                     ui.separator();
-                    if !title.is_empty() {
-                        ui.strong(crate::i18n::tr(&title));
-                    }
+                    ui.strong(crate::i18n::tr(&title));
                     widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
                 });
             });
@@ -261,65 +259,38 @@ impl Workbench {
     }
 
     pub(crate) fn plugin_tools(&mut self, ui: &mut egui::Ui) {
-        let hidden = !self.options.show_plugin_menus;
         let mut entries = vec![];
-        let mut actions = vec![];
-        for (index, info) in self.plugins.registry.plugins.iter().enumerate() {
+        for info in &self.plugins.registry.plugins {
             let Some(origin) = &info.origin else { continue };
-            if self
-                .plugins
-                .runtime
-                .as_ref()
-                .is_none_or(|runtime| !runtime.is_current(origin))
-            {
+            if info.editor_buttons().is_some() {
                 continue;
             }
-            for contribution in &info.contributions {
-                match contribution {
-                    Contribution::Panel {
-                        id,
-                        title,
-                        location: PanelLocation::Window,
-                        ..
-                    } if self
+            for c in &info.contributions {
+                if let Contribution::Panel {
+                    id,
+                    title,
+                    location: PanelLocation::Window,
+                    ..
+                } = c
+                    && self
                         .plugins
                         .panels
-                        .contains_key(&(origin.plugin.clone(), id.clone())) =>
-                    {
-                        entries.push((origin.clone(), id.clone(), title.clone(), false));
-                    }
-                    Contribution::Track { id, title }
-                    | Contribution::TimelineTrack { id, title, .. }
-                        if hidden =>
-                    {
-                        entries.push((origin.clone(), id.clone(), title.clone(), true));
-                    }
-                    _ => {}
+                        .contains_key(&(origin.plugin.clone(), id.clone()))
+                {
+                    entries.push((origin.clone(), id.clone(), title.clone()));
                 }
             }
-            if hidden && super::menus::has_actions(info) {
-                actions.push(index);
-            }
         }
-        if entries.is_empty() && actions.is_empty() {
-            return;
-        }
-        ui.collapsing(crate::i18n::tr("Plugins"), |ui| {
-            for (origin, id, title, track) in entries {
-                ui.push_id((&origin.plugin, &id, track), |ui| {
-                    if crate::theme::rows::row(ui, &title).clicked() {
-                        if track {
-                            self.open_plugin_track(&origin, &id);
-                        } else {
+        if !entries.is_empty() {
+            ui.collapsing(crate::i18n::tr("Plugins"), |ui| {
+                for (origin, id, title) in entries {
+                    ui.push_id((&origin.plugin, &id), |ui| {
+                        if crate::theme::rows::row(ui, &title).clicked() {
                             self.dock_plugin_panel(origin.plugin.clone(), id.clone());
                         }
-                    }
-                });
-            }
-            for index in actions {
-                let info = self.plugins.registry.plugins[index].clone();
-                self.plugin_action_section(ui, &info);
-            }
-        });
+                    });
+                }
+            });
+        }
     }
 }

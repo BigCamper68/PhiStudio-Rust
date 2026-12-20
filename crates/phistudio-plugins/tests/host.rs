@@ -733,3 +733,76 @@ fn preview_effects_require_registered_correlated_readonly_render_frames() {
         }
     }
 }
+
+#[test]
+fn editor_buttons_validate_ownership_identity_limits_and_navigation_grants() {
+    fn accepts(buttons: Vec<EditorButton>, grants: &[Capability]) -> bool {
+        let mut host = Host::default();
+        let mut m = manifest("example.buttons");
+        m.capabilities = grants.iter().cloned().collect();
+        install(
+            &mut host,
+            m,
+            plugin(move |r| {
+                let mut response = Response::default();
+                if matches!(r, Request::Activate { .. }) {
+                    response.contributions = vec![
+                        Contribution::Buttons {
+                            buttons: buttons.clone(),
+                        },
+                        command(),
+                    ];
+                }
+                Ok(response)
+            }),
+        );
+        let enabled = host.enable("example.buttons").is_ok();
+        if !enabled {
+            assert_eq!(host.contributions().count(), 0);
+        }
+        enabled
+    }
+    use Capability::*;
+    let mut button = EditorButton {
+        id: "run-now".into(),
+        title: "Run now".into(),
+        location: ButtonLocation::ToolbarBeforeTools,
+        order: -5,
+        target: ButtonTarget::Command { id: "run".into() },
+    };
+    assert!(accepts(vec![], &[]));
+    assert!(!accepts(vec![button.clone()], &[]));
+    assert!(accepts(vec![button.clone()], &[Ui]));
+    assert!(!accepts(vec![button.clone(), button.clone()], &[Ui]));
+    assert!(!accepts(
+        (0..65)
+            .map(|i| EditorButton {
+                id: format!("id-{i}"),
+                ..button.clone()
+            })
+            .collect(),
+        &[Ui]
+    ));
+    for target in [
+        ButtonTarget::Command {
+            id: "missing".into(),
+        },
+        ButtonTarget::Tool { id: "run".into() },
+        ButtonTarget::Track { id: "run".into() },
+        ButtonTarget::Panel { id: "run".into() },
+    ] {
+        assert!(!accepts(
+            vec![EditorButton {
+                target,
+                ..button.clone()
+            }],
+            &[Ui]
+        ));
+    }
+    button.target = ButtonTarget::Navigate {
+        page: EditorPage::Tools,
+    };
+    assert!(!accepts(vec![button.clone()], &[Ui, Layout]));
+    assert!(!accepts(vec![button.clone()], &[Ui, EditorControl]));
+    assert!(accepts(vec![button], &[Ui, Layout, EditorControl]));
+}

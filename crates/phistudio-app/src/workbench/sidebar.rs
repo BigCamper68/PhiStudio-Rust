@@ -265,11 +265,13 @@ impl Workbench {
                     self.direct_placement_controls(ui);
                     ui.separator();
                 } else {
+                    self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::SidebarBeforePreview);
                     self.sidebar_preview(ui);
                     if self.preview.in_workspace {
                         return;
                     }
                 }
+                self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::SidebarAfterPreview);
                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
                 if self.advanced.right_mode.dedicated() {
                     if !self.windows.floating_properties

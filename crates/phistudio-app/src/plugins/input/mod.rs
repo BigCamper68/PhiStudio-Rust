@@ -134,12 +134,20 @@ impl Workbench {
             gesture,
         });
     }
+    pub(super) fn plugin_tool_selected(&self, origin: &Origin, id: &str) -> bool {
+        self.plugins
+            .input
+            .tool
+            .as_ref()
+            .is_some_and(|t| &t.origin == origin && t.id == id)
+    }
     pub(crate) fn plugin_tools_toolbar(&mut self, ui: &mut egui::Ui) {
         let tools: Vec<_> = self
             .plugins
             .registry
             .plugins
             .iter()
+            .filter(|p| p.editor_buttons().is_none())
             .flat_map(|p| {
                 p.contributions.iter().filter_map(move |c| match c {
                     Contribution::Tool { id, title, .. } => {
@@ -162,12 +170,7 @@ impl Workbench {
             {
                 continue;
             }
-            let selected = self
-                .plugins
-                .input
-                .tool
-                .as_ref()
-                .is_some_and(|t| t.origin == origin && t.id == id);
+            let selected = self.plugin_tool_selected(&origin, &id);
             if ui
                 .selectable_label(selected, crate::i18n::tr(&title))
                 .clicked()

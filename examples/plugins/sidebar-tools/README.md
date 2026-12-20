@@ -6,7 +6,9 @@ This Wasm plugin adds a **Tools** button below **Preview** on the default sideba
 2. Open a chart and tap **Tools** in the sidebar. Use **Back** to return.
 3. Disable the plugin to remove the extra button.
 
-The plugin uses `ui` for an inline sidebar panel. It uses `services`, `editor_control` and `layout` to navigate to the native Tools page through `host/editor`. It never installs a layout or requests chart access.
+Requires an editor with [`ui.buttons.v1`](../../../docs/EDITOR-LAYOUT.md#editor-buttons). The activation response registers one button at `ButtonLocation::SidebarAfterPreview`. Change this field to `SidebarBeforePreview` to put it above the preview. The target stays the same.
+
+The button needs `ui`. Native navigation uses `layout` and `editor_control`. The plugin never installs a layout or requests chart access.
 
 ## Build and test
 

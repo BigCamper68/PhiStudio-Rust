@@ -124,6 +124,11 @@ impl Request {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Contribution {
+    /// Author-defined placement replaces automatic menu, toolbar and Tools entries.
+    /// Register once during activation. An empty list opts out of all automatic entries.
+    Buttons {
+        buttons: Vec<EditorButton>,
+    },
     /// An explicit editor menu entry that opens this plugin's window panel.
     Menu {
         id: String,
@@ -215,6 +220,42 @@ pub enum Contribution {
     },
 }
 
+/// A button placed relative to a stable part of the editor, without taking over its layout.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditorButton {
+    pub id: String,
+    pub title: String,
+    pub location: ButtonLocation,
+    /// Lower values appear first within a location. Ties preserve registration order.
+    #[serde(default)]
+    pub order: i16,
+    pub target: ButtonTarget,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonLocation {
+    SidebarBeforePreview,
+    SidebarAfterPreview,
+    ToolbarBeforeTools,
+    ToolbarAfterTools,
+    Inspector,
+    Tools,
+    File,
+    Windows,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ButtonTarget {
+    Command { id: String },
+    Panel { id: String },
+    Track { id: String },
+    Tool { id: String },
+    Navigate { page: crate::EditorPage },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PanelLocation {
@@ -233,6 +274,7 @@ pub enum EditorMenu {
 impl Contribution {
     pub fn id(&self) -> &str {
         match self {
+            Self::Buttons { .. } => "buttons",
             Self::Menu { id, .. }
             | Self::Command { id, .. }
             | Self::Panel { id, .. }
@@ -252,7 +294,11 @@ impl Contribution {
     pub fn capability(&self) -> Option<Capability> {
         Some(match self {
             Self::Command { .. } | Self::Event { .. } => return None,
-            Self::Panel { .. } | Self::Menu { .. } | Self::ContextMenu { .. } => Capability::Ui,
+            Self::Buttons { buttons } if buttons.is_empty() => return None,
+            Self::Buttons { .. }
+            | Self::Panel { .. }
+            | Self::Menu { .. }
+            | Self::ContextMenu { .. } => Capability::Ui,
             Self::Tool { .. } => Capability::Input,
             Self::Track { .. } | Self::TimelineTrack { .. } => Capability::Timeline,
             Self::Preview { .. } | Self::PreviewEffect { .. } => Capability::Preview,

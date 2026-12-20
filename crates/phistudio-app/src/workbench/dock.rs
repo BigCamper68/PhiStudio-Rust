@@ -357,6 +357,7 @@ impl Workbench {
         ui.style_mut().wrap = Some(true);
         match page {
             Panel::Properties => {
+                self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::Inspector);
                 self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
                 use crate::advanced_ui::RightMode;
                 let count = self.dedicated_selection_count();

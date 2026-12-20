@@ -2,6 +2,36 @@
 
 A plugin can provide the chart editing surface. The host still draws egui, routes gestures, renders prpr and owns document history. [Studio Layout](../examples/plugins/editor-shell/) is a complete standalone Wasm example.
 
+## Editor buttons
+
+Use `Contribution::Buttons` during activation to add shortcuts to native controls without installing a layout. This requires an editor with the `ui.buttons.v1` extension. Older API 1 editors do not recognize this contribution. The [Sidebar Tools plugin](../examples/plugins/sidebar-tools/src/lib.rs) uses one entry.
+
+```rust
+response.contributions.push(Contribution::Buttons {
+    buttons: vec![EditorButton {
+        id: "tools".into(),
+        title: "Tools".into(),
+        location: ButtonLocation::SidebarAfterPreview,
+        order: 0,
+        target: ButtonTarget::Navigate { page: EditorPage::Tools },
+    }],
+});
+```
+
+| ButtonLocation | Position |
+| --- | --- |
+| `SidebarBeforePreview`, `SidebarAfterPreview` | Above or below the sidebar preview |
+| `ToolbarBeforeTools`, `ToolbarAfterTools` | Around the Tools position in the scrollable bottom strip |
+| `Tools` | Below the page selector in Tools |
+| `Inspector` | At the start of Properties |
+| `File`, `Windows` | Inside the chosen menu |
+
+Only visible native sections render their buttons. Multiple plugins can share a location. Smaller `order` values come first, with ties in registration order. Each button has its own ID so one target can appear in several places. Titles use the editor translation catalog when a key matches.
+
+Use `ButtonTarget::Command`, `Panel`, `Track` or `Tool` with the ID of your own command, window panel, timeline track or input tool. Commands receive null arguments. Tool buttons toggle selection. `Navigate` opens an `EditorPage` through the editor action system. Visible buttons require `ui`. Navigation also requires `layout` and `editor_control`.
+
+Register a single list with up to 64 unique IDs and single-line titles of up to 128 UTF-8 bytes. A list, including `buttons: vec![]`, replaces automatic File, Windows, Tools → Plugins and toolbar entries for that plugin. Explicit menus, panel widgets and context menus remain active. Omit the list to keep legacy behavior. Disabling or reloading a plugin clears its previous registrations.
+
 ## Getting started
 
 Query `host/features` v1 and look for `ui.layout.v1` in extensions. Check the actual grants for `ui` and `layout`. Hosts built before this extension also use wire API 1. They cannot load a manifest containing the new permission.

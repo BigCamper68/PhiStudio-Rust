@@ -1,5 +1,6 @@
 //! Application adapter for the worker-owned extension host.
 mod audio;
+mod buttons;
 pub(crate) mod catalog;
 pub(crate) mod community;
 mod context;

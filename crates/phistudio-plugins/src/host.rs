@@ -40,6 +40,16 @@ pub struct PluginInfo {
     pub contributions: Vec<Contribution>,
 }
 
+impl PluginInfo {
+    /// None selects the legacy entry points. Some(empty) requests no automatic buttons.
+    pub fn editor_buttons(&self) -> Option<&[EditorButton]> {
+        self.contributions.iter().find_map(|c| match c {
+            Contribution::Buttons { buttons } => Some(buttons.as_slice()),
+            _ => None,
+        })
+    }
+}
+
 /// A generation prevents queued work from an old activation surviving a reload.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin {
@@ -790,6 +800,9 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
         if let Some(capability) = contribution.capability() {
             grant(slot, capability)?;
         }
+        if activating && let Contribution::Buttons { buttons } = contribution {
+            validate_buttons(slot, contributions, buttons)?;
+        }
         if let Contribution::TimelineTrack { id, title, width } = contribution
             && (title.trim().is_empty()
                 || title.len() > 256
@@ -1014,6 +1027,45 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
     }
     Ok(())
 }
+fn validate_buttons(
+    slot: &Slot,
+    owned: &[Contribution],
+    buttons: &[EditorButton],
+) -> Result<(), String> {
+    if buttons.len() > 64 {
+        return Err("A plugin can register at most 64 editor buttons".into());
+    }
+    let mut ids = BTreeSet::new();
+    for button in buttons {
+        if !valid_id(&button.id)
+            || !ids.insert(&button.id)
+            || button.title.trim().is_empty()
+            || button.title.len() > 128
+            || button.title.chars().any(char::is_control)
+        {
+            return Err("Editor buttons need unique IDs and short single-line titles".into());
+        }
+        let registered = match &button.target {
+            ButtonTarget::Navigate { .. } => {
+                grant(slot, Capability::Layout)?;
+                grant(slot, Capability::EditorControl)?;
+                true
+            }
+            ButtonTarget::Command { id } => owned.iter().any(|c| matches!(c, Contribution::Command { id: key, .. } if key == id)),
+            ButtonTarget::Panel { id } => owned.iter().any(|c| matches!(c, Contribution::Panel { id: key, location: PanelLocation::Window, .. } if key == id)),
+            ButtonTarget::Track { id } => owned.iter().any(|c| matches!(c, Contribution::Track { id: key, .. } | Contribution::TimelineTrack { id: key, .. } if key == id)),
+            ButtonTarget::Tool { id } => owned.iter().any(|c| matches!(c, Contribution::Tool { id: key, .. } if key == id)),
+        };
+        if !registered {
+            return Err(format!(
+                "Editor button '{}' must target an owned registration",
+                button.id
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn grant(slot: &Slot, capability: Capability) -> Result<(), String> {
     if slot.granted.contains(&capability) {
         Ok(())
