@@ -81,25 +81,32 @@ impl Workbench {
             self.tools.nav_context = Some(story);
         }
 
-        choice(
-            ui,
-            "tools-page",
-            &mut self.tools.page,
-            &[
-                (Page::Selection, "Selection"),
-                (Page::Transform, "Transform / arrange"),
-                (Page::Values, "Batch values"),
-                (Page::Notes, "Note generator"),
-                (Page::Events, "Event tools"),
-                (Page::Motion, "Motion generator"),
-                (Page::Text, "Text from notes / lines"),
-                (Page::Configurations, "Tool configurations"),
-                (Page::Clipboard, "Clipboard history"),
-                (Page::Story, "Storyboard tools"),
-            ],
-        );
-        self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::Tools);
-        self.plugin_tools(ui);
+        self.ui_region(ui, "editor.tools", |app, ui, id| match id {
+            "editor.tools.selector" => {
+                choice(
+                    ui,
+                    "tools-page",
+                    &mut app.tools.page,
+                    &[
+                        (Page::Selection, "Selection"),
+                        (Page::Transform, "Transform / arrange"),
+                        (Page::Values, "Batch values"),
+                        (Page::Notes, "Note generator"),
+                        (Page::Events, "Event tools"),
+                        (Page::Motion, "Motion generator"),
+                        (Page::Text, "Text from notes / lines"),
+                        (Page::Configurations, "Tool configurations"),
+                        (Page::Clipboard, "Clipboard history"),
+                        (Page::Story, "Storyboard tools"),
+                    ],
+                );
+            }
+            "editor.tools.plugins" => app.plugin_tools(ui),
+            "editor.tools.body" => app.tools_page_body(ui),
+            _ => {}
+        });
+    }
+    fn tools_page_body(&mut self, ui: &mut egui::Ui) {
         if !matches!(self.tools.page, Page::Configurations | Page::Clipboard) {
             self.tools.last_page = self.tools.page;
         }

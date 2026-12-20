@@ -1,0 +1,71 @@
+# Editing the native UI tree
+
+Use the API 1 extension `ui.tree.v1` to change existing controls without installing a replacement editor shell. It works in the standard editor and inside native views mounted by [custom shells](EDITOR-LAYOUT.md). Multiple plugins can edit the same tree. This feature requires an editor build that implements the extension. Older 1.35 builds also advertise API 1.
+
+## Move a control
+
+Return an `Effect::UiPatch` on activation with the `ui` and `layout` grants. This moves the real Tools control, including its native action and availability rules.
+
+```rust
+use phistudio_sdk::*;
+
+fn on_activate() -> Effect {
+    Effect::UiPatch {
+        version: None,
+        patch: UiPatch {
+            priority: 0,
+            edits: vec![UiEdit::Move {
+                id: "editor.toolbar.tools".into(),
+                at: UiPlacement::After("editor.sidebar.preview".into()),
+            }],
+        },
+    }
+}
+```
+
+For a live change, return a patch from a command or panel action with `version: Some(context.version)`. Send the complete edit list for this activation. An empty list clears your edits. Declare `Contribution::Buttons { buttons: vec![] }` if your commands or panels should have no automatic entries.
+
+The [Move Tools example](../examples/plugins/move-tools/) adds a group and an arrow to switch positions. [UI Explorer](../examples/plugins/ui-explorer/) lets you inspect the composed tree, change a caption, highlight, hide, move and float controls at runtime.
+
+## Find IDs
+
+`UiTree::editor()` returns the built-in catalog. To see the current composition, call `host/editor` v1 method `ui_tree` with `EditorStatusQuery { version: context.version }` and deserialize the success value as `UiTree`. This read requires `services` and `ui`. A snapshot includes node IDs, owners, kinds, ordering, style overrides and skipped edits. It excludes widget input values, chart data and raw egui pointers. It describes registered controls. A conditional control can be absent on screen in the current mode.
+
+Use `tree.get(id)` for a single node or iterate `tree.children[parent]` in display order. Built-in IDs remain stable across translations and moves. A new node with local ID `row` becomes `plugin:example.move-tools/row`. Use `@row` in the same plugin's edits. Use `ui_node_id(plugin, local)` to target nodes owned by another plugin. Existing `Contribution::Buttons` entries participate under the same naming scheme.
+
+| Region | Examples |
+| --- | --- |
+| `editor.header`, `editor.menus` | `editor.header.play`, `editor.header.undo`, `editor.menus.file` |
+| `editor.file`, `editor.windows` | `editor.file.save`, `editor.windows.history` |
+| `editor.toolbar`, `editor.navigation`, `editor.status` | `editor.toolbar.tap`, `editor.navigation.line`, `editor.status.clock` |
+| `editor.sidebar`, `editor.preview` | `editor.sidebar.preview`, `editor.sidebar.bpm`, `editor.preview.mode` |
+| `editor.inspector`, `editor.tools` | `editor.inspector.body`, `editor.tools.selector` |
+| `editor.edit`, `editor.paste`, `editor.selection`, `editor.clipboard` | Each has a `.body` section |
+| `editor.line`, `editor.monitor`, `editor.bpm`, `editor.groups`, `editor.controls`, `editor.sounds`, `editor.notes`, `editor.lines` | Each has a `.body` section |
+| `editor.overlay` | Movable palettes over the editor |
+
+## Compose and style
+
+- `Move` relocates a node. Use `Before` or `After` with a sibling ID and `First` or `Last` with a parent ID. Right-to-left rows follow their native layout direction.
+- `Insert` creates a namespaced button, label, separator, space, group, menu, panel, native control copy or floating palette. Add children to groups and menus using their new ID. Button targets follow the [button permission rules](EDITOR-LAYOUT.md#editor-buttons). An inline panel uses a window panel registered by the same plugin. A native copy additionally requires `editor_control`.
+- `Replace` swaps a leaf's content and handler while keeping its ID and position. It clears earlier style overrides on that node. The replacement's plugin owns the new handler. A command, track, tool or panel target must belong to that plugin.
+- `Style` updates only specified fields. Use `hidden`, `disabled`, `title`, `tooltip`, `color`, `background`, `font_size`, `spacing` and `min_size`. RGBA channels are bytes. Sizes are logical points. Native icons and custom-painted widgets can supply their own colors and sizes. A title override affects controls that draw a caption.
+- `UiContent::Overlay { position: [0.1, 0.2], width: 168. }` creates a movable palette under `editor.overlay`. Its initial position is a fraction of the available screen. Insert or move controls into it. Modal workflows and expanded workspaces take priority.
+
+A `Section` groups host rendering that needs local state, such as a preview or inspector body. It can be hidden, styled, reordered in its own region or used as an anchor. Its internal fields are not individually selectable unless they have separate registered IDs. System dialogs, plugin management, permissions and recovery controls are outside the tree.
+
+## Lifetime and conflicts
+
+The editor starts from stock controls and registered buttons. It applies patches in ascending priority and plugin ID order, then in list order. Later moves and style values win. A missing anchor, duplicate node, invalid container or cycle leaves that operation unapplied. Check `tree.skipped` for the plugin and zero-based edit index. Disabling or reloading a plugin rebuilds from the remaining registrations, including their original handlers.
+
+Use one patch per response, up to 128 edits and eight nested containers. Activation patches omit the version. User actions are checked against the current document before application. Canvas ticks, hooks and service replies cannot replace the tree. Edits live for the plugin activation and do not enter chart history. At the point where Back would normally request closing the editor, Back first clears active tree patches. Reload a plugin to replay its activation patch.
+
+## Verification
+
+```sh
+python3 tools/plugin-catalog.py --examples
+cargo test --locked -p phistudio-app --lib -- patches_compose installed_tree --include-ignored
+cargo build --locked -p phistudio-app --example ui-layout-probe
+target/debug/examples/ui-layout-probe artifacts/tree-move-tools move-tools 873x393
+target/debug/examples/ui-layout-probe artifacts/tree-ui-explorer ui-explorer 873x393
+```

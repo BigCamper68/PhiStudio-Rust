@@ -2,6 +2,10 @@
 
 A plugin can provide the chart editing surface. The host still draws egui, routes gestures, renders prpr and owns document history. [Studio Layout](../examples/plugins/editor-shell/) is a complete standalone Wasm example.
 
+## Editing native controls
+
+Use the [UI tree API](UI-TREE.md) to discover IDs, move and restyle native controls, replace handlers, build menus and share the editor with other plugins. Move Tools and UI Explorer demonstrate this extension.
+
 ## Editor buttons
 
 Use `Contribution::Buttons` during activation to add shortcuts to native controls without installing a layout. This requires an editor with the `ui.buttons.v1` extension. Older API 1 editors do not recognize this contribution. The [Sidebar Tools plugin](../examples/plugins/sidebar-tools/src/lib.rs) uses one entry.

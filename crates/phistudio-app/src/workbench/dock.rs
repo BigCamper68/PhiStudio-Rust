@@ -355,10 +355,34 @@ impl Workbench {
         ui.spacing_mut().combo_width = ui.available_width().min(180.);
         ui.spacing_mut().slider_width = (ui.available_width() - 74.).clamp(38., 150.);
         ui.style_mut().wrap = Some(true);
+        let region = match page {
+            Panel::Properties => "editor.inspector",
+            Panel::Edit => "editor.edit",
+            Panel::Paste => "editor.paste",
+            Panel::Selection => "editor.selection",
+            Panel::Clipboard => "editor.clipboard",
+            Panel::Line => "editor.line",
+            Panel::Monitor => "editor.monitor",
+            Panel::Bpm => "editor.bpm",
+            Panel::Groups => "editor.groups",
+            Panel::Controls => "editor.controls",
+            Panel::Sounds => "editor.sounds",
+            Panel::Notes => "editor.notes",
+            Panel::Lines => "editor.lines",
+            _ => return self.panel_body(ui, page),
+        };
+        self.ui_region(ui, region, |app, ui, id| {
+            if id == "editor.inspector.plugins" {
+                app.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
+            } else {
+                app.panel_body(ui, page);
+            }
+        });
+    }
+
+    fn panel_body(&mut self, ui: &mut egui::Ui, page: Panel) {
         match page {
             Panel::Properties => {
-                self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::Inspector);
-                self.plugin_panels(ui, phistudio_sdk::PanelLocation::Inspector);
                 use crate::advanced_ui::RightMode;
                 let count = self.dedicated_selection_count();
                 if count > 1 {

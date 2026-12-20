@@ -923,6 +923,46 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                     return Err("Transaction exceeds operation limit".into());
                 }
             }
+            Effect::UiPatch { version, patch } => {
+                grant(slot, Capability::Ui)?;
+                grant(slot, Capability::Layout)?;
+                let valid = match request {
+                    Request::Activate { .. } => version.is_none(),
+                    Request::Command { context, .. } | Request::Ui { context, .. } => {
+                        *version == Some(context.version)
+                    }
+                    _ => false,
+                };
+                if !valid
+                    || response
+                        .effects
+                        .iter()
+                        .filter(|e| matches!(e, Effect::UiPatch { .. }))
+                        .count()
+                        != 1
+                {
+                    return Err(
+                        "Expected one UI patch at activation or on a current user action".into(),
+                    );
+                }
+                patch.validate()?;
+                for edit in &patch.edits {
+                    if let UiEdit::Insert { content, .. } | UiEdit::Replace { content, .. } = edit {
+                        match content {
+                            UiContent::Button { target, .. } => {
+                                validate_button_target(slot, contributions, target)?
+                            }
+                            UiContent::Panel { id } => validate_button_target(
+                                slot,
+                                contributions,
+                                &ButtonTarget::Panel { id: id.clone() },
+                            )?,
+                            UiContent::Native { .. } => grant(slot, Capability::EditorControl)?,
+                            _ => {}
+                        }
+                    }
+                }
+            }
             Effect::Layout { version, layout } => {
                 grant(slot, Capability::Ui)?;
                 grant(slot, Capability::Layout)?;
@@ -1045,23 +1085,37 @@ fn validate_buttons(
         {
             return Err("Editor buttons need unique IDs and short single-line titles".into());
         }
-        let registered = match &button.target {
-            ButtonTarget::Navigate { .. } => {
-                grant(slot, Capability::Layout)?;
-                grant(slot, Capability::EditorControl)?;
-                true
-            }
-            ButtonTarget::Command { id } => owned.iter().any(|c| matches!(c, Contribution::Command { id: key, .. } if key == id)),
-            ButtonTarget::Panel { id } => owned.iter().any(|c| matches!(c, Contribution::Panel { id: key, location: PanelLocation::Window, .. } if key == id)),
-            ButtonTarget::Track { id } => owned.iter().any(|c| matches!(c, Contribution::Track { id: key, .. } | Contribution::TimelineTrack { id: key, .. } if key == id)),
-            ButtonTarget::Tool { id } => owned.iter().any(|c| matches!(c, Contribution::Tool { id: key, .. } if key == id)),
-        };
-        if !registered {
-            return Err(format!(
-                "Editor button '{}' must target an owned registration",
-                button.id
-            ));
+        validate_button_target(slot, owned, &button.target)?;
+    }
+    Ok(())
+}
+
+fn validate_button_target(
+    slot: &Slot,
+    owned: &[Contribution],
+    target: &ButtonTarget,
+) -> Result<(), String> {
+    let registered = match target {
+        ButtonTarget::Navigate { .. } => {
+            grant(slot, Capability::Layout)?;
+            grant(slot, Capability::EditorControl)?;
+            true
         }
+        ButtonTarget::Command { id } => owned.iter().any(|c| {
+            matches!(c, Contribution::Command { id: key, .. } if key == id)
+        }),
+        ButtonTarget::Panel { id } => owned.iter().any(|c| {
+            matches!(c, Contribution::Panel { id: key, location: PanelLocation::Window, .. } if key == id)
+        }),
+        ButtonTarget::Track { id } => owned.iter().any(|c| {
+            matches!(c, Contribution::Track { id: key, .. } | Contribution::TimelineTrack { id: key, .. } if key == id)
+        }),
+        ButtonTarget::Tool { id } => owned.iter().any(|c| {
+            matches!(c, Contribution::Tool { id: key, .. } if key == id)
+        }),
+    };
+    if !registered {
+        return Err("Editor button must target an owned registration".into());
     }
     Ok(())
 }

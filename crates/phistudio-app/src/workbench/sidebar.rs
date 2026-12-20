@@ -4,15 +4,46 @@ use crate::{creation_defaults_ui::Defaults, i18n::tr};
 use crate::theme::rows::link as action_row;
 
 impl Workbench {
-    fn sidebar_defaults(&mut self, ui: &mut egui::Ui) {
-        for kind in [Defaults::Notes, Defaults::Lines] {
-            if action_row(ui, kind.label()).clicked() {
-                self.open_panel(if kind == Defaults::Notes {
-                    Panel::Notes
-                } else {
-                    Panel::Lines
-                });
+    pub(super) fn sidebar_control(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        title: Option<&str>,
+        menu: bool,
+    ) {
+        let (page, label) = match key {
+            "properties" if !self.windows.floating_properties => {
+                (Panel::Properties, self.panel_title(Panel::Properties))
             }
+            "notes" => (Panel::Notes, Defaults::Notes.label()),
+            "defaults" => (Panel::Lines, Defaults::Lines.label()),
+            _ if self.advanced.right_mode.dedicated() => return,
+            "line" => (Panel::Line, "Line properties"),
+            "monitor" => (Panel::Monitor, "Line monitor"),
+            "bpm" => (Panel::Bpm, "BPM"),
+            "groups" => (Panel::Groups, "Groups"),
+            "controls" => (Panel::Controls, "Controls"),
+            _ => return,
+        };
+        let label = title.unwrap_or(label);
+        let hit = if ui.layout().main_dir().is_horizontal() || menu {
+            ui.button(tr(label)).clicked()
+        } else {
+            action_row(ui, label).clicked()
+        };
+        if !hit {
+            return;
+        }
+        match page {
+            Panel::Groups => self.open_groups(),
+            Panel::Controls => self.open_controls(phistudio_core::ControlKind::Position),
+            _ => {}
+        }
+        if page != Panel::Controls || self.inspector.control.is_some() {
+            self.open_panel(page);
+        }
+        if menu {
+            ui.close_menu();
         }
     }
 
@@ -261,115 +292,91 @@ impl Workbench {
                 if jump == Some(Action::Preview) {
                     target = Some(0.);
                 }
-                if in_workspace {
-                    self.direct_placement_controls(ui);
-                    ui.separator();
-                } else {
-                    self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::SidebarBeforePreview);
-                    self.sidebar_preview(ui);
-                    if self.preview.in_workspace {
-                        return;
+                if !in_workspace && !self.preview.floating && !self.options.preview_behind_grid {
+                    self.preview.rect = egui::Rect::NOTHING;
+                }
+                self.ui_region(ui, "editor.sidebar", |app, ui, id| match id {
+                    "editor.sidebar.preview" if in_workspace => {
+                        app.direct_placement_controls(ui);
+                        ui.separator();
                     }
-                }
-                self.plugin_buttons(ui, phistudio_sdk::ButtonLocation::SidebarAfterPreview);
-                self.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar);
-                if self.advanced.right_mode.dedicated() {
-                    if !self.windows.floating_properties
-                        && action_row(ui, self.panel_title(Panel::Properties)).clicked()
-                    {
-                        self.open_panel(Panel::Properties);
+                    "editor.sidebar.preview" => app.sidebar_preview(ui),
+                    "editor.sidebar.plugins" => {
+                        app.plugin_panels(ui, phistudio_sdk::PanelLocation::Sidebar)
                     }
-                    self.sidebar_defaults(ui);
-                    return;
-                }
-                if matches!(jump, Some(Action::Line(_))) {
-                    target = Some(ui.next_widget_position().y - top);
-                }
-                let groups = self.line_selector(ui);
-                ui.small(
-                    RichText::new({
-                        let __i18n_arg_0 = &(self.editor.document().line_count());
-                        let __i18n_arg_1 = &(self.editor.document().note_count());
-                        crate::i18n::format(
-                            "{0} lines · {1} notes",
-                            &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
-                        )
-                    })
-                    .color(muted()),
-                );
-                egui::ComboBox::from_id_source("line-group-filter")
-                    .selected_text(crate::theme::rows::combo(
-                        ui,
-                        self.inspector
-                            .group_filter
-                            .and_then(|i| groups.get(i))
-                            .map_or_else(|| crate::i18n::tr("All line groups"), String::clone),
-                    ))
-                    .touch_show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut self.inspector.group_filter,
-                            None,
-                            crate::i18n::tr("All line groups"),
+                    "editor.sidebar.lines" if !app.advanced.right_mode.dedicated() => {
+                        if matches!(jump, Some(Action::Line(_))) {
+                            target = Some(ui.next_widget_position().y - top);
+                        }
+                        let groups = app.line_selector(ui);
+                        ui.small(
+                            RichText::new({
+                                let __i18n_arg_0 = &(app.editor.document().line_count());
+                                let __i18n_arg_1 = &(app.editor.document().note_count());
+                                crate::i18n::format(
+                                    "{0} lines · {1} notes",
+                                    &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
+                                )
+                            })
+                            .color(muted()),
                         );
-                        for (i, name) in groups.iter().enumerate() {
-                            ui.selectable_value(&mut self.inspector.group_filter, Some(i), name);
-                        }
-                    });
-                egui::ComboBox::from_id_source("line-state-filter")
-                    .selected_text(crate::theme::rows::combo(
-                        ui,
-                        crate::i18n::tr(
-                            [
-                                "All line states",
-                                "Visible lines",
-                                "Visible notes",
-                                "Active events",
-                            ][self.advanced.line_filter],
-                        ),
-                    ))
-                    .touch_show_ui(ui, |ui| {
-                        for (i, label) in [
-                            "All line states",
-                            "Visible lines",
-                            "Visible notes",
-                            "Active events",
-                        ]
-                        .iter()
-                        .enumerate()
-                        {
-                            ui.selectable_value(
-                                &mut self.advanced.line_filter,
-                                i,
-                                crate::i18n::tr(label),
-                            );
-                        }
-                    });
-                for (key, page) in [
-                    ("Line properties", Panel::Line),
-                    ("Line monitor", Panel::Monitor),
-                    ("BPM", Panel::Bpm),
-                    ("Groups", Panel::Groups),
-                    ("Controls", Panel::Controls),
-                ] {
-                    if action_row(ui, key).clicked() {
-                        match page {
-                            Panel::Groups => self.open_groups(),
-                            Panel::Controls => {
-                                self.open_controls(phistudio_core::ControlKind::Position)
-                            }
-                            _ => {}
-                        }
-                        if page != Panel::Controls || self.inspector.control.is_some() {
-                            self.open_panel(page);
-                        }
+                        egui::ComboBox::from_id_source("line-group-filter")
+                            .selected_text(crate::theme::rows::combo(
+                                ui,
+                                app.inspector
+                                    .group_filter
+                                    .and_then(|i| groups.get(i))
+                                    .map_or_else(
+                                        || crate::i18n::tr("All line groups"),
+                                        String::clone,
+                                    ),
+                            ))
+                            .touch_show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut app.inspector.group_filter,
+                                    None,
+                                    crate::i18n::tr("All line groups"),
+                                );
+                                for (i, name) in groups.iter().enumerate() {
+                                    ui.selectable_value(
+                                        &mut app.inspector.group_filter,
+                                        Some(i),
+                                        name,
+                                    );
+                                }
+                            });
+                        egui::ComboBox::from_id_source("line-state-filter")
+                            .selected_text(crate::theme::rows::combo(
+                                ui,
+                                crate::i18n::tr(
+                                    [
+                                        "All line states",
+                                        "Visible lines",
+                                        "Visible notes",
+                                        "Active events",
+                                    ][app.advanced.line_filter],
+                                ),
+                            ))
+                            .touch_show_ui(ui, |ui| {
+                                for (i, label) in [
+                                    "All line states",
+                                    "Visible lines",
+                                    "Visible notes",
+                                    "Active events",
+                                ]
+                                .iter()
+                                .enumerate()
+                                {
+                                    ui.selectable_value(
+                                        &mut app.advanced.line_filter,
+                                        i,
+                                        crate::i18n::tr(label),
+                                    );
+                                }
+                            });
                     }
-                }
-                self.sidebar_defaults(ui);
-                if !self.windows.floating_properties
-                    && action_row(ui, self.panel_title(Panel::Properties)).clicked()
-                {
-                    self.open_panel(Panel::Properties);
-                }
+                    _ => {}
+                });
             });
         if in_workspace != self.preview.in_workspace {
             crate::scroll::exclude(ctx, scroll.id, scroll.inner_rect);

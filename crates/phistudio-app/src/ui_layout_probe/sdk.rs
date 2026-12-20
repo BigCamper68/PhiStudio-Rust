@@ -22,13 +22,13 @@ pub(super) async fn run(
     app: &mut Workbench,
     preview: &mut Preview,
     out: &Path,
-    shell: bool,
+    mode: &str,
 ) -> Result<()> {
     let original = app.editor.document().as_json().clone();
     let root = tempfile::tempdir()?;
     app.start_plugins(Some(root.path().into()));
     settle(gui, app, preview).await?;
-    let example = if shell { "editor-shell" } else { "sdk-lab" };
+    let example = if mode == "sdk" { "sdk-lab" } else { mode };
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/plugins")
         .join(example);
@@ -64,7 +64,36 @@ pub(super) async fn run(
         app.plugins.panels.values().all(|p| !p.open),
         "Activation opened a plugin window"
     );
-    if shell {
+    if mode == "move-tools" {
+        ensure!(
+            app.preview.rect.is_positive(),
+            "Expected the sidebar preview above Tools"
+        );
+        ensure!(
+            app.plugins.composition.tree.children["plugin:example.move-tools/row"][0].id
+                == "editor.toolbar.tools",
+            "Tools was not moved"
+        );
+    } else if mode == "ui-explorer" {
+        app.open_plugin_panel(&origin, "tree");
+        app.plugin_ui_event(
+            origin.plugin.clone(),
+            phistudio_sdk::UiEvent {
+                panel: "tree".into(),
+                widget: "refresh".into(),
+                value: serde_json::Value::Null,
+            },
+            false,
+        );
+        settle(gui, app, preview).await?;
+        ensure!(
+            app.plugins.panels[&(origin.plugin.clone(), "tree".into())]
+                .widgets
+                .iter()
+                .any(|w| matches!(w,phistudio_sdk::Widget::Choice {id,..} if id=="node")),
+            "Missing live node selector"
+        );
+    } else if mode == "editor-shell" {
         app.plugin_command(&origin.plugin, "open", serde_json::Value::Null);
         settle(gui, app, preview).await?;
         ensure!(
@@ -106,7 +135,9 @@ pub(super) async fn run(
     app.plugin_action(Action::Disable(manifest.id));
     settle(gui, app, preview).await?;
     ensure!(
-        app.plugins.panels.is_empty() && app.plugins.layout.is_none(),
+        app.plugins.panels.is_empty()
+            && app.plugins.layout.is_none()
+            && app.plugins.composition.tree.as_ref() == &phistudio_sdk::UiTree::editor(),
         "Disabled plugin retained a UI panel"
     );
     app.plugins.shutdown().map_err(anyhow::Error::msg)?;

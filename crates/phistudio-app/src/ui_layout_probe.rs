@@ -125,7 +125,12 @@ pub async fn run() -> Result<()> {
     let mut preview = Preview::new(app.editor.document(), None, &app.project_options).await?;
     app.skin = Some(preview.editor_skin());
     preview.update_highlights(&mut app.note_highlights);
-    app.select(Some(NoteId { line: 0, index: 0 }));
+    if !matches!(
+        std::env::args().nth(2).as_deref(),
+        Some("move-tools" | "ui-explorer")
+    ) {
+        app.select(Some(NoteId { line: 0, index: 0 }));
+    }
     let mut gui = Gui::new();
     if std::env::args().nth(2).as_deref() == Some("stem-separation") {
         return separation::run(&mut gui, &mut app, &mut preview, &out).await;
@@ -179,15 +184,10 @@ pub async fn run() -> Result<()> {
     if std::env::args().nth(2).as_deref() == Some("catalog") {
         return sdk::catalog(&mut gui, &mut app, &mut preview, &out).await;
     }
-    if let Some(mode @ ("sdk" | "editor-shell")) = std::env::args().nth(2).as_deref() {
-        return sdk::run(
-            &mut gui,
-            &mut app,
-            &mut preview,
-            &out,
-            mode == "editor-shell",
-        )
-        .await;
+    if let Some(mode @ ("sdk" | "editor-shell" | "move-tools" | "ui-explorer")) =
+        std::env::args().nth(2).as_deref()
+    {
+        return sdk::run(&mut gui, &mut app, &mut preview, &out, mode).await;
     }
     if std::env::args().nth(2).as_deref() == Some("shaders") {
         return shaders::run(&mut gui, &mut app, &mut preview, &out).await;

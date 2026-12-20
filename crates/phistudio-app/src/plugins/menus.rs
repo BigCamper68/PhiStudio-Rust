@@ -176,13 +176,6 @@ impl Workbench {
                 });
             }
         }
-        self.plugin_buttons(
-            ui,
-            match menu {
-                EditorMenu::File => phistudio_sdk::ButtonLocation::File,
-                EditorMenu::Windows => phistudio_sdk::ButtonLocation::Windows,
-            },
-        );
     }
     fn plugin_actions(&mut self, ui: &mut egui::Ui, info: &phistudio_plugins::PluginInfo) {
         let id = &info.manifest.id;

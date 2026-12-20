@@ -806,3 +806,61 @@ fn editor_buttons_validate_ownership_identity_limits_and_navigation_grants() {
     assert!(!accepts(vec![button.clone()], &[Ui, EditorControl]));
     assert!(accepts(vec![button], &[Ui, Layout, EditorControl]));
 }
+
+#[test]
+fn ui_patches_check_grants_and_cannot_bind_a_foreign_callback() {
+    fn accepts(edit: UiEdit, grants: &[Capability]) -> bool {
+        let mut host = Host::default();
+        let mut manifest = manifest("test.tree");
+        manifest.capabilities = grants.iter().cloned().collect();
+        install(
+            &mut host,
+            manifest,
+            plugin(move |r| {
+                let mut response = Response::default();
+                if matches!(r, Request::Activate { .. }) {
+                    response.contributions.push(command());
+                    response.effects.push(Effect::UiPatch {
+                        version: None,
+                        patch: UiPatch {
+                            priority: 0,
+                            edits: vec![edit.clone()],
+                        },
+                    });
+                }
+                Ok(response)
+            }),
+        );
+        let enabled = host.enable("test.tree").is_ok();
+        if !enabled {
+            assert_eq!(host.contributions().count(), 0);
+        }
+        enabled
+    }
+    use Capability::*;
+    let move_tools = UiEdit::Move {
+        id: "editor.toolbar.tools".into(),
+        at: UiPlacement::After("editor.sidebar.preview".into()),
+    };
+    assert!(!accepts(move_tools.clone(), &[Ui]));
+    assert!(!accepts(move_tools.clone(), &[Layout]));
+    assert!(accepts(move_tools, &[Ui, Layout]));
+    let replacement = |id: &str| UiEdit::Replace {
+        id: "editor.toolbar.grid".into(),
+        content: UiContent::Button {
+            title: "Inspect".into(),
+            target: ButtonTarget::Command { id: id.into() },
+        },
+    };
+    assert!(accepts(replacement("run"), &[Ui, Layout]));
+    assert!(!accepts(replacement("missing"), &[Ui, Layout]));
+    let duplicate = UiEdit::Insert {
+        id: "copy".into(),
+        at: UiPlacement::First("editor.tools".into()),
+        content: UiContent::Native {
+            control: "editor.header.undo".into(),
+        },
+    };
+    assert!(!accepts(duplicate.clone(), &[Ui, Layout]));
+    assert!(accepts(duplicate, &[Ui, Layout, EditorControl]));
+}

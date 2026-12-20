@@ -51,6 +51,10 @@ Reopening a plugin uses its current panel model. Enabling a plugin does not
 automatically open a window. Inline Sidebar and Inspector contributions stay
 in their original sections.
 
+## Editing native controls
+
+Use the [UI tree API](UI-TREE.md) to discover IDs, move and restyle native controls, replace handlers, build menus and share the editor with other plugins. Move Tools and UI Explorer demonstrate this extension.
+
 ## Choosing where buttons appear
 
 During activation, register one `Contribution::Buttons` to choose exactly where

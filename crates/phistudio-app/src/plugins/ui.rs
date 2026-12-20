@@ -72,7 +72,14 @@ impl Workbench {
                 .id(egui::Id::new(("plugin-panel", &plugin, &id)))
                 .open(&mut open)
                 .default_width(360.)
-                .default_pos([64., 72.])
+                .default_pos([
+                    64.,
+                    if ctx.screen_rect().height() < 500. {
+                        36.
+                    } else {
+                        72.
+                    },
+                ])
                 .resize(|r| {
                     r.max_size([
                         (ctx.screen_rect().width() - 32.).max(180.),

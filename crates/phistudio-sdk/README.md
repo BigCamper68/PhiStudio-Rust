@@ -778,6 +778,10 @@ must catch exceptions inside their callbacks. The
 [`note-shift` example](../../examples/plugins/note-shift) exports both backends
 from the same implementation and provides native packaging instructions.
 
+## Editing native controls
+
+Use the [UI tree API](../../docs/UI-TREE.md) to discover IDs, move and restyle native controls, replace handlers, build menus and share the editor with other plugins. Move Tools and UI Explorer demonstrate this extension.
+
 ## Editor buttons
 
 Return `Contribution::Buttons` at activation to place shortcuts and suppress automatic entries for your plugin. See the [locations and targets](../../docs/EDITOR-LAYOUT.md#editor-buttons) and [Sidebar Tools example](../../examples/plugins/sidebar-tools/).

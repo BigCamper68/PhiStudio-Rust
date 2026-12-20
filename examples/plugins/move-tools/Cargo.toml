@@ -1,0 +1,19 @@
+[package]
+name = "phistudio-example-move-tools"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+phistudio-sdk = { path = "../../../crates/phistudio-sdk" }
+
+# Build independently as an external developer would, without the editor/renderer.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+strip = true

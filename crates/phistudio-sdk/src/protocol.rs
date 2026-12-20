@@ -313,6 +313,12 @@ impl Contribution {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Effect {
+    /// Replace this plugin’s editor edits. Activation omits version.
+    UiPatch {
+        #[serde(default)]
+        version: Option<DocumentVersion>,
+        patch: crate::UiPatch,
+    },
     /// Replace the editor shell until reset or revocation.
     Layout {
         version: DocumentVersion,

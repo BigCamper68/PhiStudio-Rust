@@ -272,6 +272,10 @@ impl Workbench {
         if self.preview.floating {
             self.preview.floating = false;
         } else if !self.noise_back() && !self.shader_back() {
+            if self.plugins.composition.restore() {
+                self.transport.playing = was_playing;
+                return;
+            }
             self.close_requested = true;
         }
     }

@@ -24,6 +24,7 @@ mod staging;
 #[cfg(test)]
 mod tests;
 mod tracks;
+mod tree;
 mod ui;
 mod widgets;
 use crate::{media::MediaFile, workbench::Workbench};
@@ -57,6 +58,7 @@ pub(crate) struct State {
     closed_dialogs: Vec<(Origin, String)>,
     pub runtime: Option<Runtime>,
     pub registry: Registry,
+    pub(crate) composition: tree::Composition,
     pub docked: BTreeSet<String>,
     pub(crate) layout: Option<crate::workbench::EditorShell>,
     pub workspace_panel: Option<(String, String)>,
@@ -257,7 +259,7 @@ impl Workbench {
             self.error = Some(error);
         }
     }
-    fn plugin_ui_event(&mut self, plugin: String, event: UiEvent, document: bool) {
+    pub(crate) fn plugin_ui_event(&mut self, plugin: String, event: UiEvent, document: bool) {
         let document = document
             && self.plugins.registry.plugins.iter().any(|p| {
                 p.manifest.id == plugin
@@ -422,6 +424,9 @@ impl Workbench {
                 }
             }
         }
+        self.plugins
+            .composition
+            .refresh(&self.plugins.registry, self.plugins.runtime.as_ref());
         // Bound document work per frame and leave room in the worker's queue
         // for disable/reload even when a plugin requests many pages at once.
         for _ in 0..2 {
@@ -656,6 +661,13 @@ impl Workbench {
             return;
         }
         match owned.effect {
+            Effect::UiPatch { version, patch } => {
+                if version.is_none()
+                    || (version == Some(self.plugin_version()) && !self.modal_open())
+                {
+                    self.plugins.composition.replace(owned.origin, patch);
+                }
+            }
             Effect::Layout { version, layout } => {
                 if version == self.plugin_version() && !self.show_projects && !self.modal_open() {
                     self.install_editor_layout(owned.origin, layout);

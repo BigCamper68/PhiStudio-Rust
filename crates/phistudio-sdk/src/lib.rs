@@ -27,6 +27,7 @@ mod render;
 mod services;
 mod transaction;
 mod ui;
+mod ui_tree;
 mod websocket;
 pub use assets::*;
 pub use audio::*;
@@ -52,6 +53,7 @@ pub use semver::{Version, VersionReq};
 pub use services::*;
 pub use transaction::*;
 pub use ui::*;
+pub use ui_tree::*;
 pub use websocket::*;
 
 pub const API_VERSION: u32 = 1;

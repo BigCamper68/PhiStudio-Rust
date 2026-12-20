@@ -748,3 +748,198 @@ fn installed_sidebar_tools_opens_native_tools_by_touch_and_leaves_no_menu_entry(
     assert!(sidebar_button(&mut app).is_none());
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn patches_compose_restore_and_keep_native_handlers() {
+    struct Patch(UiPatch);
+    impl Plugin for Patch {
+        fn call(&mut self, r: &Request) -> Result<Response, String> {
+            let mut response = Response::default();
+            if matches!(r, Request::Activate { .. }) {
+                response.effects.push(Effect::UiPatch {
+                    version: None,
+                    patch: self.0.clone(),
+                });
+            }
+            Ok(response)
+        }
+    }
+    let builtin = |id: &str, priority, edits| {
+        let manifest=serde_json::from_value(json!({"api":1,"id":id,"name":id,"version":"1.0.0","backend":{"kind":"builtin"},"capabilities":["ui","layout"]})).unwrap();
+        let patch = UiPatch { priority, edits };
+        Builtin {
+            manifest,
+            enabled: true,
+            create: Arc::new(move || Box::new(Patch(patch.clone()))),
+        }
+    };
+    let id = "editor.toolbar.tools";
+    let move_tools = builtin(
+        "test.move",
+        5,
+        vec![
+            UiEdit::Move {
+                id: id.into(),
+                at: UiPlacement::After("editor.sidebar.preview".into()),
+            },
+            UiEdit::Style {
+                id: id.into(),
+                style: UiStyle {
+                    title: Some("First mod".into()),
+                    ..Default::default()
+                },
+            },
+        ],
+    );
+    let style = builtin(
+        "test.appearance",
+        10,
+        vec![
+            UiEdit::Style {
+                id: id.into(),
+                style: UiStyle {
+                    title: Some("Second mod".into()),
+                    ..Default::default()
+                },
+            },
+            UiEdit::Style {
+                id: "editor.toolbar.erase".into(),
+                style: UiStyle {
+                    hidden: Some(true),
+                    ..Default::default()
+                },
+            },
+            UiEdit::Move {
+                id: "editor.file.multiplayer".into(),
+                at: UiPlacement::First("editor.windows".into()),
+            },
+        ],
+    );
+    let mut app = Workbench::new(ChartDocument::empty("Patch", 120.).unwrap(), None);
+    app.plugins.runtime = Some(Runtime::spawn(None, vec![style, move_tools]).unwrap());
+    app.plugins.pending.insert(0, None);
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    let size = egui::vec2(873., 393.);
+    let point = control_at_size(&mut app, &ctx, "Second mod", size);
+    assert!(point.x > size.x * 0.65 && point.y < size.y - 64.);
+    let out = frame_at_size(&mut app, &ctx, vec![], size);
+    assert!(!visible(&out, "Erase") && !visible(&out, "Tools"));
+    click_at_size(&mut app, &ctx, "Second mod", size);
+    assert!(app.tools_visible());
+    app.back();
+    click(&mut app, &ctx, "Windows");
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "Multiplayer"));
+    click(&mut app, &ctx, "Windows");
+    app.plugin_action(Action::Disable("test.appearance".into()));
+    settle(&mut app);
+    assert!(control_at_size(&mut app, &ctx, "First mod", size).y < size.y - 64.);
+    assert!(visible(
+        &frame_at_size(&mut app, &ctx, vec![], size),
+        "Erase"
+    ));
+    app.back();
+    assert!(!app.close_requested);
+    assert!(control_at_size(&mut app, &ctx, "Tools", size).y > size.y - 64.);
+    assert!(!app.editor.is_dirty());
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "build examples/plugins/move-tools and ui-explorer first"]
+fn installed_tree_mods_share_a_control_and_release_only_their_own_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Guest tree", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    for name in ["move-tools", "ui-explorer"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/plugins")
+            .join(name);
+        app.plugin_action(Action::Install(Box::new(path)));
+        settle(&mut app);
+        app.enable_test_plugin(format!("example.{name}"));
+        settle(&mut app);
+    }
+    let ctx = egui::Context::default();
+    let size = egui::vec2(873., 393.);
+    let mut touch = crate::touch::TouchRouter::default();
+    let is_side = |app: &mut Workbench| control_at_size(app, &ctx, "Tools", size).y < size.y - 64.;
+    assert!(is_side(&mut app));
+    tap_at_size(&mut app, &ctx, &mut touch, "Tools", true, size);
+    assert!(app.tools_visible());
+    app.back();
+    tap_at_size(&mut app, &ctx, &mut touch, "↓", false, size);
+    settle(&mut app);
+    assert!(!is_side(&mut app));
+    tap_at_size(&mut app, &ctx, &mut touch, "→", false, size);
+    settle(&mut app);
+    assert!(is_side(&mut app));
+    click(&mut app, &ctx, "Windows");
+    click(&mut app, &ctx, "UI Explorer");
+    click(&mut app, &ctx, "Refresh tree");
+    settle(&mut app);
+    assert!(visible(
+        &frame(&mut app, &ctx, vec![]),
+        "editor.toolbar.tools"
+    ));
+    click(&mut app, &ctx, "Highlight");
+    settle(&mut app);
+    let highlighted = |app: &Workbench| {
+        app.plugins
+            .composition
+            .tree
+            .get("editor.toolbar.tools")
+            .unwrap()
+            .style
+            .color
+            .is_some()
+    };
+    assert!(highlighted(&app));
+    app.plugin_action(Action::Disable("example.move-tools".into()));
+    settle(&mut app);
+    assert!(!is_side(&mut app));
+    assert!(highlighted(&app));
+    let event = |app: &mut Workbench, name: &str, value: Value| {
+        app.plugin_ui_event(
+            "example.ui-explorer".into(),
+            UiEvent {
+                panel: "tree".into(),
+                widget: name.into(),
+                value,
+            },
+            false,
+        );
+        settle(app);
+    };
+    event(&mut app, "refresh", Value::Null);
+    event(&mut app, "float", Value::Null);
+    assert_eq!(
+        app.plugins.composition.tree.children["plugin:example.ui-explorer/palette"][0].id,
+        "editor.toolbar.tools"
+    );
+    event(&mut app, "caption", json!("My Tools"));
+    event(&mut app, "rename", Value::Null);
+    let point = control_at_size(&mut app, &ctx, "My Tools", size);
+    assert!(point.x < size.x / 2. && point.y < size.y - 64.);
+    event(&mut app, "visibility", Value::Null);
+    assert!(
+        app.plugins
+            .composition
+            .tree
+            .get("editor.toolbar.tools")
+            .unwrap()
+            .style
+            .hidden
+            == Some(true)
+    );
+    event(&mut app, "reset", Value::Null);
+    assert!(!highlighted(&app));
+    assert!(!is_side(&mut app));
+    app.plugin_action(Action::Disable("example.ui-explorer".into()));
+    settle(&mut app);
+    assert_eq!(app.plugins.composition.tree.as_ref(), &UiTree::editor());
+    assert!(!app.editor.is_dirty());
+    app.plugins.shutdown().unwrap();
+}

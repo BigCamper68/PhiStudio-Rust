@@ -497,6 +497,30 @@ impl Workbench {
         }
     }
     pub(super) fn plugin_editor_service(&mut self, call: HostCall) {
+        if call.request.method == "ui_tree" {
+            let tree = serde_json::from_value::<EditorStatusQuery>(call.request.arguments.clone())
+                .map_err(|e| e.to_string())
+                .and_then(|query| {
+                    let runtime = self.plugins.runtime.as_ref().ok_or("Plugin host stopped")?;
+                    if query.version != self.plugin_version()
+                        || !self.plugins.registry.plugins.iter().any(|p| {
+                            p.origin.as_ref() == Some(&call.origin)
+                                && p.granted.contains(&Capability::Ui)
+                        })
+                    {
+                        return Err("UI inspection requires current UI access".into());
+                    }
+                    runtime.authorize_editor_service(&call, query.version, None, false)?;
+                    serde_json::to_value(self.plugins.composition.tree.as_ref())
+                        .map_err(|e| e.to_string())
+                });
+            let outcome = match tree {
+                Ok(value) => ServiceOutcome::Success { value },
+                Err(error) => ServiceOutcome::error("ui_tree_unavailable", error),
+            };
+            self.reply_plugin_service(call, outcome);
+            return;
+        }
         if call.request.method == "reveal" {
             let parsed = serde_json::from_value::<EditorReveal>(call.request.arguments.clone())
                 .map_err(|e| e.to_string())

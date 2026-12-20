@@ -16,6 +16,7 @@ mod sidebar;
 mod summaries;
 mod toolbar;
 mod transport;
+mod ui_tree;
 use crate::scroll::{TouchCombo as _, TouchScroll as _};
 use crate::theme::*;
 #[cfg(test)]
@@ -340,6 +341,7 @@ impl Workbench {
         // Windows are registered before the grid so an opening window also owns
         // its input on the first frame; painting still follows egui layer order.
         self.dialogs(ctx);
+        self.ui_overlays(ctx);
         if self.draw_editor_layout(ctx, canceled) {
             return;
         }

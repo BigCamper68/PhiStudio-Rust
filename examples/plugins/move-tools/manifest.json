@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "minimum_editor": ">=1.35.0",
+  "id": "example.move-tools",
+  "name": "Move Tools",
+  "version": "0.1.0",
+  "description": "Move the existing Tools control below Preview. Use the arrow beside it to switch between the sidebar and toolbar.",
+  "authors": ["PhiStudio contributors"],
+  "backend": {"kind":"wasm","entry":"plugin.wasm"},
+  "capabilities": ["ui","layout"]
+}

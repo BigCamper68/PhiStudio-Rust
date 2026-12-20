@@ -167,49 +167,62 @@ impl Workbench {
             vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                self.hitsound_menu(ui, SIDEBAR_PREVIEW_BUTTON_SIZE);
-                if !self.options.preview_behind_grid
-                    && !self.preview.floating
-                    && ui
-                        .add(
-                            egui::Button::new("↗")
-                                .small()
-                                .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
-                        )
-                        .on_hover_text(tr("Open in a floating window"))
-                        .clicked()
-                {
-                    self.preview.floating = true;
-                }
-                let in_workspace = self.options.preview_in_workspace;
-                let toggle = egui::Button::new(egui::RichText::new("▣").color(if in_workspace {
-                    egui::Color32::WHITE
-                } else {
-                    egui::Color32::GRAY
-                }))
-                .small()
-                .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE);
-                if ui
-                    .add(toggle)
-                    .on_hover_text(tr(if in_workspace {
-                        "Open Preview fullscreen"
-                    } else {
-                        "Open Preview in workspace"
-                    }))
-                    .clicked()
-                {
-                    self.options.preview_in_workspace = !in_workspace;
-                }
-                let title = ui.painter().layout_no_wrap(
-                    tr("PREVIEW"),
-                    egui::TextStyle::Small.resolve(ui.style()),
-                    muted(),
-                );
-                if title.size().x <= ui.available_width() {
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.label(title);
-                    });
-                }
+                self.ui_region(ui, "editor.preview", |app, ui, id| match id {
+                    "editor.preview.sounds" => app.hitsound_menu(ui, SIDEBAR_PREVIEW_BUTTON_SIZE),
+                    "editor.preview.float" => {
+                        if !app.options.preview_behind_grid
+                            && !app.preview.floating
+                            && ui
+                                .add(
+                                    egui::Button::new("↗")
+                                        .small()
+                                        .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
+                                )
+                                .on_hover_text(tr("Open in a floating window"))
+                                .clicked()
+                        {
+                            app.preview.floating = true;
+                        }
+                    }
+                    "editor.preview.mode" => {
+                        let in_workspace = app.options.preview_in_workspace;
+                        let toggle =
+                            egui::Button::new(egui::RichText::new("▣").color(if in_workspace {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::GRAY
+                            }))
+                            .small()
+                            .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE);
+                        if ui
+                            .add(toggle)
+                            .on_hover_text(tr(if in_workspace {
+                                "Open Preview fullscreen"
+                            } else {
+                                "Open Preview in workspace"
+                            }))
+                            .clicked()
+                        {
+                            app.options.preview_in_workspace = !in_workspace;
+                        }
+                    }
+                    "editor.preview.title" => {
+                        let title = ui.painter().layout_no_wrap(
+                            app.ui_section_title(id, "PREVIEW"),
+                            egui::TextStyle::Small.resolve(ui.style()),
+                            muted(),
+                        );
+                        if title.size().x <= ui.available_width() {
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.label(title);
+                                },
+                            );
+                        }
+                    }
+                    _ => {}
+                });
             },
         );
 

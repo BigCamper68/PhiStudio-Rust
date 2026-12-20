@@ -210,7 +210,11 @@ impl Worker {
                 continue;
             }
             match &owned.effect {
-                Effect::Layout { .. } | Effect::Dialog { open: true, .. }
+                Effect::Layout { .. }
+                | Effect::UiPatch {
+                    version: Some(_), ..
+                }
+                | Effect::Dialog { open: true, .. }
                     if !budget.interactive =>
                 {
                     continue;

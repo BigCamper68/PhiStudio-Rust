@@ -1,0 +1,607 @@
+//! Stable editor control IDs and deterministic composition for immediate-mode hosts.
+use crate::{Axis, ButtonTarget, valid_id};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiPatch {
+    #[serde(default)]
+    pub priority: i16,
+    pub edits: Vec<UiEdit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum UiEdit {
+    Insert {
+        id: String,
+        at: UiPlacement,
+        content: UiContent,
+    },
+    Replace {
+        id: String,
+        content: UiContent,
+    },
+    Move {
+        id: String,
+        at: UiPlacement,
+    },
+    Style {
+        id: String,
+        style: UiStyle,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiPlacement {
+    Before(String),
+    After(String),
+    First(String),
+    Last(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum UiContent {
+    /// A native control preserves its original handler and availability checks.
+    Native {
+        control: String,
+    },
+    Button {
+        title: String,
+        target: ButtonTarget,
+    },
+    Panel {
+        id: String,
+    },
+    Label {
+        text: String,
+    },
+    /// A movable palette, initially placed at a normalized viewport position.
+    Overlay {
+        position: [f32; 2],
+        width: f32,
+    },
+    Group {
+        axis: Axis,
+    },
+    Menu {
+        title: String,
+    },
+    Separator,
+    Space {
+        points: f32,
+    },
+    /// A host-only section such as the preview or inspector body.
+    Section,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UiStyle {
+    pub hidden: Option<bool>,
+    pub disabled: Option<bool>,
+    pub title: Option<String>,
+    pub tooltip: Option<String>,
+    pub color: Option<[u8; 4]>,
+    pub background: Option<[u8; 4]>,
+    pub font_size: Option<f32>,
+    pub spacing: Option<f32>,
+    pub min_size: Option<[f32; 2]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UiNode {
+    pub id: String,
+    pub owner: Option<String>,
+    pub content: UiContent,
+    pub style: UiStyle,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiTree {
+    /// Ordered children for each root, group and menu.
+    pub children: BTreeMap<String, Vec<UiNode>>,
+    pub skipped: Vec<String>,
+}
+
+pub fn ui_node_id(plugin: &str, local: &str) -> String {
+    format!("plugin:{plugin}/{local}")
+}
+
+/// Leaf IDs are relative to the parent here. A leading * marks a host section.
+const REGIONS: &[(&str, &[&str])] = &[
+    (
+        "editor.header",
+        &[
+            "*menus", "*rate", "*divider", "play", "save", "undo", "redo", "*seek",
+        ],
+    ),
+    (
+        "editor.toolbar",
+        &[
+            "select",
+            "tap",
+            "hold",
+            "flick",
+            "drag",
+            "event",
+            "box",
+            "erase",
+            "*plugins",
+            "*divider",
+            "grid",
+            "edit",
+            "*before-tools",
+            "tools",
+            "*after-tools",
+            "add",
+        ],
+    ),
+    (
+        "editor.file",
+        &[
+            "projects",
+            "*first-divider",
+            "import",
+            "export",
+            "multiplayer",
+            "patterns",
+            "resources",
+            "versions",
+            "properties",
+            "playtest",
+            "video",
+            "*save-divider",
+            "save",
+            "*plugins",
+        ],
+    ),
+    (
+        "editor.windows",
+        &[
+            "sidebar",
+            "preview",
+            "properties",
+            "multi-line",
+            "audio",
+            "settings",
+            "line",
+            "bpm",
+            "grid",
+            "history",
+            "*plugins",
+            "*compact",
+            "help",
+        ],
+    ),
+    (
+        "editor.sidebar",
+        &[
+            "*before-preview",
+            "*preview",
+            "*after-preview",
+            "*plugins",
+            "*lines",
+            "line",
+            "monitor",
+            "bpm",
+            "groups",
+            "controls",
+            "notes",
+            "defaults",
+            "properties",
+        ],
+    ),
+    ("editor.menus", &["*file", "*windows"]),
+    (
+        "editor.navigation",
+        &["*sidebar", "*properties", "*line", "*preview"],
+    ),
+    ("editor.preview", &["*sounds", "*float", "*mode", "*title"]),
+    ("editor.overlay", &[]),
+    ("editor.inspector", &["*plugins", "*body"]),
+    ("editor.tools", &["*selector", "*plugins", "*body"]),
+    ("editor.status", &["*clock", "*message"]),
+    ("editor.edit", &["*body"]),
+    ("editor.paste", &["*body"]),
+    ("editor.selection", &["*body"]),
+    ("editor.clipboard", &["*body"]),
+    ("editor.line", &["*body"]),
+    ("editor.monitor", &["*body"]),
+    ("editor.bpm", &["*body"]),
+    ("editor.groups", &["*body"]),
+    ("editor.controls", &["*body"]),
+    ("editor.sounds", &["*body"]),
+    ("editor.notes", &["*body"]),
+    ("editor.lines", &["*body"]),
+];
+
+impl UiTree {
+    pub fn editor() -> Self {
+        let mut tree = Self::default();
+        for &(root, keys) in REGIONS {
+            let nodes = keys
+                .iter()
+                .map(|key| {
+                    let id = format!("{root}.{}", key.trim_start_matches('*'));
+                    let content = if key.starts_with('*') {
+                        UiContent::Section
+                    } else {
+                        UiContent::Native {
+                            control: id.clone(),
+                        }
+                    };
+                    UiNode {
+                        id,
+                        owner: None,
+                        content,
+                        style: UiStyle::default(),
+                    }
+                })
+                .collect();
+            tree.children.insert(root.into(), nodes);
+        }
+        tree
+    }
+
+    pub fn get(&self, id: &str) -> Option<&UiNode> {
+        self.children.values().flatten().find(|node| node.id == id)
+    }
+
+    fn find(&self, id: &str) -> Option<(String, usize)> {
+        self.children.iter().find_map(|(parent, children)| {
+            children
+                .iter()
+                .position(|node| node.id == id)
+                .map(|i| (parent.clone(), i))
+        })
+    }
+
+    /// Compose in ascending (priority, plugin ID) order. Unknown anchors do not
+    /// detach the source. Later edits override only the properties they specify.
+    pub fn apply(&mut self, plugin: &str, patch: &UiPatch) {
+        for (index, edit) in patch.edits.iter().enumerate() {
+            if let Err(reason) = self.edit(plugin, edit) {
+                self.skipped.push(format!("{plugin}[{index}] {reason}"));
+            }
+        }
+    }
+
+    fn edit(&mut self, plugin: &str, edit: &UiEdit) -> Result<(), &'static str> {
+        let resolve = |id: &str| match id.strip_prefix('@') {
+            Some(local) => ui_node_id(plugin, local),
+            None => id.to_owned(),
+        };
+        let (id, at) = match edit {
+            UiEdit::Replace { id, content } => {
+                let id = resolve(id);
+                let node = self
+                    .children
+                    .values_mut()
+                    .flatten()
+                    .find(|n| n.id == id)
+                    .ok_or("missing node")?;
+                if !node.content.leaf() || !content.leaf() {
+                    return Err("replace requires a leaf control");
+                }
+                node.owner = Some(plugin.into());
+                node.content = content.clone();
+                node.style = UiStyle::default();
+                return Ok(());
+            }
+            UiEdit::Style { id, style } => {
+                let id = resolve(id);
+                let node = self
+                    .children
+                    .values_mut()
+                    .flatten()
+                    .find(|n| n.id == id)
+                    .ok_or("missing node")?;
+                let dest = &mut node.style;
+                macro_rules! merge {
+                    ($($field:ident),*) => { $(if style.$field.is_some() { dest.$field = style.$field.clone(); })* };
+                }
+                merge!(
+                    hidden, disabled, title, tooltip, color, background, font_size, spacing,
+                    min_size
+                );
+                return Ok(());
+            }
+            UiEdit::Insert { id, at, .. } => (ui_node_id(plugin, id), at),
+            UiEdit::Move { id, at } => (resolve(id), at),
+        };
+        use UiPlacement::*;
+        let (parent, mut index) = match at {
+            First(p) | Last(p) => {
+                let p = resolve(p);
+                let list = self.children.get(&p).ok_or("missing container")?;
+                (
+                    p,
+                    if matches!(at, First(_)) {
+                        0
+                    } else {
+                        list.len()
+                    },
+                )
+            }
+            Before(key) | After(key) => {
+                let key = resolve(key);
+                if key == id {
+                    return Err("self reference");
+                }
+                let (p, i) = self.find(&key).ok_or("missing anchor")?;
+                (p, i + usize::from(matches!(at, After(_))))
+            }
+        };
+        let overlay = matches!(
+            edit,
+            UiEdit::Insert {
+                content: UiContent::Overlay { .. },
+                ..
+            }
+        ) || matches!(edit, UiEdit::Move { .. })
+            && self
+                .get(&id)
+                .is_some_and(|node| matches!(node.content, UiContent::Overlay { .. }));
+        if (parent == "editor.overlay") != overlay {
+            return Err("overlay containers belong directly under editor.overlay");
+        }
+        let mut current = parent.as_str();
+        let mut depth = 0;
+        while current.starts_with("plugin:") {
+            if current == id || depth >= 8 {
+                return Err("cycle or nesting limit");
+            }
+            current = self
+                .children
+                .iter()
+                .find(|(_, nodes)| nodes.iter().any(|n| n.id == current))
+                .map(|(p, _)| p.as_str())
+                .ok_or("unknown parent")?;
+            depth += 1;
+        }
+        let node = match edit {
+            UiEdit::Insert { content, .. } => {
+                if self.get(&id).is_some() {
+                    return Err("duplicate node");
+                }
+                if !content.leaf() && !matches!(content, UiContent::Section) {
+                    if depth >= 8 {
+                        return Err("nesting limit");
+                    }
+                    self.children.insert(id.clone(), Vec::new());
+                }
+                UiNode {
+                    id,
+                    owner: Some(plugin.into()),
+                    content: content.clone(),
+                    style: UiStyle::default(),
+                }
+            }
+            UiEdit::Move { .. } => {
+                let (old, i) = self.find(&id).ok_or("missing source")?;
+                if matches!(self.children[&old][i].content, UiContent::Section) && old != parent {
+                    return Err("section must stay in its native region");
+                }
+                if depth + self.height(&id) > 8 {
+                    return Err("nesting limit");
+                }
+                if old == parent && i < index {
+                    index -= 1;
+                }
+                self.children
+                    .get_mut(&old)
+                    .ok_or("missing source")?
+                    .remove(i)
+            }
+            UiEdit::Style { .. } | UiEdit::Replace { .. } => unreachable!(),
+        };
+        self.children
+            .get_mut(&parent)
+            .ok_or("missing destination")?
+            .insert(index, node);
+        Ok(())
+    }
+
+    fn height(&self, id: &str) -> usize {
+        self.children.get(id).map_or(0, |list| {
+            1 + list.iter().map(|n| self.height(&n.id)).max().unwrap_or(0)
+        })
+    }
+}
+
+impl UiContent {
+    pub fn leaf(&self) -> bool {
+        !matches!(
+            self,
+            Self::Group { .. } | Self::Menu { .. } | Self::Overlay { .. } | Self::Section
+        )
+    }
+}
+
+impl UiPatch {
+    pub fn validate(&self) -> Result<(), String> {
+        let text =
+            |s: &str| !s.trim().is_empty() && s.len() <= 256 && !s.chars().any(char::is_control);
+        let mut ids = BTreeSet::new();
+        if self.edits.len() > 128 {
+            return Err("Too many UI edits".into());
+        }
+        for edit in &self.edits {
+            if let UiEdit::Insert { content, .. } | UiEdit::Replace { content, .. } = edit {
+                let allowed = match content {
+                    UiContent::Native { control } => REGIONS.iter().any(|(root, list)| {
+                        control
+                            .strip_prefix(root)
+                            .and_then(|s| s.strip_prefix('.'))
+                            .is_some_and(|s| !s.starts_with('*') && list.contains(&s))
+                    }),
+                    UiContent::Section => false,
+                    UiContent::Overlay { position, width } => {
+                        position.iter().all(|v| (0.0..=1.0).contains(v))
+                            && (48.0..=800.0).contains(width)
+                    }
+                    UiContent::Button { title, .. } | UiContent::Menu { title } => text(title),
+                    UiContent::Label { text: label } => text(label),
+                    UiContent::Space { points } => (0.0..=512.0).contains(points),
+                    _ => true,
+                };
+                if !allowed {
+                    return Err("Invalid UI content".into());
+                }
+            }
+            let at = match edit {
+                UiEdit::Replace { id, content } => {
+                    if !text(id) || !content.leaf() {
+                        return Err("Invalid replacement control".into());
+                    }
+                    continue;
+                }
+                UiEdit::Insert { id, at, .. } => {
+                    if !valid_id(id) || !ids.insert(id) {
+                        return Err("Invalid UI node or duplicate ID".into());
+                    }
+                    at
+                }
+                UiEdit::Move { id, at } if text(id) => at,
+                UiEdit::Move { .. } => return Err("Invalid UI source".into()),
+                UiEdit::Style { id, style } => {
+                    if !text(id)
+                        || style.title.as_deref().is_some_and(|s| !text(s))
+                        || style.tooltip.as_deref().is_some_and(|s| !text(s))
+                        || style.font_size.is_some_and(|s| !(8.0..=48.0).contains(&s))
+                        || style.spacing.is_some_and(|s| !(0.0..=64.0).contains(&s))
+                        || style
+                            .min_size
+                            .is_some_and(|size| size.iter().any(|n| !(0.0..=512.0).contains(n)))
+                    {
+                        return Err("Invalid UI style".into());
+                    }
+                    continue;
+                }
+            };
+            use UiPlacement::*;
+            let (Before(key) | After(key) | First(key) | Last(key)) = at;
+            if !text(key) {
+                return Err("Invalid UI anchor".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use UiPlacement::*;
+
+    #[test]
+    fn move_native_controls_and_compose_nested_plugin_nodes() {
+        let mut tree = UiTree::editor();
+        let patch = UiPatch {
+            priority: 0,
+            edits: vec![
+                UiEdit::Insert {
+                    id: "group".into(),
+                    at: After("editor.sidebar.preview".into()),
+                    content: UiContent::Group {
+                        axis: Axis::Horizontal,
+                    },
+                },
+                UiEdit::Move {
+                    id: "editor.toolbar.tools".into(),
+                    at: Last("@group".into()),
+                },
+                UiEdit::Style {
+                    id: "editor.toolbar.tools".into(),
+                    style: UiStyle {
+                        title: Some("Utilities".into()),
+                        ..Default::default()
+                    },
+                },
+            ],
+        };
+        patch.validate().unwrap();
+        tree.apply("one", &patch);
+        tree.apply(
+            "two",
+            &UiPatch {
+                priority: 1,
+                edits: vec![
+                    UiEdit::Insert {
+                        id: "label".into(),
+                        at: Before("editor.toolbar.tools".into()),
+                        content: UiContent::Label { text: "Hi".into() },
+                    },
+                    UiEdit::Style {
+                        id: "editor.toolbar.tools".into(),
+                        style: UiStyle {
+                            color: Some([10; 4]),
+                            ..Default::default()
+                        },
+                    },
+                    UiEdit::Move {
+                        id: "plugin:one/group".into(),
+                        at: First("plugin:one/group".into()),
+                    },
+                    UiEdit::Move {
+                        id: "editor.toolbar.tools".into(),
+                        at: After("missing".into()),
+                    },
+                ],
+            },
+        );
+        let group = &tree.children["plugin:one/group"];
+        assert_eq!(group[0].id, "plugin:two/label");
+        assert_eq!(group[1].id, "editor.toolbar.tools");
+        assert_eq!(group[1].style.title.as_deref(), Some("Utilities"));
+        assert_eq!(group[1].style.color, Some([10; 4]));
+        assert_eq!(tree.skipped.len(), 2);
+        let wire = serde_json::to_value(&tree).unwrap();
+        assert_eq!(serde_json::from_value::<UiTree>(wire).unwrap(), tree);
+    }
+
+    #[test]
+    fn rejects_invalid_nodes_styles_and_deep_nesting() {
+        for content in [
+            UiContent::Section,
+            UiContent::Native {
+                control: "editor.toolbar.fake".into(),
+            },
+            UiContent::Space { points: f32::NAN },
+        ] {
+            assert!(
+                UiPatch {
+                    priority: 0,
+                    edits: vec![UiEdit::Insert {
+                        id: "invalid".into(),
+                        at: First("editor.toolbar".into()),
+                        content
+                    }]
+                }
+                .validate()
+                .is_err()
+            );
+        }
+        let mut tree = UiTree::editor();
+        let edits = (0..10)
+            .map(|i| UiEdit::Insert {
+                id: format!("group{i}"),
+                at: Last(if i == 0 {
+                    "editor.sidebar".into()
+                } else {
+                    format!("@group{}", i - 1)
+                }),
+                content: UiContent::Group {
+                    axis: Axis::Vertical,
+                },
+            })
+            .collect();
+        tree.apply("test", &UiPatch { priority: 0, edits });
+        assert_eq!(tree.skipped.len(), 2);
+        assert!(tree.get("plugin:test/group7").is_some());
+    }
+}
