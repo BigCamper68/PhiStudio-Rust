@@ -14,11 +14,29 @@ pub struct Zone {
 fn key() -> Id {
     Id::new("phistudio-scroll-zones")
 }
+fn reservations() -> Id {
+    Id::new("interactive-canvas-regions")
+}
+pub(crate) fn reserve(ui: &Ui, rect: Rect) {
+    let layer = ui.layer_id();
+    ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<(LayerId, Rect)>>(reservations())
+            .push((layer, rect))
+    });
+}
 pub fn begin_frame(ctx: &Context) {
+    ctx.data_mut(|d| d.insert_temp(reservations(), Vec::<(LayerId, Rect)>::new()));
     ctx.data_mut(|d| d.insert_temp(key(), Vec::<Zone>::new()));
 }
 pub fn at(ctx: &Context, pos: Pos2) -> Option<Zone> {
     let layer = ctx.layer_id_at(pos)?;
+    if ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<(LayerId, Rect)>>(reservations())
+            .iter()
+            .any(|(l, r)| *l == layer && r.contains(pos))
+    }) {
+        return None;
+    }
     ctx.data_mut(|d| d.get_temp::<Vec<Zone>>(key()))
         .unwrap_or_default()
         .into_iter()

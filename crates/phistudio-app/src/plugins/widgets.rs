@@ -1,6 +1,8 @@
 use crate::scroll::TouchCombo as _;
 use phistudio_sdk::{UiEvent, Widget};
 use serde_json::{Value, json};
+mod canvas;
+pub(crate) use canvas::begin_frame;
 mod rich;
 
 /// Events are collected while drawing and dispatched after all UI borrows end.
@@ -165,6 +167,14 @@ pub(super) fn show(
                 ui.vertical(|ui| show(ui, panel, children, events, images));
                 None
             }
+            Widget::InteractiveCanvas {
+                id,
+                height,
+                fps,
+                transform,
+                layers,
+            } => canvas::show(ui, id, *height, *fps, *transform, layers, images)
+                .map(|value| (id.clone(), value, false)),
             Widget::Canvas { height, layers } => {
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width().max(1.), *height),

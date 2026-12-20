@@ -467,3 +467,104 @@ fn plugin_workspace_renders_in_place_of_the_timeline_and_back_restores_it() {
     frame(&mut app, &ctx, vec![]);
     assert!(app.timeline.area.is_positive());
 }
+
+#[test]
+#[ignore = "build examples/plugins/editor-shell/plugin.wasm first"]
+fn installed_editor_shell_rotates_and_releases_native_views() {
+    let root = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    for file in ["manifest.json", "plugin.wasm"] {
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/plugins/editor-shell")
+                .join(file),
+            source.path().join(file),
+        )
+        .unwrap();
+    }
+    let mut app = Workbench::new(ChartDocument::empty("Studio", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    app.install_plugin(MediaFile::new(
+        source.path().into(),
+        "Studio Layout".into(),
+        false,
+    ));
+    settle(&mut app);
+    let id = "example.editor-shell";
+    app.enable_test_plugin(id.into());
+    settle(&mut app);
+    assert!(app.plugins.layout.is_none());
+    let ctx = egui::Context::default();
+    let open = |app: &mut Workbench| {
+        app.plugin_command(id, "open", Value::Null);
+        settle(app);
+        assert!(app.plugins.layout.is_some());
+    };
+    open(&mut app);
+    for size in [
+        egui::vec2(768., 460.),
+        egui::vec2(390., 820.),
+        egui::vec2(1000., 720.),
+    ] {
+        frame_at_size(&mut app, &ctx, vec![], size);
+        let output = frame_at_size(&mut app, &ctx, vec![], size);
+        assert!(visible(&output, "Studio"));
+        assert!(
+            app.timeline.area.is_positive() && app.preview.rect.is_positive(),
+            "{:?} {:?}",
+            app.timeline.area,
+            app.preview.rect
+        );
+        assert!(!app.timeline.area.intersects(app.preview.rect));
+        if size.x > size.y {
+            assert!(app.timeline.area.left() > app.preview.rect.right())
+        } else {
+            assert!(app.timeline.area.top() > app.preview.rect.bottom())
+        }
+    }
+    click(&mut app, &ctx, "Pad");
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "Curve pad"));
+    settle(&mut app);
+    click(&mut app, &ctx, "×");
+    assert!(app.plugins.layout.is_none());
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "File"));
+    open(&mut app);
+    assert!(app.plugin_key(
+        egui::Key::L,
+        egui::Modifiers::COMMAND | egui::Modifiers::SHIFT
+    ));
+    settle(&mut app);
+    assert!(app.plugins.layout.is_none());
+    open(&mut app);
+    app.plugin_action(Action::Disable(id.into()));
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.plugins.layout.is_none());
+    settle(&mut app);
+    assert!(!app.editor.is_dirty());
+    app.plugins.shutdown().unwrap();
+}
+
+#[test]
+fn editor_layout_relocates_native_controls_and_back_restores_the_document() {
+    let mut app = fixture();
+    let owner = app.plugins.registry.plugins[0].origin.clone().unwrap();
+    let ctx = egui::Context::default();
+    let mut layout = EditorLayout::default();
+    layout.root.hide(NativeView::Header);
+    layout.root.dock(NativeView::Toolbar, DockSide::Top, 64.);
+    layout.root.dock(NativeView::Sidebar, DockSide::Left, 256.);
+    let original = app.plugin_version();
+    app.install_editor_layout(owner, Some(Box::new(layout)));
+    let output = frame(&mut app, &ctx, vec![]);
+    assert!(!visible(&output, "File"));
+    assert!(app.timeline.area.left() >= 256.);
+    assert!(app.timeline.area.top() >= 64.);
+    app.back();
+    assert!(app.plugins.layout.is_none());
+    assert!(visible(&frame(&mut app, &ctx, vec![]), "File"));
+    assert_eq!(app.plugin_version(), original);
+    assert!(!app.close_requested);
+    app.plugins.shutdown().unwrap();
+}

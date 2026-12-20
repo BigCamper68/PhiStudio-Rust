@@ -74,7 +74,7 @@ impl Workbench {
         self.open_expanded_preview(true);
     }
 
-    fn open_expanded_preview(&mut self, fullscreen: bool) {
+    pub(crate) fn open_expanded_preview(&mut self, fullscreen: bool) {
         self.close_direct_placement();
         self.cancel_plugin_input();
         self.preview.cancel_gesture();
@@ -87,7 +87,7 @@ impl Workbench {
         self.transport.scrubbing = false;
     }
 
-    fn preview_rect_in(&self, area: Rect) -> Rect {
+    pub(crate) fn preview_rect_in(&self, area: Rect) -> Rect {
         let aspect = self.preview_aspect();
         let size = if area.width() / area.height() > aspect {
             vec2(area.height() * aspect, area.height())

@@ -41,6 +41,19 @@ pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
                     Some(id)
                 }
                 Widget::Label { .. } => None,
+                Widget::InteractiveCanvas {
+                    id,
+                    height,
+                    fps,
+                    transform,
+                    layers: content,
+                } => {
+                    if !(16.0..=2048.).contains(height) || *fps > 60 || !transform.valid() {
+                        return Err("Invalid interactive canvas viewport or frame rate".into());
+                    }
+                    layers(content, false)?;
+                    Some(id)
+                }
                 Widget::Canvas {
                     height,
                     layers: content,
@@ -180,6 +193,17 @@ pub fn widgets(widgets: &[Widget]) -> Result<(), String> {
     walk(widgets, 0, &mut 0, &mut BTreeSet::new())
 }
 
+pub fn has_interactive_canvas(widgets: &[Widget]) -> bool {
+    widgets.iter().any(|widget| match widget {
+        Widget::InteractiveCanvas { .. } => true,
+        Widget::Row { children } | Widget::Column { children } | Widget::Group { children, .. } => {
+            has_interactive_canvas(children)
+        }
+        Widget::Tabs { tabs, .. } => tabs.iter().any(|t| has_interactive_canvas(&t.children)),
+        _ => false,
+    })
+}
+
 pub fn has_password(widgets: &[Widget]) -> bool {
     widgets.iter().any(|widget| match widget {
         Widget::Password { .. } => true,
@@ -196,11 +220,20 @@ pub fn layers(layers: &[DrawLayer], timeline: bool) -> Result<(), String> {
         return Err("Drawing exceeds 32 layers or 20,000 primitives".into());
     }
     let mut text_bytes = 0;
+    let mut vertices = 0;
     for layer in layers {
         if layer.space == DrawSpace::Timeline && !timeline {
             return Err("Timeline coordinates need a timeline viewport".into());
         }
         for p in &layer.primitives {
+            vertices += match p {
+                DrawPrimitive::Polygon { points, .. } => points.len(),
+                DrawPrimitive::Bezier { .. } => 32,
+                _ => 1,
+            };
+            if vertices > 80_000 {
+                return Err("Drawing exceeds vertex budget".into());
+            }
             if let DrawPrimitive::Text { text, .. } = p {
                 text_bytes += text.len();
             }
@@ -219,6 +252,12 @@ pub fn drawing(primitives: &[DrawPrimitive]) -> Result<(), String> {
     }
     for primitive in primitives {
         let valid = match primitive {
+            DrawPrimitive::Polygon { points, .. } => {
+                (3..=1024).contains(&points.len()) && coordinates(points.iter().flatten())
+            }
+            DrawPrimitive::Bezier { points, width, .. } => {
+                coordinates(points.iter().flatten()) && (0.0..=256.).contains(width)
+            }
             DrawPrimitive::Image { file, min, max, .. } => {
                 *file != 0
                     && coordinates(min.iter().chain(max))

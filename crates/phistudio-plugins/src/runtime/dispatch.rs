@@ -125,6 +125,9 @@ impl HostCall {
     pub fn is_background(&self) -> bool {
         self.budget.background
     }
+    pub(crate) fn budget_interactive(&self) -> bool {
+        self.budget.interactive
+    }
     pub(crate) fn budget_editable(&self) -> bool {
         self.budget.editable
     }
@@ -207,7 +210,11 @@ impl Worker {
                 continue;
             }
             match &owned.effect {
-                Effect::Dialog { open: true, .. } if !budget.interactive => continue,
+                Effect::Layout { .. } | Effect::Dialog { open: true, .. }
+                    if !budget.interactive =>
+                {
+                    continue;
+                }
                 Effect::Complete {
                     operation,
                     file,

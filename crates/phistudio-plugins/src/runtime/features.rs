@@ -59,12 +59,30 @@ impl Worker {
             granted: info.granted,
             services,
             widgets: [
-                "label", "button", "bool", "number", "text", "choice", "row", "column", "canvas",
-                "group", "curve", "gradient", "password", "table", "tree", "tabs",
+                "label",
+                "button",
+                "bool",
+                "number",
+                "text",
+                "choice",
+                "row",
+                "column",
+                "canvas",
+                "interactive_canvas",
+                "group",
+                "curve",
+                "gradient",
+                "password",
+                "table",
+                "tree",
+                "tabs",
             ]
             .map(String::from)
             .into(),
             extensions: [
+                "ui.layout.v1",
+                "editor.navigation",
+                "drawing.paths",
                 "ui.dialog",
                 "editor.context_menu",
                 "timeline.embedded",
@@ -73,8 +91,14 @@ impl Worker {
                 "editor.workspace",
                 "editor.context_menu.extended",
             ]
+            .into_iter()
             .map(String::from)
-            .into(),
+            .chain(
+                phistudio_sdk::NativeView::ALL
+                    .iter()
+                    .map(|view| view.id().into()),
+            )
+            .collect(),
             limits: [
                 ("message_bytes".into(), MAX_MESSAGE_BYTES as u64),
                 ("document_query_items".into(), crate::MAX_QUERY_ITEMS as u64),

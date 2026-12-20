@@ -13,6 +13,7 @@ and **Open workspace** for the central view.
 | [Asset view](asset-view/README.md) | 1 | services, project_read, ui, preview, timeline |
 | [Chart envelope](chart-envelope/README.md) | 0 | formats, services, document_read |
 | [Editor guides](editor-guides/README.md) | 1 | preview, timeline, ui |
+| [Studio Layout](editor-shell/README.md) | 1 | ui, layout, input, editor_control |
 | [File workflow lab](file-lab/README.md) | 1 | hooks, ui |
 | [Note shift example](note-shift/README.md) | 1 | document_read, document_edit, ui |
 | [Note stamp](note-stamp/README.md) | 0 | input, document_read, document_edit, services |

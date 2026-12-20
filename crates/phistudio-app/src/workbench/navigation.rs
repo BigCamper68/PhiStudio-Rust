@@ -262,6 +262,9 @@ impl Workbench {
         if self.plugins.close_top(true) {
             return;
         }
+        if self.reset_editor_layout() {
+            return;
+        }
         if self.panel_back() {
             self.transport.playing = was_playing;
             return;

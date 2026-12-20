@@ -82,7 +82,7 @@ impl Workbench {
         (resizing_sidebar, deferred)
     }
 
-    fn reveal_properties(&mut self, jump: Option<Action>) {
+    pub(super) fn reveal_properties(&mut self, jump: Option<Action>) {
         if self.windows.scroll_to_properties
             && !self.windows.floating_properties
             && (!self.preview.in_workspace || jump == Some(Action::Properties))
@@ -99,7 +99,104 @@ impl Workbench {
         self.sidebar_content(ctx, &mut ui, None);
     }
 
-    fn sidebar_content(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, jump: Option<Action>) {
+    pub(super) fn line_selector(&mut self, ui: &mut egui::Ui) -> Vec<String> {
+        let line_summaries = self.line_summaries();
+        let groups = self.editor.document().group_names().unwrap_or_default();
+        if self
+            .inspector
+            .group_filter
+            .is_some_and(|i| i >= groups.len())
+        {
+            self.inspector.group_filter = None;
+        }
+        let old_line = self.line;
+        ui.horizontal(|ui| {
+            let add_width = ui.spacing().interact_size.y;
+            let combo_width =
+                (ui.available_width() - add_width - ui.spacing().item_spacing.x).max(1.);
+            ui.allocate_ui_with_layout(
+                Vec2::new(combo_width, add_width),
+                egui::Layout::top_down(Align::Min),
+                |ui| {
+                    egui::ComboBox::from_id_source("line-selector")
+                        .width(combo_width)
+                        .selected_text(crate::theme::rows::combo(
+                            ui,
+                            if self.options.mark_active_line_id {
+                                format!("L{} · {}", self.line, line_summaries[self.line].name)
+                            } else {
+                                line_summaries[self.line].name.clone()
+                            },
+                        ))
+                        .touch_show_ui(ui, |ui| {
+                            let activity = (self.advanced.line_filter == 3).then(|| {
+                                self.line_activity
+                                    .get(self.editor.document(), self.editor.revision())
+                            });
+                            for line in line_summaries.iter() {
+                                if line.index != self.line {
+                                    let show = match self.advanced.line_filter {
+                                        1 => self
+                                            .advanced
+                                            .line_states
+                                            .get(line.index)
+                                            .is_some_and(|s| s.alpha > 0.),
+                                        2 => self.advanced.visible_lines.contains(&line.index),
+                                        3 => activity.as_ref().is_some_and(|index| {
+                                            index.contains(line.index, self.transport.beat)
+                                        }),
+                                        _ => true,
+                                    };
+                                    if !show {
+                                        continue;
+                                    }
+                                }
+                                if self.inspector.group_filter.is_some_and(|group| {
+                                    self.editor.document().line_group(line.index) != group
+                                }) && line.index != self.line
+                                {
+                                    continue;
+                                }
+                                ui.selectable_value(&mut self.line, line.index, {
+                                    let __i18n_arg_0 = &(line.index);
+                                    let __i18n_arg_1 = &(line.name);
+                                    let __i18n_arg_2 = &(line.note_count);
+                                    crate::i18n::format(
+                                        "L{0} · {1} · {2}",
+                                        &[
+                                            __i18n_arg_0.to_string(),
+                                            __i18n_arg_1.to_string(),
+                                            __i18n_arg_2.to_string(),
+                                        ],
+                                    )
+                                });
+                            }
+                        });
+                },
+            );
+            if ui
+                .add_sized([add_width, add_width], egui::Button::new("+"))
+                .on_hover_text(crate::i18n::tr("Add a judge line"))
+                .clicked()
+            {
+                let line = self.editor.document().line_count();
+                self.execute(Command::AddLines { count: 1 });
+                self.line = line;
+            }
+        });
+        if old_line != self.line {
+            self.select(None);
+            self.timeline.drag = None;
+            self.unlink_invalid_xy();
+        }
+        groups
+    }
+    pub(super) fn sidebar_content(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut egui::Ui,
+        jump: Option<Action>,
+    ) {
         // A tap on the embedded Preview switches the center panel during
         // layout. Repaint only the sidebar in the new mode, with stable IDs
         // so egui can route a tap on Exit even on the very next frame.
@@ -186,101 +283,7 @@ impl Workbench {
                 if matches!(jump, Some(Action::Line(_))) {
                     target = Some(ui.next_widget_position().y - top);
                 }
-                let line_summaries = self.line_summaries();
-                let groups = self.editor.document().group_names().unwrap_or_default();
-                if self
-                    .inspector
-                    .group_filter
-                    .is_some_and(|i| i >= groups.len())
-                {
-                    self.inspector.group_filter = None;
-                }
-                let old_line = self.line;
-                ui.horizontal(|ui| {
-                    let add_width = ui.spacing().interact_size.y;
-                    let combo_width =
-                        (ui.available_width() - add_width - ui.spacing().item_spacing.x).max(1.);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(combo_width, add_width),
-                        egui::Layout::top_down(Align::Min),
-                        |ui| {
-                            egui::ComboBox::from_id_source("line-selector")
-                                .width(combo_width)
-                                .selected_text(crate::theme::rows::combo(
-                                    ui,
-                                    if self.options.mark_active_line_id {
-                                        format!(
-                                            "L{} · {}",
-                                            self.line, line_summaries[self.line].name
-                                        )
-                                    } else {
-                                        line_summaries[self.line].name.clone()
-                                    },
-                                ))
-                                .touch_show_ui(ui, |ui| {
-                                    let activity = (self.advanced.line_filter == 3).then(|| {
-                                        self.line_activity
-                                            .get(self.editor.document(), self.editor.revision())
-                                    });
-                                    for line in line_summaries.iter() {
-                                        if line.index != self.line {
-                                            let show = match self.advanced.line_filter {
-                                                1 => self
-                                                    .advanced
-                                                    .line_states
-                                                    .get(line.index)
-                                                    .is_some_and(|s| s.alpha > 0.),
-                                                2 => self
-                                                    .advanced
-                                                    .visible_lines
-                                                    .contains(&line.index),
-                                                3 => activity.as_ref().is_some_and(|index| {
-                                                    index.contains(line.index, self.transport.beat)
-                                                }),
-                                                _ => true,
-                                            };
-                                            if !show {
-                                                continue;
-                                            }
-                                        }
-                                        if self.inspector.group_filter.is_some_and(|group| {
-                                            self.editor.document().line_group(line.index) != group
-                                        }) && line.index != self.line
-                                        {
-                                            continue;
-                                        }
-                                        ui.selectable_value(&mut self.line, line.index, {
-                                            let __i18n_arg_0 = &(line.index);
-                                            let __i18n_arg_1 = &(line.name);
-                                            let __i18n_arg_2 = &(line.note_count);
-                                            crate::i18n::format(
-                                                "L{0} · {1} · {2}",
-                                                &[
-                                                    __i18n_arg_0.to_string(),
-                                                    __i18n_arg_1.to_string(),
-                                                    __i18n_arg_2.to_string(),
-                                                ],
-                                            )
-                                        });
-                                    }
-                                });
-                        },
-                    );
-                    if ui
-                        .add_sized([add_width, add_width], egui::Button::new("+"))
-                        .on_hover_text(crate::i18n::tr("Add a judge line"))
-                        .clicked()
-                    {
-                        let line = self.editor.document().line_count();
-                        self.execute(Command::AddLines { count: 1 });
-                        self.line = line;
-                    }
-                });
-                if old_line != self.line {
-                    self.select(None);
-                    self.timeline.drag = None;
-                    self.unlink_invalid_xy();
-                }
+                let groups = self.line_selector(ui);
                 ui.small(
                     RichText::new({
                         let __i18n_arg_0 = &(self.editor.document().line_count());

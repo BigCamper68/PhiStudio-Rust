@@ -1,7 +1,7 @@
 use super::*;
 
 impl Workbench {
-    pub(super) fn nudge(&mut self, beats: i32, lanes: i32) {
+    pub(crate) fn nudge(&mut self, beats: i32, lanes: i32) {
         self.transform_selection(Transform::Shift {
             beats: Beat::new(0, beats, self.timeline.division).unwrap_or(Beat::ZERO),
             x: f64::from(lanes) * 1350. / (self.timeline.lanes.max(2) - 1) as f64,

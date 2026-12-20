@@ -36,6 +36,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::PathBuf,
 };
+pub(crate) use widgets::begin_frame as begin_canvas_frame;
 
 pub(crate) struct Panel {
     pub origin: Origin,
@@ -56,11 +57,13 @@ pub(crate) struct State {
     pub runtime: Option<Runtime>,
     pub registry: Registry,
     pub docked: BTreeSet<String>,
+    pub(crate) layout: Option<crate::workbench::EditorShell>,
     pub workspace_panel: Option<(String, String)>,
     active_panel: Option<(String, String)>,
     pub panels: BTreeMap<(String, String), Panel>,
     pub pending: BTreeMap<u64, Option<DocumentVersion>>,
     background: BTreeSet<u64>,
+    canvas_jobs: BTreeMap<u64, (String, String, String)>,
     rendering: rendering::Rendering,
     images: images::Images,
     effect_errors: BTreeMap<phistudio_prpr::PreviewFilterKey, String>,
@@ -263,9 +266,24 @@ impl Workbench {
                             id, snapshot: true, .. } if id == &event.panel)
                     })
             });
-        let context = self.plugin_context(document);
+        let ambient = event.is_canvas_update();
+        let key = (plugin.clone(), event.panel.clone(), event.widget.clone());
+        if ambient
+            && (self.plugins.canvas_jobs.len() >= 32
+                || self.plugins.canvas_jobs.values().any(|job| job == &key))
+            && event.value["canvas"]["events"]
+                .as_array()
+                .is_some_and(|events| events.iter().all(|e| e["phase"] == "update"))
+        {
+            return;
+        }
+        let context = if ambient {
+            self.plugin_metadata_context()
+        } else {
+            self.plugin_context(document)
+        };
         let version = context.version;
-        if let Err(error) = self.plugins.submit(
+        match self.plugins.submit(
             Action::Ui {
                 plugin,
                 event,
@@ -273,7 +291,12 @@ impl Workbench {
             },
             Some(version),
         ) {
-            self.error = Some(error);
+            Ok(id) if ambient => {
+                self.plugins.background.insert(id);
+                self.plugins.canvas_jobs.insert(id, key);
+            }
+            Ok(_) => {}
+            Err(error) => self.error = Some(error),
         }
     }
     pub(crate) fn poll_plugins(&mut self) {
@@ -289,6 +312,7 @@ impl Workbench {
                         self.error = Some(error);
                         self.plugins.pending.clear();
                         self.plugins.background.clear();
+                        self.plugins.canvas_jobs.clear();
                         self.plugins.calls.clear();
                         self.plugins.registry = runtime.registry().unwrap_or_default();
                         break;
@@ -327,6 +351,7 @@ impl Workbench {
             let interaction = self.plugins.input.complete(completion.id);
             let provider = self.plugins.providers.jobs.remove(&completion.id);
             self.plugins.background.remove(&completion.id);
+            self.plugins.canvas_jobs.remove(&completion.id);
             let render = self.plugins.rendering.complete(completion.id);
             let version = self.plugins.pending.remove(&completion.id).flatten();
             if interaction.as_ref().is_some_and(|i| !i.is_active()) {
@@ -630,6 +655,11 @@ impl Workbench {
             return;
         }
         match owned.effect {
+            Effect::Layout { version, layout } => {
+                if version == self.plugin_version() && !self.show_projects && !self.modal_open() {
+                    self.install_editor_layout(owned.origin, layout);
+                }
+            }
             Effect::Dialog {
                 panel,
                 open,
@@ -730,6 +760,9 @@ impl Workbench {
             return false;
         }
         let spelling = crate::shortcuts_ui::spelling(key, modifiers);
+        if self.layout_shortcut(&spelling) {
+            return true;
+        }
         let command = self
             .plugins
             .registry

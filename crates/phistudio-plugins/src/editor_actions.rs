@@ -108,6 +108,11 @@ impl Runtime {
         if !call.budget_editable() || !caller.granted.contains(&Capability::EditorControl) {
             return Err("Editor actions require editor_control in an editable callback".into());
         }
+        if matches!(action, EditorAction::Navigate { .. })
+            && (!call.budget_interactive() || !caller.granted.contains(&Capability::Layout))
+        {
+            return Err("Editor navigation requires layout access and a user action".into());
+        }
         if action.edits_document() && !caller.granted.contains(&Capability::DocumentEdit) {
             return Err("This editor action requires document_edit".into());
         }

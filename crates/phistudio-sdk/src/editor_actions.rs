@@ -25,10 +25,47 @@ pub enum EditorSelectionScope {
     Both,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GridMode {
+    Events,
+    Storyboard,
+    Shaders,
+    NoiseFields,
+}
+
 /// Native actions reuse the editor's existing handlers and history boundaries.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EditorAction {
+    SetMode {
+        mode: GridMode,
+    },
+    SetGrid {
+        division: i32,
+        lanes: usize,
+        snap_time: bool,
+        snap_x: bool,
+    },
+    SetPlaybackRate {
+        rate: f64,
+    },
+    MirrorX,
+    ReverseTime,
+    Quantize,
+    Nudge {
+        steps: i32,
+        lanes: i32,
+    },
+    Navigate {
+        page: crate::EditorPage,
+    },
+    SelectLine {
+        line: usize,
+    },
+    SetZoom {
+        pixels_per_beat: f32,
+    },
     Undo,
     Redo,
     Copy,
@@ -56,6 +93,28 @@ pub enum EditorAction {
 }
 impl EditorAction {
     pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::SetGrid {
+                division, lanes, ..
+            } if ![1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].contains(division)
+                || ![3, 5, 7, 9, 11, 13, 17, 21, 25, 33].contains(lanes) =>
+            {
+                return Err("Unsupported editor grid".into());
+            }
+            Self::Nudge { steps, lanes }
+                if steps.unsigned_abs() > 1920 || lanes.unsigned_abs() > 128 =>
+            {
+                return Err("Nudge exceeds grid limits".into());
+            }
+            Self::SetPlaybackRate { rate } if ![0.25, 0.5, 0.75, 1., 1.5].contains(rate) => {
+                return Err("Unsupported playback rate".into());
+            }
+            _ => {}
+        }
+        if matches!(self, Self::SetZoom { pixels_per_beat } if !(24.0..=280.).contains(pixels_per_beat))
+        {
+            return Err("Grid zoom must be between 24 and 280 points per beat".into());
+        }
         if let Self::Seek { beat } = self
             && (!beat.is_finite() || !(0. ..=MAX_EDITOR_SEEK_BEAT).contains(beat))
         {
@@ -66,7 +125,11 @@ impl EditorAction {
     pub fn edits_document(&self) -> bool {
         matches!(
             self,
-            Self::Undo
+            Self::MirrorX
+                | Self::ReverseTime
+                | Self::Quantize
+                | Self::Nudge { .. }
+                | Self::Undo
                 | Self::Redo
                 | Self::Cut
                 | Self::Paste { .. }

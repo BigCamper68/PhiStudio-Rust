@@ -37,6 +37,10 @@ The portable protocol is API 1.
 See the [SDK reference](../crates/phistudio-sdk/README.md) for the ABI and the
 [host service reference](SDK-SERVICES.md) for capabilities and limits.
 
+## Editor shells
+
+Plugins with layout access can compose native editor views, menus and their own panels. See the [editor layout and canvas guide](EDITOR-LAYOUT.md).
+
 ## Panel placement (1.35)
 
 A window panel can be moved to the sidebar with **Dock in sidebar** below its

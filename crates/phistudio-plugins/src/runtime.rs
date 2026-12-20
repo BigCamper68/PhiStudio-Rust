@@ -889,7 +889,11 @@ impl Worker {
         }
         let mut context = EditorContext::default();
         let budget = match &action {
-            Action::Ui { event, .. } if event.widget == "dialog.close" => Budget::background(),
+            Action::Ui { event, .. }
+                if event.widget == "dialog.close" || event.is_canvas_update() =>
+            {
+                Budget::background()
+            }
             Action::Command { plugin, .. } | Action::Ui { plugin, .. }
                 if self.host.granted(plugin, Capability::LongRunning) =>
             {

@@ -179,8 +179,15 @@ pub async fn run() -> Result<()> {
     if std::env::args().nth(2).as_deref() == Some("catalog") {
         return sdk::catalog(&mut gui, &mut app, &mut preview, &out).await;
     }
-    if std::env::args().nth(2).as_deref() == Some("sdk") {
-        return sdk::run(&mut gui, &mut app, &mut preview, &out).await;
+    if let Some(mode @ ("sdk" | "editor-shell")) = std::env::args().nth(2).as_deref() {
+        return sdk::run(
+            &mut gui,
+            &mut app,
+            &mut preview,
+            &out,
+            mode == "editor-shell",
+        )
+        .await;
     }
     if std::env::args().nth(2).as_deref() == Some("shaders") {
         return shaders::run(&mut gui, &mut app, &mut preview, &out).await;

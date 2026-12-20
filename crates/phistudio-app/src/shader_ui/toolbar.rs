@@ -26,7 +26,10 @@ impl Workbench {
                     crate::i18n::tr("Noise Fields"),
                 );
             });
-        if next != before {
+        self.change_grid_mode(next);
+    }
+    pub(crate) fn change_grid_mode(&mut self, next: RightMode) {
+        if next != self.advanced.right_mode {
             self.close_workspace_panels();
             self.reset_dedicated_form();
             self.shaders.selection.clear();

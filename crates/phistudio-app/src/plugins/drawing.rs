@@ -51,14 +51,67 @@ pub(super) fn paint(
     layers: &[DrawLayer],
     images: &super::images::Textures,
 ) {
+    paint_transformed(painter, rect, viewport, layers, images, Default::default());
+}
+pub(super) fn paint_transformed(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    viewport: &Viewport,
+    layers: &[DrawLayer],
+    images: &super::images::Textures,
+    transform: phistudio_sdk::CanvasTransform,
+) {
     let clip = rect.intersect(painter.clip_rect());
     if !clip.is_positive() {
         return;
     }
     let p = painter.with_clip_rect(clip);
+    let point = |xy, space, rect: egui::Rect, v: &Viewport| {
+        point(xy, space, rect, v).map(|pos| {
+            rect.min + (pos - rect.min) * transform.scale + egui::Vec2::from(transform.offset)
+        })
+    };
     for layer in layers {
         for primitive in &layer.primitives {
             match primitive {
+                DrawPrimitive::Polygon { points, color: c } => {
+                    if let Some(vertices) = points
+                        .iter()
+                        .map(|xy| point(*xy, layer.space, rect, viewport))
+                        .collect::<Option<Vec<_>>>()
+                    {
+                        p.add(egui::Shape::convex_polygon(
+                            vertices,
+                            color(*c),
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                }
+                DrawPrimitive::Bezier {
+                    points,
+                    width,
+                    color: c,
+                } => {
+                    if let [Some(a), Some(b), Some(c1), Some(d)] =
+                        points.map(|xy| point(xy, layer.space, rect, viewport))
+                    {
+                        let path = (0..=32)
+                            .map(|i| {
+                                let t = i as f32 / 32.;
+                                let s = 1. - t;
+                                (a.to_vec2() * s.powi(3)
+                                    + b.to_vec2() * (3. * s * s * t)
+                                    + c1.to_vec2() * (3. * s * t * t)
+                                    + d.to_vec2() * t.powi(3))
+                                .to_pos2()
+                            })
+                            .collect();
+                        p.add(egui::Shape::line(
+                            path,
+                            egui::Stroke::new(*width, color(*c)),
+                        ));
+                    }
+                }
                 DrawPrimitive::Image {
                     file,
                     min,

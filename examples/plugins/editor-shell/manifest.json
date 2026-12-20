@@ -1,0 +1,11 @@
+{
+  "api": 1,
+  "minimum_editor": ">=1.35.0",
+  "id": "example.editor-shell",
+  "name": "Studio Layout",
+  "version": "0.1.0",
+  "description": "Use a left-hand preview or a vertical workspace with custom controls and a multitouch curve pad.",
+  "authors": ["PhiStudio contributors"],
+  "backend": {"kind":"wasm","entry":"plugin.wasm"},
+  "capabilities": ["ui","layout","input","editor_control"]
+}

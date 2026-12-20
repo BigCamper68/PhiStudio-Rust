@@ -157,6 +157,8 @@ the UI thread are bounded; full scans do not run there.
 
 ## UI and editor extensions
 
+See [Editor layouts and interactive panels](EDITOR-LAYOUT.md) for responsive shells, interactive canvases and the additional native editor actions.
+
 `Table` has stable row IDs, columns/cells, selection and bounded height; selection
 events return a row ID. `Tree` has stable IDs, nested nodes and expansion defaults;
 selection returns a node ID. `Tabs` contains named pages and emits the selected

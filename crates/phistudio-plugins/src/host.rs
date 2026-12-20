@@ -910,7 +910,24 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                     return Err("Transaction exceeds operation limit".into());
                 }
             }
+            Effect::Layout { version, layout } => {
+                grant(slot, Capability::Ui)?;
+                grant(slot, Capability::Layout)?;
+                if !matches!(request, Request::Command { .. } | Request::Ui { .. })
+                    || request.context().is_none_or(|c| c.version != *version)
+                {
+                    return Err("Layout changes require a current command or panel action".into());
+                }
+                if let Some(layout) = layout {
+                    for capability in layout.required_access(contributions)? {
+                        grant(slot, capability)?;
+                    }
+                }
+            }
             Effect::Panel { id, widgets } => {
+                if crate::validation::has_interactive_canvas(widgets) {
+                    grant(slot, Capability::Input)?;
+                }
                 if crate::validation::has_password(widgets) {
                     grant(slot, Capability::Secrets)?;
                 }

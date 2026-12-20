@@ -408,6 +408,56 @@ impl Workbench {
         let applying = self.plugins.editor_actions.applying;
         self.plugins.editor_actions.applying = true;
         match action {
+            EditorAction::SetMode { mode } => {
+                self.cancel_plugin_input();
+                self.change_grid_mode(match mode {
+                    GridMode::Events => RightMode::Events,
+                    GridMode::Storyboard => RightMode::Storyboard,
+                    GridMode::Shaders => RightMode::Shaders,
+                    GridMode::NoiseFields => RightMode::NoiseFields,
+                });
+            }
+            EditorAction::SetPlaybackRate { rate } => self.advanced.playback_rate = rate,
+            EditorAction::SetGrid {
+                division,
+                lanes,
+                snap_time,
+                snap_x,
+            } => {
+                self.cancel_plugin_input();
+                self.timeline.cancel_gesture();
+                self.timeline.division = division;
+                self.timeline.lanes = lanes;
+                self.options.snap_time = snap_time;
+                self.options.snap_x = snap_x;
+            }
+            EditorAction::MirrorX => {
+                self.transform_selection(phistudio_core::tools::Transform::MirrorX(0.))
+            }
+            EditorAction::ReverseTime => {
+                self.transform_selection(phistudio_core::tools::Transform::ReverseTime)
+            }
+            EditorAction::Quantize => self.transform_selection(
+                phistudio_core::tools::Transform::Quantize(self.timeline.division),
+            ),
+            EditorAction::Nudge { steps, lanes } => self.nudge(steps, lanes),
+            EditorAction::Navigate { page } => self.navigate_editor(page),
+            EditorAction::SelectLine { line } => {
+                if line >= self.editor.document().line_count() {
+                    self.error = Some("Invalid judge line".into())
+                } else if self.line != line {
+                    self.cancel_plugin_input();
+                    self.timeline.cancel_gesture();
+                    self.line = line;
+                    self.select(None);
+                    self.unlink_invalid_xy();
+                }
+            }
+            EditorAction::SetZoom { pixels_per_beat } => {
+                self.cancel_plugin_input();
+                self.timeline.cancel_gesture();
+                self.timeline.zoom = pixels_per_beat;
+            }
             EditorAction::Undo => self.history_step_now(false),
             EditorAction::Redo => self.history_step_now(true),
             EditorAction::Copy => self.copy_selection_now(false),

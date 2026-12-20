@@ -778,6 +778,10 @@ must catch exceptions inside their callbacks. The
 [`note-shift` example](../../examples/plugins/note-shift) exports both backends
 from the same implementation and provides native packaging instructions.
 
+## Editor shell extensions
+
+Use the [layout reference](../../docs/EDITOR-LAYOUT.md) and [Studio Layout example](../../examples/plugins/editor-shell/) for the feature-gated API 1 extensions.
+
 ## Editor integration since 1.35
 
 Read `context.workspace()` on command and UI requests. It returns None on

@@ -22,12 +22,16 @@ pub(super) async fn run(
     app: &mut Workbench,
     preview: &mut Preview,
     out: &Path,
+    shell: bool,
 ) -> Result<()> {
     let original = app.editor.document().as_json().clone();
     let root = tempfile::tempdir()?;
     app.start_plugins(Some(root.path().into()));
     settle(gui, app, preview).await?;
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins/sdk-lab");
+    let example = if shell { "editor-shell" } else { "sdk-lab" };
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins")
+        .join(example);
     app.plugin_action(Action::Install(Box::new(source)));
     settle(gui, app, preview).await?;
     let manifest = app
@@ -35,8 +39,8 @@ pub(super) async fn run(
         .registry
         .plugins
         .iter()
-        .find(|p| p.manifest.id == "example.sdk-lab")
-        .ok_or_else(|| anyhow::anyhow!("SDK Lab was not installed"))?
+        .find(|p| p.manifest.id == format!("example.{example}"))
+        .ok_or_else(|| anyhow::anyhow!("SDK example was not installed"))?
         .manifest
         .clone();
     let requested = PermissionRequest::from_manifest(&manifest);
@@ -55,23 +59,35 @@ pub(super) async fn run(
         .plugins
         .iter()
         .find_map(|p| p.origin.clone())
-        .ok_or_else(|| anyhow::anyhow!("SDK Lab did not activate"))?;
+        .ok_or_else(|| anyhow::anyhow!("SDK example did not activate"))?;
     ensure!(
         app.plugins.panels.values().all(|p| !p.open),
         "Activation opened a plugin window"
     );
-    ensure!(
-        app.plugins
-            .panels
-            .get(&(origin.plugin.clone(), "lab".into()))
-            .is_some_and(|p| p
-                .widgets
-                .iter()
-                .any(|w| matches!(w, phistudio_sdk::Widget::Tabs { .. }))),
-        "SDK Lab did not receive feature discovery or populate its rich UI"
-    );
-    app.open_plugin_panel(&origin, "lab");
-    app.open_plugin_track(&origin, "clock");
+    if shell {
+        app.plugin_command(&origin.plugin, "open", serde_json::Value::Null);
+        settle(gui, app, preview).await?;
+        ensure!(
+            app.plugins.layout.is_some()
+                && app.timeline.area.is_positive()
+                && app.preview.rect.is_positive()
+                && !app.timeline.area.intersects(app.preview.rect),
+            "Missing or overlapping shell views"
+        );
+    } else {
+        ensure!(
+            app.plugins
+                .panels
+                .get(&(origin.plugin.clone(), "lab".into()))
+                .is_some_and(|p| p
+                    .widgets
+                    .iter()
+                    .any(|w| matches!(w, phistudio_sdk::Widget::Tabs { .. }))),
+            "SDK Lab did not receive feature discovery or populate its rich UI"
+        );
+        app.open_plugin_panel(&origin, "lab");
+        app.open_plugin_track(&origin, "clock");
+    }
     for _ in 0..8 {
         paint(gui, app, preview, 210.)?;
         app.poll_plugins();
@@ -79,24 +95,26 @@ pub(super) async fn run(
     }
     paint(gui, app, preview, 210.)?;
     get_screen_data().export_png(
-        out.join("sdk-lab.png")
+        out.join(format!("{example}.png"))
             .to_str()
             .ok_or_else(|| anyhow::anyhow!("Output path is not UTF-8"))?,
     );
     ensure!(
         app.editor.document().as_json() == &original && !app.editor.is_dirty(),
-        "SDK Lab changed the chart"
+        "SDK example changed the chart"
     );
     app.plugin_action(Action::Disable(manifest.id));
     settle(gui, app, preview).await?;
     ensure!(
-        app.plugins.panels.is_empty(),
+        app.plugins.panels.is_empty() && app.plugins.layout.is_none(),
         "Disabled plugin retained a UI panel"
     );
     app.plugins.shutdown().map_err(anyhow::Error::msg)?;
     std::fs::write(
         out.join("result.txt"),
-        "PASS: external SDK Lab Wasm, explicit permissions, rich panel and embedded track in real egui/prpr GPU frames; chart unchanged; disabled UI cleaned up. No network request was started.\n",
+        format!(
+            "PASS. The {example} Wasm drew egui/prpr frames, preserved the chart and released its UI on disable.\n"
+        ),
     )?;
     println!("PASS: external SDK expansion GPU probe");
     Ok(())

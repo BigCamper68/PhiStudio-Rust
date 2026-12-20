@@ -14,6 +14,7 @@ pub enum Capability {
     /// Explicit commands/UI actions can yield long scans without locking panels.
     LongRunning,
     Ui,
+    Layout,
     Input,
     Timeline,
     Preview,
@@ -36,6 +37,7 @@ impl Capability {
             Self::EditorControl => "Control editor",
             Self::LongRunning => "Run long tasks",
             Self::Ui => "Show plugin UI",
+            Self::Layout => "Change editor layout",
             Self::Input => "Handle input",
             Self::Timeline => "Add timeline tracks",
             Self::Preview => "Access preview",

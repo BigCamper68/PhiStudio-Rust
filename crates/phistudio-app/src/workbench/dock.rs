@@ -145,6 +145,10 @@ impl Workbench {
     }
 
     pub(crate) fn open_panel(&mut self, page: Panel) {
+        if self.shell_without_sidebar() {
+            self.set_floating(page, true);
+            return;
+        }
         self.windows.sidebar = true;
         self.windows.scroll_to_properties = false;
         self.set_floating(page, false);
@@ -231,7 +235,7 @@ impl Workbench {
             || (self.windows.sidebar && self.windows.dock.current() == Some(Panel::Tools))
     }
 
-    fn set_floating(&mut self, page: Panel, visible: bool) {
+    pub(super) fn set_floating(&mut self, page: Panel, visible: bool) {
         match page {
             Panel::Properties => self.windows.floating_properties = visible,
             Panel::Edit => self.windows.edit = visible,
@@ -465,7 +469,7 @@ impl Workbench {
             .expandable()
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
-                dock = rows::row(ui, "Dock in sidebar").clicked();
+                dock = !self.shell_without_sidebar() && rows::row(ui, "Dock in sidebar").clicked();
                 let mut scroll = egui::ScrollArea::vertical()
                     .id_source(("panel-window", self.panel_scroll_key(page)))
                     .min_scrolled_height(0.)

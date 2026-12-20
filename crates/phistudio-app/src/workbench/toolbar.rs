@@ -10,123 +10,128 @@ impl Workbench {
                     .inner_margin(egui::Margin::symmetric(6., 4.)),
             )
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                // Keep navigation under the thumb while the tool strip scrolls independently.
-                ui.spacing_mut().item_spacing.y = 2.;
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width(), 38.),
-                    egui::Layout::right_to_left(Align::Center),
-                    |ui| {
-                        let size = egui::vec2(
-                            if ui.available_width() < 760. {
-                                36.
-                            } else {
-                                42.
-                            },
-                            36.,
-                        );
-                        if Action::Sidebar
-                            .button(ui, size, self.windows.sidebar, true)
-                            .clicked()
-                        {
-                            self.windows.sidebar = !self.windows.sidebar;
-                        }
-                        if !self.windows.floating_properties
-                            && Action::Properties.button(ui, size, false, true).clicked()
-                        {
-                            jump = Some(Action::Properties);
-                        }
-                        if !self.advanced.right_mode.dedicated()
-                            && Action::Line(self.line)
-                                .button(ui, size, false, true)
-                                .clicked()
-                        {
-                            jump = Some(Action::Line(self.line));
-                        }
-                        if (self.preview.in_workspace
-                            || !self.preview.floating
-                            || self.options.preview_behind_grid)
-                            && Action::Preview.button(ui, size, false, true).clicked()
-                        {
-                            jump = Some(Action::Preview);
-                        }
-                        if jump.is_some() {
-                            self.windows.sidebar = true;
-                            self.windows.scroll_to_properties = jump == Some(Action::Properties);
-                        }
-                        ui.separator();
-                        ui.allocate_ui_with_layout(
-                            ui.available_size(),
-                            egui::Layout::top_down(Align::Min),
-                            |ui| self.tool_strip(ui),
-                        );
-                    },
-                );
-                ui.spacing_mut().interact_size.y = 16.;
-                ui.horizontal(|ui| {
-                    ui.small(
-                        RichText::new({
-                            let __i18n_arg_0 = &(self
-                                .editor
-                                .document()
-                                .tempo()
-                                .seconds_at(self.transport.beat));
-                            let __i18n_arg_1 = &(crate::i18n::tr(
-                                if self.advanced.right_mode
-                                    == crate::advanced_ui::RightMode::Shaders
-                                {
-                                    "FX beat"
-                                } else {
-                                    "Beat"
-                                },
-                            ));
-                            let __i18n_arg_2 = &(self.grid_beat());
-                            let __i18n_arg_3 = &(self.grid_bpm());
-                            crate::i18n::format(
-                                "{0} s   {1} {2}   BPM {3}",
-                                &[
-                                    format!("{:.2}", __i18n_arg_0),
-                                    __i18n_arg_1.to_string(),
-                                    format!("{:.2}", __i18n_arg_2),
-                                    format!("{:.1}", __i18n_arg_3),
-                                ],
-                            )
-                        })
-                        .monospace(),
-                    );
-                    ui.separator();
-                    let count = self.problems().count();
-                    if count > 0 {
-                        let description =
-                            crate::i18n::format("Problems ({0})", &[count.to_string()]);
-                        let label = if ui.available_width() < 100. {
-                            format!("! {count}")
-                        } else {
-                            description.clone()
-                        };
-                        if ui
-                            .small_button(RichText::new(label).color(flick()))
-                            .on_hover_text(description)
-                            .clicked()
-                        {
-                            self.windows.problems = true;
-                        }
-                    } else {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(crate::i18n::tr(&self.status))
-                                    .color(muted())
-                                    .size(11.),
-                            )
-                            .wrap(false),
-                        );
-                    }
-                });
+                jump = self.toolbar_contents(ui);
             });
         jump
     }
+    pub(super) fn toolbar_contents(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        let mut jump = None;
+        ui.set_enabled(!self.modal_open());
+        // Keep navigation under the thumb while the tool strip scrolls independently.
+        ui.spacing_mut().item_spacing.y = 2.;
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), 38.),
+            egui::Layout::right_to_left(Align::Center),
+            |ui| {
+                let size = egui::vec2(
+                    if ui.available_width() < 760. {
+                        36.
+                    } else {
+                        42.
+                    },
+                    36.,
+                );
+                if Action::Sidebar
+                    .button(ui, size, self.windows.sidebar, true)
+                    .clicked()
+                {
+                    self.windows.sidebar = !self.windows.sidebar;
+                }
+                if !self.windows.floating_properties
+                    && Action::Properties.button(ui, size, false, true).clicked()
+                {
+                    jump = Some(Action::Properties);
+                }
+                if !self.advanced.right_mode.dedicated()
+                    && Action::Line(self.line)
+                        .button(ui, size, false, true)
+                        .clicked()
+                {
+                    jump = Some(Action::Line(self.line));
+                }
+                if (self.preview.in_workspace
+                    || !self.preview.floating
+                    || self.options.preview_behind_grid)
+                    && Action::Preview.button(ui, size, false, true).clicked()
+                {
+                    jump = Some(Action::Preview);
+                }
+                if jump.is_some() {
+                    self.windows.sidebar = true;
+                    self.windows.scroll_to_properties = jump == Some(Action::Properties);
+                }
+                ui.separator();
+                ui.allocate_ui_with_layout(
+                    ui.available_size(),
+                    egui::Layout::top_down(Align::Min),
+                    |ui| self.tool_strip(ui),
+                );
+            },
+        );
+        self.status_contents(ui);
+        jump
+    }
+    pub(super) fn status_contents(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().interact_size.y = 16.;
+        ui.horizontal(|ui| {
+            ui.small(
+                RichText::new({
+                    let __i18n_arg_0 = &(self
+                        .editor
+                        .document()
+                        .tempo()
+                        .seconds_at(self.transport.beat));
+                    let __i18n_arg_1 = &(crate::i18n::tr(
+                        if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
+                            "FX beat"
+                        } else {
+                            "Beat"
+                        },
+                    ));
+                    let __i18n_arg_2 = &(self.grid_beat());
+                    let __i18n_arg_3 = &(self.grid_bpm());
+                    crate::i18n::format(
+                        "{0} s   {1} {2}   BPM {3}",
+                        &[
+                            format!("{:.2}", __i18n_arg_0),
+                            __i18n_arg_1.to_string(),
+                            format!("{:.2}", __i18n_arg_2),
+                            format!("{:.1}", __i18n_arg_3),
+                        ],
+                    )
+                })
+                .monospace(),
+            );
+            ui.separator();
+            let count = self.problems().count();
+            if count > 0 {
+                let description = crate::i18n::format("Problems ({0})", &[count.to_string()]);
+                let label = if ui.available_width() < 100. {
+                    format!("! {count}")
+                } else {
+                    description.clone()
+                };
+                if ui
+                    .small_button(RichText::new(label).color(flick()))
+                    .on_hover_text(description)
+                    .clicked()
+                {
+                    self.windows.problems = true;
+                }
+            } else {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(crate::i18n::tr(&self.status))
+                            .color(muted())
+                            .size(11.),
+                    )
+                    .wrap(false),
+                );
+            }
+        });
+    }
 
-    fn tool_strip(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tool_strip(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().interact_size.y = 36.;
         if ui.available_width() < 600. {
             ui.spacing_mut().item_spacing.x = 3.;

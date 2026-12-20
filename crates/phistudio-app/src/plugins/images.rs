@@ -65,7 +65,7 @@ impl Images {
                             collect(&tab.children, files);
                         }
                     }
-                    Widget::Canvas { layers, .. } => {
+                    Widget::Canvas { layers, .. } | Widget::InteractiveCanvas { layers, .. } => {
                         files.extend(layers.iter().flat_map(|l| &l.primitives).filter_map(|p| {
                             if let DrawPrimitive::Image { file, .. } = p {
                                 Some(*file)

@@ -7,6 +7,8 @@ mod dialogs;
 mod document;
 mod editing;
 mod header;
+mod layout;
+pub(crate) use layout::EditorShell;
 mod navigation;
 mod properties;
 mod resize;
@@ -255,9 +257,12 @@ impl Workbench {
         crate::numeric::configure(ctx, self.options.numeric_drag);
         self.poll_audio_notes();
         self.pixels_per_point = ctx.pixels_per_point();
-        crate::theme::apply(ctx, &self.options.theme);
+        self.maintain_editor_layout();
+        let colors = self.layout_colors();
+        crate::theme::apply(ctx, &colors);
         crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
+        crate::plugins::begin_canvas_frame(ctx, self.plugin_version(), canceled);
         self.release_notes_window(ctx);
         if self.playtest.active() {
             self.playtest_ui(ctx);
@@ -335,6 +340,9 @@ impl Workbench {
         // Windows are registered before the grid so an opening window also owns
         // its input on the first frame; painting still follows egui layer order.
         self.dialogs(ctx);
+        if self.draw_editor_layout(ctx, canceled) {
+            return;
+        }
         self.header(ctx);
         let jump = self.toolbar(ctx);
         let (resizing_sidebar, sidebar) = self.sidebar(ctx, canceled, jump);

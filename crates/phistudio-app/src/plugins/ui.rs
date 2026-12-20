@@ -39,6 +39,7 @@ impl Workbench {
             .collect();
         let busy = self.plugins.busy() || self.modal_open();
         let mut events = vec![];
+        let allow_docking = !self.shell_without_sidebar();
         for (plugin, id, title) in panels {
             if self
                 .plugins
@@ -86,7 +87,8 @@ impl Workbench {
                         .touch_show(ui, |ui| {
                             widgets::show(ui, &id, &mut panel.widgets, &mut events, &images);
                             ui.separator();
-                            dock = crate::theme::rows::row(ui, "Dock in sidebar").clicked();
+                            dock = allow_docking
+                                && crate::theme::rows::row(ui, "Dock in sidebar").clicked();
                             workspace = crate::theme::rows::row(ui, "Open workspace").clicked();
                         });
                 });
@@ -211,7 +213,7 @@ impl Workbench {
                 }
             });
     }
-    fn plugin_page(&mut self, ui: &mut egui::Ui, key: (String, String)) -> bool {
+    pub(crate) fn plugin_page(&mut self, ui: &mut egui::Ui, key: (String, String)) -> bool {
         let Some(title) = self
             .plugins
             .registry
