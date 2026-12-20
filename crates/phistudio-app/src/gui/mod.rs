@@ -1,5 +1,7 @@
 //! Owned egui integration for prpr's Miniquad version. Input and rendering use
 //! the same context as prpr; a canceled Android touch always releases capture.
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod android_input;
 mod keyboard;
 use keyboard::{
     chart_clipboard_shortcut, collapse_focus_selection, keyboard_text_ready, show_keyboard,
@@ -21,6 +23,8 @@ pub struct Gui {
     touch: crate::touch::TouchRouter,
     canceled: bool,
     keyboard: ImeGate,
+    #[cfg(target_os = "android")]
+    composition: android_input::Composition,
     text_focus: Option<egui::Id>,
 }
 impl Gui {
@@ -35,6 +39,8 @@ impl Gui {
             touch: crate::touch::TouchRouter::default(),
             canceled: false,
             keyboard: ImeGate::default(),
+            #[cfg(target_os = "android")]
+            composition: android_input::Composition::default(),
             text_focus: None,
         }
     }
@@ -63,11 +69,13 @@ impl Gui {
         #[cfg(target_os = "android")]
         {
             let focused = self.inner.egui_ctx().wants_keyboard_input() && !self.canceled;
-            crate::android::drain_keyboard_edits(|event| {
-                if focused {
-                    self.inner.push_input_event(event);
+            let edits = crate::android::take_keyboard_edits();
+            if focused {
+                for edit in edits {
+                    self.composition
+                        .apply(edit, |event| self.inner.push_input_event(event));
                 }
-            });
+            }
         }
         for event in self
             .touch
@@ -94,6 +102,10 @@ impl Gui {
                 });
                 released = ctx.input(|i| i.pointer.any_click());
             });
+        #[cfg(target_os = "android")]
+        if canceled || released || self.inner.egui_ctx().memory(|m| m.focus()) != self.text_focus {
+            self.composition.reset();
+        }
         collapse_focus_selection(
             self.inner.egui_ctx(),
             released || self.keyboard.pending > 0,

@@ -50,7 +50,17 @@ class QuadSurface
     }
 
     private boolean textInputRequested = false;
-    void setTextInputRequested(boolean requested) { textInputRequested = requested; }
+    private android.view.inputmethod.BaseInputConnection connection;
+
+    boolean hasComposingText() {
+        return connection != null && connection.getEditable().length() > 0;
+    }
+
+    void setTextInputRequested(boolean requested) {
+        textInputRequested = requested;
+        // Reject late callbacks while the controller posts restartInput.
+        if (!requested || hasComposingText()) connection = null;
+    }
     @Override
     public boolean onCheckIsTextEditor() { return textInputRequested; }
 
@@ -62,14 +72,35 @@ class QuadSurface
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         attributes.imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | android.view.inputmethod.EditorInfo.IME_ACTION_DONE;
-        return new android.view.inputmethod.BaseInputConnection(this, false) {
+        // Keep only the current composing word available to IME queries. egui owns
+        // the document. Full-editor mode prevents fallback key events on finish.
+        connection = new android.view.inputmethod.BaseInputConnection(this, true) {
+            @Override
+            public boolean setComposingText(CharSequence text, int position) {
+                if (connection != this) return false;
+                if (!super.setComposingText(text, position)) return false;
+                MainActivity.queueKeyboardComposition(text.toString());
+                return true;
+            }
+            @Override
+            public boolean finishComposingText() {
+                if (connection == this && getEditable().length() > 0) {
+                    getEditable().clear();
+                    MainActivity.queueKeyboardComposition(null);
+                }
+                return super.finishComposingText();
+            }
             @Override
             public boolean commitText(CharSequence text, int position) {
+                if (connection != this) return false;
+                getEditable().clear();
                 MainActivity.queueKeyboardEdit(text.toString(), 0, 0);
                 return true;
             }
             @Override
             public boolean deleteSurroundingText(int before, int after) {
+                if (connection != this) return false;
+                finishComposingText();
                 MainActivity.queueKeyboardEdit(null, before, after);
                 return true;
             }
@@ -77,8 +108,10 @@ class QuadSurface
             public boolean deleteSurroundingTextInCodePoints(int before, int after) {
                 return deleteSurroundingText(before, after);
             }
+            @SuppressWarnings("deprecation") // Legacy IMEs send whole strings via ACTION_MULTIPLE.
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
+                if (connection != this) return false;
                 if (isMediaVolumeKey(event.getKeyCode())) {
                     return ((Activity)getContext()).dispatchKeyEvent(event);
                 }
@@ -86,12 +119,25 @@ class QuadSurface
                         || event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         boolean forward = event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL;
-                        MainActivity.queueKeyboardEdit(null, forward ? 0 : 1, forward ? 1 : 0);
+                        deleteSurroundingText(forward ? 0 : 1, forward ? 1 : 0);
                     }
                     return true;
                 }
                 if (event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
-                    if (event.getAction() == KeyEvent.ACTION_DOWN) MainActivity.queueKeyboardSubmit();
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) performEditorAction(0);
+                    return true;
+                }
+                if (event.getAction() == KeyEvent.ACTION_MULTIPLE && event.getCharacters() != null) {
+                    finishComposingText();
+                    return commitText(event.getCharacters(), 1);
+                }
+                int character = event.getUnicodeChar();
+                if (!event.isCtrlPressed() && !event.isMetaPressed()
+                        && Character.isValidCodePoint(character) && !Character.isISOControl(character)) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        finishComposingText();
+                        commitText(new String(Character.toChars(character)), 1);
+                    }
                     return true;
                 }
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
@@ -103,10 +149,13 @@ class QuadSurface
             }
             @Override
             public boolean performEditorAction(int action) {
+                if (connection != this) return false;
+                finishComposingText();
                 MainActivity.queueKeyboardSubmit();
                 return true;
             }
         };
+        return connection;
     }
 
     @Override
@@ -267,6 +316,7 @@ public class MainActivity extends Activity {
     }
     private static native void notifyBackRequested();
     static native void queueKeyboardEdit(String text, int before, int after);
+    static native void queueKeyboardComposition(String text);
     static native void queueKeyboardSubmit();
     static native void documentResult(long token,int status,String path,String name,String error);
 
@@ -358,6 +408,7 @@ public class MainActivity extends Activity {
             public boolean isResumed() { return resumed; }
             public boolean hasWindowFocus() { return view.hasWindowFocus(); }
             public boolean hasViewFocus() { return view.hasFocus(); }
+            public boolean hasComposingText() { return view.hasComposingText(); }
             public boolean requestFocus() { return view.requestFocus(); }
             public void setTextInputRequested(boolean requested) { view.setTextInputRequested(requested); }
             public void post(Runnable action) { view.post(action); }

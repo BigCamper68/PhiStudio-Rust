@@ -6,6 +6,7 @@ final class KeyboardController {
         boolean isResumed();
         boolean hasWindowFocus();
         boolean hasViewFocus();
+        boolean hasComposingText();
         boolean requestFocus();
         void setTextInputRequested(boolean requested);
         void post(Runnable action);
@@ -24,7 +25,9 @@ final class KeyboardController {
 
     void request(boolean show) {
         generation++;
-        restartPending |= show && (!requested || !target.hasViewFocus() || !target.hasWindowFocus());
+        // A tap can move the caret or switch fields on the same Android view.
+        restartPending |= show && (!requested || !target.hasViewFocus()
+                || !target.hasWindowFocus() || target.hasComposingText());
         requested = show && target.isResumed();
         pending = requested;
         target.setTextInputRequested(requested);

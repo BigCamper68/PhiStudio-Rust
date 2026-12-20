@@ -21,7 +21,8 @@ APP_LIBRARY = "libphistudio_app.so"
 REQUIRED_JNI = {
     "JNI_OnLoad", "quad_main",
     *["Java_com_phistudio_rust_MainActivity_" + name for name in (
-        "setStorageRoot", "setDisplayDensity", "notifySuspended", "notifyBackRequested", "documentResult")],
+        "setStorageRoot", "setDisplayDensity", "notifySuspended", "notifyBackRequested", "documentResult",
+        "queueKeyboardEdit", "queueKeyboardComposition", "queueKeyboardSubmit")],
     *["Java_quad_1native_QuadNative_" + name for name in (
         "initializeContext", "releaseContext", "activityOnCreate", "activityOnResume",
         "activityOnPause", "activityOnDestroy", "surfaceOnSurfaceCreated",

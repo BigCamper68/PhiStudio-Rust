@@ -12,6 +12,7 @@ public final class KeyboardControllerTest {
         boolean focusable = true;
         boolean focused;
         boolean editing;
+        boolean composing;
         int failures;
         int shown;
         int hidden;
@@ -21,6 +22,7 @@ public final class KeyboardControllerTest {
         public boolean isResumed() { return resumed; }
         public boolean hasWindowFocus() { return window; }
         public boolean hasViewFocus() { return focused; }
+        public boolean hasComposingText() { return composing; }
         public boolean requestFocus() {
             calls.add("focus");
             focused = focusable;
@@ -68,7 +70,7 @@ public final class KeyboardControllerTest {
         target.calls.clear();
         keyboard.request(true);
         target.drain();
-        check(target.calls.equals(List.of("focus", "show")), "A caret tap restarted an active composing connection");
+        check(target.calls.equals(List.of("focus", "show")), "A caret tap restarted an idle connection");
         target.window = false;
         keyboard.windowFocusChanged(false);
         target.window = true;
@@ -137,6 +139,12 @@ public final class KeyboardControllerTest {
         keyboard.request(true);
         target.drain();
         check(target.shown == 1, "A fresh field tap could not retry view focus");
-        System.out.println("KeyboardController: 8 focus/lifecycle/cancellation checks passed");
+        target.calls.clear();
+        target.composing = true;
+        keyboard.request(true);
+        target.drain();
+        check(target.calls.equals(List.of("focus", "restart", "show")),
+                "A previous composing word can leak into the next field");
+        System.out.println("KeyboardController: 9 focus/lifecycle/cancellation checks passed");
     }
 }
