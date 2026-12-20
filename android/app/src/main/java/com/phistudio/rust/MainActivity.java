@@ -304,6 +304,21 @@ public class MainActivity extends Activity {
     private static native void notifySuspended();
     private static native void setHardwareKeyboard(boolean available);
 
+    // Keep the manifest default until the active editor shell provides both layouts.
+    public static void allowPortraitLayout(boolean allow) {
+        MainActivity activity = current.get();
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            if (activity != current.get() || activity.isFinishing() || activity.isDestroyed()) return;
+            int orientation = allow
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+            if (activity.getRequestedOrientation() != orientation) {
+                activity.setRequestedOrientation(orientation);
+            }
+        });
+    }
+
     private static void updateHardwareKeyboard(android.content.res.Configuration config) {
         setHardwareKeyboard(config.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY
                 && config.hardKeyboardHidden != android.content.res.Configuration.HARDKEYBOARDHIDDEN_YES);

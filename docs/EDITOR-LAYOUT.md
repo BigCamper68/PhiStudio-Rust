@@ -27,6 +27,8 @@ The version must match the request and current project. Activation, notification
 
 Layout state is session-local. Store preferences through the ordinary plugin storage API and reapply them from an explicit action. Neither applying a layout nor changing tabs creates a chart undo entry.
 
+On Android, a shell with a portrait tree follows the system rotation preference until the shell exits. With rotation locked, the system can keep the current orientation. The stock Android editor and iOS app retain their landscape defaults.
+
 ## Composition
 
 The [SDK types](../crates/phistudio-sdk/src/layout.rs) use snake_case tags. Supply a `root` and optionally a complete `portrait` tree for screens taller than wide. `palette` overrides eleven RGBA tokens in workspace order. It leaves the user's stored theme unchanged. The optional `shortcuts` map binds editor key spellings such as `Ctrl+Shift+L` to owned commands while the layout is active. Text focus, modals and expanded views retain their normal input priority. Escape is reserved.

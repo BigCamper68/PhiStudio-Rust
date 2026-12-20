@@ -503,6 +503,7 @@ fn installed_editor_shell_rotates_and_releases_native_views() {
         assert!(app.plugins.layout.is_some());
     };
     open(&mut app);
+    assert!(app.shell_allows_portrait());
     for size in [
         egui::vec2(768., 460.),
         egui::vec2(390., 820.),
@@ -528,6 +529,7 @@ fn installed_editor_shell_rotates_and_releases_native_views() {
     assert!(visible(&frame(&mut app, &ctx, vec![]), "Curve pad"));
     settle(&mut app);
     click(&mut app, &ctx, "×");
+    assert!(!app.shell_allows_portrait());
     assert!(app.plugins.layout.is_none());
     assert!(visible(&frame(&mut app, &ctx, vec![]), "File"));
     open(&mut app);

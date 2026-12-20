@@ -48,6 +48,16 @@ impl Workbench {
         }
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn shell_allows_portrait(&self) -> bool {
+        !self.show_projects
+            && self
+                .plugins
+                .layout
+                .as_ref()
+                .is_some_and(|shell| shell.session == self.session && shell.tree.portrait.is_some())
+    }
+
     pub(crate) fn shell_without_sidebar(&self) -> bool {
         !self.preview.expanded()
             && self.plugins.workspace_panel.is_none()

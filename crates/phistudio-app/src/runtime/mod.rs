@@ -207,6 +207,8 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     let mut applied_skin: Option<String> = None;
     #[cfg(not(target_os = "ios"))]
     let mut applied_fullscreen = None;
+    #[cfg(target_os = "android")]
+    let mut portrait_layout = false;
     let mut frame = 0_u32;
     let mut modal_input = ModalInput::default();
     if let Some(dir) = &options.smoke {
@@ -344,6 +346,13 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             .browser
             .resource_clock(preview.resource_playback());
         gui.run(|ctx, canceled| app.sound_ui(ctx, canceled));
+        #[cfg(target_os = "android")]
+        if portrait_layout != app.shell_allows_portrait() {
+            portrait_layout = app.shell_allows_portrait();
+            if let Err(error) = android::allow_portrait_layout(portrait_layout) {
+                app.error = Some(error.to_string());
+            }
+        }
         interface_sounds.update(&mut app);
         if app.workspace.view != Some(workspace_ui::View::Resources) || app.transport.playing {
             app.workspace.audition = None;

@@ -104,6 +104,18 @@ pub(crate) fn with_bridge<T>(
     }
     result
 }
+pub(crate) fn allow_portrait_layout(allow: bool) -> anyhow::Result<()> {
+    with_bridge(|env, class| {
+        env.call_static_method(
+            class,
+            "allowPortraitLayout",
+            "(Z)V",
+            &[JValue::Bool(allow.into())],
+        )?;
+        Ok(())
+    })
+}
+
 pub(crate) fn room_invitation() -> anyhow::Result<String> {
     with_bridge(|env, class| {
         let value = env
