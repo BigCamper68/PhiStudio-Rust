@@ -943,3 +943,29 @@ fn installed_tree_mods_share_a_control_and_release_only_their_own_changes() {
     assert!(!app.editor.is_dirty());
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn live_tree_reports_clipped_native_control_geometry() {
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    let center = control_at_size(&mut app, &ctx, "Tools", egui::vec2(1000., 720.));
+    let frame = &app.plugins.composition.frame;
+    assert_eq!(frame.viewport, [1000., 720.]);
+    let node = frame
+        .nodes
+        .iter()
+        .find(|n| n.id == "editor.toolbar.tools")
+        .unwrap();
+    assert!(
+        crate::plugins::tree::bounds(node).contains(center),
+        "{node:?} {center:?}"
+    );
+    assert!(node.enabled);
+    assert!(
+        frame
+            .nodes
+            .iter()
+            .all(|n| crate::plugins::tree::bounds(n).is_positive())
+    );
+    app.plugins.shutdown().unwrap();
+}

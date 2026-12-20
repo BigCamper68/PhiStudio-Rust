@@ -69,3 +69,14 @@ cargo build --locked -p phistudio-app --example ui-layout-probe
 target/debug/examples/ui-layout-probe artifacts/tree-move-tools move-tools 873x393
 target/debug/examples/ui-layout-probe artifacts/tree-ui-explorer ui-explorer 873x393
 ```
+
+## UI Tree 2.0
+
+Check for `ui.tree.v2` and call the editor service with the same versioned query as `ui_tree`. Use `ui_tree_v2` for all style fields or `ui_frame` for the previous frame of rendered controls. Legacy `ui_tree` omits new style keys for strict API 1 clients. Each `UiBounds` carries the ID, parent, clipped allocation in logical points and enabled state of the enclosing UI. Rectangles can overlap, especially around compound sections. Convert to physical pixels with `pixels_per_point`. Hidden, collapsed and fully clipped nodes have no rectangle. A control can still reject an action according to its own state.
+
+The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset, alpha, area, volume, hint, color, below, fake) and `editor.note.actions`. Additional roots include `editor.timeline.notes`, `editor.timeline.events`, `editor.tools.pages`, `editor.settings.grid` and `editor.context.<target>` (kebab case). Use section-local ordering for stateful fields. Embed an owned panel containing `InteractiveCanvas` to implement a custom drawn widget with its own input.
+
+- `padding: [x,y]` sets button padding. `rounding` controls widget corners. `opacity` scales standard widget visuals from 0 to 1. Custom painting can override these defaults.
+- `animation: {"kind":"pulse","seconds":1.6,"minimum":0.6}` and `{"kind":"hover","seconds":0.2,"idle":0.5}` animate standard visuals.
+- `font` and `icon` reference package-relative font files and PNGs. The worker accepts up to 1 MiB per file, 256 × 256 pixels per icon, four fonts and 32 resources per delivery. The host qualifies names by package and adds the default fallback faces. Icons appear alongside controls.
+- Give two controls the same `drag_group` ID to display grips. Drag a grip onto another group member's first or second half to move before or after it. Session moves follow normal composition rules and reset on patch changes or activation changes. Try Highlight on two controls in UI Explorer.

@@ -83,23 +83,54 @@ impl Workbench {
 
         self.ui_region(ui, "editor.tools", |app, ui, id| match id {
             "editor.tools.selector" => {
-                choice(
-                    ui,
-                    "tools-page",
-                    &mut app.tools.page,
-                    &[
-                        (Page::Selection, "Selection"),
-                        (Page::Transform, "Transform / arrange"),
-                        (Page::Values, "Batch values"),
-                        (Page::Notes, "Note generator"),
-                        (Page::Events, "Event tools"),
-                        (Page::Motion, "Motion generator"),
-                        (Page::Text, "Text from notes / lines"),
-                        (Page::Configurations, "Tool configurations"),
-                        (Page::Clipboard, "Clipboard history"),
-                        (Page::Story, "Storyboard tools"),
-                    ],
-                );
+                let pages = [
+                    ("editor.tools.pages.selection", Page::Selection, "Selection"),
+                    (
+                        "editor.tools.pages.transform",
+                        Page::Transform,
+                        "Transform / arrange",
+                    ),
+                    ("editor.tools.pages.values", Page::Values, "Batch values"),
+                    ("editor.tools.pages.notes", Page::Notes, "Note generator"),
+                    ("editor.tools.pages.events", Page::Events, "Event tools"),
+                    (
+                        "editor.tools.pages.motion",
+                        Page::Motion,
+                        "Motion generator",
+                    ),
+                    (
+                        "editor.tools.pages.text",
+                        Page::Text,
+                        "Text from notes / lines",
+                    ),
+                    (
+                        "editor.tools.pages.configurations",
+                        Page::Configurations,
+                        "Tool configurations",
+                    ),
+                    (
+                        "editor.tools.pages.clipboard",
+                        Page::Clipboard,
+                        "Clipboard history",
+                    ),
+                    ("editor.tools.pages.story", Page::Story, "Storyboard tools"),
+                ];
+                let selected = pages
+                    .iter()
+                    .find(|p| p.1 == app.tools.page)
+                    .map(|p| app.ui_section_title(p.0, p.2))
+                    .unwrap_or_default();
+                egui::ComboBox::from_id_source("tools-page")
+                    .width(ui.available_width().min(300.))
+                    .selected_text(crate::theme::rows::combo(ui, selected))
+                    .touch_show_ui(ui, |ui| {
+                        app.ui_region(ui, "editor.tools.pages", |app, ui, id| {
+                            if let Some((_, page, label)) = pages.iter().find(|p| p.0 == id) {
+                                let title = app.ui_section_title(id, label);
+                                ui.selectable_value(&mut app.tools.page, *page, title);
+                            }
+                        });
+                    });
             }
             "editor.tools.plugins" => app.plugin_tools(ui),
             "editor.tools.body" => app.tools_page_body(ui),

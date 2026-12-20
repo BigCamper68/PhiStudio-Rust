@@ -497,7 +497,10 @@ impl Workbench {
         }
     }
     pub(super) fn plugin_editor_service(&mut self, call: HostCall) {
-        if call.request.method == "ui_tree" {
+        if matches!(
+            call.request.method.as_str(),
+            "ui_tree" | "ui_tree_v2" | "ui_frame"
+        ) {
             let tree = serde_json::from_value::<EditorStatusQuery>(call.request.arguments.clone())
                 .map_err(|e| e.to_string())
                 .and_then(|query| {
@@ -511,8 +514,41 @@ impl Workbench {
                         return Err("UI inspection requires current UI access".into());
                     }
                     runtime.authorize_editor_service(&call, query.version, None, false)?;
-                    serde_json::to_value(self.plugins.composition.tree.as_ref())
-                        .map_err(|e| e.to_string())
+                    if call.request.method == "ui_frame" {
+                        serde_json::to_value(&self.plugins.composition.frame)
+                    } else {
+                        let mut tree = serde_json::to_value(self.plugins.composition.tree.as_ref())
+                            .map_err(|e| e.to_string())?;
+                        if call.request.method == "ui_tree"
+                            && let Some(lists) = tree["children"].as_object_mut()
+                        {
+                            // The original SDK rejected unknown style fields.
+                            for node in lists
+                                .values_mut()
+                                .filter_map(|v| v.as_array_mut())
+                                .flatten()
+                            {
+                                if let Some(style) = node["style"].as_object_mut() {
+                                    style.retain(|name, _| {
+                                        matches!(
+                                            name.as_str(),
+                                            "hidden"
+                                                | "disabled"
+                                                | "title"
+                                                | "tooltip"
+                                                | "color"
+                                                | "background"
+                                                | "font_size"
+                                                | "spacing"
+                                                | "min_size"
+                                        )
+                                    });
+                                }
+                            }
+                        }
+                        Ok::<_, serde_json::Error>(tree)
+                    }
+                    .map_err(|e| e.to_string())
                 });
             let outcome = match tree {
                 Ok(value) => ServiceOutcome::Success { value },

@@ -385,6 +385,7 @@ impl Workbench {
                     {
                         continue;
                     }
+                    self.plugins.composition.assets.extend(output.ui_assets);
                     self.plugins.calls.extend(output.calls);
                     for effect in output.effects {
                         if matches!(

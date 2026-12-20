@@ -619,26 +619,36 @@ impl Workbench {
     }
 
     fn settings_grid(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
-            &mut self.options.snap_time,
-            crate::i18n::tr("Snap time to grid"),
-        );
-        ui.checkbox(
-            &mut self.options.snap_x,
-            crate::i18n::tr("Snap note X to lanes"),
-        );
-        ui.add(
-            egui::Slider::new(&mut self.options.grid_note_width, 24. ..=90.)
-                .text(crate::i18n::tr("Grid note width")),
-        );
-        ui.checkbox(
-            &mut self.options.minor_grid,
-            crate::i18n::tr("Subdivision lines"),
-        );
-        ui.checkbox(
-            &mut self.options.beat_labels,
-            crate::i18n::tr("Beat labels"),
-        );
+        self.ui_region(ui, "editor.settings.grid", |app, ui, id| match id {
+            "editor.settings.grid.snap-time" => {
+                ui.checkbox(
+                    &mut app.options.snap_time,
+                    crate::i18n::tr("Snap time to grid"),
+                );
+            }
+            "editor.settings.grid.snap-x" => {
+                ui.checkbox(
+                    &mut app.options.snap_x,
+                    crate::i18n::tr("Snap note X to lanes"),
+                );
+            }
+            "editor.settings.grid.width" => {
+                ui.add(
+                    egui::Slider::new(&mut app.options.grid_note_width, 24. ..=90.)
+                        .text(crate::i18n::tr("Grid note width")),
+                );
+            }
+            "editor.settings.grid.minor" => {
+                ui.checkbox(
+                    &mut app.options.minor_grid,
+                    crate::i18n::tr("Subdivision lines"),
+                );
+            }
+            "editor.settings.grid.labels" => {
+                ui.checkbox(&mut app.options.beat_labels, crate::i18n::tr("Beat labels"));
+            }
+            _ => {}
+        });
     }
 
     fn settings_scroll_speed(&mut self, ui: &mut egui::Ui) {

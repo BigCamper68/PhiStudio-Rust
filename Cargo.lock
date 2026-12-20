@@ -3664,6 +3664,7 @@ dependencies = [
 name = "phistudio-plugins"
 version = "1.35.0"
 dependencies = [
+ "ab_glyph",
  "base64 0.22.1",
  "futures-util",
  "image",

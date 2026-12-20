@@ -474,6 +474,11 @@ impl Worker {
                 && c.operation().is_none_or(|o| o.is_running())
         });
         output.effects = deliveries.effects;
+        for owned in &output.effects {
+            if let Effect::UiPatch { patch, .. } = &owned.effect {
+                self.prepare_ui_assets(&owned.origin.plugin, patch, &mut output.ui_assets)?;
+            }
+        }
         output.calls = deliveries.calls;
         Ok(())
     }

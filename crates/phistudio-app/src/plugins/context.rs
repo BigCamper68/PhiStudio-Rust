@@ -10,6 +10,23 @@ struct Snapshot {
 
 impl Workbench {
     pub(crate) fn plugin_context_menu(&mut self, ui: &mut egui::Ui, target: ContextTarget) {
+        let region = match target {
+            ContextTarget::Note => "editor.context.note",
+            ContextTarget::Selection => "editor.context.selection",
+            ContextTarget::Line => "editor.context.line",
+            ContextTarget::Event => "editor.context.event",
+            ContextTarget::EventLayer => "editor.context.event-layer",
+            ContextTarget::Bpm => "editor.context.bpm",
+            ContextTarget::Storyboard => "editor.context.storyboard",
+            ContextTarget::Shader => "editor.context.shader",
+            ContextTarget::NoiseField => "editor.context.noise-field",
+            ContextTarget::CustomEasing => "editor.context.custom-easing",
+            ContextTarget::Timeline => "editor.context.timeline",
+            ContextTarget::Preview => "editor.context.preview",
+        };
+        self.ui_region(ui, region, |app, ui, _| app.context_actions(ui, target));
+    }
+    fn context_actions(&mut self, ui: &mut egui::Ui, target: ContextTarget) {
         let entries: Vec<_> = self
             .plugins
             .registry

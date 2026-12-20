@@ -48,7 +48,9 @@ impl Workbench {
                 }
             }
         }
-        let draft = self.draft.as_mut().unwrap();
+        let Some(mut draft) = self.draft.take() else {
+            return;
+        };
         let mut commit = false;
         let mut volume_commit = false;
         let mut choose_color = false;
@@ -93,110 +95,93 @@ impl Workbench {
             });
         }
         ui.push_id("note-fields", |ui| {
-            let form = crate::form::Form::new(
-                ui,
-                &[
-                    "Start",
-                    "End",
-                    "Position X",
-                    "Size",
-                    "Speed",
-                    "Visible time",
-                    "Y offset",
-                    "Alpha",
-                    "Judge area",
-                    "Volume (%)",
-                ],
-            );
-            let response = form.field(ui, "Start", |ui| {
-                ui.add(
-                    crate::form::text_field(ui, &mut draft.start)
-                        .desired_width(ui.available_width())
-                        .hint_text("0:1/4"),
-                )
-            });
-            if response.lost_focus()
-                || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
-                match draft.start.parse::<Beat>() {
-                    Ok(beat) => {
-                        draft.note.start_time = beat;
+            let form = crate::form::Form::new(ui, &["Start", "End", "Position X", "Size", "Speed", "Visible time", "Y offset", "Alpha", "Judge area", "Volume (%)"]);
+            self.ui_region(ui, "editor.note", |app, ui, id| match id {
+                "editor.note.start" => {
+                    let response = form.field(ui, &app.ui_section_title(id, "Start"), |ui| ui.add(crate::form::text_field(ui, &mut draft.start).desired_width(ui.available_width()).hint_text("0:1/4")));
+                    if response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        match draft.start.parse::<Beat>() {
+                            Ok(beat) => {
+                                draft.note.start_time = beat;
+                                commit = true;
+                            }
+                            Err(e) => error = Some(e.to_string()),
+                        }
+                    }
+                }
+                "editor.note.end" => {
+                    if draft.note.kind == NoteKind::Hold {
+                        let response = form.field(ui, &app.ui_section_title(id, "End"), |ui| ui.add(crate::form::text_field(ui, &mut draft.end)));
+                        if response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                            match draft.end.parse::<Beat>() {
+                                Ok(beat) => {
+                                    draft.note.end_time = beat;
+                                    commit = true;
+                                }
+                                Err(e) => error = Some(e.to_string()),
+                            }
+                        }
+                    }
+                }
+                key @ ("editor.note.x" | "editor.note.size" | "editor.note.speed" | "editor.note.visible" | "editor.note.offset") => {
+                    let (label, value, speed) = match key {
+                        "editor.note.x" => ("Position X", &mut draft.note.x, 5.),
+                        "editor.note.size" => ("Size", &mut draft.note.size, 0.01),
+                        "editor.note.speed" => ("Speed", &mut draft.note.speed, 0.01),
+                        "editor.note.visible" => ("Visible time", &mut draft.note.visible_time, 0.1),
+                        _ => ("Y offset", &mut draft.note.y_offset, 1.),
+                    };
+                    let response = form.field(ui, &app.ui_section_title(key, label), |ui| ui.add(crate::numeric::Value::new(value).speed(speed)));
+                    commit |= response.drag_released() || response.lost_focus();
+                }
+                "editor.note.alpha" => {
+                    let response = form.field(ui, &app.ui_section_title(id, "Alpha"), |ui| ui.add(crate::numeric::Value::new(&mut draft.note.alpha).clamp_range(0..=u16::MAX)));
+                    commit |= response.drag_released() || response.lost_focus();
+                }
+                "editor.note.area" => {
+                    let mut area = draft.note.judge_area.unwrap_or(1.);
+                    let response = form.field(ui, &app.ui_section_title(id, "Judge area"), |ui| {
+                        ui.add(crate::numeric::Value::new(&mut area).speed(0.01).clamp_range(0. ..=f32::MAX as f64))
+                            .on_hover_text(crate::i18n::tr("Hit area multiplier. 1 is the normal Phira judge area; note size is independent."))
+                    });
+                    if response.changed() {
+                        draft.note.judge_area = Some(area);
+                    }
+                    commit |= response.drag_released() || response.lost_focus();
+                }
+                "editor.note.volume" => {
+                    let response = form.field(ui, &app.ui_section_title(id, "Volume (%)"), |ui| ui.add(crate::numeric::Value::new(&mut draft.volume).speed(0.5).clamp_range(0. ..=100.)));
+                    volume_commit |= response.drag_released() || response.lost_focus();
+                }
+                "editor.note.hint" => {
+                    ui.small(crate::i18n::tr("Volume uses a custom WAV from the current sound/skin, included in the package for Phira. 100% restores the original sound."));
+                }
+                "editor.note.color" => {
+                    let mut custom_color = draft.note.tint_hit_effects.is_some();
+                    if ui.checkbox(&mut custom_color, crate::i18n::tr("Custom hit effect color")).changed() {
+                        draft.note.tint_hit_effects = custom_color.then_some([255, 236, 160]);
                         commit = true;
                     }
-                    Err(e) => error = Some(e.to_string()),
-                }
-            }
-            if draft.note.kind == NoteKind::Hold {
-                let response = form.field(ui, "End", |ui| ui.add(crate::form::text_field(ui, &mut draft.end)));
-                if response.lost_focus()
-                    || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                {
-                    match draft.end.parse::<Beat>() {
-                        Ok(beat) => {
-                            draft.note.end_time = beat;
-                            commit = true;
-                        }
-                        Err(e) => error = Some(e.to_string()),
+                    if let Some(rgb) = draft.note.tint_hit_effects {
+                        choose_color = crate::color_ui::swatch(ui, rgb, "Hit effect color").clicked();
                     }
                 }
-            }
-            for (label, value, speed) in [
-                ("Position X", &mut draft.note.x, 5.),
-                ("Size", &mut draft.note.size, 0.01),
-                ("Speed", &mut draft.note.speed, 0.01),
-                ("Visible time", &mut draft.note.visible_time, 0.1),
-                ("Y offset", &mut draft.note.y_offset, 1.),
-            ] {
-                let response = form.field(ui, label, |ui| {
-                    ui.add(crate::numeric::Value::new(value).speed(speed))
-                });
-                commit |= response.drag_released() || response.lost_focus();
-            }
-            let response = form.field(ui, "Alpha", |ui| {
-                ui.add(crate::numeric::Value::new(&mut draft.note.alpha).clamp_range(0..=u16::MAX))
+                "editor.note.below" => {
+                    let mut below = draft.note.above != 1;
+                    if ui.checkbox(&mut below, crate::i18n::tr("Below the line")).changed() {
+                        draft.note.above = u8::from(!below);
+                        commit = true;
+                    }
+                }
+                "editor.note.fake" => {
+                    let mut fake = draft.note.is_fake != 0;
+                    if ui.checkbox(&mut fake, crate::i18n::tr("Fake")).changed() {
+                        draft.note.is_fake = u8::from(fake);
+                        commit = true;
+                    }
+                }
+                _ => {}
             });
-            commit |= response.drag_released() || response.lost_focus();
-            let mut area = draft.note.judge_area.unwrap_or(1.);
-            let response = form.field(ui, "Judge area", |ui| {
-                ui.add(crate::numeric::Value::new(&mut area).speed(0.01).clamp_range(0. ..=f32::MAX as f64))
-                    .on_hover_text(crate::i18n::tr("Hit area multiplier. 1 is the normal Phira judge area; note size is independent."))
-            });
-            if response.changed() { draft.note.judge_area = Some(area); }
-            commit |= response.drag_released() || response.lost_focus();
-            let response = form.field(ui, "Volume (%)", |ui| {
-                ui.add(crate::numeric::Value::new(&mut draft.volume).speed(0.5).clamp_range(0. ..=100.))
-            });
-            volume_commit |= response.drag_released() || response.lost_focus();
-        });
-        ui.small(crate::i18n::tr("Volume uses a custom WAV from the current sound/skin, included in the package for Phira. 100% restores the original sound."));
-        let mut custom_color = draft.note.tint_hit_effects.is_some();
-        if ui
-            .checkbox(
-                &mut custom_color,
-                crate::i18n::tr("Custom hit effect color"),
-            )
-            .changed()
-        {
-            draft.note.tint_hit_effects = custom_color.then_some([255, 236, 160]);
-            commit = true;
-        }
-        if let Some(rgb) = draft.note.tint_hit_effects {
-            choose_color = crate::color_ui::swatch(ui, rgb, "Hit effect color").clicked();
-        }
-        ui.vertical(|ui| {
-            let mut below = draft.note.above != 1;
-            if ui
-                .checkbox(&mut below, crate::i18n::tr("Below the line"))
-                .changed()
-            {
-                draft.note.above = u8::from(!below);
-                commit = true;
-            }
-            let mut fake = draft.note.is_fake != 0;
-            if ui.checkbox(&mut fake, crate::i18n::tr("Fake")).changed() {
-                draft.note.is_fake = u8::from(fake);
-                commit = true;
-            }
         });
         if draft.note.kind != NoteKind::Hold {
             draft.note.end_time = draft.note.start_time;
@@ -204,6 +189,7 @@ impl Workbench {
         let updated = draft.note.clone();
         let volume = draft.volume / 100.;
         let color = draft.note.tint_hit_effects;
+        self.draft = Some(draft);
         if let Some(error) = error {
             self.error = Some(error);
         } else if commit {
@@ -215,18 +201,25 @@ impl Workbench {
         if volume_commit {
             self.set_note_volume(id, volume);
         }
-        if rows::enabled_row(ui, "Note speed curve…", self.selection().notes.len() == 1).clicked()
-        {
-            self.open_speed_curve();
-        }
-        if rows::link(ui, "Hitsounds").clicked() {
-            self.open_sounds();
-        }
-        if rows::row(ui, "Use selected note as defaults").clicked() {
-            self.use_selected_note_defaults();
-        }
-        if rows::row(ui, "Delete note").clicked() {
-            self.delete_selected();
-        }
+        self.ui_region(ui, "editor.note.actions", |app, ui, id| match id {
+            "editor.note.actions.curve"
+                if rows::enabled_row(ui, "Note speed curve…", app.selection().notes.len() == 1)
+                    .clicked() =>
+            {
+                app.open_speed_curve();
+            }
+            "editor.note.actions.sounds" if rows::link(ui, "Hitsounds").clicked() => {
+                app.open_sounds();
+            }
+            "editor.note.actions.defaults"
+                if rows::row(ui, "Use selected note as defaults").clicked() =>
+            {
+                app.use_selected_note_defaults();
+            }
+            "editor.note.actions.delete" if rows::row(ui, "Delete note").clicked() => {
+                app.delete_selected();
+            }
+            _ => {}
+        });
     }
 }

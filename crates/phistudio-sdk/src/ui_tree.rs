@@ -78,6 +78,30 @@ pub enum UiContent {
     Section,
 }
 
+/// Last completed frame in logical editor points, with the origin at top left.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct UiFrame {
+    pub viewport: [f32; 2],
+    pub pixels_per_point: f32,
+    pub nodes: Vec<UiBounds>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UiBounds {
+    pub id: String,
+    pub parent: String,
+    /// Left, top, width, height after clipping to the visible viewport.
+    pub rect: [f32; 4],
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum UiAnimation {
+    Pulse { seconds: f32, minimum: f32 },
+    Hover { seconds: f32, idle: f32 },
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiStyle {
@@ -90,6 +114,22 @@ pub struct UiStyle {
     pub font_size: Option<f32>,
     pub spacing: Option<f32>,
     pub min_size: Option<[f32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub padding: Option<[f32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rounding: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<UiAnimation>,
+    /// Package paths. The composer qualifies them with the style author's ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Controls with the same non-empty group can be reordered by the user.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drag_group: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -202,6 +242,53 @@ const REGIONS: &[(&str, &[&str])] = &[
     ),
     ("editor.preview", &["*sounds", "*float", "*mode", "*title"]),
     ("editor.overlay", &[]),
+    (
+        "editor.note",
+        &[
+            "*start", "*end", "*x", "*size", "*speed", "*visible", "*offset", "*alpha", "*area",
+            "*volume", "*hint", "*color", "*below", "*fake",
+        ],
+    ),
+    (
+        "editor.note.actions",
+        &["*curve", "*sounds", "*defaults", "*delete"],
+    ),
+    (
+        "editor.timeline.notes",
+        &["*title", "*camera", "*lock", "*audio", "*multi"],
+    ),
+    ("editor.timeline.events", &["*mode", "*layer"]),
+    (
+        "editor.tools.pages",
+        &[
+            "*selection",
+            "*transform",
+            "*values",
+            "*notes",
+            "*events",
+            "*motion",
+            "*text",
+            "*configurations",
+            "*clipboard",
+            "*story",
+        ],
+    ),
+    ("editor.context.note", &["*actions"]),
+    ("editor.context.selection", &["*actions"]),
+    ("editor.context.line", &["*actions"]),
+    ("editor.context.event", &["*actions"]),
+    ("editor.context.event-layer", &["*actions"]),
+    ("editor.context.bpm", &["*actions"]),
+    ("editor.context.storyboard", &["*actions"]),
+    ("editor.context.shader", &["*actions"]),
+    ("editor.context.noise-field", &["*actions"]),
+    ("editor.context.custom-easing", &["*actions"]),
+    ("editor.context.timeline", &["*actions"]),
+    ("editor.context.preview", &["*actions"]),
+    (
+        "editor.settings.grid",
+        &["*snap-time", "*snap-x", "*width", "*minor", "*labels"],
+    ),
     ("editor.inspector", &["*plugins", "*body"]),
     ("editor.tools", &["*selector", "*plugins", "*body"]),
     ("editor.status", &["*clock", "*message"]),
@@ -306,8 +393,14 @@ impl UiTree {
                 }
                 merge!(
                     hidden, disabled, title, tooltip, color, background, font_size, spacing,
-                    min_size
+                    min_size, padding, rounding, opacity, animation, drag_group
                 );
+                if let Some(path) = &style.font {
+                    dest.font = Some(ui_node_id(plugin, path));
+                }
+                if let Some(path) = &style.icon {
+                    dest.icon = Some(ui_node_id(plugin, path));
+                }
                 return Ok(());
             }
             UiEdit::Insert { id, at, .. } => (ui_node_id(plugin, id), at),
@@ -469,7 +562,29 @@ impl UiPatch {
                 UiEdit::Move { id, at } if text(id) => at,
                 UiEdit::Move { .. } => return Err("Invalid UI source".into()),
                 UiEdit::Style { id, style } => {
+                    if let Some(path) = &style.icon {
+                        crate::validate_package_path(path)?;
+                    }
+                    if let Some(path) = &style.font {
+                        crate::validate_package_path(path)?;
+                    }
                     if !text(id)
+                        || style
+                            .drag_group
+                            .as_deref()
+                            .is_some_and(|group| !valid_id(group))
+                        || style
+                            .padding
+                            .is_some_and(|v| v.iter().any(|n| !(0.0..=48.).contains(n)))
+                        || style.rounding.is_some_and(|v| !(0.0..=64.).contains(&v))
+                        || style.opacity.is_some_and(|v| !(0.0..=1.).contains(&v))
+                        || style.animation.as_ref().is_some_and(|animation| {
+                            let (seconds, minimum) = match animation {
+                                UiAnimation::Pulse { seconds, minimum } => (*seconds, *minimum),
+                                UiAnimation::Hover { seconds, idle } => (*seconds, *idle),
+                            };
+                            !(0.05..=30.).contains(&seconds) || !(0.0..=1.0).contains(&minimum)
+                        })
                         || style.title.as_deref().is_some_and(|s| !text(s))
                         || style.tooltip.as_deref().is_some_and(|s| !text(s))
                         || style.font_size.is_some_and(|s| !(8.0..=48.0).contains(&s))
@@ -562,6 +677,26 @@ mod tests {
         assert_eq!(tree.skipped.len(), 2);
         let wire = serde_json::to_value(&tree).unwrap();
         assert_eq!(serde_json::from_value::<UiTree>(wire).unwrap(), tree);
+    }
+
+    #[test]
+    fn v2_style_resources_are_qualified_and_bounded() {
+        let mut patch:UiPatch=serde_json::from_str(r#"{"edits":[{"op":"style","id":"editor.note.x","style":{"font":"fonts/a.ttf","icon":"logo.png","animation":{"kind":"hover","seconds":0.2,"idle":0.45}}}]}"#).unwrap();
+        patch.validate().unwrap();
+        let mut tree = UiTree::editor();
+        tree.apply("mod", &patch);
+        let style = &tree.get("editor.note.x").unwrap().style;
+        assert_eq!(style.icon.as_deref(), Some("plugin:mod/logo.png"));
+        assert_eq!(style.font.as_deref(), Some("plugin:mod/fonts/a.ttf"));
+        if let UiEdit::Style { style, .. } = &mut patch.edits[0] {
+            style.font = Some("../secret".into());
+        }
+        assert!(patch.validate().is_err());
+        if let UiEdit::Style { style, .. } = &mut patch.edits[0] {
+            style.font = None;
+            style.opacity = Some(1.1);
+        }
+        assert!(patch.validate().is_err());
     }
 
     #[test]

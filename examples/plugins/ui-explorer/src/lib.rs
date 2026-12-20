@@ -25,7 +25,7 @@ fn inspect(context: &EditorContext) -> Effect {
                 id: "editor".into(),
                 version: VersionReq::STAR,
             },
-            method: "ui_tree".into(),
+            method: "ui_tree_v2".into(),
             arguments: serde_json::json!({ "version": context.version }),
         },
     }
@@ -223,6 +223,13 @@ impl Plugin for Explorer {
                         style: UiStyle {
                             color: Some([82, 230, 210, 255]),
                             font_size: Some(16.),
+                            animation: Some(UiAnimation::Pulse {
+                                seconds: 1.6,
+                                minimum: 0.6,
+                            }),
+                            rounding: Some(6.),
+                            padding: Some([6., 3.]),
+                            drag_group: Some("explorer".into()),
                             ..Default::default()
                         },
                     }),

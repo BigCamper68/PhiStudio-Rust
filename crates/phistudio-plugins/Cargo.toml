@@ -14,6 +14,7 @@ thiserror.workspace = true
 wasmi = { version = "=2.0.5", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
 tempfile.workspace = true
 image.workspace = true
+ab_glyph = "0.2"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 url = "2.5.9"
 base64 = "0.22"

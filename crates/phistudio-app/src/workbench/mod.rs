@@ -247,6 +247,7 @@ impl Workbench {
         self.plugin_file_hook_preflight();
         self.plugin_input_preflight(ctx, canceled);
         self.poll_plugins();
+        self.plugins.composition.begin_frame(ctx, canceled);
         self.plugin_provider_preflight();
         if self.plugins.working() {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));

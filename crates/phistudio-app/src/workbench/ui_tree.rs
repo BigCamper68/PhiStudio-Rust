@@ -28,7 +28,7 @@ impl Workbench {
                     (screen.width() - width) * position[0],
                     (screen.height() - 40.).max(0.) * position[1],
                 );
-            egui::Area::new(egui::Id::new(("plugin-overlay", &node.id)))
+            let overlay = egui::Area::new(egui::Id::new(("plugin-overlay", &node.id)))
                 .default_pos(start)
                 .movable(true)
                 .constrain(true)
@@ -51,6 +51,12 @@ impl Workbench {
                             });
                     });
                 });
+            self.plugins.composition.record(
+                "editor.overlay",
+                &node.id,
+                overlay.response.rect.intersect(screen),
+                overlay.response.enabled(),
+            );
         }
     }
 
@@ -93,27 +99,70 @@ impl Workbench {
             }
             // Leave native layout, IDs and touch regions untouched on the common path.
             if node.owner.is_none() && style == &UiStyle::default() {
+                let start = ui.cursor();
                 if matches!(node.content, UiContent::Section) {
                     section(self, ui, &node.id);
                 } else {
                     self.ui_leaf(ui, node, tree, menu);
                 }
+                let end = ui.cursor();
+                let mut rect = ui.min_rect();
+                let gap = ui.spacing().item_spacing;
+                match ui.layout().main_dir() {
+                    egui::Direction::TopDown => {
+                        rect.min.y = start.top();
+                        rect.max.y = end.top() - gap.y;
+                    }
+                    egui::Direction::BottomUp => {
+                        rect.max.y = start.bottom();
+                        rect.min.y = end.bottom() + gap.y;
+                    }
+                    egui::Direction::LeftToRight => {
+                        rect.min.x = start.left();
+                        rect.max.x = end.left() - gap.x;
+                        rect.min.y = start.top();
+                        rect.max.y = end.bottom();
+                    }
+                    egui::Direction::RightToLeft => {
+                        rect.max.x = start.right();
+                        rect.min.x = end.right() + gap.x;
+                        rect.min.y = start.top();
+                        rect.max.y = end.bottom();
+                    }
+                }
+                self.plugins.composition.record(
+                    parent,
+                    &node.id,
+                    rect.intersect(ui.clip_rect()),
+                    ui.is_enabled(),
+                );
                 continue;
             }
             let response = ui.push_id(("ui-node", &node.id), |ui| {
-                ui.set_enabled(!self.modal_open() && style.disabled != Some(true));
+                ui.set_enabled(
+                    (!self.modal_open() || matches!(node.content, UiContent::Section))
+                        && style.disabled != Some(true),
+                );
+                if style.drag_group.is_some() {
+                    self.plugins.composition.handle(ui, &node.id);
+                }
+                let alpha = decorate(ui, style);
+                if let Some(texture) = style
+                    .icon
+                    .as_ref()
+                    .and_then(|key| self.plugins.composition.icons.get(key))
+                {
+                    ui.add(
+                        egui::Image::new(texture, Vec2::splat(ui.spacing().interact_size.y))
+                            .tint(Color32::WHITE.linear_multiply(alpha)),
+                    );
+                }
                 if let Some(size) = style.min_size {
                     ui.spacing_mut().interact_size = size.into();
                     ui.set_min_size(size.into());
                 }
                 if let Some(gap) = style.spacing {
                     ui.spacing_mut().item_spacing = Vec2::splat(gap);
-                }
-                if let Some(size) = style.font_size {
-                    ui.style_mut().override_font_id = Some(egui::FontId::proportional(size));
-                }
-                if let Some(rgba) = style.color {
-                    ui.visuals_mut().override_text_color = Some(color(rgba));
                 }
                 let draw = |ui: &mut Ui| {
                     if matches!(node.content, UiContent::Section) {
@@ -123,13 +172,26 @@ impl Workbench {
                     }
                 };
                 if let Some(rgba) = style.background {
-                    ui.visuals_mut().widgets.inactive.bg_fill = color(rgba);
-                    Frame::none().fill(color(rgba)).show(ui, draw);
+                    Frame::none()
+                        .rounding(style.rounding.unwrap_or_default())
+                        .fill(color(rgba).linear_multiply(alpha))
+                        .show(ui, draw);
                 } else {
                     let mut draw = draw;
                     draw(ui);
                 }
+                if style.animation.is_some() {
+                    let rect = ui.min_rect();
+                    let id = ui.id().with("last-rect");
+                    ui.data_mut(|d| d.insert_temp(id, rect));
+                }
             });
+            self.plugins.composition.record(
+                parent,
+                &node.id,
+                response.response.rect.intersect(ui.clip_rect()),
+                response.response.enabled() && style.disabled != Some(true),
+            );
             if let Some(tip) = &style.tooltip {
                 response.response.on_hover_text(tr(tip));
             }
@@ -145,9 +207,16 @@ impl Workbench {
                     return;
                 };
                 match parent {
-                    "editor.toolbar" => {
-                        self.toolbar_control(ui, key, title, node.style.color.map(color), menu)
-                    }
+                    "editor.toolbar" => self.toolbar_control(
+                        ui,
+                        key,
+                        title,
+                        node.style
+                            .color
+                            .map(color)
+                            .or(ui.visuals().override_text_color),
+                        menu,
+                    ),
                     "editor.header" => self.header_control(ui, key, title, menu),
                     "editor.file" => self.file_control(ui, key, title, menu),
                     "editor.windows" => self.windows_control(ui, key, title, menu),
@@ -286,4 +355,67 @@ impl Workbench {
             ui.close_menu();
         }
     }
+}
+
+fn decorate(ui: &mut Ui, style: &UiStyle) -> f32 {
+    use phistudio_sdk::UiAnimation;
+    if let Some(padding) = style.padding {
+        ui.spacing_mut().button_padding = padding.into();
+    }
+    if style.font_size.is_some() || style.font.is_some() {
+        let family = style
+            .font
+            .as_ref()
+            .map(|name| egui::FontFamily::Name(name.clone().into()))
+            .filter(|f| ui.ctx().fonts(|fonts| fonts.families().contains(f)))
+            .unwrap_or(egui::FontFamily::Proportional);
+        ui.style_mut().override_font_id = Some(egui::FontId::new(
+            style
+                .font_size
+                .unwrap_or_else(|| ui.text_style_height(&egui::TextStyle::Body)),
+            family,
+        ));
+    }
+    let id = ui.id().with("last-rect");
+    let last = ui.data_mut(|d| d.get_temp::<egui::Rect>(id));
+    let alpha = style.opacity.unwrap_or(1.)
+        * match style.animation {
+            Some(UiAnimation::Pulse { seconds, minimum }) => {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(32));
+                let t = ui.input(|i| i.time) / seconds as f64;
+                minimum + (1. - minimum) * (0.5 + 0.5 * (t * std::f64::consts::TAU).cos() as f32)
+            }
+            Some(UiAnimation::Hover { seconds, idle }) => {
+                let hovered = last.is_some_and(|r| ui.rect_contains_pointer(r));
+                idle + (1. - idle) * ui.ctx().animate_bool_with_time(id, hovered, seconds)
+            }
+            None => 1.,
+        };
+    if style.color.is_some() || alpha != 1. {
+        ui.visuals_mut().override_text_color = Some(
+            style
+                .color
+                .map(color)
+                .unwrap_or_else(|| ui.visuals().text_color())
+                .linear_multiply(alpha),
+        );
+    }
+    let widgets = &mut ui.visuals_mut().widgets;
+    for w in [
+        &mut widgets.active,
+        &mut widgets.inactive,
+        &mut widgets.open,
+        &mut widgets.hovered,
+        &mut widgets.noninteractive,
+    ] {
+        if let Some(r) = style.rounding {
+            w.rounding = r.into();
+        }
+        w.bg_fill = w.bg_fill.linear_multiply(alpha);
+        w.weak_bg_fill = w.weak_bg_fill.linear_multiply(alpha);
+        w.bg_stroke.color = w.bg_stroke.color.linear_multiply(alpha);
+        w.fg_stroke.color = w.fg_stroke.color.linear_multiply(alpha);
+    }
+    alpha
 }

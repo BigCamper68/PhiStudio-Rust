@@ -105,47 +105,60 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         ui.set_clip_rect(notes_header.intersect(ui.clip_rect()));
         ui.set_enabled(!app.modal_open());
         navigation_row(ui, "notes-navigation-scroll", |ui| {
-            if notes_header.width() >= 170. {
-                ui.label(
-                    egui::RichText::new(crate::i18n::tr("Notes"))
-                        .size(12.)
-                        .color(muted()),
-                );
-            }
-            if ui
-                .add_sized(
-                    [60., 28.],
-                    egui::Button::new({
-                        let __i18n_arg_0 = &(app.timeline.camera_x);
-                        crate::i18n::format("X {0}", &[format!("{:.0}", __i18n_arg_0)])
-                    }),
-                )
-                .on_hover_text(crate::i18n::tr(
-                    "Reset horizontal camera; ±675 is the standard playfield",
-                ))
-                .clicked()
-            {
-                app.timeline.camera_x = 0.;
-            }
-            let locked = app.options.lock_horizontal;
-            if ui
-                .selectable_label(
-                    locked,
-                    crate::i18n::tr(if locked { "X locked" } else { "Lock X" }),
-                )
-                .on_hover_text(crate::i18n::tr(
-                    "Lock horizontal note-grid navigation; keep vertical scrubbing",
-                ))
-                .clicked()
-            {
-                app.options.lock_horizontal = !locked;
-                app.timeline.cancel_gesture();
-                app.timeline.navigation_axis = None;
-            }
-            app.audio_guide_button(ui);
-            if ui.button(crate::i18n::tr("Multiple lines")).clicked() {
-                app.open_multi_line();
-            }
+            app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
+                "editor.timeline.notes.title" => {
+                    if notes_header.width() >= 170. {
+                        ui.label(
+                            egui::RichText::new(crate::i18n::tr("Notes"))
+                                .size(12.)
+                                .color(muted()),
+                        );
+                    }
+                }
+                "editor.timeline.notes.camera" => {
+                    if ui
+                        .add_sized(
+                            [60., 28.],
+                            egui::Button::new({
+                                let __i18n_arg_0 = &(app.timeline.camera_x);
+                                crate::i18n::format("X {0}", &[format!("{:.0}", __i18n_arg_0)])
+                            }),
+                        )
+                        .on_hover_text(crate::i18n::tr(
+                            "Reset horizontal camera; ±675 is the standard playfield",
+                        ))
+                        .clicked()
+                    {
+                        app.timeline.camera_x = 0.;
+                    }
+                }
+                "editor.timeline.notes.lock" => {
+                    let locked = app.options.lock_horizontal;
+                    if ui
+                        .selectable_label(
+                            locked,
+                            crate::i18n::tr(if locked { "X locked" } else { "Lock X" }),
+                        )
+                        .on_hover_text(crate::i18n::tr(
+                            "Lock horizontal note-grid navigation; keep vertical scrubbing",
+                        ))
+                        .clicked()
+                    {
+                        app.options.lock_horizontal = !locked;
+                        app.timeline.cancel_gesture();
+                        app.timeline.navigation_axis = None;
+                    }
+                }
+                "editor.timeline.notes.audio" => {
+                    app.audio_guide_button(ui);
+                }
+                "editor.timeline.notes.multi"
+                    if ui.button(crate::i18n::tr("Multiple lines")).clicked() =>
+                {
+                    app.open_multi_line();
+                }
+                _ => {}
+            });
         });
     });
     let header = Rect::from_min_max(
@@ -157,12 +170,15 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         ui.set_enabled(!app.modal_open());
         navigation_row(ui, "events-navigation-scroll", |ui| {
             use crate::advanced_ui::RightMode;
-            if !app.noise_note_picker_active() {
-                app.workspace_selector(ui);
-            }
-            if app.advanced.right_mode == RightMode::Events {
-                app.event_layer_picker(ui);
-            }
+            app.ui_region(ui, "editor.timeline.events", |app, ui, id| match id {
+                "editor.timeline.events.mode" if !app.noise_note_picker_active() => {
+                    app.workspace_selector(ui)
+                }
+                "editor.timeline.events.layer" if app.advanced.right_mode == RightMode::Events => {
+                    app.event_layer_picker(ui)
+                }
+                _ => {}
+            });
         });
     });
 

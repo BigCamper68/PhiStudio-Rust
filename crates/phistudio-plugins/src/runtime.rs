@@ -6,6 +6,7 @@ mod features;
 mod invocation;
 mod io;
 mod providers;
+mod ui_assets;
 use crate::{
     Host, Origin, OwnedEffect, PluginInfo, Status, WasmLimits, discover, install_package,
     preferences::{self, Preferences},
@@ -28,6 +29,7 @@ use std::{
         mpsc::{self, Receiver, SyncSender, TryRecvError},
     },
 };
+pub use ui_assets::UiAsset;
 
 pub struct Builtin {
     pub manifest: Manifest,
@@ -138,6 +140,7 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct Output {
+    pub ui_assets: BTreeMap<String, UiAsset>,
     pub effects: Vec<OwnedEffect>,
     pub calls: Vec<HostCall>,
     pub result: Value,
