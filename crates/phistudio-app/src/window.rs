@@ -1,3 +1,4 @@
+//! VUI-1. Shared geometry and expansion behavior for editor windows.
 //! App windows retain their geometry across temporary software-keyboard insets.
 use egui::{Context, Id, InnerResponse, Pos2, Rect, Resize, Ui, Vec2};
 

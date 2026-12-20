@@ -17,6 +17,8 @@ impl Workbench {
         let browse = state.page == Page::Browse;
         let list = browse && !state.compact_detail;
         ui.spacing_mut().interact_size.y = 32.;
+        // Legacy UI. This toolbar wraps at narrow widths. Use the VUI-1 Tools
+        // selector and theme::rows for new panels.
         ui.horizontal_wrapped(|ui| {
             if list {
                 if ui
@@ -316,6 +318,7 @@ fn selected_details(
                 state.name = title.clone();
                 state.page = Page::Copy;
             }
+            // Legacy UI. Keep the existing wrapping version actions together.
             ui.horizontal_wrapped(|ui| {
                 if ui.button(tr("Compare")).clicked() {
                     *action = Some(Action::Compare(id.clone(), None));

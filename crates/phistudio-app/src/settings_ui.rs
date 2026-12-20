@@ -5,6 +5,8 @@ use crate::{
 };
 use phistudio_core::{ComboLabel, HudStyle};
 
+// Legacy UI. These inline pickers wrap their labels. New selectors follow
+// toolkit/ui/mod.rs and theme::rows::combo.
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.horizontal_wrapped(|ui| {
         let label = ui.label(tr("HUD style"));
@@ -461,6 +463,7 @@ impl Workbench {
         });
     }
 
+    // Legacy UI. Inline wrapping language selector.
     fn settings_language(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Language"));

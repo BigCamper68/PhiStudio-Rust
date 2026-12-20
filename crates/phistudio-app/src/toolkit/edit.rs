@@ -1,3 +1,4 @@
+//! VUI-1. Reference implementation for action rows, pairs and compact tool strips.
 use super::*;
 use crate::workbench::Panel;
 

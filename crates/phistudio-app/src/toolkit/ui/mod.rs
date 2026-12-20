@@ -1,3 +1,4 @@
+//! VUI-1. Reference implementation for page selectors and resizable panel content.
 mod events;
 mod generators;
 mod selection;

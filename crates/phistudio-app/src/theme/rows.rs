@@ -1,4 +1,6 @@
-//! Width-bound actions for resizable inspectors and dialogs.
+//! VUI-1. Canonical controls for editor panels, inspectors and dialogs.
+//! Follow the Tools layout in `toolkit/ui/mod.rs` and the examples in
+//! `toolkit/edit.rs`. Keep action grouping stable at every supported width.
 use super::*;
 use crate::i18n::tr;
 use egui::{Align2, Response, Ui, pos2, vec2};

@@ -1,0 +1,31 @@
+# Editor UI reference
+
+Use the current Tools panel as the reference for editor and plugin work. VUI-1 originated in [the docking and resizing update](https://github.com/BigCamper68/PhiStudio-Rust/commit/f1ce2ede0188c711551eca91031060eaace3f2b9) on `vui-1`. The maintained implementations are in the current checkout. No branch switch is needed.
+
+## VUI-1
+
+| Task | Start here | Behavior to preserve |
+| --- | --- | --- |
+| Build a panel | [Tools](../crates/phistudio-app/src/toolkit/ui/mod.rs) | One page selector, a stable selection and a scrollable body. |
+| Group actions | [Edit](../crates/phistudio-app/src/toolkit/edit.rs) and [shared rows](../crates/phistudio-app/src/theme/rows.rs) | Use `row`, `enabled_row`, `pair` or `link`. Keep related actions on the same row at every width. |
+| Fit a narrow toolbar | [Quick edits](../crates/phistudio-app/src/toolkit/edit.rs) | Use `strip` for horizontal touch scrolling when the canvas needs the remaining height. |
+| Add a field or choice | [Form](../crates/phistudio-app/src/form.rs) and [Tools](../crates/phistudio-app/src/toolkit/ui/mod.rs) | Measure translated labels. Bound the caption with `rows::combo` and use `TouchCombo`. |
+| Dock or detach | [Dock](../crates/phistudio-app/src/workbench/dock.rs) and [Window](../crates/phistudio-app/src/window.rs) | Keep a shared draft, handlers and Back behavior. Use `TouchScroll` and preserve geometry across keyboard changes. |
+| Build plugin UI | [VUI widget renderer](../crates/phistudio-app/src/plugins/widgets/vui.rs) and [UI Explorer](../examples/plugins/ui-explorer/src/lib.rs) | Use `Widget::ActionRow` with one or two buttons, `Widget::Choice` and plugin translations. Keep IDs stable across locales. |
+
+Use the [shared palette](../crates/phistudio-app/src/theme.rs), including semantic note colors. Draw custom icons with painter primitives or approved assets. Text glyphs may be missing from the active font. Register new editor controls in the [UI tree](UI-TREE.md) and check their visible bounds with Pick element.
+
+## Legacy UI
+
+Source markers apply to the nearby block or function. Files may mix generations. The [existing SDK flow renderer](../crates/phistudio-app/src/plugins/widgets/legacy.rs) preserves the wrapping behavior of `Widget::Row`, tab headers and inline values. Other examples include wrapping action groups in [version history](../crates/phistudio-app/src/workspace_ui/versions_panel.rs) and inline selectors in [settings](../crates/phistudio-app/src/settings_ui.rs).
+
+Keep the behavior of existing plugins and the underlying editor commands. For new or redesigned controls, choose the VUI-1 pattern above. Avoid `horizontal_wrapped` for action groups. Wrapping prose and free-flow content is still appropriate.
+
+## Verify the change
+
+Exercise narrow and wide layouts, long translations, touch scrolling and cancellation. Check that resizing keeps the same actions together. For panel changes, detach and redock the panel and verify draft and selection state. Useful regression checks include
+
+```sh
+cargo test --locked -p phistudio-app --lib -- layout_regressions
+cargo test --locked -p phistudio-app --lib -- inspector_pairs_stay_side_by_side
+```

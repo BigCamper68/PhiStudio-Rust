@@ -1,10 +1,13 @@
-use crate::scroll::TouchCombo as _;
+//! VUI-1 actions and choices live in `vui`. Keep wrapping SDK layouts in
+//! `legacy` for existing guests. Event IDs and dispatch are shared.
 use phistudio_sdk::{UiEvent, Widget};
 use serde_json::{Value, json};
 mod canvas;
 pub(crate) use canvas::begin_frame;
 pub(super) use canvas::show as surface;
+mod legacy;
 mod rich;
+mod vui;
 
 /// Borrow only this activation's dictionary. Never translate values or event IDs.
 #[derive(Clone, Copy, Default)]
@@ -97,18 +100,7 @@ pub(super) fn show(
             Widget::Tabs { id, selected, tabs } => {
                 let mut changed = false;
                 ui.push_id(id.as_str(), |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for tab in tabs.iter() {
-                            if ui
-                                .selectable_label(selected == &tab.id, labels.tr(&tab.title))
-                                .clicked()
-                                && selected != &tab.id
-                            {
-                                *selected = tab.id.clone();
-                                changed = true;
-                            }
-                        }
-                    });
+                    changed = legacy::tab_bar(ui, selected, tabs, labels);
                     if let Some(tab) = tabs.iter_mut().find(|t| &t.id == selected) {
                         ui.push_id(&tab.id, |ui| {
                             show(ui, panel, &mut tab.children, events, images, labels)
@@ -132,18 +124,7 @@ pub(super) fn show(
                 min,
                 max,
             } => {
-                let mut changed = false;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(labels.tr(text.as_str()));
-                    changed = ui
-                        .add(
-                            crate::numeric::Value::new(value)
-                                .clamp_range(*min..=*max)
-                                .speed(0.1)
-                                .max_decimals(6),
-                        )
-                        .changed();
-                });
+                let changed = legacy::number(ui, labels.tr(text), value, *min..=*max);
                 changed.then(|| (id.clone(), json!(*value), false))
             }
             Widget::Text { id, text, value } => {
@@ -165,28 +146,8 @@ pub(super) fn show(
                 text,
                 value,
                 options,
-            } => {
-                let old = value.clone();
-                ui.label(labels.tr(text.as_str()));
-                let caption = labels.tr(options
-                    .iter()
-                    .find(|(k, _)| k == value)
-                    .map_or(value.as_str(), |(_, s)| s.as_str()));
-                let width = if ui.layout().main_dir().is_horizontal() {
-                    ui.spacing().combo_width
-                } else {
-                    ui.available_width().clamp(1., 360.)
-                };
-                egui::ComboBox::from_id_source(id.as_str())
-                    .width(width)
-                    .selected_text(crate::theme::rows::combo(ui, &caption))
-                    .touch_show_ui(ui, |ui| {
-                        for (key, label) in options {
-                            ui.selectable_value(value, key.clone(), labels.tr(label.as_str()));
-                        }
-                    });
-                (*value != old).then(|| (id.clone(), json!(value), false))
-            }
+            } => vui::choice(ui, id, text, value, options, labels)
+                .then(|| (id.clone(), json!(value), false)),
             Widget::Group {
                 id,
                 title,
@@ -206,31 +167,10 @@ pub(super) fn show(
                 .inner
                 .then(|| (id.clone(), json!(colors), false)),
             Widget::ActionRow { children } => {
-                let mut hit = None;
-                ui.horizontal(|ui| {
-                    let count = children.len().max(1) as f32;
-                    let width =
-                        (ui.available_width() - ui.spacing().item_spacing.x * (count - 1.)) / count;
-                    for child in children {
-                        if let Widget::Button { id, text, enabled } = child
-                            && crate::theme::rows::caption_button(
-                                ui,
-                                text,
-                                labels.tr(text),
-                                *enabled,
-                                false,
-                                width,
-                            )
-                            .clicked()
-                        {
-                            hit = Some((id.clone(), Value::Null, true));
-                        }
-                    }
-                });
-                hit
+                vui::action_row(ui, children, labels).map(|id| (id, Value::Null, true))
             }
             Widget::Row { children } => {
-                ui.horizontal_wrapped(|ui| show(ui, panel, children, events, images, labels));
+                legacy::flow(ui, |ui| show(ui, panel, children, events, images, labels));
                 None
             }
             Widget::Column { children } => {
@@ -318,7 +258,7 @@ fn curve(ui: &mut egui::Ui, points: &mut [[f32; 2]]) -> bool {
 }
 fn gradient(ui: &mut egui::Ui, colors: &mut [[u8; 4]]) -> bool {
     let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
+    legacy::flow(ui, |ui| {
         for color in colors.iter_mut() {
             changed |= ui.color_edit_button_srgba_unmultiplied(color).changed();
         }

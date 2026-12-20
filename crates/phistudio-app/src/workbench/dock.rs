@@ -1,3 +1,4 @@
+//! VUI-1. Canonical navigation for docked and detached editor panels.
 //! Navigation is separate from the chart and its undo history. A page and its
 //! floating window share one draft and the same command handlers.
 use super::*;

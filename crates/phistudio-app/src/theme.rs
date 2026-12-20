@@ -1,3 +1,4 @@
+//! Shared editor palette and typography. Start new VUI-1 actions in `theme/rows.rs`.
 mod actions;
 pub(crate) mod rows;
 pub(crate) use actions::Action;
