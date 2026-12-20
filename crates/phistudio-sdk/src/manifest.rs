@@ -58,6 +58,7 @@ impl Capability {
 pub enum Backend {
     Builtin,
     Wasm { entry: String },
+    Json { entry: String },
     Native { entry: String },
 }
 
@@ -183,7 +184,9 @@ impl Manifest {
         {
             return Err("Invalid plugin setting or default".into());
         }
-        if let Backend::Wasm { entry } | Backend::Native { entry } = &self.backend {
+        if let Backend::Wasm { entry } | Backend::Json { entry } | Backend::Native { entry } =
+            &self.backend
+        {
             validate_package_path(entry)?;
         }
         self.network.validate()?;

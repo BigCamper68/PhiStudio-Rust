@@ -2723,5 +2723,8 @@
   "Copy JSON": "JSON をコピー",
   "Copy Rust": "Rust をコピー",
   "Preview ZIP": "ZIP を試す",
-  "Trust this temporary build with the installed plugin’s permissions": "この一時ビルドにインストール済みプラグインの権限を許可する"
+  "Trust this temporary build with the installed plugin’s permissions": "この一時ビルドにインストール済みプラグインの権限を許可する",
+  "JSON mod": "JSON モッド",
+  "Export ZIP": "ZIP を書き出す",
+  "Folder": "フォルダー"
 }

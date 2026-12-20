@@ -6,6 +6,8 @@ mod editing;
 mod editor_actions;
 mod host;
 mod install;
+mod json_mod;
+pub use json_mod::json_mod_zip;
 mod interaction;
 mod limits;
 mod native;

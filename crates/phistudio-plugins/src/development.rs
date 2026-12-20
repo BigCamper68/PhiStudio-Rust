@@ -14,6 +14,7 @@ pub fn validate_external_package(package: &Package) -> Result<(), String> {
             package.load_wasm(WasmLimits::default())?;
             Ok(())
         }
+        Backend::Json { entry } => package.json_mod(entry).map(drop),
         Backend::Native { entry } => validate_native_file(&package.root().join(entry)),
         Backend::Builtin => Err("External packages cannot use builtin code".into()),
     }

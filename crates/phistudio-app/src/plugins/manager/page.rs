@@ -204,6 +204,7 @@ fn about(ui: &mut Ui, m: &Manifest, online: Option<&community::Listing>) {
         let kind = match m.backend {
             Backend::Builtin => "Built-in plugin",
             Backend::Wasm { .. } => "Wasm plugin",
+            Backend::Json { .. } => "JSON mod",
             Backend::Native { .. } => "Native plugin",
         };
         ui.colored_label(

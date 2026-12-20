@@ -1,0 +1,14 @@
+{
+  "edits": [
+    {
+      "op": "move",
+      "id": "editor.toolbar.tools",
+      "at": {"after": "editor.sidebar.preview"}
+    },
+    {
+      "op": "style",
+      "id": "editor.toolbar.tools",
+      "style": {"rounding": 6, "padding": [10, 4]}
+    }
+  ]
+}

@@ -981,8 +981,10 @@ impl Worker {
                     .manifests()
                     .find(|m| m.id == plugin)
                     .ok_or("Missing plugin")?;
-                if !matches!(installed.backend, Backend::Wasm { .. })
-                    || self.host.status(&plugin) != Some(&Status::Enabled)
+                if !matches!(
+                    installed.backend,
+                    Backend::Wasm { .. } | Backend::Json { .. }
+                ) || self.host.status(&plugin) != Some(&Status::Enabled)
                 {
                     return Err("Preview requires an enabled portable plugin".into());
                 }

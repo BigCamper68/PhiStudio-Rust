@@ -69,7 +69,7 @@ pub fn install_package<T>(
     let package = Package::open(staging.path())?;
     if !matches!(
         package.manifest.backend,
-        Backend::Wasm { .. } | Backend::Native { .. }
+        Backend::Wasm { .. } | Backend::Json { .. } | Backend::Native { .. }
     ) {
         return Err("Unsupported external plugin backend".into());
     }

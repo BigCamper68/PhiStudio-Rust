@@ -2723,5 +2723,8 @@
   "Copy JSON": "Копировать JSON",
   "Copy Rust": "Копировать Rust",
   "Preview ZIP": "Пробный запуск ZIP",
-  "Trust this temporary build with the installed plugin’s permissions": "Доверяю временной сборке разрешения установленного плагина"
+  "Trust this temporary build with the installed plugin’s permissions": "Доверяю временной сборке разрешения установленного плагина",
+  "JSON mod": "JSON-мод",
+  "Export ZIP": "Экспорт ZIP",
+  "Folder": "Папка"
 }

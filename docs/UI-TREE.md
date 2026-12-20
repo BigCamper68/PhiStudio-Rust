@@ -88,3 +88,23 @@ Open Windows → DevTools. Pick element hides the window until the next pointer 
 Hide, disable, rename or move the selection after a sibling ID. The JSON tab accepts a full patch and can copy JSON or a Rust decoding statement. Apply validates the draft. Missing targets are reported with the edit index. Undo keeps 32 previous drafts. Reset removes the local override. Closing DevTools keeps it visible in the editor until reset or recovery via Back. The local draft composes last, outside chart history.
 
 Log shows host diagnostics and the last 128 bounded error/notification messages. Diagnostics shows per-plugin callback costs, peak time, failures and reported memory. Reload plugins restores installed builds. For a trusted development build with the same manifest as an enabled portable plugin, confirm the permission reuse and choose Preview ZIP. Desktop uses the path field. Android and iOS use the system picker. The worker stages the build in a temporary directory, reloads activations, and falls back if activation fails. The installed files remain unchanged. The temporary build shares permissions and persistent plugin data with the original. Preview one package at a time.
+
+## Data-only JSON mods
+
+The [Sidebar Tools example](../examples/plugins/json-tools) contains exactly two files. Zip them at the archive root and import through Projects → Plugins. The manifest declares `"backend": {"kind":"json","entry":"ui.json"}` and capabilities `["ui","layout"]`. The entry is a UTF-8 `UiPatch` up to 256 KiB. No compiler is needed.
+
+```json
+{"edits":[
+  {"op":"move","id":"editor.toolbar.tools","at":{"after":"editor.sidebar.preview"}},
+  {"op":"style","id":"editor.toolbar.erase","style":{"hidden":true}}
+]}
+```
+
+The loader validates the patch, paths and resources. A native control copy requires `editor_control` in addition to the two UI capabilities. Executable callbacks and guest panels require a code plugin. Data packages register no automatic menu buttons. Disable to undo their changes.
+
+In DevTools → JSON enter a lowercase dotted package ID such as `local.my-layout` and select Export ZIP. The export uses the JSON currently in the text editor. Mobile devices open the system save picker. Desktop writes to the selected folder and refuses to overwrite an existing ZIP. For bundled icons or fonts add files to your package folder and use the CLI.
+
+```sh
+cargo run --locked -p phistudio-plugins --bin phistudio-plugin -- pack examples/plugins/json-tools sidebar-tools.zip
+cargo run --locked -p phistudio-plugins --bin phistudio-plugin -- validate sidebar-tools.zip
+```

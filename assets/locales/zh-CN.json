@@ -2723,5 +2723,8 @@
   "Copy JSON": "复制 JSON",
   "Copy Rust": "复制 Rust",
   "Preview ZIP": "试运行 ZIP",
-  "Trust this temporary build with the installed plugin’s permissions": "信任此临时版本并授予已安装插件的权限"
+  "Trust this temporary build with the installed plugin’s permissions": "信任此临时版本并授予已安装插件的权限",
+  "JSON mod": "JSON 模组",
+  "Export ZIP": "导出 ZIP",
+  "Folder": "文件夹"
 }

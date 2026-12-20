@@ -2723,5 +2723,8 @@
   "Copy JSON": "Copy JSON",
   "Copy Rust": "Copy Rust",
   "Preview ZIP": "Preview ZIP",
-  "Trust this temporary build with the installed plugin’s permissions": "Trust this temporary build with the installed plugin’s permissions"
+  "Trust this temporary build with the installed plugin’s permissions": "Trust this temporary build with the installed plugin’s permissions",
+  "JSON mod": "JSON mod",
+  "Export ZIP": "Export ZIP",
+  "Folder": "Folder"
 }

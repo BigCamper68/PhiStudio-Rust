@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "id": "example.json-tools",
+  "name": "Sidebar Tools (JSON)",
+  "version": "1.0.0",
+  "description": "Move the existing Tools button after Preview. Disable to restore the stock layout.",
+  "backend": {"kind": "json", "entry": "ui.json"},
+  "capabilities": ["ui", "layout"]
+}

@@ -17,12 +17,14 @@ pub struct Package {
 
 pub(crate) enum PreparedPlugin {
     Wasm(Box<WasmPlugin>),
+    Json(crate::json_mod::JsonMod),
     Native,
 }
 impl PreparedPlugin {
     pub(crate) fn instantiate(self, package: &Package) -> Result<Box<dyn Plugin>, String> {
         match self {
             Self::Wasm(instance) => Ok(instance),
+            Self::Json(instance) => Ok(Box::new(instance)),
             Self::Native => {
                 let Backend::Native { entry } = &package.manifest.backend else {
                     return Err("Prepared plugin backend changed".into());
@@ -68,6 +70,7 @@ impl Package {
     }
     pub(crate) fn prepare(&self, limits: WasmLimits) -> Result<PreparedPlugin, String> {
         match &self.manifest.backend {
+            Backend::Json { entry } => Ok(PreparedPlugin::Json(self.json_mod(entry)?)),
             Backend::Wasm { .. } => Ok(PreparedPlugin::Wasm(Box::new(self.load_wasm(limits)?))),
             Backend::Native { entry } => {
                 validate_native_file(&confined_path(&self.root, entry)?)?;

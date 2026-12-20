@@ -3,6 +3,10 @@ use super::*;
 use crate::{i18n::tr, scroll::TouchScroll as _, theme};
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
+#[cfg(any(target_os = "android", target_os = "ios"))]
+type Export = phistudio_core::ProjectExport;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+type Export = PathBuf;
 #[derive(Default)]
 pub(crate) struct DevTools {
     pub open: bool,
@@ -17,6 +21,10 @@ pub(crate) struct DevTools {
     error: String,
     history: VecDeque<UiPatch>,
     consent: bool,
+    package_id: String,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    folder: String,
+    export_job: Option<std::sync::mpsc::Receiver<Result<Export, String>>>,
 }
 impl DevTools {
     pub fn close(&mut self) {
@@ -183,6 +191,43 @@ impl DevTools {
         }
     }
 
+    fn pack(&mut self) {
+        let id = self.package_id.trim().to_owned();
+        let data = self.json.clone();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let folder = if self.folder.trim().is_empty() {
+            PathBuf::from(".")
+        } else {
+            PathBuf::from(self.folder.trim())
+        };
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.export_job = Some(receiver);
+        self.error.clear();
+        std::thread::spawn(move || {
+            let result = (|| -> Result<Export, String> {
+                let patch = serde_json::from_str::<UiPatch>(&data).map_err(|e| e.to_string())?;
+                let bytes = phistudio_plugins::json_mod_zip(&id, &patch)?;
+                let name = format!("{id}.zip");
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                {
+                    phistudio_core::ProjectExport::from_bytes(name, &bytes)
+                        .map_err(|e| e.to_string())
+                }
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    use std::io::Write;
+                    let dest = folder.join(name);
+                    let mut temp =
+                        tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
+                    temp.write_all(&bytes).map_err(|e| e.to_string())?;
+                    temp.persist_noclobber(&dest).map_err(|e| e.to_string())?;
+                    Ok(dest)
+                }
+            })();
+            let _ = sender.send(result);
+        });
+    }
+
     fn export(&mut self, ui: &mut egui::Ui, c: &mut tree::Composition) {
         if self.json.is_empty() {
             self.json = serde_json::to_string_pretty(&c.draft).unwrap_or_default();
@@ -197,6 +242,28 @@ impl DevTools {
             if ui.button(tr("Copy JSON")).clicked(){ui.output_mut(|o|o.copied_text=self.json.clone());}
             if ui.button(tr("Copy Rust")).clicked(){
                 ui.output_mut(|o|o.copied_text=format!("let patch: phistudio_sdk::UiPatch = serde_json::from_str({:?}).map_err(|e| e.to_string())?;",self.json));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.package_id)
+                    .desired_width(145.)
+                    .hint_text("local.my-mod"),
+            );
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            ui.add(
+                egui::TextEdit::singleline(&mut self.folder)
+                    .desired_width(110.)
+                    .hint_text(tr("Folder")),
+            );
+            if ui
+                .add_enabled(
+                    self.export_job.is_none(),
+                    egui::Button::new(tr("Export ZIP")),
+                )
+                .clicked()
+            {
+                self.pack();
             }
         });
         ui.add(
@@ -254,6 +321,38 @@ impl Workbench {
         }
     }
     pub(crate) fn devtools_window(&mut self, ctx: &egui::Context) {
+        if let Some(job) = &self.plugins.devtools.export_job
+            && !self.files.busy
+            && self.files.request.is_none()
+            && !self.modal_open()
+        {
+            use std::sync::mpsc::TryRecvError;
+            let result = match job.try_recv() {
+                Ok(result) => Some(result),
+                Err(TryRecvError::Disconnected) => Some(Err("Package worker stopped".into())),
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(32));
+                    None
+                }
+            };
+            if let Some(result) = result {
+                self.plugins.devtools.export_job = None;
+                match result {
+                    Ok(package) => {
+                        #[cfg(any(target_os = "android", target_os = "ios"))]
+                        {
+                            self.files.request =
+                                Some(crate::files::FileRequest::ReadyFileExport(package));
+                        }
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                        {
+                            self.status = package.display().to_string();
+                        }
+                    }
+                    Err(error) => self.plugins.devtools.error = error,
+                }
+            }
+        }
         if !self.plugins.devtools.open || self.modal_open() {
             return;
         }
@@ -353,7 +452,12 @@ impl Workbench {
         ui.text_edit_singleline(&mut self.plugins.import_path);
         let mut preview = None;
         for info in &self.plugins.registry.plugins {
-            if info.origin.is_some() && matches!(info.manifest.backend, Backend::Wasm { .. }) {
+            if info.origin.is_some()
+                && matches!(
+                    info.manifest.backend,
+                    Backend::Wasm { .. } | Backend::Json { .. }
+                )
+            {
                 ui.label(&info.manifest.id);
                 if ui
                     .add_enabled(

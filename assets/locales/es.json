@@ -2723,5 +2723,8 @@
   "Copy JSON": "Copiar JSON",
   "Copy Rust": "Copiar Rust",
   "Preview ZIP": "Probar ZIP",
-  "Trust this temporary build with the installed plugin’s permissions": "Confiar a esta compilación temporal los permisos del complemento instalado"
+  "Trust this temporary build with the installed plugin’s permissions": "Confiar a esta compilación temporal los permisos del complemento instalado",
+  "JSON mod": "Mod JSON",
+  "Export ZIP": "Exportar ZIP",
+  "Folder": "Carpeta"
 }

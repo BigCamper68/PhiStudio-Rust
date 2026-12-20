@@ -13,6 +13,22 @@ impl Worker {
         patch: &UiPatch,
         assets: &mut BTreeMap<String, UiAsset>,
     ) -> Result<(), String> {
+        if !patch.edits.iter().any(
+            |e| matches!(e,UiEdit::Style{style,..} if style.font.is_some()||style.icon.is_some()),
+        ) {
+            return Ok(());
+        }
+        let root = self.package_roots.get(plugin).ok_or("Missing UI package")?;
+        crate::Package::open(root)?.prepare_patch_assets(patch, assets)
+    }
+}
+impl crate::Package {
+    pub(crate) fn prepare_patch_assets(
+        &self,
+        patch: &UiPatch,
+        assets: &mut BTreeMap<String, UiAsset>,
+    ) -> Result<(), String> {
+        let plugin = &self.manifest.id;
         for edit in &patch.edits {
             let UiEdit::Style { style, .. } = edit else {
                 continue;
@@ -36,8 +52,7 @@ impl Worker {
                 {
                     return Err("Too many UI resources".into());
                 }
-                let root = self.package_roots.get(plugin).ok_or("Missing UI package")?;
-                let data = crate::Package::open(root)?.asset(path, 1 << 20)?;
+                let data = self.asset(path, 1 << 20)?;
                 let asset = if font {
                     ab_glyph::FontRef::try_from_slice(&data).map_err(|_| "Invalid UI font")?;
                     UiAsset::Font(data)

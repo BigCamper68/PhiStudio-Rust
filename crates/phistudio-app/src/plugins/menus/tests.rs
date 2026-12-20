@@ -1116,3 +1116,35 @@ fn installed_note_hooks_replace_cancel_and_reject_stale_gestures() {
     assert_eq!(app.editor.document().note(0, 0).unwrap().x, 45.);
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn json_mod_round_trip_moves_tools_and_unloads_without_wasm() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Data mod", 120.).unwrap(), None);
+    app.workspace.root = Some(root.path().into());
+    app.start_plugins(Some(root.path().into()));
+    settle(&mut app);
+    let patch: UiPatch = serde_json::from_str(include_str!(
+        "../../../../../examples/plugins/json-tools/ui.json"
+    ))
+    .unwrap();
+    let bytes = phistudio_plugins::json_mod_zip("local.tools", &patch).unwrap();
+    let path = root.path().join("tools.zip");
+    std::fs::write(&path, bytes).unwrap();
+    let inspection = phistudio_plugins::inspect_external_package(&path).unwrap();
+    assert_eq!(inspection["manifest"]["backend"]["kind"], "json");
+    app.plugin_action(Action::Install(Box::new(path)));
+    settle(&mut app);
+    app.enable_test_plugin("local.tools".into());
+    settle(&mut app);
+    let ctx = egui::Context::default();
+    let size = egui::vec2(873., 393.);
+    assert!(control_at_size(&mut app, &ctx, "Tools", size).y < size.y - 64.);
+    click_at_size(&mut app, &ctx, "Tools", size);
+    assert!(app.tools_visible());
+    app.back();
+    app.plugin_action(Action::Disable("local.tools".into()));
+    settle(&mut app);
+    assert!(control_at_size(&mut app, &ctx, "Tools", size).y > size.y - 64.);
+    app.plugins.shutdown().unwrap();
+}
