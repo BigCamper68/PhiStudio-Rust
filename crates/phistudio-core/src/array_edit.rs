@@ -313,6 +313,42 @@ impl ArrayBatch {
         sort: bool,
         omit_empty: bool,
     ) -> Result<Self, ChartError> {
+        let (mut edit, values) = Self::layout(root, path, remove, added, sort, omit_empty)?;
+        for (index, row) in &mut edit.removed {
+            *row = values[*index].clone();
+        }
+        Ok(edit)
+    }
+
+    // Tool transactions own the document. Once all fallible work for the
+    // track is complete, transfer the removed rows directly into history.
+    pub fn prepare_apply(
+        root: &mut Value,
+        path: Vec<Segment>,
+        remove: &[usize],
+        added: Vec<Value>,
+        sort: bool,
+        omit_empty: bool,
+    ) -> Result<Self, ChartError> {
+        let (mut edit, _) = Self::layout(root, path, remove, added, sort, omit_empty)?;
+        if !edit.removed.is_empty() {
+            let values = ensure(root, &edit.path).as_array_mut().unwrap();
+            for (index, row) in &mut edit.removed {
+                *row = values[*index].take();
+            }
+        }
+        edit.apply(root, true);
+        Ok(edit)
+    }
+
+    fn layout<'a>(
+        root: &'a Value,
+        path: Vec<Segment>,
+        remove: &[usize],
+        added: Vec<Value>,
+        sort: bool,
+        omit_empty: bool,
+    ) -> Result<(Self, &'a [Value]), ChartError> {
         let bad = || ChartError::Invalid("Invalid batch track or selection".into());
         if remove.is_empty() && added.is_empty() {
             return Err(bad());
@@ -321,11 +357,10 @@ impl ArrayBatch {
         let mut indices = remove.to_vec();
         indices.sort_unstable();
         indices.dedup();
-        let removed = indices
-            .iter()
-            .map(|i| Ok((*i, values.get(*i).ok_or_else(bad)?.clone())))
-            .collect::<Result<Vec<_>, ChartError>>()?;
-        let old_length = values.len() - removed.len();
+        if indices.last().is_some_and(|&index| index >= values.len()) {
+            return Err(bad());
+        }
+        let old_length = values.len() - indices.len();
         let order = if sort {
             let mut next = indices.iter().peekable();
             let kept = values.iter().enumerate().filter_map(|(i, value)| {
@@ -340,15 +375,18 @@ impl ArrayBatch {
         let added_indices = (old_length..old_length + added.len())
             .map(|i| order.as_ref().map_or(i, |(_, inverse)| inverse[i]))
             .collect();
-        Ok(Self {
-            path,
-            removed,
-            added,
-            order,
-            restore,
-            omit_empty,
-            added_indices,
-        })
+        Ok((
+            Self {
+                path,
+                removed: indices.into_iter().map(|i| (i, Value::Null)).collect(),
+                added,
+                order,
+                restore,
+                omit_empty,
+                added_indices,
+            },
+            values,
+        ))
     }
     pub fn apply(&self, root: &mut Value, forward: bool) {
         let value = ensure(root, &self.path);
@@ -486,13 +524,18 @@ impl ArrayBatch {
         changes: &mut Vec<crate::TrackChange<'a>>,
     ) -> Option<()> {
         let track = track(&self.path)?;
+        // Added rows are appended before the final stable permutation.
+        if self.order.as_ref().is_some_and(|(order, _)| {
+            !order
+                .iter()
+                .filter(|&&i| i < order.len() - self.added.len())
+                .is_sorted()
+        }) {
+            return None;
+        }
         if self.removed.len() > 1 || self.added.len() > 1 {
-            // Mirror apply(): remove from highest index down. Undo walks
-            // this list backwards so every insertion index is valid again.
-            // Avoid repeated single-row splices for bulk operations.
-            if !self.added.is_empty() || self.order.is_some() || self.removed.len() > 64 {
-                return None;
-            }
+            // Removing in descending source order and inserting in ascending
+            // destination order makes every index valid in either direction.
             changes.extend(
                 self.removed
                     .iter()
@@ -503,16 +546,21 @@ impl ArrayBatch {
                         after: None,
                     }),
             );
+            let first = changes.len();
+            changes.extend(
+                self.added_indices
+                    .iter()
+                    .zip(&self.added)
+                    .map(|(&i, value)| crate::TrackChange {
+                        track,
+                        before: None,
+                        after: Some((i, value)),
+                    }),
+            );
+            if self.order.is_some() {
+                changes[first..].sort_unstable_by_key(|c| c.after.unwrap().0);
+            }
             return Some(());
-        }
-        // Added rows are appended before the final stable permutation.
-        if self.order.as_ref().is_some_and(|(order, _)| {
-            !order
-                .iter()
-                .filter(|&&i| i < order.len() - self.added.len())
-                .is_sorted()
-        }) {
-            return None;
         }
         changes.push(crate::TrackChange {
             track,
@@ -587,6 +635,18 @@ mod tests {
                     } else {
                         json!({"rows":expected})
                     };
+                    let transferred = ArrayBatch::prepare_apply(
+                        &mut root,
+                        vec![Field("rows")],
+                        &removed,
+                        added,
+                        sort,
+                        true,
+                    )
+                    .unwrap();
+                    assert_eq!(root, after);
+                    transferred.apply(&mut root, false);
+                    assert_eq!(root, before);
                     for _ in 0..2 {
                         edit.apply(&mut root, true);
                         assert_eq!(root, after);

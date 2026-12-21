@@ -101,34 +101,27 @@ pub(super) fn paint(
         let notes = app.notes();
         let clipped = painter.with_clip_rect(grid.rect.intersect(base_grid.rect));
         let padding = note_margin(app.skin.as_ref(), grid.note_width);
-        let mut candidates = app.note_candidates(
-            grid.raw_beat(grid.rect.bottom() + padding),
-            grid.raw_beat(grid.rect.top() - padding),
-        );
-        // A draft can enter the viewport from anywhere. Keep these raw IDs in
-        // the same paint order as indexed stationary notes, including overlaps.
-        match &app.timeline.drag {
+        let first = grid.raw_beat(grid.rect.bottom() + padding);
+        let last = grid.raw_beat(grid.rect.top() - padding);
+        let mut candidates = app.note_candidates(first, last);
+        // Query the source window of the translated selection as well. The
+        // interval index includes long holds crossing either viewport edge.
+        let shift = match &app.timeline.drag {
             Some(Gesture::Move { id, .. } | Gesture::Resize { id, .. }) if id.line == line => {
-                candidates.push(id.index)
+                candidates.push(id.index);
+                None
             }
-            Some(
-                Gesture::SelectionMove { selection, .. }
-                | Gesture::SelectionScale { selection, .. },
-            ) => candidates.extend(
-                selection
-                    .notes
-                    .iter()
-                    .filter(|id| id.line == app.line)
-                    .map(|id| id.index),
-            ),
-            Some(Gesture::Story(d)) if d.moved => candidates.extend(
-                d.normal
-                    .notes
-                    .iter()
-                    .filter(|id| id.line == app.line)
-                    .map(|id| id.index),
-            ),
-            _ => {}
+            Some(Gesture::SelectionMove { beats, .. }) => Some(*beats),
+            Some(Gesture::Story(d)) if d.moved => {
+                d.event.start_time.checked_sub(d.original.start_time).ok()
+            }
+            _ => None,
+        };
+        if let Some(delta) = shift
+            .map(|beats| beats.as_f64())
+            .filter(|&delta| delta != 0.)
+        {
+            candidates.extend(app.note_candidates(first - delta, last - delta));
         }
         if app.timeline.drag.is_some() {
             candidates.sort_unstable();

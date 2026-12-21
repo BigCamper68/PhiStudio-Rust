@@ -355,3 +355,87 @@ fn export_snapshot_stays_at_its_revision_during_grouped_edits_and_navigation() {
     assert_eq!(written.note_count(), 1);
     assert_eq!(saved.note_count(), 0);
 }
+
+#[test]
+fn bulk_grid_history_replays_sparse_rows_in_source_order_with_extensions() {
+    use phistudio_core::{
+        objects,
+        tools::{Selection, Track, Transform},
+    };
+    let mut root = ChartDocument::empty("Grid", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    let mut line = root["judgeLineList"][0].clone();
+    line["notes"] = json!(
+        (0..180)
+            .map(|i| json!({
+                "startTime":[i,0,1], "endTime":[i,0,1], "positionX":3.0,
+                "judgeArea":null, "foreign":{"index":i}
+            }))
+            .collect::<Vec<_>>()
+    );
+    root["judgeLineList"] = json!([line, line]);
+    let mut editor = Editor::new(ChartDocument::from_value(root.clone()).unwrap());
+    let mut rows = vec![line["notes"].as_array().unwrap().clone(); 2];
+    let selection = Selection {
+        notes: (0..2)
+            .flat_map(|line| {
+                (0..180)
+                    .rev()
+                    .step_by(2)
+                    .map(move |index| NoteId { line, index })
+            })
+            .collect(),
+        events: vec![],
+    };
+    for step in 0..7 {
+        let revision = editor.revision();
+        match step {
+            0 => {
+                let edit = objects::transform(
+                    editor.document(),
+                    &selection,
+                    &[],
+                    Transform::Shift {
+                        beats: Beat::ONE,
+                        x: 4.,
+                    },
+                )
+                .unwrap();
+                let moved = edit.apply(&mut editor).unwrap().unwrap().normal;
+                assert_eq!(moved.len(), 180);
+                let first = &editor.document().as_json()["judgeLineList"][0]["notes"][90];
+                assert_eq!(first["foreign"]["index"], 1);
+                assert_eq!(first["positionX"], 7.);
+                assert_eq!(first["startTime"], json!([2, 0, 1]));
+                assert_eq!(first.get("judgeArea"), Some(&Value::Null));
+            }
+            4 => assert!(editor.erase_objects(&selection, vec![]).unwrap()),
+            1 | 3 | 5 => assert!(editor.undo()),
+            _ => assert!(editor.redo()),
+        }
+        let changes = editor.track_changes_since(revision).unwrap();
+        assert_eq!(changes.len(), if step < 4 { 360 } else { 180 });
+        for change in changes {
+            let Track::Notes(line) = change.track else {
+                panic!()
+            };
+            if let Some((index, row)) = change.before {
+                assert_eq!(&rows[line].remove(index), row);
+            }
+            if let Some((index, row)) = change.after {
+                rows[line].insert(index, row.clone());
+            }
+        }
+        for (line, expected) in rows.iter().enumerate() {
+            assert_eq!(
+                editor.document().as_json()["judgeLineList"][line]["notes"].as_array(),
+                Some(expected)
+            );
+        }
+        if matches!(step, 1 | 3 | 5) {
+            assert_eq!(editor.document().as_json(), &root);
+        }
+    }
+}

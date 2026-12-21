@@ -99,8 +99,8 @@ impl ToolEdit {
                     validate_track(doc, line, layer, kind, &edit)?;
                 }
                 let sort = matches!(track, Track::Events(..)) && !edit.add.is_empty();
-                let after = crate::array_edit::ArrayBatch::prepare(
-                    &doc.root,
+                let after = crate::array_edit::ArrayBatch::prepare_apply(
+                    &mut doc.root,
                     track.path(),
                     &edit.remove,
                     edit.add,
@@ -110,8 +110,7 @@ impl ToolEdit {
                 match track {
                     Track::Notes(line) => {
                         let before = doc.root["judgeLineList"][line].get("numOfNotes").cloned();
-                        let count = doc.note_values(line).map_or(0, Vec::len) - edit.remove.len()
-                            + after.added_indices.len();
+                        let count = doc.note_values(line).map_or(0, Vec::len);
                         delta.counts.push((line, before, serde_json::json!(count)));
                         selection
                             .notes
@@ -131,7 +130,6 @@ impl ToolEdit {
                             }))
                     }
                 }
-                after.apply(&mut doc.root, true);
                 delta.arrays.push(after);
             }
             if linked {
@@ -198,7 +196,15 @@ pub(super) fn plan(
     items: Vec<Object>,
     label: &'static str,
 ) -> Result<ToolEdit, ChartError> {
-    let remove = remove.checked(doc)?;
+    plan_checked(doc, remove.checked(doc)?, items, label)
+}
+
+fn plan_checked(
+    doc: &ChartDocument,
+    remove: Selection,
+    items: Vec<Object>,
+    label: &'static str,
+) -> Result<ToolEdit, ChartError> {
     if items.len() > MAX_OBJECTS {
         return Err(invalid(
             "The operation would create more than 20,000 objects",
@@ -264,23 +270,34 @@ pub(super) fn replacement(
     items: Vec<Object>,
     label: &'static str,
 ) -> Result<ToolEdit, ChartError> {
-    let old = objects(doc, selection)?;
-    if old.len() == items.len()
-        && old
-            .iter()
+    // Compare against borrowed source rows in the same normalized order as
+    // objects(). Reconstructing the clipboard here cloned every extension.
+    let selection = selection.checked(doc)?;
+    let lines = &doc.as_json()["judgeLineList"];
+    let notes = selection
+        .notes
+        .iter()
+        .map(|id| (id.line, None, &lines[id.line]["notes"][id.index]));
+    let events = selection.events.iter().map(|id| {
+        (
+            id.line,
+            Some((id.layer, id.kind)),
+            &lines[id.line]["eventLayers"][id.layer][id.kind.key()][id.index],
+        )
+    });
+    let mut unchanged = true;
+    let preserve_ids = selection.len() == items.len()
+        && notes
+            .chain(events)
             .zip(&items)
-            .all(|(a, b)| a.line == b.line && a.event == b.event && a.value == b.value)
-    {
+            .all(|((line, event, raw), item)| {
+                unchanged = unchanged && raw == &item.value;
+                line == item.line && event == item.event
+            });
+    if preserve_ids && unchanged {
         return plan(doc, &Selection::default(), vec![], label);
     }
-    // A one-to-one transform within a track updates the selected objects.
-    // Copy, paste and generated replacements must get new identities.
-    let preserve_ids = old.len() == items.len()
-        && old
-            .iter()
-            .zip(&items)
-            .all(|(a, b)| a.line == b.line && a.event == b.event);
-    let mut edit = plan(doc, selection, items, label)?;
+    let mut edit = plan_checked(doc, selection, items, label)?;
     edit.preserve_ids = preserve_ids;
     Ok(edit)
 }

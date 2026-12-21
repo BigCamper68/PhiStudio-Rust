@@ -208,8 +208,14 @@ pub fn transform(
     stories: &[StoryId],
     operation: Transform,
 ) -> Result<ObjectEdit, ChartError> {
-    let clipboard = ObjectClipboard::copy(doc, normal, stories)?;
-    let bounds = Some((clipboard.first, clipboard.last));
+    // Only mixed selections need shared bounds. A grid drag on a single
+    // surface can use that surface's own bounds without copying every row.
+    let bounds = if stories.is_empty() && !normal.is_empty() {
+        None
+    } else {
+        let clipboard = ObjectClipboard::copy(doc, normal, stories)?;
+        Some((clipboard.first, clipboard.last))
+    };
     let story_applies = matches!(
         operation,
         Transform::Shift { .. }

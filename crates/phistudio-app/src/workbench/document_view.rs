@@ -9,6 +9,11 @@ struct Notes {
 }
 impl Notes {
     fn apply(&mut self, changes: &[TrackChange<'_>]) -> Option<()> {
+        // Bulk insertions (including Undo) can interleave with survivors.
+        // Decode the final line lazily instead of repeatedly shifting it.
+        if changes.len() > 1 && changes.iter().any(|change| change.after.is_some()) {
+            return None;
+        }
         let values = Arc::make_mut(&mut self.values);
         // A multi-note eraser stroke supplies descending source indices.
         // Consume them in source order without shifting the suffix for every hit.

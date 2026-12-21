@@ -8,10 +8,14 @@ impl EventState {
             return;
         }
         if let Some(changes) = editor.track_changes_since(self.cache_revision) {
-            for change in changes {
-                if let Track::Events(line, layer, kind) = change.track
-                    && let Some(rows) = self.cache.get_mut(&(line, layer))
-                    && !update_rows(rows, line, layer, kind, change)
+            for batch in changes.chunk_by(|a, b| a.track == b.track) {
+                let Track::Events(line, layer, kind) = batch[0].track else {
+                    continue;
+                };
+                // Rebuild a visible layer once instead of renumbering its
+                // entire suffix on each removal and insertion.
+                if let Some(rows) = self.cache.get_mut(&(line, layer))
+                    && (batch.len() > 1 || !update_rows(rows, line, layer, kind, &batch[0]))
                 {
                     self.cache.remove(&(line, layer));
                 }
@@ -30,7 +34,7 @@ fn update_rows(
     line: usize,
     layer: usize,
     kind: EventType,
-    change: TrackChange<'_>,
+    change: &TrackChange<'_>,
 ) -> bool {
     let first = rows.partition_point(|(id, _)| id.kind < kind);
     let end = rows.partition_point(|(id, _)| id.kind <= kind);

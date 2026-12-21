@@ -110,7 +110,13 @@ pub(crate) fn transform_bounds(
     range: Option<(Beat, Beat)>,
 ) -> Result<ToolEdit, ChartError> {
     let mut items = objects(doc, selection)?;
-    let (first, last) = range.map_or_else(|| bounds(&items), Ok)?;
+    let (first, last) = match operation {
+        Transform::ReverseTime | Transform::ScaleTime(_) | Transform::AlignTime => {
+            range.map_or_else(|| bounds(&items), Ok)?
+        }
+        _ if items.is_empty() => return Err(invalid("Select notes or events first")),
+        _ => (Beat::ZERO, Beat::ZERO),
+    };
     let mut positions = Vec::new();
     if matches!(operation, Transform::ArrangeX { .. }) {
         let order = chronological(&items, false)?;
@@ -130,9 +136,11 @@ pub(crate) fn transform_bounds(
                 }
                 item.set_times(timing, start.checked_add(beats)?, end.checked_add(beats)?)?;
                 if item.event.is_none() && x != 0. {
-                    let mut note = Note::deserialize(&item.value)?;
-                    note.x += x;
-                    item.value = note.merge_into(Some(&item.value))?;
+                    let position = Note::deserialize(&item.value)?.x + x;
+                    if !position.is_finite() {
+                        return Err(invalid("Note values must be finite"));
+                    }
+                    item.value["positionX"] = serde_json::to_value(position)?;
                 }
             }
             Transform::MirrorX(center) => mirror(item, center)?,
