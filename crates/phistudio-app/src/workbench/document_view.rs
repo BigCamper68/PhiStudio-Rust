@@ -10,6 +10,28 @@ struct Notes {
 impl Notes {
     fn apply(&mut self, changes: &[TrackChange<'_>]) -> Option<()> {
         let values = Arc::make_mut(&mut self.values);
+        // A multi-note eraser stroke supplies descending source indices.
+        // Consume them in source order without shifting the suffix for every hit.
+        if changes.len() > 1 && changes.iter().all(|c| c.after.is_none()) {
+            let mut removed = changes.iter().rev().peekable();
+            let mut next = 0;
+            values.retain_mut(|(id, _)| {
+                if removed
+                    .next_if(|change| change.before.is_some_and(|(index, _)| index == *id))
+                    .is_some()
+                {
+                    return false;
+                }
+                *id = next;
+                next += 1;
+                true
+            });
+            if removed.next().is_some() {
+                return None;
+            }
+            self.index = NoteIndex::new(values);
+            return Some(());
+        }
         let mut first = values.len();
         let mut reindex = false;
         for change in changes {
@@ -17,21 +39,26 @@ impl Notes {
                 Some((index, raw)) => Some((index, Note::deserialize(raw).ok()?)),
                 None => None,
             };
-            if let (Some((before, _)), Some((after, note))) = (change.before, &added)
-                && before == *after
+            if let (Some((before, _)), Some((after, _))) = (change.before, change.after)
+                && before == after
             {
+                let (_, note) = added?;
                 let old = &mut values.get_mut(before)?.1;
                 reindex |= (old.start_time, old.end_time, old.kind)
                     != (note.start_time, note.end_time, note.kind);
-                *old = note.clone();
+                *old = note;
                 continue;
             }
             if let Some((index, _)) = change.before {
                 first = first.min(index);
+                values.get(index)?;
                 values.remove(index);
             }
             if let Some((index, note)) = added {
                 first = first.min(index);
+                if index > values.len() {
+                    return None;
+                }
                 values.insert(index, (index, note));
             }
             reindex = true;
@@ -198,6 +225,8 @@ mod tests {
         };
         assert!(editor.erase_objects(&selection, vec![]).unwrap());
         assert_eq!(view.candidates(&editor, 0, 0, 4., 6.), [1]);
+        assert_eq!(*view.notes(&editor, 0, 0), editor.document().notes(0));
+        assert_eq!(original.len(), 4);
         assert_eq!(view.last_note_beat(&editor, 0), Some(5.));
         assert!(editor.undo());
         assert_eq!(view.notes(&editor, 0, 0), original);

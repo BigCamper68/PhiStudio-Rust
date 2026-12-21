@@ -31,6 +31,9 @@ impl Preview {
         let mut times = Vec::new();
         for (id, note) in sources.iter().zip(notes) {
             let id = id.as_ref()?;
+            if id.line != line {
+                return None;
+            }
             if *removed.get(id.index)? {
                 keys.insert(picking::native_key(note));
                 times.push(note.time);
@@ -49,30 +52,7 @@ impl Preview {
         self.set_hitsound_lines(None);
         let mut ids = std::mem::take(&mut self.picking.sources);
         let target = &mut self.chart.lines[line];
-        let mut shift = 0;
-        let shifts: Vec<_> = removed
-            .iter()
-            .map(|&deleted| {
-                shift += usize::from(deleted);
-                shift
-            })
-            .collect();
-        let mut source = ids[offset..offset + len].iter().flatten();
-        target
-            .notes
-            .retain(|_| source.next().is_some_and(|id| !removed[id.index]));
-        let mapped = ids[offset..offset + len]
-            .iter()
-            .flatten()
-            .filter(|id| !removed[id.index])
-            .map(|id| {
-                Some(NoteId {
-                    line,
-                    index: id.index - shifts[id.index],
-                })
-            })
-            .collect::<Vec<_>>();
-        ids.splice(offset..offset + len, mapped);
+        compact_notes(&mut target.notes, &mut ids, offset, &removed);
         self.picking.replace_sources(ids);
         target.cache = prpr::core::JudgeLineCache::new(&mut target.notes);
         if recompute_end {
@@ -231,6 +211,54 @@ impl Preview {
             PreviewEdit::Notes
         })
     }
+}
+
+// Source IDs follow render order, while the deletion mask uses chart order.
+// The caller has validated every ID before changing the live Preview.
+fn compact_notes<T>(
+    notes: &mut Vec<T>,
+    ids: &mut Vec<Option<NoteId>>,
+    offset: usize,
+    removed: &[bool],
+) {
+    let mut shift = 0;
+    let shifts: Vec<_> = removed
+        .iter()
+        .map(|&deleted| {
+            shift += usize::from(deleted);
+            shift
+        })
+        .collect();
+    let end = offset + notes.len();
+    let mut read = offset;
+    let mut write = offset;
+    notes.retain(|_| {
+        let mut id = ids[read].expect("validated note source");
+        read += 1;
+        if removed[id.index] {
+            return false;
+        }
+        id.index -= shifts[id.index];
+        ids[write] = Some(id);
+        write += 1;
+        true
+    });
+    ids.drain(write..end);
+}
+
+#[cfg(test)]
+#[test]
+fn compact_unsorted_sources_preserves_neighbor_lines_and_render_order() {
+    let row = |index| Some(NoteId { line: 1, index });
+    let neighbor = Some(NoteId { line: 2, index: 0 });
+    let mut ids = vec![None, row(3), row(1), row(4), row(0), row(2), neighbor];
+    let mut notes = vec!['d', 'b', 'e', 'a', 'c'];
+    compact_notes(&mut notes, &mut ids, 1, &[true, false, false, true, false]);
+    assert_eq!(notes, ['b', 'e', 'c']);
+    assert_eq!(ids, [None, row(0), row(2), row(1), neighbor]);
+    compact_notes(&mut notes, &mut ids, 1, &[true; 3]);
+    assert!(notes.is_empty());
+    assert_eq!(ids, [None, neighbor]);
 }
 
 // Recreate the input order for stable sort ties. IDs already include the gap
