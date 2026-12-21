@@ -153,3 +153,84 @@ measure specific CPU paths, not whole-application FPS or physical-device latency
 Use `ui-layout-probe` for real editor/native-renderer galleries and compare the
 same screen sizes, scales and scenes before and after a refactor. Native Android
 builds remain necessary because desktop checks do not compile mobile-only paths.
+
+## Editing and analysis audit
+
+### Batch edits and selection order
+
+Repeated removal and insertion in the middle of a track used to shift the
+same surviving rows many times. `ArrayBatch` now compacts rows and collaboration
+IDs with the same sorted removal list. Undo expands the track from the end,
+so writing a restored row cannot overwrite an unread survivor. After preparing
+the indices, removal and restoration take linear time plus the cost of copying
+the changed JSON. Event sorting remains stable. Already sorted event tracks
+and unsorted note tracks need no permutation maps.
+
+Selection tools read timing from borrowed source objects. Only operations
+that depend on chronological rank sort by time. Equal beats retain selection
+source order. Tap bounds use the onset even when a file carries a different
+end time. Hold and event bounds use the full interval. Owning the edit or
+clipboard still requires a copy of the selected data.
+
+The editor eraser consumes descending source IDs in reverse during compaction.
+Preview has a different order because prpr sorts notes for rendering. Its
+compaction walks render order and adjusts source IDs using deletion counts
+in chart order. Ambiguous picking keys still use the full line parser. A change
+that could shorten the chart clock can still require a full refresh.
+
+### Other costs
+
+- Shader pointer queries visit the frontmost rows first and retain the selected
+  row preference. Offscreen columns are rejected before decoding beat arrays.
+  The input smoke test measures the canvas again after resizing the inspector.
+- Plugin slice, keys and rows queries share one pagination loop. A projected
+  row is sized before its values are cloned. The byte count travels with the
+  row so the page can debit its budget without encoding it a second time.
+  The SDK envelope reserves 512 bytes within the 256 KiB response limit.
+- Waveform generation computes each millisecond from its exact sample boundaries.
+  This removes one u32 counter per millisecond, saving 7,200,000 bytes for a
+  30-minute input. Spectral analysis applies the window while filling the FFT
+  buffer and accumulates peaks while computing magnitudes. Only the middle
+  scale consumes phase and power. The cache format and algorithm version remain
+  unchanged.
+
+### Reproducing the measurements
+
+These are single-run elapsed times on ARM64 Linux under proot, with the Cargo
+test profile and Rust 1.100.1. The baseline uses the same timing fixtures on
+the implementation at `3309e6c`. Machine load and thermal throttling can change
+absolute times. The numbers cover only the work inside each fixture.
+
+| Timed work | Baseline | Refactored |
+| --- | ---: | ---: |
+| 10 preparations, deletions and undos of alternating rows in a 20,000-integer JSON array | 3,844 ms | 37 ms |
+| 3 shift plans for 4,000 unsorted notes with 512-byte extensions | 4,940 ms | 484 ms |
+| 10 host projections of 4,096 rows with three requested fields | 782 ms | 393 ms |
+| Control reading 4,000 notes 20 times | 241 ms | 243 ms |
+
+Run the probes serially to limit contention. The projection probe excludes
+Wasm execution and the shift probe excludes applying the edit and rendering.
+
+```sh
+cargo test --locked -p phistudio-core -p phistudio-plugins --lib --test read_performance performance -- --ignored --nocapture --test-threads=1
+```
+
+The batch differential test compares all 128 deletion masks of seven source
+rows with a simple splice implementation, including equal beats, up to three
+added rows and repeated redo. The pagination tests exercise exact byte limits,
+oversized values, escaping and offsets beyond the last row. The audio test
+compares streamed buckets against per-sample assignment at seven sample rates.
+
+The desktop Preview probe compares incremental frames with a full parse,
+including highlights and the final note beat. To exercise both speed modes,
+run the following on an X11 display with a chart meeting the requirements in
+`crates/phistudio-prpr/examples/edit-performance.rs`. Keep an unedited terminal
+note after the erased rows.
+
+```sh
+cargo run --locked -p phistudio-prpr --example edit-performance -- "$CHART" --edits --erase
+cargo run --locked -p phistudio-prpr --example edit-performance -- "$CHART" --edits --erase --modern
+cargo build --locked -p phistudio-app --bin phistudio
+xvfb-run -a python3 tools/shader-workspace-smoke.py
+xvfb-run -a python3 tools/shader-workspace-smoke.py --compact
+```
