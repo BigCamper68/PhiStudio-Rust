@@ -79,11 +79,16 @@ fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool, k
 }
 fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>) {
     let keys = name.is_some();
-    if let Some(name) = name
-        && layout::parameter_column(app, grid, name).is_none_or(|col| !col.intersects(grid.rect))
-    {
-        return;
-    }
+    let fixed = if let Some(name) = name {
+        let Some(col) =
+            layout::parameter_column(app, grid, name).filter(|col| col.intersects(grid.rect))
+        else {
+            return;
+        };
+        Some(col)
+    } else {
+        None
+    };
     for (index, row) in view::Rows::new(app, name).iter() {
         let raw = row.as_ref();
         if let Some(Gesture::Shader(d)) = &app.timeline.drag
@@ -97,16 +102,16 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
         {
             continue;
         }
-        let Some(col) = row_column(app, grid, name, index, raw) else {
-            continue;
-        };
-        let Some(r) = interval(app, grid, col, raw, keys) else {
+        let col =
+            fixed.unwrap_or_else(|| layout::column(app, grid, false, layout::lane(raw, index)));
+        let Some(r) = interval(grid, col, raw, keys) else {
             continue;
         };
         if !r.intersects(grid.rect) {
             continue;
         }
-        let selected = app.shaders.selection.contains(&Item::new(name, index))
+        let selected = (!app.shaders.selection.is_empty()
+            && app.shaders.selection.contains(&Item::new(name, index)))
             || if keys {
                 app.shaders
                     .animation
@@ -115,16 +120,14 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
             } else {
                 app.shaders.selected == Some(index)
             };
-        let mut event = StoryEvent::new(StoryKind::ScaleX, Beat::ZERO, Beat::ONE);
-        if keys {
-            event.start = raw["start"].clone();
-            event.end = raw["end"].clone();
-            event.easing_type = raw["easingType"].as_i64().unwrap_or(1) as i32;
-            event.easing_left = raw["easingLeft"].as_f64().unwrap_or(0.);
-            event.easing_right = raw["easingRight"].as_f64().unwrap_or(1.);
-        }
         crate::story_grid::paint_block_shape(p, grid.rect, r, selected, accent(), |p| {
             if keys {
+                let mut event = StoryEvent::new(StoryKind::ScaleX, Beat::ZERO, Beat::ONE);
+                event.start = raw["start"].clone();
+                event.end = raw["end"].clone();
+                event.easing_type = raw["easingType"].as_i64().unwrap_or(1) as i32;
+                event.easing_left = raw["easingLeft"].as_f64().unwrap_or(0.);
+                event.easing_right = raw["easingRight"].as_f64().unwrap_or(1.);
                 crate::story_grid::paint_curve(p, r, &event, accent(), None);
             }
         });

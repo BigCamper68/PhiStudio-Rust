@@ -61,16 +61,6 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
     if app.shaders.error.is_some() {
         return None;
     }
-    let selected = selected_hit(app).map(|hit| match hit {
-        crate::picking::Hit::Shader(i) | crate::picking::Hit::Keyframe { index: i, .. } => i,
-        _ => unreachable!(),
-    });
-    let found = if app.timeline.tool == Tool::Select {
-        selected.filter(|i| hits(app, grid, pos).contains(i))
-    } else {
-        None
-    }
-    .or_else(|| hit(app, grid, pos));
     if app.timeline.tool == Tool::Erase {
         return Some(Gesture::Shader(Box::new(ShaderGesture::Erase {
             ids: selection::box_hits(
@@ -84,6 +74,16 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
             last: pos,
         })));
     }
+    let selected = selected_hit(app).map(|hit| match hit {
+        crate::picking::Hit::Shader(i) | crate::picking::Hit::Keyframe { index: i, .. } => i,
+        _ => unreachable!(),
+    });
+    let preferred = if app.timeline.tool == Tool::Select {
+        selected
+    } else {
+        None
+    };
+    let found = hit(app, grid, pos, preferred);
     let item = found.map(|i| Item::new(app.shaders.animation_track(), i));
     let in_group = item
         .as_ref()
@@ -148,13 +148,9 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
     } else {
         app.shaders.source["effects"][effect].clone()
     };
-    let keys = if keyframe.is_some() {
-        ["startTime", "endTime"]
-    } else {
-        ["start", "end"]
-    };
-    let a: Beat = serde_json::from_value(raw[keys[0]].clone()).ok()?;
-    let b: Beat = serde_json::from_value(raw[keys[1]].clone()).ok()?;
+    let keys = interval_fields(keyframe.is_some());
+    let a = Beat::deserialize(&raw[keys[0]]).ok()?;
+    let b = Beat::deserialize(&raw[keys[1]]).ok()?;
     let da = (pos.y - grid.y(a.as_f64())).abs();
     let db = (pos.y - grid.y(b.as_f64())).abs();
     let group = if !creating && in_group {
@@ -167,7 +163,7 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
     };
     let earliest = group
         .iter()
-        .filter_map(|(_, raw)| serde_json::from_value::<Beat>(raw[keys[0]].clone()).ok())
+        .filter_map(|(_, raw)| Beat::deserialize(&raw[keys[0]]).ok())
         .min()
         .unwrap_or(a);
     let lane = layout::lane(&raw, effect);
@@ -284,11 +280,7 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut ShaderGesture, pos: Pos2
             d.moved |= pos.distance(d.origin) > 8.;
             if d.creating || d.moved {
                 d.interval.update(at(app, d.grid, pos.y), d.grid.division);
-                let keys = if d.keyframe.is_some() {
-                    ["startTime", "endTime"]
-                } else {
-                    ["start", "end"]
-                };
+                let keys = interval_fields(d.keyframe.is_some());
                 d.current[keys[0]] = json!(d.interval.current[0]);
                 d.current[keys[1]] = json!(d.interval.current[1]);
                 if d.keyframe.is_none() && d.interval.handle.is_none() {

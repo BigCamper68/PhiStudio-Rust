@@ -31,7 +31,7 @@ pub(super) fn box_hits(app: &Workbench, grid: Grid, keys: bool, area: Rect) -> B
     items(app, keys)
         .filter_map(|(item, raw)| {
             let col = row_column(app, grid, item.parameter.as_deref(), item.index, raw)?;
-            let rect = interval(app, grid, col, raw, keys)?;
+            let rect = interval(grid, col, raw, keys)?;
             (rect.intersects(grid.rect) && area.intersects(rect.intersect(grid.rect)))
                 .then_some(item)
         })
@@ -39,10 +39,10 @@ pub(super) fn box_hits(app: &Workbench, grid: Grid, keys: bool, area: Rect) -> B
 }
 pub(super) fn shifted(edit: &Edit, item: &Item, raw: &Value) -> Value {
     let mut value = raw.clone();
-    let keys = super::super::commands::interval_fields(item.parameter.is_some());
+    let keys = interval_fields(item.parameter.is_some());
     if let Ok(delta) = edit.interval.current[0].checked_sub(edit.interval.original[0]) {
         for key in keys {
-            if let Ok(beat) = serde_json::from_value::<Beat>(raw[key].clone())
+            if let Ok(beat) = Beat::deserialize(&raw[key])
                 && let Ok(beat) = beat.checked_add(delta)
             {
                 value[key] = json!(beat);
@@ -163,12 +163,9 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
         return false;
     }
     app.refresh_shaders();
-    let values = items(app, keys)
-        .filter(|(id, _)| app.shaders.selection.contains(id))
-        .collect::<Vec<_>>();
     if matches!(key, Key::C | Key::X | Key::D) {
-        app.shaders.selection_clipboard = values
-            .into_iter()
+        app.shaders.selection_clipboard = items(app, keys)
+            .filter(|(id, _)| app.shaders.selection.contains(id))
             .map(|(id, value)| (id.parameter, value.clone()))
             .collect();
     }
@@ -184,15 +181,15 @@ pub(in crate::shader_ui) fn selection_key(app: &mut Workbench, key: egui::Key) -
     }
     let mut clipboard = app.shaders.selection_clipboard.clone();
     if key == Key::V {
-        use super::super::commands::{interval_fields, shift_interval};
+        use super::super::commands::shift_interval;
         let shifted = (|| {
-            let mut starts = Vec::with_capacity(clipboard.len());
+            let field = interval_fields(keys)[0];
+            let mut earliest = None;
             for (_, raw) in &clipboard {
-                starts.push(serde_json::from_value::<Beat>(
-                    raw[interval_fields(keys)[0]].clone(),
-                )?);
+                let beat = Beat::deserialize(&raw[field])?;
+                earliest = Some(earliest.map_or(beat, |start: Beat| start.min(beat)));
             }
-            if let Some(start) = starts.into_iter().min() {
+            if let Some(start) = earliest {
                 let delta = app.shader_cursor()?.checked_sub(start)?;
                 for (_, raw) in &mut clipboard {
                     shift_interval(raw, keys, delta)?;

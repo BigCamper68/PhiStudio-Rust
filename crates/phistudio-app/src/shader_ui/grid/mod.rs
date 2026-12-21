@@ -1,7 +1,9 @@
 //! Shader tracks use the ordinary vertical grid and its ordered touch router.
 mod hit_test;
-use hit_test::{at, hit, hits, interval, row_column, rows, rows_for};
+use super::commands::interval_fields;
+use hit_test::{at, hit, interval, row_column, rows, rows_for};
 pub(crate) use hit_test::{cycle_hits, selected_hit};
+use serde::Deserialize;
 mod gestures;
 pub(crate) use gestures::{begin_dual, finish, select, tap, toggle, update};
 mod paint;

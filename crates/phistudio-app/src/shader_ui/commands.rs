@@ -1,5 +1,6 @@
 use super::*;
 use phistudio_core::ChartError;
+use serde::Deserialize;
 
 pub(super) fn interval_fields(keyframe: bool) -> [&'static str; 2] {
     if keyframe {
@@ -15,7 +16,7 @@ pub(super) fn shift_interval(
     delta: Beat,
 ) -> Result<(), ChartError> {
     for field in interval_fields(keyframe) {
-        let time: Beat = serde_json::from_value(raw[field].clone())?;
+        let time: Beat = Beat::deserialize(&raw[field])?;
         raw[field] = json!(time.checked_add(delta)?);
     }
     if !keyframe {
@@ -33,7 +34,7 @@ impl Workbench {
         self.refresh_shaders();
         if let Some(mut effect) = self.shaders.clipboard.clone() {
             let shifted = (|| {
-                let start: Beat = serde_json::from_value(effect["start"].clone())?;
+                let start: Beat = Beat::deserialize(&effect["start"])?;
                 let delta = self.shader_cursor()?.checked_sub(start)?;
                 shift_interval(&mut effect, false, delta)
             })();
@@ -151,7 +152,7 @@ impl Workbench {
             match range {
                 Ok((start, end)) => {
                     for (key, value) in [("start", start), ("end", end)] {
-                        if serde_json::from_value::<Beat>(d.raw[key].clone()).ok() != Some(value) {
+                        if Beat::deserialize(&d.raw[key]).ok() != Some(value) {
                             d.raw[key] = json!(value);
                         }
                     }
