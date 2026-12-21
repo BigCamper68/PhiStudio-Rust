@@ -1014,3 +1014,116 @@ fn field_and_keyframe_drafts_are_discarded_on_back_and_never_saved_by_playback()
     assert_eq!(app.noise.key_draft.as_ref().unwrap().raw, key);
     assert_eq!(app.editor.revision(), revision);
 }
+
+#[test]
+fn miniature_captures_vertical_swipes_but_the_rest_of_the_inspector_scrolls() {
+    use crate::scroll::TouchScroll as _;
+    use egui::TouchPhase;
+    for format in [Format::Native, Format::Next] {
+        let mut app = app();
+        app.options.snap_x = false;
+        app.options.snap_time = false;
+        app.noise.format = format;
+        app.add_noise();
+        let mut raw = app.noise.draft.as_ref().unwrap().raw.clone();
+        let before = noise::bounds(&raw).unwrap();
+        let ctx = egui::Context::default();
+        let mut router = crate::touch::TouchRouter::default();
+        let mut frame = |events| {
+            let mut canvas = Rect::NOTHING;
+            let mut offset = 0.;
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(260., 340.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    crate::scroll::begin_frame(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let out = egui::ScrollArea::vertical()
+                            .always_show_scroll(true)
+                            .touch_show_y(ui, |ui| {
+                                ui.add_space(56.);
+                                canvas = ui
+                                    .scope(|ui| app.noise_bounds_preview(ui, &mut raw, format))
+                                    .response
+                                    .rect;
+                                ui.add_space(500.);
+                            });
+                        offset = out.state.offset.y;
+                    });
+                },
+            );
+            (canvas, offset, noise::bounds(&raw).unwrap())
+        };
+        for _ in 0..4 {
+            frame(vec![]);
+        }
+        let canvas = frame(vec![]).0;
+        assert!(crate::scroll::at(&ctx, canvas.center()).is_none());
+        let mut swipe = |pos| {
+            for (phase, delta) in [
+                (TouchPhase::Start, 0.),
+                (TouchPhase::Move, 14.),
+                (TouchPhase::Move, 30.),
+                (TouchPhase::End, 30.),
+            ] {
+                let (events, canceled) = router.event_with_context(
+                    &ctx,
+                    phase,
+                    1,
+                    pos - vec2(0., delta),
+                    ctx.input(|i| i.time) + 0.02,
+                );
+                assert!(!canceled);
+                frame(events);
+            }
+            frame(vec![])
+        };
+        let (_, scroll, moved) = swipe(canvas.center());
+        assert_eq!(scroll, 0.);
+        for i in 0..2 {
+            assert!(moved[i][1] > before[i][1]);
+            assert_eq!(moved[i][0], before[i][0]);
+        }
+        let (_, scroll, after) = swipe(canvas.center_bottom() + vec2(0., 46.));
+        assert!(scroll > 15.);
+        assert_eq!(moved, after);
+    }
+}
+
+#[test]
+fn full_screen_field_toolbar_only_covers_the_two_actions() {
+    let mut app = app();
+    app.add_noise();
+    app.open_noise_preview_editor();
+    let ctx = egui::Context::default();
+    for size in [vec2(873., 393.), vec2(393., 873.)] {
+        let draw = |app: &mut Workbench| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, false),
+            )
+        };
+        draw(&mut app);
+        let output = draw(&mut app);
+        let bar = app.noise.preview_toolbar.unwrap();
+        assert!(bar.width() <= 211. && bar.height() <= 37., "{bar:?}");
+        let labels = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.1 {
+                egui::Shape::Text(t) if bar.contains(t.pos + t.galley.size() * 0.5) => {
+                    Some(t.galley.job.text.as_str())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(labels, ["Apply field", "Cancel"]);
+        assert!(!app.noise_preview_press(bar.right_center() + vec2(10., 0.)));
+    }
+}

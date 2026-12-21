@@ -47,7 +47,7 @@ fn enter_text(
 }
 
 #[test]
-fn real_egui_text_input_commits_once_on_enter_rejects_invalid_and_cancels_escape() {
+fn real_egui_text_input_commits_once_resets_invalid_and_cancels_escape() {
     let ctx = Context::default();
     let mut value = 12.;
     let (response, _) = enter_text(&ctx, &mut value, "675/2", Key::Enter);
@@ -55,18 +55,62 @@ fn real_egui_text_input_commits_once_on_enter_rejects_invalid_and_cancels_escape
     assert!(response.changed() && response.lost_focus());
     let next = ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::new("next-control")));
     let (response, output) = enter_text(&ctx, &mut value, "sqrt(-1)", Key::Enter);
-    assert_eq!(value, 337.5);
-    assert!(!response.changed());
+    assert_eq!(value, 0.);
+    assert!(response.changed());
+    assert_eq!(take_feedback(&ctx), Some(Feedback::Reset(0.)));
     assert_eq!(
         ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::new("next-control"))),
         next
     );
-    assert!(output.shapes.iter().any(|shape| matches!(&shape.1,
-        egui::Shape::Text(t) if t.galley.job.text == ERROR)));
+    assert!(!output.shapes.iter().any(|shape| matches!(&shape.1,
+        egui::Shape::Text(t) if t.galley.job.text.contains("Invalid"))));
+    value = 12.;
     enter_text(&ctx, &mut value, "123*4", Key::Escape);
-    assert_eq!(value, 337.5);
+    assert_eq!(value, 12.);
+    assert_eq!(take_feedback(&ctx), None);
     enter_text(&ctx, &mut value, "360/7", Key::Enter);
     assert!((value - 360. / 7.).abs() < 1e-10);
+}
+
+#[test]
+fn reset_appears_in_problems_alongside_existing_warnings_until_corrected() {
+    let ctx = Context::default();
+    let mut value = 0.;
+    let mut app = crate::workbench::Workbench::new(
+        phistudio_core::ChartDocument::empty("Formula feedback", 120.).unwrap(),
+        None,
+    );
+    app.resource_warning = Some("Existing warning".into());
+    let draw = |app: &mut crate::workbench::Workbench| {
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        );
+        out.shapes
+            .into_iter()
+            .filter_map(|s| match s.1 {
+                egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    enter_text(&ctx, &mut value, "1/0", Key::Enter);
+    let status = draw(&mut app);
+    assert!(status.contains("Problems (2)"));
+    assert!(!status.contains("Invalid number"));
+    app.windows.problems = true;
+    draw(&mut app);
+    let details = draw(&mut app);
+    assert!(details.contains("Existing warning"));
+    assert!(details.contains("Invalid number or formula. The value was reset to 0."));
+    enter_text(&ctx, &mut value, "8*2", Key::Enter);
+    let corrected = draw(&mut app);
+    assert!(corrected.contains("Problems (1)"));
+    assert!(!corrected.contains("Invalid number"));
 }
 
 #[test]

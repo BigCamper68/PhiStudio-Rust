@@ -169,12 +169,7 @@ impl Workbench {
                 .preview_handles
                 .push(Rect::from_center_size(position, vec2(44., 44.)));
         }
-        let (done, cancel) = self.noise_preview_toolbar(
-            ui,
-            rect,
-            "Apply field",
-            "Tap to place or drag the point; swipe elsewhere to scrub time",
-        );
+        let (done, cancel) = self.noise_preview_toolbar(ui, rect);
         if done {
             self.apply_noise_sample();
         } else if cancel {

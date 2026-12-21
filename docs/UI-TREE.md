@@ -87,7 +87,7 @@ Each dedicated timeline has separate navigation controls. The following IDs are 
 | `editor.noise.toolbar` | `generate`, `inversion` |
 | `editor.noise.picker` | `hint`, `cancel` |
 | `editor.noise.preview` | `apply`, `cancel` |
-| `editor.noise.preview.options` | `grid`, `beat` |
+| `editor.noise.preview.options` | `grid`, `beat` (reserved for compatibility, hidden in full-screen Preview) |
 
 The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset, alpha, area, volume, hint, color, below, fake) and `editor.note.actions`. Additional roots include `editor.timeline.notes`, `editor.timeline.events`, `editor.tools.pages`, `editor.settings.grid` and `editor.context.<target>` (kebab case). Use section-local ordering for stateful fields. Embed an owned panel containing `InteractiveCanvas` to implement a custom drawn widget with its own input.
 

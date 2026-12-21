@@ -716,3 +716,40 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
     }
     assert_eq!(easing, 4);
 }
+
+#[test]
+fn motion_modes_share_one_row_in_every_language_at_phone_widths() {
+    let mut app = Workbench::new(ChartDocument::empty("Motion", 120.).unwrap(), None);
+    app.tools.page = crate::toolkit::Page::Motion;
+    app.open_panel(crate::workbench::Panel::Tools);
+    let ctx = context();
+    for language in Language::ALL {
+        app.options.language = language;
+        let _scope = crate::i18n::Scope::enter(language);
+        for size in [vec2(873., 393.), vec2(393., 873.)] {
+            width(&ctx, size, 190.);
+            for _ in 0..4 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let output = draw(&mut app, &ctx, size, vec![]);
+            let [left, right] =
+                [("Trajectory", "Path"), ("Note Tracing", "Trace")].map(|(key, short)| {
+                    let title = crate::i18n::tr(key);
+                    let compact = crate::i18n::tr(short);
+                    let (clip, t) = texts(&output)
+                        .find(|(_, t)| t.galley.job.text == title || t.galley.job.text == compact)
+                        .unwrap_or_else(|| panic!("Missing {title}"));
+                    assert!(
+                        !t.galley.rows[0].glyphs.iter().any(|g| g.chr == '…'),
+                        "{language:?} {title}"
+                    );
+                    let rect = Rect::from_min_size(t.pos, t.galley.size());
+                    assert_eq!(t.galley.rows.len(), 1);
+                    assert!(clip.contains_rect(rect), "{title} {clip:?} {rect:?}");
+                    rect
+                });
+            assert!(left.right() < right.left());
+            assert!((left.center().y - right.center().y).abs() < 1.);
+        }
+    }
+}

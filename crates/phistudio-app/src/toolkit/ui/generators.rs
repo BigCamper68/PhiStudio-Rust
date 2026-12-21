@@ -83,19 +83,48 @@ impl Workbench {
 
     pub(super) fn motion_generator_ui(&mut self, ui: &mut egui::Ui) {
         use crate::note_tracing_ui::MotionMode;
-        ui.vertical(|ui| {
-            ui.selectable_value(
-                &mut self.note_tracing.mode,
-                MotionMode::Trajectory,
-                crate::i18n::tr("Trajectory"),
-            );
-            let response = ui.selectable_value(
-                &mut self.note_tracing.mode,
-                MotionMode::NoteTracing,
-                crate::i18n::tr("Note Tracing"),
-            );
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::new("note-tracing-mode"), response.rect));
+        ui.horizontal(|ui| {
+            let width = ((ui.available_width() - ui.spacing().item_spacing.x) * 0.5).max(1.);
+            ui.spacing_mut().button_padding.x = 4.;
+            let space = width - 2. * ui.spacing().button_padding.x;
+            let color = ui.visuals().text_color();
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            for (mode, key, short) in [
+                (MotionMode::Trajectory, "Trajectory", "Path"),
+                (MotionMode::NoteTracing, "Note Tracing", "Trace"),
+            ] {
+                let label = crate::i18n::tr(key);
+                let fit = |caption: &str| {
+                    let mut font = font.clone();
+                    loop {
+                        let text =
+                            ui.painter()
+                                .layout_no_wrap(caption.to_owned(), font.clone(), color);
+                        if text.size().x <= space || font.size <= 10. {
+                            return text;
+                        }
+                        font.size -= 1.;
+                    }
+                };
+                let mut text = fit(&label);
+                if text.size().x > space {
+                    text = fit(&crate::i18n::tr(short));
+                }
+                let response = ui
+                    .add_sized(
+                        [width, 36.],
+                        egui::SelectableLabel::new(self.note_tracing.mode == mode, text),
+                    )
+                    .on_hover_text(label);
+                if response.clicked() {
+                    self.note_tracing.mode = mode;
+                }
+                if mode == MotionMode::NoteTracing {
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(egui::Id::new("note-tracing-mode"), response.rect)
+                    });
+                }
+            }
         });
         match self.note_tracing.mode {
             MotionMode::Trajectory => self.trajectory_ui(ui),

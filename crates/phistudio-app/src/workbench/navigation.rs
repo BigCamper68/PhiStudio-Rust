@@ -186,6 +186,7 @@ impl Workbench {
             return;
         }
         if std::mem::take(&mut self.windows.problems) {
+            self.numeric_reset = None;
             return;
         }
         self.timeline.cancel_gesture();

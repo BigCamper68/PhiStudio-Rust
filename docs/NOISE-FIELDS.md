@@ -26,12 +26,12 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   their ordinary lifetime, fade, activation and subtraction behavior. All fields
   share the original mask/parity pass while editing; no visibility is forced.
   Geometry and point edits both preview the actual animation at the current time.
- Swipe elsewhere
-  vertically to scrub chart time, including inside a full-screen field. The
-  spatial grid uses the main vertical count and horizontal division; X/time snap
-  switches control its X/Y alignment. **Field preview grid**, available below
-  horizontal settings in **Grid** and in the full-screen toolbar, controls both
-  full-screen and miniature grid visibility independently of snapping.
+  Swipe elsewhere vertically to scrub chart time, including inside a full-screen
+  field. In the inspector, dragging inside the miniature edits the field. Swipe
+  outside the miniature to scroll the inspector. The spatial grid uses the main
+  vertical count and horizontal division. X/time snap switches control alignment.
+  **Grid → Field preview grid** controls full-screen and miniature grid visibility
+  independently of snapping.
   **Apply field** commits the full-screen session as one Undo entry; Cancel,
   Escape or Back restores the inspector's original draft. Interrupted touch
   gestures restore the current drag without discarding earlier staged edits.

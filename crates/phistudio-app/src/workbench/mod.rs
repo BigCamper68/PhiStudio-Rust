@@ -102,6 +102,7 @@ pub struct Workbench {
     pub error: Option<String>,
     pub render_error: Option<String>,
     pub resource_warning: Option<String>,
+    numeric_reset: Option<f64>,
     pub pixels_per_point: f32,
     pub session: u64,
     pub close_requested: bool,
@@ -189,6 +190,7 @@ impl Workbench {
             error,
             render_error: None,
             resource_warning: None,
+            numeric_reset: None,
             pixels_per_point: 1.,
             session: 0,
             close_requested: false,
@@ -259,6 +261,12 @@ impl Workbench {
         }
         let _language = crate::i18n::Scope::enter(self.options.language);
         crate::numeric::configure(ctx, self.options.numeric_drag);
+        if let Some(feedback) = crate::numeric::take_feedback(ctx) {
+            self.numeric_reset = match feedback {
+                crate::numeric::Feedback::Reset(value) => Some(value),
+                crate::numeric::Feedback::Valid => None,
+            };
+        }
         self.poll_audio_notes();
         self.pixels_per_point = ctx.pixels_per_point();
         self.maintain_editor_layout();

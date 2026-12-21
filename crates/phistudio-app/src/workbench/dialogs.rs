@@ -1,7 +1,7 @@
 use super::*;
 
 impl Workbench {
-    pub(super) fn problems(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn problems(&self) -> impl Iterator<Item = String> + '_ {
         [
             self.error.as_deref(),
             self.render_error.as_deref(),
@@ -9,17 +9,20 @@ impl Workbench {
         ]
         .into_iter()
         .flatten()
+        .map(crate::i18n::tr)
+        .chain(self.numeric_reset.into_iter().map(|value| {
+            crate::i18n::format(
+                "Invalid number or formula. The value was reset to {0}.",
+                &[value.to_string()],
+            )
+        }))
     }
 
     fn problem_window(&mut self, ctx: &egui::Context) {
         if !self.windows.problems {
             return;
         }
-        let details = self
-            .problems()
-            .map(crate::i18n::tr)
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        let details = self.problems().collect::<Vec<_>>().join("\n\n");
         if details.is_empty() {
             self.windows.problems = false;
             return;
@@ -39,6 +42,9 @@ impl Workbench {
                         ui.add(egui::Label::new(&details).wrap(true));
                     });
             });
+        if !open {
+            self.numeric_reset = None;
+        }
         self.windows.problems = open;
     }
 

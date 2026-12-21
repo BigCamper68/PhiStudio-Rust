@@ -210,6 +210,8 @@ impl Workbench {
     ) {
         let width = ui.available_width().max(1.);
         let (rect, response) = ui.allocate_exact_size(vec2(width, width / 1.5), Sense::drag());
+        // Claim the initial touch before the parent scroll area classifies a swipe.
+        crate::scroll::reserve(ui, rect.intersect(ui.clip_rect()));
         ui.painter().rect_filled(rect, 2., base());
         let handles = self.paint_noise_surface(ui, rect, raw, format, false);
         if response.drag_started()
@@ -237,12 +239,7 @@ impl Workbench {
             self.noise.preview_handles =
                 self.paint_noise_surface(ui, rect, &draft.raw, format, true);
         }
-        let (done, cancel) = self.noise_preview_toolbar(
-            ui,
-            rect,
-            "Apply field",
-            "Drag handles to edit; swipe elsewhere to scrub time",
-        );
+        let (done, cancel) = self.noise_preview_toolbar(ui, rect);
         if done && self.flush_noise_draft() {
             self.noise.preview_original = None;
             self.close_expanded_preview();
@@ -250,70 +247,34 @@ impl Workbench {
             self.close_expanded_preview();
         }
     }
-    pub(super) fn noise_preview_toolbar(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        apply: &str,
-        help: &str,
-    ) -> (bool, bool) {
+    pub(super) fn noise_preview_toolbar(&mut self, ui: &mut egui::Ui, rect: Rect) -> (bool, bool) {
         let mut done = false;
         let mut cancel = false;
-        let toolbar = ui.allocate_ui_at_rect(
-            Rect::from_min_size(
-                rect.left_top() + vec2(8., 8.),
-                vec2((rect.width() - 72.).max(180.), 1.),
-            ),
-            |ui| {
-                egui::Frame::none()
-                    .fill(panel())
-                    .inner_margin(6.)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-                            self.ui_region(ui, "editor.noise.preview", |app, ui, id| {
-                                let key = if id == "editor.noise.preview.apply" {
-                                    apply
-                                } else {
-                                    "Cancel"
-                                };
-                                let clicked = crate::theme::rows::caption_button(
-                                    ui,
-                                    key,
-                                    app.ui_section_title(id, key),
-                                    true,
-                                    false,
-                                    width,
-                                )
-                                .clicked();
-                                if id == "editor.noise.preview.apply" {
-                                    done = clicked;
-                                } else {
-                                    cancel = clicked;
-                                }
-                            });
-                        });
-                        ui.horizontal(|ui| {
-                            self.ui_region(ui, "editor.noise.preview.options", |app, ui, id| {
-                                match id {
-                                    "editor.noise.preview.options.grid" => {
-                                        let title = app.ui_section_title(id, "Field preview grid");
-                                        ui.checkbox(&mut app.options.noise_preview_grid, title);
-                                    }
-                                    "editor.noise.preview.options.beat" => {
-                                        ui.label(format!("{:.3}", app.transport.beat));
-                                    }
-                                    _ => {}
-                                }
-                            });
-                        });
-                        ui.small(crate::i18n::tr(help));
-                        if let Some(error) = &self.error {
-                            ui.colored_label(flick(), crate::i18n::tr(error));
-                        }
-                    });
-            },
-        );
+        let width = (rect.width() - 16.).clamp(1., 210.);
+        let bounds = Rect::from_min_size(rect.left_top() + vec2(8., 8.), vec2(width, 36.));
+        let toolbar = ui.allocate_ui_at_rect(bounds, |ui| {
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                self.ui_region(ui, "editor.noise.preview", |app, ui, id| {
+                    let apply = id == "editor.noise.preview.apply";
+                    let key = if apply { "Apply field" } else { "Cancel" };
+                    let clicked = crate::theme::rows::caption_button(
+                        ui,
+                        key,
+                        app.ui_section_title(id, key),
+                        true,
+                        false,
+                        width,
+                    )
+                    .clicked();
+                    if apply {
+                        done = clicked;
+                    } else {
+                        cancel = clicked;
+                    }
+                });
+            });
+        });
         self.noise.preview_toolbar = Some(toolbar.response.rect);
         (done, cancel)
     }

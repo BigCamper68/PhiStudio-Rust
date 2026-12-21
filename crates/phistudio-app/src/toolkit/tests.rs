@@ -15,6 +15,7 @@ fn localized_workspaces_and_tool_pages_do_not_leave_canonical_captions() {
         app.options.language = language;
         // User-editable content stays verbatim, including default-looking names.
         app.text_composition.spec.name = "Raw text object name".into();
+        app.trajectory.name = "Raw trajectory name".into();
         let ctx = egui::Context::default();
         ctx.set_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());

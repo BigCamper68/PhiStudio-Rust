@@ -3,7 +3,24 @@ use egui::{DragValue, Response, Ui, Widget, emath::Numeric};
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
 const HELP: &str = "Enter a number or formula: 675/2, 360/7, sin(pi/4)*300. Angles are radians. Enter applies; Escape cancels.";
-const ERROR: &str = "Invalid formula or result. Use a finite number; integer fields require a whole number. The previous value was kept.";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Feedback {
+    Valid,
+    Reset(f64),
+}
+
+fn feedback_id() -> egui::Id {
+    egui::Id::new("numeric-input-feedback")
+}
+
+/// Read once before drawing the status bar and the Problems window.
+pub(crate) fn take_feedback(ctx: &egui::Context) -> Option<Feedback> {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Option<Feedback>>(feedback_id())
+            .take()
+    })
+}
 
 pub(crate) struct Value<'a> {
     get_set: Box<dyn FnMut(Option<f64>) -> f64 + 'a>,
@@ -127,7 +144,8 @@ impl Widget for Value<'_> {
                 }
                 let value = (self.parse)(source);
                 parsed.set(Some(value.is_some()));
-                value
+                // Only called on commit. DragValue enforces the field's own limits.
+                Some(value.unwrap_or(0.))
             })
             .ui(ui);
         if response.dragged()
@@ -175,30 +193,14 @@ impl Widget for Value<'_> {
         if !options.enabled {
             response = response.on_hover_cursor(egui::CursorIcon::Text);
         }
-        let error_id = response.id.with("formula-error");
-        let invalid = ui.data_mut(|data| {
-            let mut invalid = data.get_temp::<bool>(error_id).unwrap_or(false);
-            if let Some(valid) = result.get() {
-                invalid = !valid;
-            } else if escape || response.clicked() || response.changed() {
-                invalid = false;
-            }
-            data.insert_temp(error_id, invalid);
-            invalid
-        });
-        if invalid {
-            ui.painter().rect_stroke(
-                response.rect,
-                2.,
-                egui::Stroke::new(1.5_f32, ui.visuals().error_fg_color),
-            );
-            // Keep errors beside this control, outside global chart diagnostics.
-            let error = ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr(ERROR));
-            response = response.union(error);
-        } else {
-            // A conditional Label consumes an auto ID. Reserve it even without
-            // an error so later controls keep their focus/IME identity.
-            ui.skip_ahead_auto_ids(1);
+        if result.get().is_some() || response.changed() {
+            let feedback = if result.get() == Some(false) {
+                Feedback::Reset((self.get_set)(None))
+            } else {
+                Feedback::Valid
+            };
+            ui.data_mut(|d| d.insert_temp(feedback_id(), Some(feedback)));
+            ui.ctx().request_repaint();
         }
         response.on_hover_text(crate::i18n::tr(HELP))
     }
