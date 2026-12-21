@@ -175,8 +175,21 @@ clipboard still requires a copy of the selected data.
 The editor eraser consumes descending source IDs in reverse during compaction.
 Preview has a different order because prpr sorts notes for rendering. Its
 compaction walks render order and adjusts source IDs using deletion counts
-in chart order. Ambiguous picking keys still use the full line parser. A change
-that could shorten the chart clock can still require a full refresh.
+in chart order. Ambiguous picking keys still use the full line parser.
+
+For bulk moves and erasures, the tool transaction transfers removed JSON rows
+into history after validating the track. Adjacent revisions expose descending
+removals followed by ascending insertions. Undo reverses these operations.
+The timeline queries the interval index at both the original and translated
+viewport during a drag, including holds that start outside either view.
+
+Preview stages note and speed tracks together in a native prpr parse. Visual
+event edits merge pairs of native keyframes in source order. If the last beat
+changes, every line needs a new speed integral. The editor retains the visual
+tracks and reprojects speeds and notes at the new horizon. Note edits reuse
+the maximum visual event end until a visual edit invalidates it. Skipped
+revisions, incompatible source order and unsupported projections still use
+the full refresh path.
 
 ### Other costs
 
@@ -222,14 +235,17 @@ oversized values, escaping and offsets beyond the last row. The audio test
 compares streamed buckets against per-sample assignment at seven sample rates.
 
 The desktop Preview probe compares incremental frames with a full parse,
-including highlights and the final note beat. To exercise both speed modes,
+including highlights, the final note beat and the speed horizon. To exercise both speed modes,
 run the following on an X11 display with a chart meeting the requirements in
-`crates/phistudio-prpr/examples/edit-performance.rs`. Keep an unedited terminal
-note after the erased rows.
+`crates/phistudio-prpr/examples/edit-performance.rs`. The separate bulk probe
+uses the first N notes in source order. Set N to the full note count to test
+edits that include the final note. The default compares each step with a full
+parse. Add `--timing` to reuse the same scene throughout the sequence.
 
 ```sh
 cargo run --locked -p phistudio-prpr --example edit-performance -- "$CHART" --edits --erase
 cargo run --locked -p phistudio-prpr --example edit-performance -- "$CHART" --edits --erase --modern
+cargo run --release --locked -p phistudio-prpr --example edit-performance -- "$LARGE_CHART" --bulk 1000
 cargo build --locked -p phistudio-app --bin phistudio
 xvfb-run -a python3 tools/shader-workspace-smoke.py
 xvfb-run -a python3 tools/shader-workspace-smoke.py --compact

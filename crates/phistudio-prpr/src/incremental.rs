@@ -35,15 +35,22 @@ impl Preview {
                 .iter()
                 .any(|line| matches!(line.kind, prpr::core::JudgeLineKind::Paint(..)))
             || !doc.as_json()["META"]["phiPecHeights"].is_null()
-            || !changes
-                .iter()
-                .all(|change| local(change, self.clock.terminal))
         {
             return None;
         }
+        let mut check_clock = false;
+        for change in &changes {
+            check_clock |= touches_terminal(change, self.clock.terminal)?;
+        }
+        let visual = changes.iter().any(
+            |change| matches!(change.track, Track::Events(_, _, kind) if kind != EventType::Speed),
+        );
+        let clock = self.clock.after_edit(doc, visual, check_clock);
+        let terminal = clock.terminal;
         VisualBeziers::check(&mut self.visual_beziers, doc, &changes)?;
         let modern = options.rpe_speed_enabled(doc);
         let update = match changes.as_slice() {
+            _ if terminal != self.clock.terminal => None,
             [change] if matches!(change.track, Track::Notes(_)) => {
                 self.edit_note(doc, modern, change).await
             }
@@ -59,8 +66,9 @@ impl Preview {
         };
         let update = match update {
             Some(update) => update,
-            None => self.edit_tracks(doc, &changes, modern).await?,
+            None => self.edit_tracks(doc, &changes, modern, terminal).await?,
         };
+        self.clock = clock;
         self.needs_seek = true;
         self.clear_particles = true;
         self.last_time = f64::NEG_INFINITY;
@@ -74,6 +82,7 @@ impl Preview {
         doc: &ChartDocument,
         changes: &[TrackChange<'_>],
         modern: bool,
+        terminal: Beat,
     ) -> Option<PreviewEdit> {
         let mut lines = std::collections::BTreeSet::new();
         let mut channels = std::collections::BTreeMap::new();
@@ -90,13 +99,19 @@ impl Preview {
                 }
             }
         }
-        let mut notes = Vec::new();
-        for line in lines {
-            let raw = &doc.as_json()["judgeLineList"][line]["notes"];
-            notes.push((
-                line,
-                parse_notes(doc, line, self.clock.terminal, modern, raw).await?,
-            ));
+        // A changed global end affects every speed integral. Keep the
+        // existing visual tracks and project all speeds and notes together.
+        if terminal != self.clock.terminal {
+            lines.extend(0..doc.line_count());
+        }
+        let mut projected = Vec::with_capacity(lines.len());
+        for &line in &lines {
+            let raw = &doc.as_json()["judgeLineList"][line];
+            projected.push((speed_layers(raw, terminal)?, &raw["notes"]));
+        }
+        let notes = parse_lines(doc, projected, modern).await?;
+        if notes.len() != lines.len() {
+            return None;
         }
         let mut updates = Vec::new();
         for ((line, kind), edits) in channels {
@@ -116,9 +131,7 @@ impl Preview {
             return Some(PreviewEdit::Events);
         }
         self.set_hitsound_lines(None);
-        for (line, parsed) in notes {
-            self.replace_notes(doc, line, parsed);
-        }
+        self.replace_notes(doc, lines.into_iter().zip(notes));
         refresh_hints(&mut self.chart);
         self.judge = Judge::new(&self.chart);
         self.sound_schedule.ready = false;
@@ -126,23 +139,38 @@ impl Preview {
         Some(PreviewEdit::Notes)
     }
 
-    fn replace_notes(&mut self, doc: &ChartDocument, line: usize, parsed: JudgeLine) {
-        let offset: usize = self.chart.lines[..line].iter().map(|l| l.notes.len()).sum();
-        let target = &mut self.chart.lines[line];
-        let old_len = target.notes.len();
-        target.notes = parsed.notes;
-        target.cache = parsed.cache;
-        target.height = parsed.height;
-        let mut sources = Vec::with_capacity(target.notes.len());
-        self.note_ends[line] = picking::line_sources(
-            doc,
-            line,
-            target,
-            &mut self.chart.bpm_list.borrow_mut(),
-            &mut sources,
-        );
-        let mut ids = std::mem::take(&mut self.picking.sources);
-        ids.splice(offset..offset + old_len, sources);
+    // Changed lines arrive in source order. Copy each unaffected span of
+    // picking IDs once, even when the selection crosses hundreds of lines.
+    fn replace_notes(
+        &mut self,
+        doc: &ChartDocument,
+        lines: impl Iterator<Item = (usize, JudgeLine)>,
+    ) {
+        let old = &self.picking.sources;
+        let mut ids = Vec::with_capacity(old.len());
+        let mut offset = 0;
+        let mut next = 0;
+        for (line, parsed) in lines {
+            let skipped: usize = self.chart.lines[next..line]
+                .iter()
+                .map(|l| l.notes.len())
+                .sum();
+            ids.extend_from_slice(&old[offset..offset + skipped]);
+            let target = &mut self.chart.lines[line];
+            offset += skipped + target.notes.len();
+            next = line + 1;
+            target.notes = parsed.notes;
+            target.cache = parsed.cache;
+            target.height = parsed.height;
+            self.note_ends[line] = picking::line_sources(
+                doc,
+                line,
+                target,
+                &mut self.chart.bpm_list.borrow_mut(),
+                &mut ids,
+            );
+        }
+        ids.extend_from_slice(&old[offset..]);
         self.picking.replace_sources(ids);
     }
 }
@@ -153,30 +181,24 @@ mod notes;
 
 // The parser's final speed segment depends on the maximum end time across
 // the entire chart. Bezier keys on visual tracks also share a global map.
-fn local(change: &TrackChange<'_>, terminal: Beat) -> bool {
+fn touches_terminal(change: &TrackChange<'_>, terminal: Beat) -> Option<bool> {
     let speed = matches!(change.track, Track::Events(_, _, EventType::Speed));
     for (_, row) in change.before.into_iter().chain(change.after) {
-        if !row[CURVE_KEY].is_null() {
-            return false;
-        }
-        if row["hitsound"]
-            .as_str()
-            .is_some_and(|s| !phistudio_core::builtin_hitsound(s))
+        if !row[CURVE_KEY].is_null()
+            || row["hitsound"]
+                .as_str()
+                .is_some_and(|s| !phistudio_core::builtin_hitsound(s))
         {
-            return false;
+            return None;
         }
     }
     if speed {
-        return true;
+        return Some(false);
     }
-    let end = |row: &Value| Beat::deserialize(&row["endTime"]).ok();
-    let before = change.before.and_then(|(_, row)| end(row));
-    let after = change.after.and_then(|(_, row)| end(row));
-    // Removing the final row may shorten the clock even if only one
-    // animation changed. Keep the full parser authoritative in this case.
-    (change.before.is_none() || before.is_some())
-        && (change.after.is_none() || after.is_some_and(|t| t <= terminal))
-        && (before != Some(terminal) || after == before)
+    let end = |(_, row): (usize, &Value)| Beat::deserialize(&row["endTime"]);
+    let before = change.before.map(end).transpose().ok()?;
+    let after = change.after.map(end).transpose().ok()?;
+    Some(after > Some(terminal) || (before == Some(terminal) && after != before))
 }
 
 async fn parse(
@@ -185,6 +207,17 @@ async fn parse(
     notes: &Value,
     modern: bool,
 ) -> Option<JudgeLine> {
+    parse_lines(doc, vec![(layers, notes)], modern).await?.pop()
+}
+
+async fn parse_lines<L: serde::Serialize>(
+    doc: &ChartDocument,
+    lines: Vec<(L, &Value)>,
+    modern: bool,
+) -> Option<Vec<JudgeLine>> {
+    if lines.is_empty() {
+        return Some(Vec::new());
+    }
     let root = doc.as_json();
     let mut tempos = root["BPMList"].as_array()?.iter().collect::<Vec<_>>();
     tempos.sort_by_cached_key(|row| Beat::deserialize(&row["startTime"]).ok());
@@ -192,42 +225,46 @@ async fn parse(
     // lines, their event layers, or the document's project extensions.
     #[derive(serde::Serialize)]
     #[serde(rename_all = "camelCase")]
-    struct Line<'a> {
+    struct Line<'a, L> {
         #[serde(rename = "Name")]
         name: &'static str,
         #[serde(rename = "Texture")]
         texture: &'static str,
         is_cover: u8,
-        event_layers: Value,
+        event_layers: L,
         notes: &'a Value,
     }
     #[derive(serde::Serialize)]
-    struct Source<'a> {
+    struct Source<'a, L> {
         #[serde(rename = "META")]
         meta: Value,
         #[serde(rename = "BPMList")]
         tempos: Vec<&'a Value>,
         #[serde(rename = "judgeLineList")]
-        lines: [Line<'a>; 1],
+        lines: Vec<Line<'a, L>>,
     }
     let source = serde_json::to_string(&Source {
         meta: json!({"offset":0,"RPEVersion":root["META"]["RPEVersion"]}),
         tempos,
-        lines: [Line {
-            name: "Edit",
-            texture: "line.png",
-            is_cover: 1,
-            event_layers: layers,
-            notes,
-        }],
+        lines: lines
+            .into_iter()
+            .map(|(layers, notes)| Line {
+                name: "Edit",
+                texture: "line.png",
+                is_cover: 1,
+                event_layers: layers,
+                notes,
+            })
+            .collect(),
     })
     .ok()?;
     let mut fs = assets::ChartAssets::new(None).ok()?;
-    prpr::parse::parse_rpe(&source, &mut fs, ChartExtra::default(), modern)
-        .await
-        .ok()?
-        .lines
-        .pop()
+    Some(
+        prpr::parse::parse_rpe(&source, &mut fs, ChartExtra::default(), modern)
+            .await
+            .ok()?
+            .lines,
+    )
 }
 
 async fn parse_notes(
@@ -237,21 +274,38 @@ async fn parse_notes(
     modern: bool,
     notes: &Value,
 ) -> Option<JudgeLine> {
-    let raw = &doc.as_json()["judgeLineList"][line];
+    let layers = speed_layers(&doc.as_json()["judgeLineList"][line], terminal)?;
+    parse_lines(doc, vec![(layers, notes)], modern).await?.pop()
+}
+
+// Borrow the authored speed events. Even a note-only projection can include
+// thousands of them when the final beat changes across many lines.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum SpeedLayer<'a> {
+    Speed {
+        #[serde(rename = "speedEvents")]
+        events: &'a [Value],
+    },
+    Terminal(Value),
+}
+
+fn speed_layers(raw: &Value, terminal: Beat) -> Option<Vec<SpeedLayer<'_>>> {
     let mut layers = Vec::new();
     for layer in raw["eventLayers"].as_array()? {
         if let Some(events) = layer["speedEvents"].as_array() {
             if events.iter().any(|e| !e[CURVE_KEY].is_null()) {
                 return None;
             }
-            layers.push(json!({"speedEvents":events}));
+            layers.push(SpeedLayer::Speed { events });
         }
     }
     // Supply the same terminal clock as the full chart, including when its
     // final note or visual event belongs to another line.
-    layers
-        .push(json!({"alphaEvents":[{"startTime":[0,0,1],"endTime":terminal,"start":0,"end":0}]}));
-    parse(doc, layers.into(), notes, modern).await
+    layers.push(SpeedLayer::Terminal(
+        json!({"alphaEvents":[{"startTime":[0,0,1],"endTime":terminal,"start":0,"end":0}]}),
+    ));
+    Some(layers)
 }
 
 fn channel(line: &mut JudgeLine, kind: EventType) -> &mut AnimFloat {
@@ -347,18 +401,53 @@ async fn edit_channel(
     if current.keyframes.len() != 2 * old_len {
         return None;
     }
-    let mut frames = std::mem::take(&mut current.keyframes).into_vec();
-    for change in changes {
-        if let Some((i, _)) = change.before {
-            frames.drain(2 * i..2 * i + 2);
+    // A batch lists removals in descending source order and additions in
+    // ascending destination order, also on Undo. Parse new pairs together
+    // and merge the two streams without shifting a suffix per keyframe.
+    let mut removed = changes
+        .iter()
+        .rev()
+        .filter_map(|c| c.before.map(|(i, _)| i))
+        .peekable();
+    let mut inserted = changes
+        .iter()
+        .filter_map(|c| c.after.map(|(i, _)| i))
+        .peekable();
+    let mut incoming = if added == 0 {
+        Vec::new()
+    } else {
+        let events: Vec<_> = changes
+            .iter()
+            .filter_map(|c| c.after.map(|(_, row)| row))
+            .collect();
+        let mut parsed = parse(doc, json!([{(key):events}]), &Value::Null, false).await?;
+        let pairs = std::mem::take(&mut channel(&mut parsed, kind).keyframes);
+        if pairs.len() != added * 2 {
+            return None;
         }
-        if let Some((i, row)) = change.after {
-            let mut parsed = parse(doc, json!([{(key):[row]}]), &Value::Null, false).await?;
-            let pair = std::mem::take(&mut channel(&mut parsed, kind).keyframes);
-            if pair.len() != 2 {
-                return None;
+        pairs.into_vec()
+    }
+    .into_iter();
+    let mut old = std::mem::take(&mut current.keyframes)
+        .into_vec()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, frame)| {
+            if removed.peek() == Some(&(i / 2)) {
+                if i % 2 == 1 {
+                    removed.next();
+                }
+                None
+            } else {
+                Some(frame)
             }
-            frames.splice(2 * i..2 * i, pair.into_vec());
+        });
+    let mut frames = Vec::with_capacity(rows.len() * 2);
+    for index in 0..rows.len() {
+        if inserted.next_if_eq(&index).is_some() {
+            frames.extend([incoming.next()?, incoming.next()?]);
+        } else {
+            frames.extend([old.next()?, old.next()?]);
         }
     }
     current.keyframes = frames.into_boxed_slice();

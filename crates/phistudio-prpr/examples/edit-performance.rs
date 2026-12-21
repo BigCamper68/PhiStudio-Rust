@@ -4,6 +4,9 @@
 //! and a chart whose global end beat is at least 2. Add `--erase` for batch
 //! removal of notes and MoveX events near the end of playback. Use `--edits` to
 //! edit, move, remove, undo and redo the first existing note on that line.
+//! Use `--bulk N` instead for a grid drag and deletion of the first N notes
+//! in source order, including Undo and Redo. Add `--timing` to keep the live
+//! scene between edits without rebuilding the reference after every step.
 use anyhow::{Context, Result, ensure};
 use macroquad::prelude::*;
 use phistudio_core::{
@@ -52,6 +55,7 @@ async fn run() -> Result<()> {
     preview.render(1., preview.target_viewport());
     next_frame().await;
     enum Step {
+        Move(Selection),
         Edit(Box<Command>),
         Erase(Selection),
         Undo,
@@ -173,6 +177,32 @@ async fn run() -> Result<()> {
             ("redo-mixed", Step::Redo),
         ]);
     }
+    if let Some(count) = std::env::args().skip_while(|s| s != "--bulk").nth(1) {
+        let count = count.parse::<usize>()?;
+        let doc = editor.document();
+        let notes = (0..doc.line_count())
+            .flat_map(|line| {
+                doc.iter_notes(line)
+                    .map(move |(index, _)| NoteId { line, index })
+            })
+            .take(count)
+            .collect::<Vec<_>>();
+        ensure!(count > 0 && notes.len() == count, "Expected 1..=note count");
+        let selection = Selection {
+            notes,
+            events: vec![],
+        };
+        steps = vec![
+            ("bulk-move", Step::Move(selection.clone())),
+            ("bulk-undo-move", Step::Undo),
+            ("bulk-redo-move", Step::Redo),
+            ("bulk-restore", Step::Undo),
+            ("bulk-delete", Step::Erase(selection)),
+            ("bulk-undo-delete", Step::Undo),
+            ("bulk-redo-delete", Step::Redo),
+        ];
+    }
+    let timing = std::env::args().any(|a| a == "--timing");
     let mut hints = phistudio_prpr::NoteHighlights::default();
     for (label, step) in steps {
         let time = if label.contains('-') {
@@ -185,6 +215,17 @@ async fn run() -> Result<()> {
         };
         let t = Instant::now();
         ensure!(match step {
+            Step::Move(selection) => phistudio_core::objects::transform(
+                editor.document(),
+                &selection,
+                &[],
+                phistudio_core::tools::Transform::Shift {
+                    beats: Beat::new(0, 1, 4)?,
+                    x: 5.,
+                },
+            )?
+            .apply(&mut editor)?
+            .is_some(),
             Step::Edit(cmd) => editor.execute(*cmd)?,
             Step::Erase(selection) => editor.erase_objects(&selection, vec![])?,
             Step::Undo => editor.undo(),
@@ -219,13 +260,22 @@ async fn run() -> Result<()> {
             "{label} {result:?} edit={edit:?} update={update:?} misc={misc:?} render={render:?} highlights={}",
             highlights.len()
         );
+        if timing {
+            next_frame().await;
+            continue;
+        }
         let image = preview.snapshot();
         let last = preview.last_note_beat();
+        let horizon = preview.speed_curve_horizon();
         let t = Instant::now();
         preview
             .replace_chart(editor.document(), None, &options)
             .await?;
         let full = t.elapsed();
+        ensure!(
+            horizon == preview.speed_curve_horizon(),
+            "different speed horizon"
+        );
         ensure!(last == preview.last_note_beat(), "different last note beat");
         preview.set_editor_options(&Default::default(), 0)?;
         preview.set_playback(time, false, false)?;

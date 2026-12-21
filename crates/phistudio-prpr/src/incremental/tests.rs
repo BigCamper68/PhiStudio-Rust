@@ -59,7 +59,10 @@ fn native_layer_edits_match_full_parse_for_linked_insert_undo_and_redo() {
             let Track::Events(line, _, kind) = change.track else {
                 panic!()
             };
-            assert!(local(&change, Beat::new(24, 0, 1).unwrap()));
+            assert_eq!(
+                touches_terminal(&change, Beat::new(24, 0, 1).unwrap()),
+                Some(false)
+            );
             let anim = channel(&mut chart.lines[line], kind);
             anim.set_time(1.5);
             pollster::block_on(edit_channel(
@@ -125,7 +128,7 @@ fn projection_preserves_global_clock_hold_heights_and_cross_line_hints() {
     let terminal = speed_curve::clock::NativeClock::new(doc).terminal;
     let change = editor.track_changes_since(editor.revision() - 1).unwrap();
     // Speed Beziers are independent of the visual tween map.
-    assert!(local(&change[0], terminal));
+    assert_eq!(touches_terminal(&change[0], terminal), Some(false));
     let mut keys = None;
     VisualBeziers::check(&mut keys, doc, &change).unwrap();
     assert!(keys.is_none());
@@ -172,10 +175,10 @@ fn projection_preserves_global_clock_hold_heights_and_cross_line_hints() {
             },
         })
         .unwrap();
-    assert!(!local(
-        &editor.track_changes_since(revision).unwrap()[0],
-        terminal
-    ));
+    assert_eq!(
+        touches_terminal(&editor.track_changes_since(revision).unwrap()[0], terminal),
+        Some(true)
+    );
 }
 
 #[test]
@@ -285,4 +288,154 @@ fn deleting_a_visual_bezier_requires_consistent_native_keys_across_lines() {
     assert!(check(&removed).is_some());
     removed["bezierPoints"][0] = json!(0.201);
     assert!(check(&removed).is_none());
+}
+
+#[test]
+fn sparse_event_batches_match_full_keyframes_on_move_erase_and_history() {
+    use phistudio_core::EventId;
+    let mut root = fixture().document().as_json().clone();
+    let kind = EventType::MoveX;
+    let events: Vec<_> = (0..160)
+        .map(|i| {
+            json!({
+                "startTime":[i*4,0,1], "endTime":[i*4+1,0,1], "start":i, "end":i+1, "easingType":3
+            })
+        })
+        .collect();
+    root["judgeLineList"][0]["eventLayers"][0][kind.key()] = events.into();
+    let mut editor = Editor::new(ChartDocument::from_value(root).unwrap());
+    let selection = tools::Selection {
+        notes: vec![],
+        events: (0..160)
+            .step_by(2)
+            .map(|index| EventId {
+                line: 0,
+                layer: 0,
+                kind,
+                index,
+            })
+            .collect(),
+    };
+    let mut chart = full(editor.document(), false);
+    for step in 0..7 {
+        let revision = editor.revision();
+        match step {
+            0 => {
+                tools::transform(
+                    editor.document(),
+                    &selection,
+                    tools::Transform::Shift {
+                        beats: Beat::new(5, 0, 1).unwrap(),
+                        x: 0.,
+                    },
+                )
+                .unwrap()
+                .apply(&mut editor)
+                .unwrap()
+                .unwrap();
+            }
+            4 => assert!(editor.erase_objects(&selection, vec![]).unwrap()),
+            1 | 3 | 5 => assert!(editor.undo()),
+            _ => assert!(editor.redo()),
+        }
+        let changes = editor.track_changes_since(revision).unwrap();
+        let doc = editor.document();
+        let anim = channel(&mut chart.lines[0], kind);
+        pollster::block_on(edit_channel(
+            doc,
+            &doc.as_json()["judgeLineList"][0]["eventLayers"],
+            kind,
+            &changes.iter().collect::<Vec<_>>(),
+            anim,
+        ))
+        .unwrap();
+        let mut reference = full(doc, false);
+        let expected = channel(&mut reference.lines[0], kind);
+        assert_eq!(anim.keyframes.len(), expected.keyframes.len());
+        for (a, b) in anim.keyframes.iter().zip(&expected.keyframes) {
+            assert_eq!((a.time, a.value), (b.time, b.value));
+        }
+        for t in [133., 0., 4.25, 8., 27., 401.5] {
+            anim.set_time(t);
+            expected.set_time(t);
+            assert_eq!(anim.now(), expected.now());
+        }
+    }
+}
+
+#[test]
+fn terminal_note_edits_follow_visual_changes_and_undo_across_lines() {
+    use crate::speed_curve::clock::NativeClock;
+    let mut editor = fixture();
+    let mut clock = NativeClock::new(editor.document());
+    let last = Beat::new(44, 0, 1).unwrap();
+    for step in 0..6 {
+        let revision = editor.revision();
+        match step {
+            0 => assert!(
+                editor
+                    .execute(Command::AddNote {
+                        line: 0,
+                        note: Note {
+                            start_time: last,
+                            end_time: last,
+                            ..Default::default()
+                        }
+                    })
+                    .unwrap()
+            ),
+            1 => assert!(
+                editor
+                    .execute(Command::AddEvent {
+                        line: 1,
+                        layer: 1,
+                        kind: EventType::Alpha,
+                        event: LineEvent {
+                            start_time: Beat::new(25, 0, 1).unwrap(),
+                            end_time: Beat::new(32, 0, 1).unwrap(),
+                            ..Default::default()
+                        }
+                    })
+                    .unwrap()
+            ),
+            2 => assert!(
+                editor
+                    .execute(Command::DeleteNote(phistudio_core::NoteId {
+                        line: 0,
+                        index: 0
+                    }))
+                    .unwrap()
+            ),
+            3 | 4 => assert!(editor.undo()),
+            _ => assert!(editor.redo()),
+        }
+        let changes = editor.track_changes_since(revision).unwrap();
+        let change = &changes[0];
+        let visual = matches!(change.track, Track::Events(..));
+        let check = touches_terminal(change, clock.terminal).unwrap();
+        let doc = editor.document();
+        clock = clock.after_edit(doc, visual, check);
+        assert_eq!(clock.terminal, NativeClock::new(doc).terminal);
+        if step == 2 {
+            assert_eq!(clock.terminal, Beat::new(32, 0, 1).unwrap());
+        }
+        for modern in [false, true] {
+            let input = doc.as_json()["judgeLineList"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|line| (speed_layers(line, clock.terminal).unwrap(), &line["notes"]))
+                .collect();
+            let projected = pollster::block_on(parse_lines(doc, input, modern)).unwrap();
+            let reference = full(doc, modern);
+            assert_eq!(projected.len(), reference.lines.len());
+            for (mut line, mut expected) in projected.into_iter().zip(reference.lines) {
+                for t in [0., 1., 15., 30., 80., 3.] {
+                    line.height.set_time(t);
+                    expected.height.set_time(t);
+                    assert_eq!(line.height.now(), expected.height.now());
+                }
+            }
+        }
+    }
 }
