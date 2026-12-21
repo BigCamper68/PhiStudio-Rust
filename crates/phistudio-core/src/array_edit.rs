@@ -1,6 +1,7 @@
 //! Reversible edits store one changed element and a permutation, not snapshots.
 //! Materialized missing/null containers are restored exactly on undo.
 use crate::{Beat, ChartError};
+use serde::Deserialize;
 use serde_json::Value;
 
 #[derive(Clone, Debug)]
@@ -28,7 +29,7 @@ pub(crate) struct ArrayEdit {
     index: usize,
     before: Option<Value>,
     after: Option<Value>,
-    order: Option<(Vec<usize>, Vec<usize>)>,
+    order: Option<Permutation>,
     restore: Vec<Restore>,
     omit_empty: bool,
     pub after_index: usize,
@@ -78,6 +79,95 @@ fn permute(values: &mut Vec<Value>, order: &[usize]) {
     *values = order.iter().map(|&i| source[i].take()).collect();
 }
 
+fn prepare_track<'a>(
+    root: &'a Value,
+    path: &[Segment],
+) -> Result<(&'a [Value], Vec<Restore>), ChartError> {
+    let bad = || ChartError::Invalid("Invalid event/BPM container".into());
+    let mut restore = Vec::new();
+    let mut current = Some(root);
+    for (i, key) in path.iter().enumerate() {
+        let Some(value) = current else {
+            break;
+        };
+        if value.is_null() {
+            restore.push(Restore::Value {
+                path: path[..i].to_vec(),
+                before: Some(Value::Null),
+            });
+            current = None;
+            break;
+        }
+        current = match key {
+            Field(key) => {
+                let object = value.as_object().ok_or_else(bad)?;
+                if !object.contains_key(*key) {
+                    restore.push(Restore::Value {
+                        path: path[..=i].to_vec(),
+                        before: None,
+                    });
+                }
+                object.get(*key)
+            }
+            Index(index) => {
+                let list = value.as_array().ok_or_else(bad)?;
+                if *index >= list.len() {
+                    restore.push(Restore::Length {
+                        path: path[..i].to_vec(),
+                        length: list.len(),
+                    });
+                }
+                list.get(*index)
+            }
+        };
+    }
+    let values = match current {
+        Some(Value::Array(list)) => list.as_slice(),
+        Some(Value::Null) => {
+            restore.push(Restore::Value {
+                path: path.to_vec(),
+                before: Some(Value::Null),
+            });
+            &[]
+        }
+        None => &[],
+        _ => return Err(bad()),
+    };
+    Ok((values, restore))
+}
+
+fn restore_track(root: &mut Value, changes: &[Restore]) {
+    for restore in changes.iter().rev() {
+        match restore {
+            Restore::Value { path, before } => set(root, path, before.clone()),
+            Restore::Length { path, length } => {
+                ensure(root, path).as_array_mut().unwrap().truncate(*length)
+            }
+        }
+    }
+}
+
+type Permutation = (Vec<usize>, Vec<usize>);
+
+/// Keep source order at equal beats. Already ordered tracks need no history maps.
+fn track_order<'a>(
+    rows: impl Iterator<Item = &'a Value>,
+) -> Result<Option<Permutation>, ChartError> {
+    let keys = rows
+        .map(|row| Beat::deserialize(&row["startTime"]))
+        .collect::<Result<Vec<_>, _>>()?;
+    if keys.is_sorted() {
+        return Ok(None);
+    }
+    let mut order: Vec<_> = (0..keys.len()).collect();
+    order.sort_by_key(|&i| keys[i]);
+    let mut inverse = vec![0; order.len()];
+    for (new, &old) in order.iter().enumerate() {
+        inverse[old] = new;
+    }
+    Ok(Some((order, inverse)))
+}
+
 impl ArrayEdit {
     pub fn prepare(
         root: &Value,
@@ -88,56 +178,8 @@ impl ArrayEdit {
         sort: bool,
         omit_empty: bool,
     ) -> Result<Self, ChartError> {
+        let (values, restore) = prepare_track(root, &path)?;
         let bad = || ChartError::Invalid("Invalid event/BPM container".into());
-        let mut restore = Vec::new();
-        let mut current = Some(root);
-        for (i, key) in path.iter().enumerate() {
-            let Some(value) = current else {
-                break;
-            };
-            if value.is_null() {
-                restore.push(Restore::Value {
-                    path: path[..i].to_vec(),
-                    before: Some(Value::Null),
-                });
-                current = None;
-                break;
-            }
-            current = match key {
-                Field(key) => {
-                    let object = value.as_object().ok_or_else(bad)?;
-                    if !object.contains_key(*key) {
-                        restore.push(Restore::Value {
-                            path: path[..=i].to_vec(),
-                            before: None,
-                        });
-                    }
-                    object.get(*key)
-                }
-                Index(index) => {
-                    let list = value.as_array().ok_or_else(bad)?;
-                    if *index >= list.len() {
-                        restore.push(Restore::Length {
-                            path: path[..i].to_vec(),
-                            length: list.len(),
-                        });
-                    }
-                    list.get(*index)
-                }
-            };
-        }
-        let values = match current {
-            Some(Value::Array(list)) => list.as_slice(),
-            Some(Value::Null) => {
-                restore.push(Restore::Value {
-                    path: path.clone(),
-                    before: Some(Value::Null),
-                });
-                &[]
-            }
-            None => &[],
-            _ => return Err(bad()),
-        };
         let before = if replacing {
             Some(values.get(index).ok_or_else(bad)?.clone())
         } else {
@@ -166,21 +208,11 @@ impl ArrayEdit {
                 }
                 _ => return Err(bad()),
             }
-            let keys: Vec<Beat> = items
-                .iter()
-                .map(|v| serde_json::from_value(v["startTime"].clone()).map_err(ChartError::from))
-                .collect::<Result<_, _>>()?;
-            let mut order: Vec<usize> = (0..items.len()).collect();
-            order.sort_by_key(|&i| keys[i]);
-            let mut inverse = vec![0; order.len()];
-            for (new, &old) in order.iter().enumerate() {
-                inverse[old] = new;
-            }
-            if edit.after.is_some() {
+            edit.order = track_order(items.into_iter())?;
+            if edit.after.is_some()
+                && let Some((_, inverse)) = &edit.order
+            {
                 edit.after_index = inverse[index];
-            }
-            if order.iter().enumerate().any(|(i, &v)| i != v) {
-                edit.order = Some((order, inverse));
             }
         }
         Ok(edit)
@@ -214,14 +246,7 @@ impl ArrayEdit {
             set(root, &self.path, None);
         }
         if !forward {
-            for restore in self.restore.iter().rev() {
-                match restore {
-                    Restore::Value { path, before } => set(root, path, before.clone()),
-                    Restore::Length { path, length } => {
-                        ensure(root, path).as_array_mut().unwrap().truncate(*length)
-                    }
-                }
-            }
+            restore_track(root, &self.restore);
         }
     }
 }
@@ -233,12 +258,53 @@ pub(crate) struct ArrayBatch {
     path: Vec<Segment>,
     removed: Vec<(usize, Value)>,
     added: Vec<Value>,
-    order: Option<(Vec<usize>, Vec<usize>)>,
+    order: Option<Permutation>,
     restore: Vec<Restore>,
     omit_empty: bool,
     pub added_indices: Vec<usize>,
 }
 impl ArrayBatch {
+    // Source rows and collaboration IDs must compact in exactly the same order.
+    fn remove_rows<T>(&self, values: &mut Vec<T>) {
+        match self.removed.as_slice() {
+            [] => return,
+            [(index, _)] => {
+                values.remove(*index);
+                return;
+            }
+            _ => {}
+        }
+        let mut removed = self.removed.iter().peekable();
+        let mut i = 0;
+        values.retain(|_| {
+            let keep = removed.next_if(|(index, _)| *index == i).is_none();
+            i += 1;
+            keep
+        });
+    }
+
+    fn restore_rows(&self, values: &mut Vec<Value>) {
+        let Some((first, _)) = self.removed.first() else {
+            return;
+        };
+        if self.removed.len() == 1 {
+            values.insert(*first, self.removed[0].1.clone());
+            return;
+        }
+        // Expand backwards so unread survivors are never overwritten.
+        let mut source = values.len();
+        values.resize(source + self.removed.len(), Value::Null);
+        let mut removed = self.removed.iter().rev().peekable();
+        for dest in (*first..values.len()).rev() {
+            if let Some((_, row)) = removed.next_if(|(i, _)| *i == dest) {
+                values[dest] = row.clone();
+            } else {
+                source -= 1;
+                values[dest] = values[source].take();
+            }
+        }
+    }
+
     pub fn prepare(
         root: &Value,
         path: Vec<Segment>,
@@ -248,35 +314,10 @@ impl ArrayBatch {
         omit_empty: bool,
     ) -> Result<Self, ChartError> {
         let bad = || ChartError::Invalid("Invalid batch track or selection".into());
-        let first = if let Some(index) = remove.first() {
-            ArrayEdit::prepare(root, path.clone(), *index, true, None, false, omit_empty)?
-        } else {
-            let mut current = root;
-            for key in &path {
-                current = match key {
-                    Field(key) => &current[*key],
-                    Index(index) => &current[*index],
-                };
-            }
-            let length = current.as_array().map_or(0, Vec::len);
-            ArrayEdit::prepare(
-                root,
-                path.clone(),
-                length,
-                false,
-                Some(added.first().ok_or_else(bad)?.clone()),
-                false,
-                omit_empty,
-            )?
-        };
-        let mut current = root;
-        for key in &path {
-            current = match key {
-                Field(key) => &current[*key],
-                Index(index) => &current[*index],
-            };
+        if remove.is_empty() && added.is_empty() {
+            return Err(bad());
         }
-        let values = current.as_array().map_or(&[][..], Vec::as_slice);
+        let (values, restore) = prepare_track(root, &path)?;
         let mut indices = remove.to_vec();
         indices.sort_unstable();
         indices.dedup();
@@ -284,41 +325,27 @@ impl ArrayBatch {
             .iter()
             .map(|i| Ok((*i, values.get(*i).ok_or_else(bad)?.clone())))
             .collect::<Result<Vec<_>, ChartError>>()?;
-        let mut kept = Vec::with_capacity(values.len() - removed.len() + added.len());
-        let mut next = indices.iter().peekable();
-        for (i, value) in values.iter().enumerate() {
-            if next.peek().is_some_and(|n| **n == i) {
-                next.next();
-            } else {
-                kept.push(value);
-            }
-        }
-        let old_length = kept.len();
-        kept.extend(added.iter());
-        let mut order: Vec<usize> = (0..kept.len()).collect();
-        if sort {
-            let keys: Vec<Beat> = kept
-                .iter()
-                .map(|v| serde_json::from_value(v["startTime"].clone()).map_err(ChartError::from))
-                .collect::<Result<_, _>>()?;
-            order.sort_by_key(|i| keys[*i]);
-        }
-        let mut inverse = vec![0; order.len()];
-        for (new, old) in order.iter().enumerate() {
-            inverse[*old] = new;
-        }
-        let added_indices = (old_length..kept.len()).map(|i| inverse[i]).collect();
-        let permutation = order
-            .iter()
-            .enumerate()
-            .any(|(i, j)| i != *j)
-            .then_some((order, inverse));
+        let old_length = values.len() - removed.len();
+        let order = if sort {
+            let mut next = indices.iter().peekable();
+            let kept = values.iter().enumerate().filter_map(|(i, value)| {
+                next.next_if(|&&index| index == i)
+                    .is_none()
+                    .then_some(value)
+            });
+            track_order(kept.chain(&added))?
+        } else {
+            None
+        };
+        let added_indices = (old_length..old_length + added.len())
+            .map(|i| order.as_ref().map_or(i, |(_, inverse)| inverse[i]))
+            .collect();
         Ok(Self {
             path,
             removed,
             added,
-            order: permutation,
-            restore: first.restore,
+            order,
+            restore,
             omit_empty,
             added_indices,
         })
@@ -330,9 +357,7 @@ impl ArrayBatch {
         }
         let values = value.as_array_mut().unwrap();
         if forward {
-            for (index, _) in self.removed.iter().rev() {
-                values.remove(*index);
-            }
+            self.remove_rows(values);
             values.extend(self.added.iter().cloned());
             if let Some((order, _)) = &self.order {
                 permute(values, order);
@@ -345,17 +370,8 @@ impl ArrayBatch {
                 permute(values, inverse);
             }
             values.truncate(values.len() - self.added.len());
-            for (index, value) in &self.removed {
-                values.insert(*index, value.clone());
-            }
-            for restore in self.restore.iter().rev() {
-                match restore {
-                    Restore::Value { path, before } => set(root, path, before.clone()),
-                    Restore::Length { path, length } => {
-                        ensure(root, path).as_array_mut().unwrap().truncate(*length)
-                    }
-                }
-            }
+            self.restore_rows(values);
+            restore_track(root, &self.restore);
         }
     }
 }
@@ -423,13 +439,7 @@ impl ArrayBatch {
                 .map(|_| crate::history::identity::fresh())
                 .collect()
         };
-        let mut removed = self.removed.iter().peekable();
-        let mut i = 0;
-        ids.retain(|_| {
-            let keep = removed.next_if(|(index, _)| *index == i).is_none();
-            i += 1;
-            keep
-        });
+        self.remove_rows(ids);
         ids.extend(added);
         if let Some((order, _)) = &self.order {
             *ids = order.iter().map(|&i| ids[i]).collect();
@@ -513,5 +523,103 @@ impl ArrayBatch {
                 .map(|value| (self.added_indices[0], value)),
         });
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    #[ignore = "manual batch timing"]
+    fn batch_performance() {
+        let mut root = json!({"rows": (0..20_000).collect::<Vec<_>>()});
+        let remove: Vec<_> = (0..20_000).step_by(2).collect();
+        let start = std::time::Instant::now();
+        for _ in 0..10 {
+            let edit =
+                ArrayBatch::prepare(&root, vec![Field("rows")], &remove, vec![], false, false)
+                    .unwrap();
+            edit.apply(&mut root, true);
+            std::hint::black_box(&root);
+            edit.apply(&mut root, false);
+        }
+        eprintln!("PERF batch 10 delete/undo pairs: {:?}", start.elapsed());
+        assert_eq!(root["rows"], json!((0..20_000).collect::<Vec<_>>()));
+    }
+    #[test]
+    fn batches_match_naive_splices_and_stable_sort_for_every_removal_subset() {
+        let row = |id: usize| json!({"startTime":[id%3,0,1],"foreign":{"id":id}});
+        let original: Vec<_> = (0..7).map(row).collect();
+        for mask in 0..128 {
+            let removed: Vec<_> = (0..7).rev().filter(|i| mask & (1 << i) != 0).collect();
+            for count in 0..=3 {
+                if mask == 0 && count == 0 {
+                    continue;
+                }
+                for sort in [false, true] {
+                    let before = json!({"rows":original});
+                    let mut root = before.clone();
+                    let added: Vec<_> = (7..7 + count).map(row).collect();
+                    let edit = ArrayBatch::prepare(
+                        &root,
+                        vec![Field("rows")],
+                        &removed,
+                        added.clone(),
+                        sort,
+                        true,
+                    )
+                    .unwrap();
+                    let mut expected = original.clone();
+                    for &index in &removed {
+                        expected.remove(index);
+                    }
+                    expected.extend(added.iter().cloned());
+                    if sort {
+                        expected.sort_by_key(|r| r["startTime"][0].as_u64());
+                    }
+                    for (&index, row) in edit.added_indices.iter().zip(&added) {
+                        assert_eq!(&expected[index], row);
+                    }
+                    let after = if expected.is_empty() {
+                        json!({})
+                    } else {
+                        json!({"rows":expected})
+                    };
+                    for _ in 0..2 {
+                        edit.apply(&mut root, true);
+                        assert_eq!(root, after);
+                        edit.apply(&mut root, false);
+                        assert_eq!(root, before);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn batch_undo_restores_missing_null_and_short_containers() {
+        for mut root in [
+            json!({}),
+            json!({"layers":null}),
+            json!({"layers":[{},null]}),
+            json!({"layers":[{},{"rows":null}]}),
+        ] {
+            let before = root.clone();
+            let edit = ArrayBatch::prepare(
+                &root,
+                vec![Field("layers"), Index(1), Field("rows")],
+                &[],
+                vec![json!({"startTime":[0,0,1]})],
+                true,
+                true,
+            )
+            .unwrap();
+            edit.apply(&mut root, true);
+            assert_eq!(root["layers"][1]["rows"][0]["startTime"], json!([0, 0, 1]));
+            edit.apply(&mut root, false);
+            assert_eq!(root, before);
+        }
     }
 }
