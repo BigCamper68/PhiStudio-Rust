@@ -82,7 +82,7 @@ pub(super) struct Builder {
     points: f32,
     pub(super) source: String,
     name: String,
-    parent: String,
+    pub(super) parent: String,
     anchor: String,
     place: usize,
 }
@@ -108,7 +108,7 @@ fn ids(ui: &mut egui::Ui, key: &str, current: &mut String, items: impl Iterator<
 }
 
 impl Builder {
-    fn placement(
+    pub(super) fn placement(
         &mut self,
         ui: &mut egui::Ui,
         tree: &phistudio_sdk::UiTree,

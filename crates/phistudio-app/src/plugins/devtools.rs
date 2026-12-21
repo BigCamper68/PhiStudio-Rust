@@ -7,6 +7,7 @@ use crate::{
 };
 mod appearance;
 mod designer;
+mod hierarchy;
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -17,6 +18,9 @@ type Export = PathBuf;
 pub(crate) struct DevTools {
     pub open: bool,
     pub picking: bool,
+    arranging: bool,
+    drag: Option<(String, egui::Pos2)>,
+    redo: Vec<UiPatch>,
     tab: usize,
     builder: designer::Builder,
     appearance: Option<UiStyle>,
@@ -26,7 +30,7 @@ pub(crate) struct DevTools {
     diagnostics: String,
     filter: String,
     caption: String,
-    destination: String,
+    placement: designer::Builder,
     log: VecDeque<String>,
     json: String,
     error: String,
@@ -40,6 +44,8 @@ pub(crate) struct DevTools {
 impl DevTools {
     pub fn close(&mut self) {
         self.open = false;
+        self.arranging = false;
+        self.drag = None;
         self.picking = false;
         self.consent = false;
     }
@@ -54,7 +60,7 @@ impl DevTools {
         self.appearance = None;
         self.reveal = true;
         self.caption.clear();
-        self.destination.clear();
+        self.placement = Default::default();
     }
     fn apply(&mut self, composition: &mut tree::Composition, patch: UiPatch) {
         if let Err(error) = patch.validate() {
@@ -64,6 +70,8 @@ impl DevTools {
         if self.history.len() >= 32 {
             self.history.pop_front();
         }
+        self.redo.clear();
+        self.appearance = None;
         self.history.push_back(composition.draft.clone());
         composition.set_draft(patch);
         self.json.clear();
@@ -110,6 +118,8 @@ impl DevTools {
         if undo.clicked()
             && let Some(previous) = self.history.pop_back()
         {
+            self.redo.push(c.draft.clone());
+            self.appearance = None;
             c.set_draft(previous);
             self.json.clear();
             self.error.clear();
@@ -117,7 +127,21 @@ impl DevTools {
         if reset.clicked() {
             self.apply(c, UiPatch::default());
         }
-        if rows::row(ui, "Create").clicked() {
+        let [redo, create] = rows::pair(ui, ("Redo", !self.redo.is_empty()), ("Create", true));
+        if redo.clicked()
+            && let Some(next) = self.redo.pop()
+        {
+            self.history.push_back(c.draft.clone());
+            c.set_draft(next);
+            self.appearance = None;
+            self.json.clear();
+            self.error.clear();
+        }
+        if rows::row(ui, "Rearrange").clicked() {
+            self.arranging = true;
+            self.picking = true;
+        }
+        if create.clicked() {
             self.begin_create(c, false);
         }
         let tree = c.tree.clone();
@@ -188,20 +212,7 @@ impl DevTools {
                     },
                 );
             }
-            ui.add(
-                egui::TextEdit::singleline(&mut self.destination)
-                    .hint_text("editor.sidebar.preview")
-                    .desired_width(ui.available_width()),
-            );
-            if rows::enabled_row(ui, "Move after", !self.destination.trim().is_empty()).clicked() {
-                self.add(
-                    c,
-                    UiEdit::Move {
-                        id: designer::reference(&id),
-                        at: UiPlacement::After(designer::reference(self.destination.trim())),
-                    },
-                );
-            }
+            self.position_editor(ui, c, &id);
             ui.collapsing(tr("Properties"), |ui| {
                 ui.monospace(serde_json::to_string_pretty(node).unwrap_or_default());
             });
@@ -213,45 +224,7 @@ impl DevTools {
                 .desired_width(ui.available_width()),
         );
         let query = self.filter.trim().to_lowercase();
-        for (root, list) in &tree.children {
-            let hits = |node: &&phistudio_sdk::UiNode| {
-                root.to_lowercase().contains(&query)
-                    || node.id.to_lowercase().contains(&query)
-                    || node
-                        .style
-                        .title
-                        .as_ref()
-                        .is_some_and(|s| s.to_lowercase().contains(&query))
-            };
-            if !list.iter().any(|n| hits(&n)) {
-                continue;
-            }
-            egui::CollapsingHeader::new(root)
-                .id_source(("dev", root, !query.is_empty()))
-                .default_open(!query.is_empty())
-                .show(ui, |ui| {
-                    for node in list.iter().filter(hits) {
-                        let name = node
-                            .id
-                            .strip_prefix(root)
-                            .and_then(|s| s.strip_prefix('.'))
-                            .unwrap_or(&node.id);
-                        let text = if node.style.hidden == Some(true) {
-                            egui::RichText::new(name).weak().strikethrough()
-                        } else {
-                            egui::RichText::new(name)
-                        };
-                        if ui
-                            .selectable_label(node.id == self.selected, text)
-                            .on_hover_text(&node.id)
-                            .clicked()
-                        {
-                            self.select(node.id.clone());
-                            ui.ctx().request_repaint();
-                        }
-                    }
-                });
-        }
+        self.hierarchy(ui, &tree, &query);
     }
 
     fn pack(&mut self) {
@@ -349,6 +322,14 @@ impl Workbench {
         }
         if canceled || self.modal_open() || !ctx.input(|i| i.raw.has_focus) {
             self.plugins.devtools.picking = false;
+            self.plugins.devtools.arranging = false;
+            self.plugins.devtools.drag = None;
+            return;
+        }
+        if self.plugins.devtools.arranging {
+            self.plugins
+                .devtools
+                .drag_input(ctx, &mut self.plugins.composition);
             return;
         }
         let release = ctx.input_mut(|i| {
@@ -440,7 +421,11 @@ impl Workbench {
             ctx.debug_painter().text(
                 ctx.screen_rect().center_top(),
                 egui::Align2::CENTER_TOP,
-                tr("Pick element"),
+                if dev.arranging {
+                    tr("Rearrange")
+                } else {
+                    tr("Pick element")
+                },
                 egui::FontId::proportional(16.),
                 theme::accent(),
             );
