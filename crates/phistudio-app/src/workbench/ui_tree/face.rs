@@ -5,6 +5,9 @@ use Presentation::*;
 #[derive(Clone, Copy)]
 pub(crate) struct Face {
     pub(super) kind: Presentation,
+    pub(super) width: Option<phistudio_sdk::ButtonWidth>,
+    pub(super) align: Option<phistudio_sdk::CaptionAlign>,
+    pub(super) symbol: &'static str,
     pub(super) tint: Option<Color32>,
 }
 impl Face {
@@ -17,10 +20,26 @@ impl Face {
         Self {
             kind,
             tint: node.style.color.map(color),
+            width: node.style.width,
+            align: node.style.align,
+            symbol: [
+                "Cut",
+                "Highlight",
+                "Reset",
+                "Undo",
+                "Copy",
+                "Paste at cursor",
+                "Delete",
+                "Apply",
+                "Append keyframe",
+            ]
+            .into_iter()
+            .find(|k| Some(*k) == node.style.symbol.as_deref())
+            .unwrap_or("Highlight"),
         }
     }
     pub(crate) fn original(self) -> bool {
-        self.kind == Original
+        self.kind == Original && self.width.is_none() && self.align.is_none()
     }
     pub(crate) fn check(
         self,
@@ -68,7 +87,9 @@ impl Face {
             }
         };
         match self.kind {
-            Sidebar => rows::caption_button(ui, "", label, enabled, true, ui.available_width()),
+            Sidebar if self.width.is_none() && self.align.is_none() && self.tint.is_none() => {
+                rows::caption_button(ui, "", label, enabled, true, ui.available_width())
+            }
             Toggle => ui.add_enabled(
                 enabled,
                 egui::Checkbox::new(&mut active.clone(), rich(&label)),
@@ -76,7 +97,11 @@ impl Face {
             Text | MenuItem => {
                 ui.add_enabled(enabled, egui::SelectableLabel::new(active, rich(&label)))
             }
-            Round | Icon | IconText | Dropdown => {
+            kind if matches!(kind, Round | Icon | IconText | Dropdown | Sidebar)
+                || self.width.is_some()
+                || self.align.is_some() =>
+            {
+                use phistudio_sdk::{ButtonWidth, CaptionAlign};
                 let icon = matches!(self.kind, Round | Icon | IconText);
                 let only = matches!(self.kind, Round | Icon);
                 let text = if only { String::new() } else { label.clone() };
@@ -92,6 +117,12 @@ impl Face {
                         .size()
                         .x
                         + 40.
+                };
+                let width = match self.width {
+                    Some(ButtonWidth::Fixed(w)) => w,
+                    Some(ButtonWidth::Fill) => ui.available_width(),
+                    None if self.kind == Sidebar => ui.available_width(),
+                    _ => width,
                 };
                 let response = ui.add_enabled(enabled, |ui: &mut Ui| {
                     let (rect, r) = ui.allocate_exact_size(
@@ -122,9 +153,16 @@ impl Face {
                         rect.center().y,
                     );
                     if icon {
-                        painter.circle_stroke(center, 7., (1.6, c));
-                        painter.circle_filled(center, 2.5, c);
-                    } else {
+                        rows::glyph(&painter, center, self.symbol, c);
+                    } else if self.kind == Sidebar {
+                        painter.text(
+                            center,
+                            egui::Align2::CENTER_CENTER,
+                            "›",
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            c,
+                        );
+                    } else if self.kind == Dropdown {
                         painter.add(egui::Shape::convex_polygon(
                             vec![
                                 center + egui::vec2(-5., -3.),
@@ -145,7 +183,19 @@ impl Face {
                         );
                         painter.galley(
                             rect.left_center()
-                                + egui::vec2(if icon { 32. } else { 8. }, -g.size().y * 0.5),
+                                + egui::vec2(
+                                    {
+                                        let start = if icon { 32. } else { 8. };
+                                        let gap = (rect.width() - 40. - g.size().x).max(0.);
+                                        start
+                                            + match self.align.unwrap_or(CaptionAlign::Left) {
+                                                CaptionAlign::Left => 0.,
+                                                CaptionAlign::Center => gap * 0.5,
+                                                CaptionAlign::Right => gap,
+                                            }
+                                    },
+                                    -g.size().y * 0.5,
+                                ),
                             g,
                         );
                     }

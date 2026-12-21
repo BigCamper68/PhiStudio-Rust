@@ -190,8 +190,10 @@ impl Workbench {
                     self.ui_leaf(ui, node, tree, menu, face, alpha);
                 }
             };
-            if let Some(rgba) = style.background {
+            if style.background.is_some() || style.margin.is_some() {
+                let rgba = style.background.unwrap_or([0; 4]);
                 Frame::none()
+                    .outer_margin(style.margin.unwrap_or_default())
                     .rounding(style.rounding.unwrap_or_default())
                     .fill(color(rgba).linear_multiply(alpha))
                     .show(ui, draw);
@@ -435,6 +437,12 @@ fn decorate(ui: &mut Ui, style: &UiStyle) -> f32 {
         );
     }
     let widgets = &mut ui.visuals_mut().widgets;
+    if let Some(bg) = style.background {
+        widgets.inactive.weak_bg_fill = color(bg);
+    }
+    if let Some(bg) = style.pressed {
+        widgets.active.weak_bg_fill = color(bg);
+    }
     for w in [
         &mut widgets.active,
         &mut widgets.inactive,

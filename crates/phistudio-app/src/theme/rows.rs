@@ -216,7 +216,7 @@ pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Respons
     response.on_hover_text(label)
 }
 
-fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Color32) -> bool {
+pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Color32) -> bool {
     let p = |x, y| c + vec2(x, y);
     let stroke = Stroke::new(1.35_f32, color);
     let line = |a, b| {

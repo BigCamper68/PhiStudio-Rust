@@ -1,7 +1,7 @@
 use super::*;
 use phistudio_sdk::{Presentation, UiContent, UiNode};
 
-fn choice<T: PartialEq + Clone>(
+pub(super) fn choice<T: PartialEq + Clone>(
     ui: &mut egui::Ui,
     key: &str,
     current: &mut T,

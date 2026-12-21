@@ -10,6 +10,22 @@ pub enum GroupLayout {
     Tabs,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonWidth {
+    Content,
+    Fill,
+    Fixed(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionAlign {
+    Left,
+    Center,
+    Right,
+}
+
 /// Auto follows the destination. Original preserves the source widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -140,6 +156,18 @@ pub enum UiAnimation {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_appearance: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<[u8; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub margin: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<CaptionAlign>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<ButtonWidth>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<GroupLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -447,10 +475,18 @@ impl UiTree {
                     .find(|n| n.id == id)
                     .ok_or("missing node")?;
                 let dest = &mut node.style;
+                if style.reset_appearance == Some(true) {
+                    dest.clear_appearance();
+                }
                 macro_rules! merge {
                     ($($field:ident),*) => { $(if style.$field.is_some() { dest.$field = style.$field.clone(); })* };
                 }
                 merge!(
+                    width,
+                    align,
+                    margin,
+                    pressed,
+                    symbol,
                     layout,
                     presentation,
                     hidden,
@@ -608,6 +644,27 @@ impl UiContent {
     }
 }
 
+impl UiStyle {
+    fn clear_appearance(&mut self) {
+        self.presentation = None;
+        self.width = None;
+        self.align = None;
+        self.margin = None;
+        self.pressed = None;
+        self.symbol = None;
+        self.color = None;
+        self.background = None;
+        self.font_size = None;
+        self.min_size = None;
+        self.spacing = None;
+        self.padding = None;
+        self.rounding = None;
+        self.opacity = None;
+        self.animation = None;
+        self.font = None;
+        self.icon = None;
+    }
+}
 impl UiPatch {
     pub fn validate(&self) -> Result<(), String> {
         let text =
@@ -665,6 +722,9 @@ impl UiPatch {
                         crate::validate_package_path(path)?;
                     }
                     if !text(id)
+                        || matches!(style.width,Some(ButtonWidth::Fixed(w)) if !(24.0..=1024.).contains(&w))
+                        || style.margin.is_some_and(|m| !(0.0..=48.).contains(&m))
+                        || style.symbol.as_deref().is_some_and(|k| !text(k))
                         || matches!(style.layout,Some(GroupLayout::Grid(n)) if !(1..=8).contains(&n))
                         || style
                             .drag_group

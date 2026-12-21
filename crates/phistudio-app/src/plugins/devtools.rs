@@ -5,6 +5,7 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     theme::{self, rows},
 };
+mod appearance;
 mod designer;
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
@@ -18,6 +19,8 @@ pub(crate) struct DevTools {
     pub picking: bool,
     tab: usize,
     builder: designer::Builder,
+    appearance: Option<UiStyle>,
+    copied_style: Option<UiStyle>,
     pub(super) selected: String,
     reveal: bool,
     diagnostics: String,
@@ -48,6 +51,7 @@ impl DevTools {
     }
     pub(crate) fn select(&mut self, id: String) {
         self.selected = id;
+        self.appearance = None;
         self.reveal = true;
         self.caption.clear();
         self.destination.clear();
@@ -134,6 +138,7 @@ impl DevTools {
                 ui.small(&entry.parent);
             }
             self.presentation(ui, c, node);
+            self.style_editor(ui, c, node);
             if designer::action(node) && rows::row(ui, "Duplicate").clicked() {
                 self.begin_create(c, true);
             }
