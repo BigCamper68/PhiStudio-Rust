@@ -122,3 +122,51 @@ fn rotation_during_keyboard_input_keeps_new_windows_inside_the_new_viewport() {
             .contains_rect(rect)
     );
 }
+
+#[test]
+fn title_bar_close_accepts_taps_around_the_icon_only() {
+    for (offset, should_close) in [
+        (Vec2::ZERO, true),
+        (vec2(-13., 0.), true),
+        (vec2(13., 0.), true),
+        (vec2(0., 13.), true),
+        (vec2(0., -13.), true),
+        (vec2(-26., 0.), false),
+    ] {
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        let mut open = true;
+        let mut frame = |events| {
+            let mut rect = Rect::NOTHING;
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(873., 393.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    rect = Window::new("Grid", Id::new("grid"))
+                        .open(&mut open)
+                        .default_pos([30., 20.])
+                        .show(ctx, |ui| ui.set_min_size(vec2(300., 160.)))
+                        .unwrap()
+                        .response
+                        .rect;
+                },
+            );
+            rect
+        };
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        let pos = frame(vec![]).right_top() + vec2(-22., 22.) + offset;
+        let mut router = crate::touch::TouchRouter::default();
+        for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+            let time = ctx.input(|i| i.time) + 0.02;
+            let (events, canceled) = router.event_with_context(&ctx, phase, 1, pos, time);
+            assert!(!canceled);
+            frame(events);
+        }
+        assert_eq!(!open, should_close, "offset {offset:?}");
+    }
+}

@@ -128,7 +128,7 @@ impl Workbench {
     fn manager_errors(&mut self, ui: &mut egui::Ui) {
         if let Some(error) = self.error.clone() {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("×").clicked() {
+                if close_button(ui) {
                     self.error = None;
                 }
                 ui.colored_label(theme::flick(), tr(error));
@@ -482,7 +482,7 @@ fn button_width(ui: &egui::Ui, key: &str) -> f32 {
         + 2. * ui.spacing().button_padding.x
 }
 
-fn close_button(ui: &mut egui::Ui) -> bool {
+pub(super) fn close_button(ui: &mut egui::Ui) -> bool {
     ui.add_sized([36., 32.], egui::Button::new("×"))
         .on_hover_text(tr("Close"))
         .clicked()

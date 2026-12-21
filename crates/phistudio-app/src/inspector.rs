@@ -231,14 +231,8 @@ impl Workbench {
                             ));
                             crate::i18n::format("Incoming: {0}", std::slice::from_ref(__i18n_arg_0))
                         }))
-                        .touch_show_ui(ui, |ui| {
-                            for (i, label) in crate::authoring_ui::EASINGS.iter().enumerate() {
-                                ui.selectable_value(
-                                    &mut point.easing,
-                                    i as i32 + 1,
-                                    crate::i18n::tr(*label),
-                                );
-                            }
+                        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
+                            crate::authoring_ui::easing_options(ui, &mut point.easing, false);
                         });
                 });
             }

@@ -937,6 +937,8 @@
   "Choose a judge line in Preview": "Elige una línea de juicio en la vista previa",
   "Matching lines ({0})": "Líneas encontradas ({0})",
   "Open Preview fullscreen": "Abrir la vista previa a pantalla completa",
+  "In workspace": "En el área de trabajo",
+  "Fullscreen ↗": "Pantalla completa ↗",
   "Open Preview in workspace": "Abrir la vista previa en el área de trabajo",
   "Open in a floating window": "Abrir en una ventana flotante",
   "Open the private project library first": "Primero abra la biblioteca privada de proyectos",

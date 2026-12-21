@@ -80,7 +80,7 @@ impl Workbench {
                     ui.allocate_ui_at_rect(header, |ui| {
                         ui.set_clip_rect(header.intersect(ui.clip_rect()));
                         ui.horizontal(|ui| {
-                            close = ui.button("×").clicked();
+                            close = super::manager::close_button(ui);
                             ui.label(self.plugin_caption(&origin, &title));
                         });
                     });

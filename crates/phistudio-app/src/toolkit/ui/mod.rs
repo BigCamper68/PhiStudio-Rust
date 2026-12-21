@@ -57,14 +57,8 @@ fn easing(ui: &mut egui::Ui, value: &mut i32) {
                 ui,
                 crate::i18n::tr(crate::authoring_ui::EASINGS[(*value - 1).clamp(0, 28) as usize]),
             ))
-            .touch_show_ui(ui, |ui| {
-                for (i, label) in crate::authoring_ui::EASINGS.iter().enumerate() {
-                    ui.selectable_value(
-                        value,
-                        i as i32 + 1,
-                        format!("{} · {}", i + 1, crate::i18n::tr(label)),
-                    );
-                }
+            .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
+                crate::authoring_ui::easing_options(ui, value, true);
             });
     });
 }

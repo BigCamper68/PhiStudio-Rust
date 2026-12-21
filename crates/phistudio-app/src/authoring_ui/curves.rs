@@ -6,10 +6,22 @@ pub(crate) fn draw_curve(ui: &mut egui::Ui, kind: EventType, event: &LineEvent) 
 }
 pub(crate) fn draw_sampled_curve(ui: &mut egui::Ui, sample: impl Fn(f64) -> f32) {
     let rect = crate::plot::square(ui);
+    paint_curve(ui, rect, 8., 96, sample);
+}
+
+fn paint_curve(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    inset: f32,
+    steps: usize,
+    sample: impl Fn(f64) -> f32,
+) {
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 2., base());
-    let inner = rect.shrink(8.);
-    let values: Vec<_> = (0..=96).map(|i| sample(i as f64 / 96.)).collect();
+    let inner = rect.shrink(inset);
+    let values: Vec<_> = (0..=steps)
+        .map(|i| sample(i as f64 / steps as f64))
+        .collect();
     let lo = values
         .iter()
         .copied()
@@ -25,7 +37,7 @@ pub(crate) fn draw_sampled_curve(ui: &mut egui::Ui, sample: impl Fn(f64) -> f32)
         .iter()
         .enumerate()
         .filter(|(_, v)| v.is_finite())
-        .map(|(i, v)| map.point([i as f64 / 96., f64::from(*v)]))
+        .map(|(i, v)| map.point([i as f64 / steps as f64, f64::from(*v)]))
         .collect();
     p.line_segment(
         [inner.left_bottom(), inner.right_bottom()],
@@ -137,6 +149,45 @@ pub(crate) fn standard_easing_fields(
     easing_window(ui, &form, left, right);
 }
 
+/// Keep the graph inside the selectable label so the whole row responds to a tap.
+pub(crate) fn easing_option(
+    ui: &mut egui::Ui,
+    selected: bool,
+    label: String,
+    sample: impl Fn(f64) -> f32,
+) -> bool {
+    const SIDE: f32 = 26.;
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label,
+        egui::TextStyle::Button.resolve(ui.style()),
+        ui.visuals().text_color(),
+    );
+    job.sections[0].leading_space = SIDE + ui.spacing().item_spacing.x;
+    let label = ui.fonts(|fonts| fonts.layout_job(job));
+    let response = ui.selectable_label(selected, label);
+    if ui.is_rect_visible(response.rect) {
+        let center =
+            response.rect.left_center() + egui::vec2(ui.spacing().button_padding.x + SIDE / 2., 0.);
+        let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(SIDE));
+        paint_curve(ui, rect, 3., 48, sample);
+    }
+    response.clicked()
+}
+
+pub(crate) fn easing_options(ui: &mut egui::Ui, easing: &mut i32, numbered: bool) {
+    for (i, label) in EASINGS.iter().enumerate() {
+        let id = i as i32 + 1;
+        let mut label = crate::i18n::tr(label);
+        if numbered {
+            label = format!("{id} · {label}");
+        }
+        let curve = phistudio_prpr::LegacyEasing::rpe(id, [0., 1.], None);
+        if easing_option(ui, *easing == id, label, |t| curve.sample(t as f32)) {
+            *easing = id;
+        }
+    }
+}
+
 fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) {
     form.field(ui, "Easing", |ui| {
         egui::ComboBox::from_id_source("easing")
@@ -150,14 +201,8 @@ fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) 
                         .unwrap_or("Unknown"),
                 ),
             ))
-            .touch_show_ui(ui, |ui| {
-                for (i, label) in EASINGS.iter().enumerate() {
-                    ui.selectable_value(
-                        easing,
-                        i as i32 + 1,
-                        format!("{} · {}", i + 1, crate::i18n::tr(label)),
-                    );
-                }
+            .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
+                easing_options(ui, easing, true);
             });
     });
 }

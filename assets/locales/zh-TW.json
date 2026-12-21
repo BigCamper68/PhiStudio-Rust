@@ -937,6 +937,8 @@
   "Choose a judge line in Preview": "在預覽中選擇判定線",
   "Matching lines ({0})": "符合的判定線（{0}）",
   "Open Preview fullscreen": "全螢幕開啟預覽",
+  "In workspace": "在工作區開啟",
+  "Fullscreen ↗": "全螢幕 ↗",
   "Open Preview in workspace": "在工作區開啟預覽",
   "Open in a floating window": "在浮動視窗中開啟",
   "Open the private project library first": "請先開啟私有專案庫",

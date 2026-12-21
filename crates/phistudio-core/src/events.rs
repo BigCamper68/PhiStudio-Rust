@@ -316,7 +316,6 @@ impl ChartDocument {
             end_time: end,
             start: value,
             end: value,
-            easing_type: previous.map_or(1, |v| v.easing_type),
             ..Default::default()
         })
     }

@@ -340,32 +340,30 @@ impl Workbench {
                 }
                 open
             }
-            "sidebar" => {
-                face.check(ui, &mut self.windows.sidebar, label("Sidebar"), true);
-                false
-            }
-            "preview" => {
-                face.check(
+            "sidebar" => face
+                .check(ui, &mut self.windows.sidebar, label("Sidebar"), true)
+                .changed(),
+            "preview" => face
+                .check(
                     ui,
                     &mut self.preview.floating,
                     label("Floating preview"),
                     !self.options.preview_behind_grid,
-                );
-                false
-            }
+                )
+                .changed(),
             "properties" => {
-                if face
+                let changed = face
                     .check(
                         ui,
                         &mut self.windows.floating_properties,
                         label("Floating properties"),
                         true,
                     )
-                    .changed()
-                {
+                    .changed();
+                if changed {
                     self.windows.scroll_to_properties = true;
                 }
-                false
+                changed
             }
             "multi-line" => {
                 let changed = face
@@ -403,14 +401,12 @@ impl Workbench {
                     false
                 }
             }
-            "grid" => {
-                face.check(ui, &mut self.windows.grid, label("Grid settings"), true);
-                false
-            }
-            "history" => {
-                face.check(ui, &mut self.advanced.history, label("History"), true);
-                false
-            }
+            "grid" => face
+                .check(ui, &mut self.windows.grid, label("Grid settings"), true)
+                .changed(),
+            "history" => face
+                .check(ui, &mut self.advanced.history, label("History"), true)
+                .changed(),
             "help" => {
                 let hit = face
                     .draw(ui, label("Controls and help"), true, false)

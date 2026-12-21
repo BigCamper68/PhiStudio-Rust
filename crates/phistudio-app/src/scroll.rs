@@ -170,17 +170,28 @@ fn register<R>(
     }
 }
 
-pub trait TouchCombo {
+pub trait TouchCombo: Sized {
     fn touch_show_ui<R>(
         self,
         ui: &mut Ui,
         content: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        self.touch_show_list(ui, 0., content)
+    }
+
+    /// Set a minimum width for the popup without widening the closed field.
+    fn touch_show_list<R>(
+        self,
+        ui: &mut Ui,
+        min_width: f32,
+        content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>>;
 }
 impl TouchCombo for egui::ComboBox {
-    fn touch_show_ui<R>(
+    fn touch_show_list<R>(
         self,
         ui: &mut Ui,
+        min_width: f32,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
         let screen = ui.ctx().screen_rect().height();
@@ -192,6 +203,9 @@ impl TouchCombo for egui::ComboBox {
         let response = self
             .wrap(ui.style().wrap.unwrap_or(false))
             .show_ui(ui, |ui| {
+                if min_width > 0. {
+                    ui.set_min_width(min_width.min((ui.ctx().screen_rect().width() - 24.).max(1.)));
+                }
                 ScrollArea::vertical()
                     .id_source("combo-touch-list")
                     .min_scrolled_height(0.)

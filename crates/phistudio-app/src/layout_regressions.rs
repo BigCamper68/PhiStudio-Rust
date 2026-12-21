@@ -497,6 +497,94 @@ fn edit_controls_keep_their_rows_when_the_sidebar_is_resized() {
     }
 }
 
+fn tap_label(app: &mut Workbench, ctx: &Context, size: Vec2, label: &str) {
+    for _ in 0..4 {
+        draw(app, ctx, size, vec![]);
+    }
+    let output = draw(app, ctx, size, vec![]);
+    let point = texts(&output)
+        .find_map(|(clip, text)| {
+            let center = text.pos + text.galley.size() * 0.5;
+            (text.galley.job.text == label && clip.contains(center)).then_some(center)
+        })
+        .unwrap_or_else(|| panic!("Missing {label}"));
+    for pressed in [true, false] {
+        draw(
+            app,
+            ctx,
+            size,
+            vec![
+                Event::PointerMoved(point),
+                Event::PointerButton {
+                    pos: point,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+}
+
+#[test]
+fn opening_grid_settings_dismisses_the_windows_menu() {
+    let mut app = Workbench::new(ChartDocument::empty("Grid menu", 120.).unwrap(), None);
+    let ctx = context();
+    let size = vec2(1194., 834.);
+    tap_label(&mut app, &ctx, size, "Windows");
+    tap_label(&mut app, &ctx, size, "Grid settings");
+    assert!(app.windows.grid);
+    for _ in 0..3 {
+        draw(&mut app, &ctx, size, vec![]);
+    }
+    let output = draw(&mut app, &ctx, size, vec![]);
+    assert!(texts(&output).any(|(_, t)| t.galley.job.text == "Vertical grid lines"));
+    assert!(!texts(&output).any(|(_, t)| t.galley.job.text == "Grid settings"));
+}
+
+#[test]
+fn narrow_spanish_preview_keeps_the_title_and_full_width_action() {
+    let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
+    app.options.language = Language::Spanish;
+    let _scope = crate::i18n::Scope::enter(Language::Spanish);
+    for size in [vec2(873., 393.), vec2(393., 873.)] {
+        let ctx = context();
+        width(&ctx, size, 190.);
+        for (behind, workspace) in [(false, true), (true, true), (true, false)] {
+            app.options.preview_behind_grid = behind;
+            app.options.preview_in_workspace = workspace;
+            for _ in 0..4 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let output = draw(&mut app, &ctx, size, vec![]);
+            let pane = panel(&ctx);
+            let (_, title) = texts(&output)
+                .find(|(_, t)| t.galley.job.text == "VISTA PREVIA")
+                .unwrap();
+            let rect = Rect::from_min_size(title.pos, title.galley.size());
+            assert!(pane.contains_rect(rect), "{pane:?} {rect:?}");
+            assert!(!rect.intersects(button(&output, "▣")));
+            if behind {
+                let labels = if workspace {
+                    ["Open Preview in workspace", "In workspace"]
+                } else {
+                    ["Fullscreen Preview ↗", "Fullscreen ↗"]
+                }
+                .map(crate::i18n::tr);
+                let (_, caption) = texts(&output)
+                    .find(|(_, t)| labels.contains(&t.galley.job.text))
+                    .unwrap();
+                assert_eq!(caption.galley.rows.len(), 1);
+                let action = button(&output, &caption.galley.job.text);
+                assert!(action.width() >= pane.width() - 30.);
+                assert!(
+                    action.contains_rect(Rect::from_min_size(caption.pos, caption.galley.size()))
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn edit_panel_detaches_and_redocks_without_changing_the_chart() {
     use crate::workbench::Panel;
@@ -505,34 +593,7 @@ fn edit_panel_detaches_and_redocks_without_changing_the_chart() {
     app.open_panel(Panel::Edit);
     let size = vec2(873., 393.);
     let ctx = context();
-    let tap = |app: &mut Workbench, label: &str| {
-        for _ in 0..4 {
-            draw(app, &ctx, size, vec![]);
-        }
-        let output = draw(app, &ctx, size, vec![]);
-        let point = texts(&output)
-            .find_map(|(clip, text)| {
-                let center = text.pos + text.galley.size() * 0.5;
-                (text.galley.job.text == label && clip.contains(center)).then_some(center)
-            })
-            .unwrap_or_else(|| panic!("Missing {label}"));
-        for pressed in [true, false] {
-            draw(
-                app,
-                &ctx,
-                size,
-                vec![
-                    Event::PointerMoved(point),
-                    Event::PointerButton {
-                        pos: point,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ],
-            );
-        }
-    };
+    let tap = |app: &mut Workbench, label: &str| tap_label(app, &ctx, size, label);
     tap(&mut app, "↗");
     assert!(app.windows.edit);
     assert_eq!(app.windows.dock.current(), None);
@@ -594,4 +655,64 @@ fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
             );
         }
     }
+}
+
+#[test]
+fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
+    use crate::scroll::TouchCombo as _;
+    let ctx = context();
+    let mut easing = 1;
+    let mut frame = |events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(393., 873.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::Area::new("picker")
+                    .fixed_pos(pos2(260., 20.))
+                    .show(ctx, |ui| {
+                        let popup = ui.make_persistent_id(egui::Id::new("ease")).with("popup");
+                        ui.memory_mut(|m| m.open_popup(popup));
+                        egui::ComboBox::from_id_source("ease")
+                            .width(120.)
+                            .selected_text("Linear")
+                            .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
+                                crate::authoring_ui::easing_options(ui, &mut easing, true);
+                            });
+                    });
+            },
+        )
+    };
+    for _ in 0..5 {
+        frame(vec![]);
+    }
+    let output = frame(vec![]);
+    let (clip, label) = texts(&output)
+        .find(|(_, t)| t.galley.job.text == "4 · Out Quad")
+        .unwrap();
+    let rect = Rect::from_min_size(label.pos, label.galley.size());
+    assert_eq!(label.galley.rows.len(), 1);
+    assert!(clip.contains_rect(rect), "{clip:?} {rect:?}");
+    let point = output
+        .shapes
+        .iter()
+        .find_map(|s| match &s.1 {
+            Shape::Path(p)
+                if p.points.len() > 20 && (p.points[0].y - rect.center().y).abs() < 12. =>
+            {
+                Some(p.points[p.points.len() / 2])
+            }
+            _ => None,
+        })
+        .unwrap();
+    let mut router = crate::touch::TouchRouter::default();
+    for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+        let time = ctx.input(|i| i.time) + 0.02;
+        let (events, canceled) = router.event_with_context(&ctx, phase, 1, point, time);
+        assert!(!canceled);
+        frame(events);
+    }
+    assert_eq!(easing, 4);
 }

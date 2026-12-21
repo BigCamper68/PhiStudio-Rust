@@ -19,6 +19,7 @@ struct GeometryMemory {
 /// The ordinary egui builder with one geometry safeguard at show().
 pub(crate) struct Window<'a> {
     inner: egui::Window<'a>,
+    open: Option<&'a mut bool>,
     id: Id,
     anchored: bool,
     expandable: bool,
@@ -38,6 +39,7 @@ impl<'a> Window<'a> {
         Self {
             inner: egui::Window::new(title).id(id),
             id,
+            open: None,
             anchored: false,
             expandable: false,
         }
@@ -49,8 +51,12 @@ impl<'a> Window<'a> {
         self
     }
 
+    pub(crate) fn open(mut self, open: &'a mut bool) -> Self {
+        self.open = Some(open);
+        self
+    }
+
     builder! {
-        open(open: &'a mut bool);
         default_pos(position: impl Into<Pos2>);
         default_size(size: impl Into<Vec2>);
         default_width(width: f32);
@@ -136,7 +142,13 @@ impl<'a> Window<'a> {
             }
         }
         let mut size = None;
-        let response = self.inner.show(ctx, |ui| {
+        let mut open = self.open.as_deref().copied().unwrap_or(true);
+        let window = if self.open.is_some() {
+            self.inner.open(&mut open)
+        } else {
+            self.inner
+        };
+        let response = window.show(ctx, |ui| {
             // This is Resize's content rectangle, before any child scroll area.
             size = Some(ui.max_rect().size());
             if self.expandable {
@@ -176,6 +188,24 @@ impl<'a> Window<'a> {
             }
             content(ui)
         });
+        if let Some(flag) = self.open {
+            // egui only makes the icon clickable. Include the surrounding title
+            // bar padding, leaving the glyph and the resize border unchanged.
+            if let Some(window) = &response
+                && window.response.clicked()
+                && let Some(pos) = window.response.interact_pointer_pos()
+            {
+                let style = ctx.style();
+                let margin = style.spacing.window_margin;
+                let side = style.spacing.interact_size.y;
+                let top_right = window.response.rect.right_top();
+                let min = top_right + egui::vec2(-margin.right - side, margin.top);
+                if Rect::from_min_size(min, Vec2::splat(side)).contains(pos) {
+                    open = false;
+                }
+            }
+            *flag = open;
+        }
         if let (Some(response), Some(content)) = (&response, size) {
             memory.last = Some(Geometry {
                 viewport,

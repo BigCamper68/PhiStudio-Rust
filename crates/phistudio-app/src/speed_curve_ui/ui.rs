@@ -504,15 +504,11 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
                                 .and_then(|e| crate::authoring_ui::EASINGS.get((e - 1) as usize))
                                 .map_or_else(|| tr("Original curve"), tr),
                         )
-                        .touch_show_ui(ui, |ui| {
+                        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
                             ui.selectable_value(&mut easing, None, tr("Original curve"));
-                            for (i, label) in crate::authoring_ui::EASINGS.iter().enumerate() {
-                                ui.selectable_value(
-                                    &mut easing,
-                                    Some(i as i32 + 1),
-                                    format!("{} · {}", i + 1, tr(label)),
-                                );
-                            }
+                            let mut id = easing.unwrap_or_default();
+                            crate::authoring_ui::easing_options(ui, &mut id, true);
+                            easing = (id != 0).then_some(id);
                         });
                 });
                 if easing != state.points[index].easing {

@@ -1,8 +1,8 @@
 mod curves;
 
 pub(crate) use curves::{
-    draw_curve, draw_sampled_curve, event_easing_fields, key_easing_properties,
-    key_easing_settings, standard_easing_fields,
+    draw_curve, draw_sampled_curve, easing_option, easing_options, event_easing_fields,
+    key_easing_properties, key_easing_settings, standard_easing_fields,
 };
 mod events;
 mod line;
@@ -48,6 +48,8 @@ pub struct BpmDraft {
     bpm: f64,
 }
 
+/// Room for the thumbnail, index, localized name and scrollbar.
+pub(crate) const EASING_LIST_WIDTH: f32 = 210.;
 pub const EASINGS: [&str; 29] = [
     "Linear",
     "Out Sine",

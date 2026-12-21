@@ -937,6 +937,8 @@
   "Choose a judge line in Preview": "プレビューで判定線を選択",
   "Matching lines ({0})": "該当する判定ライン（{0}）",
   "Open Preview fullscreen": "プレビューを全画面で開く",
+  "In workspace": "作業スペースで開く",
+  "Fullscreen ↗": "全画面 ↗",
   "Open Preview in workspace": "プレビューを作業スペースで開く",
   "Open in a floating window": "別ウィンドウで開く",
   "Open the private project library first": "先にアプリ専用のプロジェクトライブラリを開いてください",

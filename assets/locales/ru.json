@@ -937,6 +937,8 @@
   "Choose a judge line in Preview": "Выберите судейскую линию в Preview",
   "Matching lines ({0})": "Найденные линии ({0})",
   "Open Preview fullscreen": "Открывать превью на весь экран",
+  "In workspace": "В рабочей области",
+  "Fullscreen ↗": "На весь экран ↗",
   "Open Preview in workspace": "Открывать превью в рабочей области",
   "Open in a floating window": "Открыть в отдельном окне",
   "Open the private project library first": "Сначала откройте внутреннюю библиотеку проектов",

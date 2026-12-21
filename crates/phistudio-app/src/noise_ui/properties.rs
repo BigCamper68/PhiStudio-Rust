@@ -354,13 +354,14 @@ impl Workbench {
                             crate::i18n::tr(NATIVE_EASINGS.get(ease).copied().unwrap_or("Unknown"))
                         ),
                     ))
-                    .touch_show_ui(ui, |ui| {
+                    .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
                         for (i, label) in NATIVE_EASINGS.iter().enumerate() {
-                            ui.selectable_value(
-                                &mut ease,
-                                i,
-                                format!("{i} · {}", crate::i18n::tr(*label)),
-                            );
+                            let name = format!("{i} · {}", crate::i18n::tr(*label));
+                            if crate::authoring_ui::easing_option(ui, ease == i, name, |t| {
+                                noise::native::ease(i as i32, t as f32)
+                            }) {
+                                ease = i;
+                            }
                         }
                     });
                 if ease != old {

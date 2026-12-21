@@ -45,12 +45,10 @@ fn easing(ui: &mut egui::Ui, key: &str, value: &mut i32) {
         .selected_text(format!(
             "{}: {}",
             crate::i18n::tr(key),
-            crate::authoring_ui::EASINGS[(*value - 1).clamp(0, 28) as usize]
+            crate::i18n::tr(crate::authoring_ui::EASINGS[(*value - 1).clamp(0, 28) as usize])
         ))
-        .touch_show_ui(ui, |ui| {
-            for (i, name) in crate::authoring_ui::EASINGS.iter().enumerate() {
-                ui.selectable_value(value, i as i32 + 1, *name);
-            }
+        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
+            crate::authoring_ui::easing_options(ui, value, false);
         });
 }
 fn curves() -> Vec<phistudio_prpr::EventCurve> {

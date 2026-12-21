@@ -165,8 +165,11 @@ impl Workbench {
         use crate::i18n::tr;
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),
-            egui::Layout::right_to_left(egui::Align::Center),
+            egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
+                if ui.max_rect().width() < 150. {
+                    ui.spacing_mut().item_spacing.x = 2.;
+                }
                 self.ui_region(ui, "editor.preview", |app, ui, id| match id {
                     "editor.preview.sounds" => app.hitsound_menu(ui, SIDEBAR_PREVIEW_BUTTON_SIZE),
                     "editor.preview.float" => {
@@ -207,19 +210,28 @@ impl Workbench {
                         }
                     }
                     "editor.preview.title" => {
-                        let title = ui.painter().layout_no_wrap(
-                            app.ui_section_title(id, "PREVIEW"),
-                            egui::TextStyle::Small.resolve(ui.style()),
-                            muted(),
-                        );
-                        if title.size().x <= ui.available_width() {
-                            ui.with_layout(
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    ui.label(title);
-                                },
-                            );
+                        // Allow two words to stack next to the controls. On very narrow
+                        // panels, move the title to its own row instead of hiding it.
+                        let title = app.ui_section_title(id, "PREVIEW");
+                        let font = egui::TextStyle::Small.resolve(ui.style());
+                        let width = ui.available_size_before_wrap().x.max(1.);
+                        let mut galley =
+                            ui.painter()
+                                .layout(title.clone(), font.clone(), muted(), width);
+                        let mut size = vec2(width, SIDEBAR_PREVIEW_BUTTON_SIZE.y);
+                        if galley.rows.len() > 1 && !title.contains(' ') {
+                            let mut small = font.clone();
+                            small.size = 9.;
+                            galley = ui.painter().layout(title.clone(), small, muted(), width);
                         }
+                        if galley.size().y > size.y {
+                            size.x = ui.max_rect().width();
+                            galley = ui.painter().layout(title, font, muted(), size.x);
+                            size.y = size.y.max(galley.size().y);
+                        }
+                        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                        ui.painter()
+                            .galley(rect.left_center() - vec2(0., galley.size().y * 0.5), galley);
                     }
                     _ => {}
                 });
@@ -227,14 +239,12 @@ impl Workbench {
         );
 
         if self.options.preview_behind_grid {
-            if ui
-                .button(tr(if self.options.preview_in_workspace {
-                    "Open Preview in workspace"
-                } else {
-                    "Fullscreen Preview ↗"
-                }))
-                .clicked()
-            {
+            let action = if self.options.preview_in_workspace {
+                "Open Preview in workspace"
+            } else {
+                "Fullscreen Preview ↗"
+            };
+            if crate::theme::rows::row(ui, action).clicked() {
                 self.open_expanded_preview(!self.options.preview_in_workspace);
             }
         } else if !self.preview.floating {

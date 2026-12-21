@@ -75,6 +75,8 @@ pub(crate) fn drag_grip(ui: &mut Ui) -> Response {
 
 fn compact(key: &str) -> Option<&'static str> {
     Some(match key {
+        "Open Preview in workspace" => "In workspace",
+        "Fullscreen Preview ↗" => "Fullscreen ↗",
         "Append keyframe" => "Add",
         "Apply keyframe" | "Apply event" | "Apply effect" | "Apply field" | "Apply curve"
         | "Apply line" | "Apply BPM" => "Apply",
@@ -142,7 +144,7 @@ pub(crate) fn caption_button(
             let style = ui.style().interact(&response);
             let painter = ui.painter_at(rect);
             painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
-            let font = ui
+            let mut font = ui
                 .style()
                 .override_font_id
                 .clone()
@@ -172,21 +174,35 @@ pub(crate) fn caption_button(
                     color,
                 );
             }
-            let fits = |s: &str, space: f32| {
-                painter
-                    .layout_no_wrap(s.to_owned(), font.clone(), color)
-                    .size()
-                    .x
-                    <= space
+            let space = end - start;
+            let normal_size = font.size;
+            let fit = |s: &str, font: &mut FontId| {
+                font.size = normal_size;
+                loop {
+                    let width = painter
+                        .layout_no_wrap(s.to_owned(), font.clone(), color)
+                        .size()
+                        .x;
+                    if width <= space
+                        || font.size <= 10.
+                        || !matches!(key, "Open Preview in workspace" | "Fullscreen Preview ↗")
+                    {
+                        return width;
+                    }
+                    // Measure again after scaling because glyph advances round to pixels.
+                    font.size = (font.size * space / width).min(font.size - 0.5).max(10.);
+                }
             };
             let mut display = label.clone();
-            if !fits(&display, end - start)
+            let mut measured = fit(&display, &mut font);
+            if measured > space
                 && let Some(short) = compact(key)
             {
                 display = tr(short);
+                measured = fit(&display, &mut font);
             }
             if !link
-                && fits(&display, end - start - 23.)
+                && measured <= space - 23.
                 && glyph(&painter, pos2(start + 7., rect.center().y), key, color)
             {
                 start += 23.;

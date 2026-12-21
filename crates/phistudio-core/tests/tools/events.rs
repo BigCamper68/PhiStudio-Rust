@@ -111,3 +111,15 @@ fn speed_reversal_retains_the_imported_curve_and_undo_restores_its_source() {
     assert!(!editor.is_dirty());
     assert_eq!(editor.document().as_json(), &root);
 }
+
+#[test]
+fn new_event_continues_the_previous_value_with_linear_easing() {
+    let mut root = fixture().document().as_json().clone();
+    root["judgeLineList"][0]["eventLayers"][1]["rotateEvents"][1]["easingType"] = json!(16);
+    let doc = ChartDocument::from_value(root).unwrap();
+    let event = doc
+        .event_candidate(0, 1, EventType::Rotate, beat(3), beat(4))
+        .unwrap();
+    assert_eq!((event.start, event.end), (20., 20.));
+    assert_eq!(event.easing_type, 1);
+}
