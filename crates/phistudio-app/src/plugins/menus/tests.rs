@@ -1559,3 +1559,68 @@ fn macro_hold_and_double_tap_do_not_fire_the_single_tap() {
         assert!(!app.plugins.macros.hide_toolbar);
     }
 }
+
+#[test]
+fn devtools_expansion_and_restore_stay_inside_viewport() {
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    let mut app = Workbench::new(ChartDocument::empty("Window", 120.).unwrap(), None);
+    app.plugins.devtools.open = true;
+    app.plugins.devtools.select("editor.toolbar.tap".into());
+    let id = egui::Id::new("DevTools");
+    let full = id.with("expanded");
+    let landscape = egui::vec2(873., 393.);
+    let portrait = egui::vec2(390., 820.);
+    let bounds = |id| crate::window::visible_rect(&ctx, id).unwrap();
+    let toggle = |app: &mut Workbench, id, size| {
+        let pos = bounds(id).min + egui::vec2(21., 21.);
+        for pressed in [true, false] {
+            frame_at_size(
+                app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                size,
+            );
+        }
+        assert_eq!(ctx.data_mut(|d| d.get_temp::<bool>(full)), Some(id != full));
+    };
+    for (size, rotated) in [(landscape, portrait), (portrait, landscape)] {
+        for _ in 0..4 {
+            frame_at_size(&mut app, &ctx, vec![], size);
+        }
+        let normal = bounds(id);
+        toggle(&mut app, id, size);
+        for viewport in [size, rotated, size] {
+            // egui 0.21 reports the previous measurement on the first frame.
+            frame_at_size(&mut app, &ctx, vec![], viewport);
+            for _ in 0..3 {
+                let output = frame_at_size(&mut app, &ctx, vec![], viewport);
+                let rect = bounds(full);
+                assert!(visible(&output, "DevTools"));
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, viewport);
+                assert!(
+                    screen.expand(1.).contains_rect(rect),
+                    "{rect:?} outside {screen:?}"
+                );
+                assert!(
+                    rect.width() > viewport.x - 24. && rect.height() > viewport.y - 30.,
+                    "{rect:?}"
+                );
+            }
+        }
+        toggle(&mut app, full, size);
+        for _ in 0..3 {
+            frame_at_size(&mut app, &ctx, vec![], size);
+        }
+        assert!((bounds(id).min - normal.min).length() < 2.);
+        assert!((bounds(id).size() - normal.size()).length() < 2.);
+    }
+}

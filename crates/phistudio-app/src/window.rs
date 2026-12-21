@@ -87,27 +87,34 @@ impl<'a> Window<'a> {
         let expand_id = self.id.with("expanded");
         let expanded =
             self.expandable && ctx.data_mut(|d| d.get_temp::<bool>(expand_id).unwrap_or_default());
+        let viewport = ctx.screen_rect();
         if expanded {
-            let size = (ctx.screen_rect().size() - egui::vec2(18., 58.)).max(egui::vec2(120., 52.));
+            // egui resolves anchors against the space left by editor panels.
+            // Use the viewport origin even on the first frame after rotation,
+            // when the area still reports its previous size.
+            let inset = Vec2::splat(3.);
+            let offset = viewport.min - ctx.available_rect().min + inset;
+            let size = (viewport.size() - egui::vec2(18., 58.)).max(egui::vec2(120., 52.));
             self.inner = self
                 .inner
                 .id(expand_id)
-                .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
-                .resize(|r| r.min_size(size).max_size(size).fixed_size(size));
+                .anchor(egui::Align2::LEFT_TOP, offset)
+                .drag_bounds(viewport)
+                .fixed_size(size);
             self.anchored = true;
         }
         let key = if expanded { expand_id } else { self.id }.with("phistudio-window-geometry");
         let mut memory = ctx
             .data_mut(|data| data.get_temp::<GeometryMemory>(key))
             .unwrap_or_default();
-        let viewport = ctx.screen_rect();
         let scale = ctx.pixels_per_point();
         let compatible = |geometry: Geometry| {
             (viewport.width() - geometry.viewport.width()).abs() < 1.
                 && (viewport.min - geometry.viewport.min).length() < 1.
                 && (scale - geometry.scale).abs() < 0.001
         };
-        if memory.before_keyboard.is_none()
+        if !expanded
+            && memory.before_keyboard.is_none()
             && let Some(last) = memory.last
             && compatible(last)
             && viewport.height() < last.viewport.height() - 0.01
