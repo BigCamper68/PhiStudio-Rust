@@ -21,14 +21,17 @@ PHYSICAL = (round(W*DENSITY), round(H*DENSITY))
 OUT = args.output.resolve()
 sidebar = min(330., max(210., W*.3))
 main = W-sidebar
-full_width = main-52.
-split = .54
-left = 38.+full_width*split+6.
 x = (38.+main-14.)*.5
 baseline = H-88.
 span, move, resize = (1.5, .5, .5) if args.compact else (4., 1., 1.)
 tool_y = H-44.
-selector_x = left+50.
+
+
+def selector_center(canvas_width):
+    return 38. + (canvas_width - 52.) * .54 + 6. + 50.
+
+
+selector_x = selector_center(main)
 OUT.mkdir(parents=True, exist_ok=True)
 chart = OUT / 'chart.json'
 shutil.copy2(ROOT / 'assets/charts/phistudio-demo.rpe.json', chart)
@@ -112,17 +115,17 @@ with (OUT / 'editor.log').open('w') as log:
         key('ctrl+z')
         save_until(lambda d: d['phiStudioExtra']['effects'][0]['end'] == ([1, 1, 2] if args.compact else [4, 0, 1]))
         widen = 40. if args.compact else 70.
-        before=main
+        before = main
         drag(main-1., H*.5, main-1.-widen, H*.5)
-        main -= widen  # Resizable inspector narrows both timeline halves.
         shot('sidebar-widened.png')
-        assert canvas_right(OUT/'sidebar-widened.png',DENSITY)<before-widen*.6,'Inspector resize did not reflow the canvas'
+        main = canvas_right(OUT/'sidebar-widened.png', DENSITY)
+        assert main < before - widen * .6, 'Inspector resize did not reflow the canvas'
         key('ctrl+d')
         save_until(lambda d: len(d['phiStudioExtra']['effects']) == 2)
         key('Delete')
         save_until(lambda d: len(d['phiStudioExtra']['effects']) == 1)
         # Return through the same selector. Coordinates move with the divider/sidebar.
-        selector_x = 88.
+        selector_x = selector_center(main)
         click(selector_x, 62)
         shot('return-selector.png')
         click(selector_x, 100)
