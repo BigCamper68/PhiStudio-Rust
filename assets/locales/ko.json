@@ -2805,5 +2805,13 @@
   "On tap": "탭",
   "Replace action": "동작 교체",
   "Timeline": "타임라인",
-  "Wait": "대기"
+  "Wait": "대기",
+  "Export": "내보내기",
+  "Import JSON": "JSON 가져오기",
+  "Overwrite": "덮어쓰기",
+  "Preview original": "원본 미리보기",
+  "Profiles": "프로필",
+  "Return to layout": "레이아웃으로 돌아가기",
+  "Save profile": "프로필 저장",
+  "Storage unavailable": "저장소를 사용할 수 없습니다"
 }

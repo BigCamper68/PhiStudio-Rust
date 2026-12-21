@@ -100,9 +100,37 @@ The inspector exposes `editor.note` (start, end, x, size, speed, visible, offset
 
 Open Windows → DevTools. Select the page from the drop-down at the top. Pick element hides the window until the next pointer release. It consumes the gesture, highlights the smallest matching registered rectangle and shows its ID, handler owner, parent, position and size. A tap outside registered bounds clears the selection. Back beside Copy ID clears the selection and returns to the tree. Search accepts a full ID, a partial ID or a custom caption, including hidden nodes. Controls with custom painting or overlapping rectangles may require selection by ID.
 
-Hide, disable, rename or move the selection after a sibling ID. The JSON tab accepts a full patch and can copy JSON or a Rust decoding statement. Apply validates the draft. Missing targets are reported with the edit index. Undo keeps 32 previous drafts. Reset removes the local override. Closing DevTools keeps it visible in the editor until reset or recovery via Back. The local draft composes last, outside chart history.
+Use **Create** for a new control or **Duplicate** for a second instance of a registered button. Choose the destination container and first, last, before or after placement. Copy action from element uses the picker. Select the new item to set its presentation, appearance, conditions and actions. To populate a new group or menu, select it before choosing Create. Rearrange captures the next drag in the editor. Drop near an edge to place a sibling or inside a group to append. Position also works for hidden and off-screen nodes. A section stays in its native region.
+
+Undo and Redo affect the local patch. Restore element removes its local overrides. Delete on a local container removes dependent local edits, returning moved native controls to their previous locations. The JSON tab accepts a full patch and can copy JSON or a Rust decoding statement. Apply validates the draft. Missing targets are reported with the edit index. Undo keeps 32 previous drafts. Reset removes the local override. Closing DevTools keeps it visible in the editor until reset or recovery via Back. The local draft composes last, outside chart history.
 
 Log shows host diagnostics and the last 128 bounded error/notification messages. Diagnostics shows per-plugin callback costs, peak time, failures and reported memory. Reload plugins restores installed builds. For a trusted development build with the same manifest as an enabled portable plugin, confirm the permission reuse and choose Preview ZIP. Desktop uses the path field. Android and iOS use the system picker. The worker stages the build in a temporary directory, reloads activations, and falls back if activation fails. The installed files remain unchanged. The temporary build shares permissions and persistent plugin data with the original. Preview one package at a time.
+
+## UI tree v3
+
+Check for `ui.tree.v3` and use the `ui_tree_v3` inspection method with the same query and grants as v2. Earlier snapshot methods filter newer style fields and expose macro captions as labels. Existing patch formats remain valid.
+
+This patch builds a collapsible group, adds a second Tools shortcut and inserts a macro with different tap and hold actions. Use it in the JSON tab or as the entry in a JSON package with UI, layout and editor control grants.
+
+```json
+{"edits":[
+  {"op":"insert","id":"favorites","at":{"after":"editor.sidebar.preview"},"content":{"kind":"group","axis":"vertical"}},
+  {"op":"style","id":"@favorites","style":{"layout":"collapse","title":"Favorites"}},
+  {"op":"copy","id":"tools","source":"editor.toolbar.tools","at":{"last":"@favorites"}},
+  {"op":"style","id":"@tools","style":{"presentation":"sidebar","enabled_when":{"rules":[{"test":"playing","invert":true}]}}},
+  {"op":"insert","id":"view","at":{"last":"@favorites"},"content":{"kind":"macro","title":"Preview","gestures":{
+    "tap":[{"editor":{"kind":"navigate","page":"fullscreen_preview"}},{"editor":{"kind":"set_playback","playing":true}}],
+    "hold":[{"editor":{"kind":"navigate","page":"tools"}}]
+  }}}
+]}
+```
+
+- `copy` references the source at composition time. It preserves the target and handler owner. A missing source skips the copy. Local references use `@name`, including when the draft is exported under a new package ID.
+- `presentation` supports `auto`, `original`, `sidebar`, `button`, `text`, `icon`, `icon_text`, `toggle`, `menu_item`, `dropdown` and `round`. Presentation changes the face of an action. Use menu content for an actual list of child actions. A toggle reflects state supplied by its handler. Use `width` with `content`, `fill` or `{"fixed":160}`, plus `align`, `pressed`, `margin` and a built-in `symbol`. Reset appearance leaves the action, title and visibility rules intact.
+- Group layouts include `list`, `row`, `strip`, `collapse`, `tabs` and `{"grid":2}` with one to eight columns. Tabs display one child at a time. Use named groups for multi-control pages.
+- `visible_when` and `enabled_when` each take up to 16 rules. The default requires all rules. Set `any` to true for alternatives. Empty rules pass. Predicates cover selection, playback, grid mode, note placement, tool, sidebar, panel, installed plugin and minimum viewport dimensions in points. Invert a minimum to express an upper bound.
+- A macro has a required `tap` sequence and optional `hold` and `double` sequences, each up to 16 steps. Steps include `"save"`, `{"wait":250}` in milliseconds (maximum 5000), `{"sidebar":false}`, `{"toolbar":true}`, `{"command":{"plugin":"example.tools","id":"inspect"}}` and editor navigation, grid, transport, selection of a line, mode, zoom and tool actions. Commands require an active registration and receive null arguments. UI macros cannot directly issue document mutation actions. Each step runs on a separate frame. Pending editor hooks, saves and foreground plugin work delay subsequent actions. A failed save, rejected editor action, blocking dialog, lost focus, project change or timeout can stop the sequence. Earlier steps stay applied.
+- **Profiles** saves named drafts in `ui-profiles.json` in application storage (64 profiles, 4 MiB total). Apply one after startup. Preview original is temporary. Import JSON opens the patch editor for pasting and applying a patch. Export uses the same JSON and ZIP workflow as the JSON tab. Profiles contain local edits only. Install referenced plugins separately. Use F12 to open Profiles or use Back through editor panels to recover the stock UI. Saved profiles survive recovery.
 
 ## Data-only JSON mods
 
@@ -115,7 +143,7 @@ The [Sidebar Tools example](../examples/plugins/json-tools) contains exactly two
 ]}
 ```
 
-The loader validates the patch, paths and resources. A native control copy requires `editor_control` in addition to the two UI capabilities. Executable callbacks and guest panels require a code plugin. Data packages register no automatic menu buttons. Disable to undo their changes.
+The loader validates the patch, paths and resources. A native control, a copy or a macro requires `editor_control` in addition to the two UI capabilities. Executable callbacks and guest panels require a code plugin. Data packages register no automatic menu buttons. Disable to undo their changes.
 
 In DevTools → JSON enter a lowercase dotted package ID such as `local.my-layout` and select Export ZIP. The export uses the JSON currently in the text editor. Mobile devices open the system save picker. Desktop writes to the selected folder and refuses to overwrite an existing ZIP. For bundled icons or fonts add files to your package folder and use the CLI.
 

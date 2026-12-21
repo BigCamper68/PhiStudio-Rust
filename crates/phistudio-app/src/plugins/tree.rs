@@ -8,6 +8,7 @@ pub(crate) struct Composition {
     patches: BTreeMap<String, (Origin, UiPatch)>,
     origins: Vec<Origin>,
     dirty: bool,
+    pub(crate) original: bool,
     pub frame: phistudio_sdk::UiFrame,
     moves: UiPatch,
     pub(super) draft: UiPatch,
@@ -24,6 +25,7 @@ impl Default for Composition {
             patches: BTreeMap::new(),
             origins: Vec::new(),
             dirty: false,
+            original: false,
             frame: Default::default(),
             moves: Default::default(),
             draft: Default::default(),
@@ -47,7 +49,11 @@ impl Composition {
         }
     }
 
+    pub(crate) fn refresh_layout(&mut self) {
+        self.dirty = true;
+    }
     pub(super) fn set_draft(&mut self, patch: UiPatch) {
+        self.original = false;
         self.draft = patch;
         self.dirty = true;
     }
@@ -123,7 +129,11 @@ impl Composition {
             tree.apply(&origin.plugin, patch);
         }
         tree.apply("session", &self.moves);
-        tree.apply("devtools", &self.draft);
+        if self.original {
+            tree = UiTree::editor();
+        } else {
+            tree.apply("devtools", &self.draft);
+        }
         // A single highlighted control has no drop target. Keep its original
         // layout and let scroll gestures pass through until it has a peer.
         self.drag_groups.clear();

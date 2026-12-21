@@ -2805,5 +2805,13 @@
   "On tap": "Al tocar",
   "Replace action": "Reemplazar acción",
   "Timeline": "Línea de tiempo",
-  "Wait": "Esperar"
+  "Wait": "Esperar",
+  "Export": "Exportar",
+  "Import JSON": "Importar JSON",
+  "Overwrite": "Sobrescribir",
+  "Preview original": "Ver original",
+  "Profiles": "Perfiles",
+  "Return to layout": "Volver al diseño",
+  "Save profile": "Guardar perfil",
+  "Storage unavailable": "Almacenamiento no disponible"
 }

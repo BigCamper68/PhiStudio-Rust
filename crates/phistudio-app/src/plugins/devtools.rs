@@ -10,6 +10,7 @@ mod appearance;
 mod conditions;
 mod designer;
 mod hierarchy;
+mod profiles;
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -19,6 +20,7 @@ type Export = PathBuf;
 #[derive(Default)]
 pub(crate) struct DevTools {
     pub open: bool,
+    profiles: profiles::Store,
     pub picking: bool,
     arranging: bool,
     drag: Option<(String, egui::Pos2)>,
@@ -99,6 +101,7 @@ impl DevTools {
             "Diagnostics",
             "Reload plugins",
             "Create",
+            "Profiles",
         ];
         egui::ComboBox::from_id_source("devtools-page")
             .width(ui.available_width())
@@ -329,6 +332,14 @@ impl DevTools {
 
 impl Workbench {
     pub(crate) fn devtools_input(&mut self, ctx: &egui::Context, canceled: bool) {
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12))
+            && !self.modal_open()
+        {
+            self.plugins.devtools.open = true;
+            self.plugins.devtools.tab = 6;
+            self.plugins.devtools.picking = false;
+            self.plugins.devtools.arranging = false;
+        }
         if !self.plugins.devtools.picking {
             return;
         }
@@ -509,6 +520,7 @@ impl Workbench {
                                         &dev.diagnostics.trim().to_lowercase(),
                                     );
                                 }
+                                6 => dev.profile_ui(ui, &mut self.plugins.composition),
                                 5 => dev.create(ui, &mut self.plugins.composition),
                                 _ => self.devtools_reload(ui, &mut dev),
                             }
@@ -520,6 +532,10 @@ impl Workbench {
                             }
                         });
                 });
+            if (!open || dev.tab != 6) && self.plugins.composition.original {
+                self.plugins.composition.original = false;
+                self.plugins.composition.refresh_layout();
+            }
             if !open {
                 dev.close();
             }

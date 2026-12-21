@@ -231,6 +231,7 @@ impl Workbench {
         }
     }
     pub(crate) fn start_plugins(&mut self, root: Option<PathBuf>) {
+        self.plugins.devtools.profile_root(root.as_deref());
         if let Err(error) = self.plugins.start(root) {
             self.error = Some(error);
         }

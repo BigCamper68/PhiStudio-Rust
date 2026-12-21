@@ -2805,5 +2805,13 @@
   "On tap": "轻触",
   "Replace action": "替换操作",
   "Timeline": "时间轴",
-  "Wait": "等待"
+  "Wait": "等待",
+  "Export": "导出",
+  "Import JSON": "导入 JSON",
+  "Overwrite": "覆盖",
+  "Preview original": "预览原始界面",
+  "Profiles": "配置方案",
+  "Return to layout": "返回布局",
+  "Save profile": "保存配置",
+  "Storage unavailable": "存储不可用"
 }

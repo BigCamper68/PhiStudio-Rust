@@ -119,7 +119,7 @@ impl Workbench {
             .take()
             .is_some_and(|v| v == self.plugins.macros.saved)
         {
-            self.status = tr("Macro stopped").into();
+            self.status = tr("Macro stopped");
             return;
         }
         let Some(step) = job.steps.pop_front() else {

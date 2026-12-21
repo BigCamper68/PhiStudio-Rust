@@ -130,6 +130,8 @@ impl Workbench {
     pub fn back(&mut self) {
         if self.plugins.devtools.open && !self.modal_open() {
             self.plugins.devtools.close();
+            self.plugins.composition.original = false;
+            self.plugins.composition.refresh_layout();
             return;
         }
         if self.multiplayer.open {
@@ -276,7 +278,9 @@ impl Workbench {
         if self.preview.floating {
             self.preview.floating = false;
         } else if !self.noise_back() && !self.shader_back() {
-            if self.plugins.composition.restore() {
+            self.plugins.macros.stop();
+            let hidden = std::mem::take(&mut self.plugins.macros.hide_toolbar);
+            if self.plugins.composition.restore() || hidden {
                 self.transport.playing = was_playing;
                 return;
             }

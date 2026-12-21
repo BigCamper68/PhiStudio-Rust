@@ -2805,5 +2805,13 @@
   "On tap": "Нажатие",
   "Replace action": "Заменить действие",
   "Timeline": "Таймлайн",
-  "Wait": "Подождать"
+  "Wait": "Подождать",
+  "Export": "Экспорт",
+  "Import JSON": "Импорт JSON",
+  "Overwrite": "Перезаписать",
+  "Preview original": "Исходный интерфейс",
+  "Profiles": "Профили",
+  "Return to layout": "Вернуться к раскладке",
+  "Save profile": "Сохранить профиль",
+  "Storage unavailable": "Хранилище недоступно"
 }

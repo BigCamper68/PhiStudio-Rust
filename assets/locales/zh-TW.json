@@ -2805,5 +2805,13 @@
   "On tap": "點按",
   "Replace action": "取代操作",
   "Timeline": "時間軸",
-  "Wait": "等待"
+  "Wait": "等待",
+  "Export": "匯出",
+  "Import JSON": "匯入 JSON",
+  "Overwrite": "覆寫",
+  "Preview original": "預覽原始介面",
+  "Profiles": "設定檔",
+  "Return to layout": "回到配置",
+  "Save profile": "儲存設定檔",
+  "Storage unavailable": "儲存空間無法使用"
 }

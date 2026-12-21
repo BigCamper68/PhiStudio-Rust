@@ -1,7 +1,7 @@
 {
   "assets/plugin-catalog/index.json": "d03d3ec3f330ea8adf4c822ece0af84a63c070953bd54ce87c30e18913095ac9",
-  "assets/plugin-catalog/linter.wasm": "7eea2cd7924254e05d4c8e0437cbdd13bcd02a3b94e39517ce99e49c5c4080c3",
-  "assets/plugin-catalog/tools.wasm": "f6b18b1471c36ed4e6b7bf484df0a31f506a9e06fc7a8d54456333423d2883be",
+  "assets/plugin-catalog/linter.wasm": "be5fd79c6e2872c4dd847b33b6babd48ff022be02849cefc47fef05826197029",
+  "assets/plugin-catalog/tools.wasm": "8f0335a69a2cd9106ba2c67244e00669b839600c22a3ef26d8c0a2566f36f98b",
   "crates/phistudio-sdk/Cargo.toml": "184cb87c41aa5ea0d466caa2b487a81942db580d915f70e27b0ffb422ca2f2b1",
   "crates/phistudio-sdk/src/assets.rs": "183b0f8c86d38944aec6bee5d06138a7e7c364de71ffe094668bfa9d892db075",
   "crates/phistudio-sdk/src/audio.rs": "fdde501da6b25d17f4a30eeba6f4715f22d7742b9a15a48cf30a11e7dd441845",
@@ -31,7 +31,7 @@
   "crates/phistudio-sdk/src/services.rs": "958a30a914d2caeb32af3f888833059009318beb940bcc19663ed536ad86909c",
   "crates/phistudio-sdk/src/transaction.rs": "40a76e53fa19573e7a90c8d49278a224a758a90e2287a49325d8a1d7d3573754",
   "crates/phistudio-sdk/src/ui.rs": "c4c01146ec1e12d3ba11ea72e63635106b66570751926febf9aaa9576958f470",
-  "crates/phistudio-sdk/src/ui_tree.rs": "6b6df29655d1e575685f84fc05ede050f5c7639dcc6827eabb5520162dcb888c",
+  "crates/phistudio-sdk/src/ui_tree.rs": "2b765e2773113936e1724958829b2f1804aa2d0eb0cd260820e8f7c09d3f88d9",
   "crates/phistudio-sdk/src/websocket.rs": "8aea205b7b4861fff142a5aa171c843cb058fc8b245faf45d20c49488a039362",
   "plugins/chart-linter/Cargo.lock": "ef1f39ea337d3db9ed9e6e82ad836380f9b0dc661c76599f5f7055401340275a",
   "plugins/chart-linter/Cargo.toml": "de071716090587b9062090dede8f9568b12cdd2535dd3862949923d123676570",

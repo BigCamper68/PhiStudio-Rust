@@ -2805,5 +2805,13 @@
   "On tap": "On tap",
   "Replace action": "Replace action",
   "Timeline": "Timeline",
-  "Wait": "Wait"
+  "Wait": "Wait",
+  "Export": "Export",
+  "Import JSON": "Import JSON",
+  "Overwrite": "Overwrite",
+  "Preview original": "Preview original",
+  "Profiles": "Profiles",
+  "Return to layout": "Return to layout",
+  "Save profile": "Save profile",
+  "Storage unavailable": "Storage unavailable"
 }

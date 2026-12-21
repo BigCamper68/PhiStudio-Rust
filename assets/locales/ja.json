@@ -2805,5 +2805,13 @@
   "On tap": "タップ",
   "Replace action": "操作を置換",
   "Timeline": "タイムライン",
-  "Wait": "待機"
+  "Wait": "待機",
+  "Export": "エクスポート",
+  "Import JSON": "JSON を読み込む",
+  "Overwrite": "上書き",
+  "Preview original": "元の表示を確認",
+  "Profiles": "プロファイル",
+  "Return to layout": "レイアウトに戻る",
+  "Save profile": "プロファイルを保存",
+  "Storage unavailable": "ストレージが使えません"
 }
