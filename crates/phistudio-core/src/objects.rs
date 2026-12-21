@@ -20,7 +20,7 @@ impl ObjectClipboard {
         let mut points = self.normal.as_ref().map_or_else(Vec::new, |n| n.preview());
         if let Some(story) = &self.story {
             for o in story.objects.iter().take(200 - points.len()) {
-                if let Ok(event) = serde_json::from_value::<crate::StoryEvent>(o.value.clone()) {
+                if let Ok(event) = crate::StoryEvent::deserialize(&o.value) {
                     points.push([
                         event.start_time.as_f64(),
                         event.end_time.as_f64(),
@@ -70,7 +70,7 @@ impl ObjectClipboard {
         }
         if let Some(story) = &mut result.story {
             for object in &mut story.objects {
-                let mut event: crate::StoryEvent = serde_json::from_value(object.value.clone())?;
+                let mut event: crate::StoryEvent = crate::StoryEvent::deserialize(&object.value)?;
                 event.start_time = self.first.checked_add(
                     event
                         .start_time

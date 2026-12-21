@@ -1,4 +1,5 @@
 use super::*;
+use serde::Deserialize;
 
 impl Delta {
     /// Resolve and validate every fallible part before touching the document.
@@ -110,7 +111,7 @@ impl Delta {
                 if !value.is_object() {
                     return Err(ChartError::Invalid("Note must be an object".into()));
                 }
-                serde_json::from_value::<Note>(value.clone())?.validate()?;
+                Note::deserialize(&value)?.validate()?;
                 let id = NoteId {
                     line,
                     index: doc.note_values(line).map_or(0, Vec::len),

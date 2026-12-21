@@ -29,6 +29,7 @@ pub use audio_notes::{
 };
 pub(crate) use generate::generated_event_edit;
 pub use generate::{NotePattern, Pattern, Random, create_note, generate_motion, generate_notes};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,40 +44,56 @@ struct Object {
     event: Option<(usize, EventType)>,
     value: Value,
 }
+#[derive(Clone, Copy)]
+struct Timing {
+    start: Beat,
+    end: Beat,
+    sustained: bool,
+}
+impl Timing {
+    fn extent_end(self) -> Beat {
+        if self.sustained { self.end } else { self.start }
+    }
+}
+
 impl Object {
-    fn start(&self) -> Result<Beat, ChartError> {
+    fn timing(&self) -> Result<Timing, ChartError> {
         if let Some((_, kind)) = self.event {
-            Ok(LineEvent::read(kind, &self.value)?.start_time)
+            let event = LineEvent::read(kind, &self.value)?;
+            Ok(Timing {
+                start: event.start_time,
+                end: event.end_time,
+                sustained: true,
+            })
         } else {
-            Ok(serde_json::from_value::<Note>(self.value.clone())?.start_time)
+            let note = Note::deserialize(&self.value)?;
+            Ok(Timing {
+                start: note.start_time,
+                end: note.end_time,
+                sustained: note.kind == NoteKind::Hold,
+            })
         }
     }
-    fn end(&self) -> Result<Beat, ChartError> {
-        if let Some((_, kind)) = self.event {
-            Ok(LineEvent::read(kind, &self.value)?.end_time)
-        } else {
-            Ok(serde_json::from_value::<Note>(self.value.clone())?.end_time)
-        }
+
+    fn shift(&mut self, delta: Beat) -> Result<(), ChartError> {
+        let old = self.timing()?;
+        self.set_times(
+            old,
+            old.start.checked_add(delta)?,
+            old.end.checked_add(delta)?,
+        )
     }
-    fn extent_end(&self) -> Result<Beat, ChartError> {
-        if self.event.is_some()
-            || serde_json::from_value::<Note>(self.value.clone())?.kind == NoteKind::Hold
-        {
-            self.end()
-        } else {
-            self.start()
-        }
-    }
-    fn with_times(&mut self, start: Beat, end: Beat) -> Result<(), ChartError> {
+
+    fn set_times(&mut self, old: Timing, start: Beat, end: Beat) -> Result<(), ChartError> {
         if start < Beat::ZERO {
             return Err(invalid(
                 "The operation would move an object before beat zero",
             ));
         }
-        if self.start()? != start {
+        if old.start != start {
             self.value["startTime"] = serde_json::to_value(start)?;
         }
-        if self.end()? != end {
+        if old.end != end {
             self.value["endTime"] = serde_json::to_value(end)?;
         }
         Ok(())
@@ -101,13 +118,26 @@ fn objects(doc: &ChartDocument, selection: &Selection) -> Result<Vec<Object>, Ch
     }
     Ok(items)
 }
+// Decode once per row. The source index breaks ties across simultaneous objects.
+fn chronological(items: &[Object], events: bool) -> Result<Vec<(Beat, usize)>, ChartError> {
+    let mut order = items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.event.is_some() == events)
+        .map(|(i, item)| Ok((item.timing()?.start, i)))
+        .collect::<Result<Vec<_>, ChartError>>()?;
+    order.sort_unstable();
+    Ok(order)
+}
+
 fn bounds(items: &[Object]) -> Result<(Beat, Beat), ChartError> {
     let mut first = None;
     let mut last = Beat::ZERO;
     for item in items {
-        let start = item.start()?;
+        let timing = item.timing()?;
+        let start = timing.start;
         first = Some(first.map_or(start, |b: Beat| b.min(start)));
-        last = last.max(item.extent_end()?);
+        last = last.max(timing.extent_end());
     }
     Ok((
         first.ok_or_else(|| invalid("Select notes or events first"))?,

@@ -123,7 +123,9 @@ impl Note {
             .cloned()
             .unwrap_or_default();
         let previous = original.and_then(|v| Self::deserialize(v).ok());
-        let mut updated = serde_json::to_value(self)?.as_object().unwrap().clone();
+        let Value::Object(mut updated) = serde_json::to_value(self)? else {
+            unreachable!("Notes serialize as objects")
+        };
         // New optional controls must not materialize or normalize untouched
         // missing/null extensions when an unrelated note property changes.
         for (key, unchanged) in [

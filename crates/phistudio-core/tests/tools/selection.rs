@@ -391,3 +391,47 @@ fn horizontal_scaling_preserves_raw_extensions_timing_and_sparse_containers() {
     );
     assert!(editor.can_redo());
 }
+
+#[test]
+fn arrange_and_batch_use_source_order_for_ties_without_reordering_the_chart() {
+    let mut root = fixture().document().as_json().clone();
+    let rows = &mut root["judgeLineList"][0]["notes"];
+    rows[2]["startTime"] = json!([1, 0, 2]);
+    rows[2]["endTime"] = json!([1, 0, 2]);
+    rows[2]["extension"] = json!({"future":[null,"keep"]});
+    let mut editor = Editor::new(ChartDocument::from_value(root.clone()).unwrap());
+    let selected = notes(&[2, 1, 0, 2]);
+    for edit in [
+        tools::transform(
+            editor.document(),
+            &selected,
+            Transform::ArrangeX {
+                from: -10.,
+                to: 10.,
+            },
+        )
+        .unwrap(),
+        tools::batch_values(
+            editor.document(),
+            &selected,
+            ValueField::X,
+            ValueMode::Set,
+            &[-10., 0., 10.],
+        )
+        .unwrap(),
+    ] {
+        apply(&mut editor, edit);
+        let after = editor.document().as_json().clone();
+        let rows = &after["judgeLineList"][0]["notes"];
+        assert_eq!(
+            [0, 1, 2].map(|i| rows[i]["positionX"].as_f64().unwrap()),
+            [-10., 10., 0.]
+        );
+        assert_eq!(rows[2]["extension"], json!({"future":[null,"keep"]}));
+        assert!(editor.undo());
+        assert_eq!(editor.document().as_json(), &root);
+        assert!(editor.redo());
+        assert_eq!(editor.document().as_json(), &after);
+        assert!(editor.undo());
+    }
+}

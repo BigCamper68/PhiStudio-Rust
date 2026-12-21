@@ -1,4 +1,5 @@
 use super::*;
+use serde::Deserialize;
 use std::sync::Arc;
 
 impl Editor {
@@ -300,7 +301,7 @@ impl Editor {
         let mut selection = crate::tools::Selection::default();
         for (offset, value) in lines.iter().enumerate() {
             for (index, raw) in value["notes"].as_array().into_iter().flatten().enumerate() {
-                let note: Note = serde_json::from_value(raw.clone())?;
+                let note: Note = Note::deserialize(raw)?;
                 note.validate()?;
                 selection.notes.push(NoteId {
                     line: start + offset,

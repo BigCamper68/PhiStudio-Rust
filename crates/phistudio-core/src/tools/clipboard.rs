@@ -15,9 +15,10 @@ impl ChartClipboard {
             .iter()
             .take(200)
             .filter_map(|i| {
+                let timing = i.timing().ok()?;
                 Some([
-                    i.start().ok()?.as_f64(),
-                    i.extent_end().ok()?.as_f64(),
+                    timing.start.as_f64(),
+                    timing.extent_end().as_f64(),
                     if let Some((_, kind)) = i.event {
                         kind as usize as f64 * 200. - 400.
                     } else {
@@ -80,11 +81,13 @@ impl ChartClipboard {
     }
     pub(crate) fn configure(&mut self, factor: Beat, offset: [f64; 2]) -> Result<(), ChartError> {
         for item in &mut self.items {
-            item.with_times(
+            let timing = item.timing()?;
+            item.set_times(
+                timing,
                 self.first
-                    .checked_add(item.start()?.checked_sub(self.first)?.checked_mul(factor)?)?,
+                    .checked_add(timing.start.checked_sub(self.first)?.checked_mul(factor)?)?,
                 self.first
-                    .checked_add(item.end()?.checked_sub(self.first)?.checked_mul(factor)?)?,
+                    .checked_add(timing.end.checked_sub(self.first)?.checked_mul(factor)?)?,
             )?;
             if let Some((_, kind)) = item.event {
                 let shift = match kind {
@@ -99,7 +102,7 @@ impl ChartClipboard {
                     item.value = event.merge(kind, Some(&item.value))?;
                 }
             } else if offset[0] != 0. {
-                let mut note: Note = serde_json::from_value(item.value.clone())?;
+                let mut note = Note::deserialize(&item.value)?;
                 note.x += offset[0];
                 item.value = note.merge_into(Some(&item.value))?;
             }
@@ -148,10 +151,7 @@ impl ChartClipboard {
                 .checked_sub(self.first_line)
                 .and_then(|offset| line.checked_add(offset))
                 .ok_or_else(|| invalid("Invalid destination line"))?;
-            item.with_times(
-                item.start()?.checked_add(delta)?,
-                item.end()?.checked_add(delta)?,
-            )?;
+            item.shift(delta)?;
             if let Some((old, kind)) = item.event {
                 item.event = Some((
                     old.checked_sub(self.first_layer)

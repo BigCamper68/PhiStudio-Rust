@@ -59,7 +59,8 @@ pub fn subdivide_events(
             event.end_time = pair[1];
             result.push(Object {
                 value: event.merge(kind, Some(&item.value))?,
-                ..item.clone()
+                line: item.line,
+                event: item.event,
             });
         }
     }
@@ -74,12 +75,9 @@ pub fn subdivide_events(
 pub fn connect_events(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdit, ChartError> {
     let mut items = objects(doc, selection)?;
     bounds(&items)?;
-    let mut order: Vec<usize> = (0..items.len())
-        .filter(|i| items[*i].event.is_some())
-        .collect();
-    order.sort_by_key(|i| (items[*i].line, items[*i].event, items[*i].start().unwrap()));
+    let order = chronological(&items, true)?;
     let mut previous: BTreeMap<(usize, usize, EventType), f64> = BTreeMap::new();
-    for i in order {
+    for (_, i) in order {
         let item = &mut items[i];
         let (layer, kind) = item.event.unwrap();
         let mut event = LineEvent::read(kind, &item.value)?;
@@ -92,13 +90,24 @@ pub fn connect_events(doc: &ChartDocument, selection: &Selection) -> Result<Tool
     replacement(doc, selection, items, "Connect event values")
 }
 
+fn same_metadata(left: &Value, right: &Value) -> bool {
+    fn metadata(row: &Value) -> impl Iterator<Item = (&String, &Value)> {
+        row.as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, _)| !matches!(key.as_str(), "startTime" | "endTime" | "start" | "end"))
+    }
+    metadata(left).count() == metadata(right).count()
+        && metadata(left).all(|(key, value)| right.get(key) == Some(value))
+}
+
 pub fn join_events(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdit, ChartError> {
-    let mut items = objects(doc, selection)?;
+    let items = objects(doc, selection)?;
     if items.len() < 2 || !selection.notes.is_empty() {
         return Err(invalid("Select at least two events in one track"));
     }
-    items.sort_by_key(|item| item.start().unwrap());
-    let base = &items[0];
+    let order = chronological(&items, true)?;
+    let base = &items[order[0].1];
     let key = (base.line, base.event);
     let kind = base.event.unwrap().1;
     let mut merged = LineEvent::read(kind, &base.value)?;
@@ -116,24 +125,18 @@ pub fn join_events(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdi
     let seconds = |b: Beat| doc.tempo().seconds_at(b.as_f64());
     let slope =
         (merged.end - merged.start) / (seconds(merged.end_time) - seconds(merged.start_time));
-    for item in &items[1..] {
+    for &(_, index) in &order[1..] {
+        let item = &items[index];
         let event = LineEvent::read(kind, &item.value)?;
         let next_slope =
             (event.end - event.start) / (seconds(event.end_time) - seconds(event.start_time));
         // Never silently discard different extension data or renderer metadata.
-        let mut a = base.value.clone();
-        let mut b = item.value.clone();
-        for value in [&mut a, &mut b] {
-            for field in ["startTime", "endTime", "start", "end"] {
-                value.as_object_mut().unwrap().shift_remove(field);
-            }
-        }
         if (item.line, item.event) != key
             || merged.end_time != event.start_time
             || (merged.end - event.start).abs() > 1e-7
             || !linear(&event)?
             || (slope - next_slope).abs() > 1e-7
-            || a != b
+            || !same_metadata(&base.value, &item.value)
         {
             return Err(invalid(
                 "Join requires adjacent events with matching slopes, values and metadata",
@@ -148,7 +151,8 @@ pub fn join_events(doc: &ChartDocument, selection: &Selection) -> Result<ToolEdi
         selection,
         vec![Object {
             value,
-            ..base.clone()
+            line: base.line,
+            event: base.event,
         }],
         "Join events",
     )
@@ -214,7 +218,7 @@ pub fn update_event_auto(
         if kind == id.kind {
             item.value = event.merge(kind, Some(&item.value))?;
         } else {
-            item.with_times(event.start_time, event.end_time)?;
+            item.set_times(item.timing()?, event.start_time, event.end_time)?;
         }
     }
     if auto_connect {

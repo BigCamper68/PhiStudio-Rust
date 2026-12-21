@@ -153,7 +153,7 @@ impl NoteCreationDefaults {
         policy: NoteCreationPolicy,
     ) -> Result<Value, ChartError> {
         self.validate()?;
-        let mut note: Note = serde_json::from_value(raw.clone())?;
+        let mut note: Note = Note::deserialize(raw)?;
         self.apply_style(&mut note, policy);
         let mut raw = note.merge_into(Some(raw))?;
         let object = raw

@@ -251,10 +251,7 @@ pub fn clone_events(
         for object in &source {
             let mut clone = object.clone();
             clone.line = *line;
-            clone.with_times(
-                object.start()?.checked_add(shift)?,
-                object.end()?.checked_add(shift)?,
-            )?;
+            clone.shift(shift)?;
             let (_, kind) = clone.event.unwrap();
             let axis = match kind {
                 EventType::MoveX => Some(0),

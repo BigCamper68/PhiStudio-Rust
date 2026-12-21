@@ -19,13 +19,12 @@ pub struct StoryId {
 fn invalid(message: &str) -> ChartError {
     ChartError::Invalid(message.into())
 }
-fn raw(doc: &ChartDocument, id: StoryId) -> Result<Value, ChartError> {
+fn raw(doc: &ChartDocument, id: StoryId) -> Result<&Value, ChartError> {
     doc.root["judgeLineList"]
         .get(id.line)
         .and_then(|l| l.get("extended"))
         .and_then(|e| e.get(id.kind.key()))
         .and_then(|v| v.get(id.index))
-        .cloned()
         .ok_or_else(|| invalid("Storyboard event no longer exists"))
 }
 pub fn checked(doc: &ChartDocument, ids: &[StoryId]) -> Result<Vec<StoryId>, ChartError> {
@@ -42,7 +41,7 @@ pub fn checked(doc: &ChartDocument, ids: &[StoryId]) -> Result<Vec<StoryId>, Cha
         if !StoryKind::EDITABLE.contains(&id.kind) {
             return Err(invalid("This Storyboard track is read only"));
         }
-        serde_json::from_value::<StoryEvent>(raw(doc, *id)?)?.validate(id.kind)?;
+        StoryEvent::deserialize(raw(doc, *id)?)?.validate(id.kind)?;
     }
     Ok(ids)
 }
@@ -90,31 +89,36 @@ pub struct StoryClipboard {
     pub origin_line: usize,
     pub objects: Vec<StoryObject>,
 }
+fn bounds(doc: &ChartDocument, ids: &[StoryId]) -> Result<(Beat, Beat), ChartError> {
+    let mut first = None;
+    let mut last = Beat::ZERO;
+    for &id in ids {
+        let event = StoryEvent::deserialize(raw(doc, id)?)?;
+        first = Some(first.map_or(event.start_time, |v: Beat| v.min(event.start_time)));
+        last = last.max(event.end_time);
+    }
+    Ok((
+        first.ok_or_else(|| invalid("Select Storyboard events first"))?,
+        last,
+    ))
+}
+
 impl StoryClipboard {
     pub fn copy(doc: &ChartDocument, ids: &[StoryId]) -> Result<Self, ChartError> {
         let ids = checked(doc, ids)?;
-        if ids.is_empty() {
-            return Err(invalid("Select Storyboard events first"));
-        }
+        let (first, last) = bounds(doc, &ids)?;
         let objects: Vec<_> = ids
             .iter()
             .map(|id| {
                 Ok(StoryObject {
                     line: id.line,
                     kind: id.kind,
-                    value: raw(doc, *id)?,
+                    value: raw(doc, *id)?.clone(),
                 })
             })
             .collect::<Result<_, ChartError>>()?;
-        let mut first = None;
-        let mut last = Beat::ZERO;
-        for object in &objects {
-            let event: StoryEvent = serde_json::from_value(object.value.clone())?;
-            first = Some(first.map_or(event.start_time, |v: Beat| v.min(event.start_time)));
-            last = last.max(event.end_time);
-        }
         Ok(Self {
-            first: first.unwrap(),
+            first,
             last,
             origin_line: ids.iter().map(|i| i.line).min().unwrap(),
             objects,
@@ -140,7 +144,7 @@ impl StoryClipboard {
             if target >= doc.line_count() {
                 return Err(invalid("The destination needs more judge lines"));
             }
-            let mut event: StoryEvent = serde_json::from_value(object.value.clone())?;
+            let mut event: StoryEvent = StoryEvent::deserialize(&object.value)?;
             event.start_time = event.start_time.checked_add(shift)?;
             event.end_time = event.end_time.checked_add(shift)?;
             edit.add(
@@ -219,7 +223,7 @@ impl StoryEdit {
                     .map(|(_, e)| (e.start_time, e.end_time, false))
                     .collect();
                 for value in &change.add {
-                    let event: StoryEvent = serde_json::from_value(value.clone())?;
+                    let event: StoryEvent = StoryEvent::deserialize(value)?;
                     event.validate(kind)?;
                     if event.start_time < Beat::ZERO {
                         return Err(invalid("Storyboard events cannot start before beat zero"));
@@ -291,7 +295,7 @@ pub fn properties(
     let mut edit = StoryEdit::new("Edit Storyboard selection properties");
     for id in checked(doc, ids)?.into_iter().filter(|id| id.kind == kind) {
         let value = raw(doc, id)?;
-        let mut event: StoryEvent = serde_json::from_value(value.clone())?;
+        let mut event: StoryEvent = StoryEvent::deserialize(value)?;
         event.start = template.start.clone();
         event.end = template.end.clone();
         event.easing_type = template.easing_type;
@@ -301,8 +305,8 @@ pub fn properties(
         event.bezier_points = template.bezier_points;
         event.custom_easing = template.custom_easing.clone();
         event.linkgroup = template.linkgroup;
-        let changed = event.merge(kind, Some(&value))?;
-        if changed != value {
+        let changed = event.merge(kind, Some(value))?;
+        if &changed != value {
             edit.remove(id);
             edit.add(id.line, id.kind, changed);
         }
@@ -319,15 +323,15 @@ pub fn easing(
     let mut edit = StoryEdit::new("Apply custom easing");
     for id in checked(doc, ids)? {
         let value = raw(doc, id)?;
-        let mut event = StoryEvent::deserialize(&value)?;
+        let mut event = StoryEvent::deserialize(value)?;
         event.easing_type = template.easing_type;
         event.easing_left = template.easing_left;
         event.easing_right = template.easing_right;
         event.bezier = template.bezier;
         event.bezier_points = template.bezier_points;
         event.custom_easing = template.custom_easing.clone();
-        let changed = event.merge(id.kind, Some(&value))?;
-        if changed != value {
+        let changed = event.merge(id.kind, Some(value))?;
+        if &changed != value {
             edit.remove(id);
             edit.add(id.line, id.kind, changed);
         }
@@ -348,15 +352,11 @@ pub(crate) fn transform_bounds(
     range: Option<(Beat, Beat)>,
 ) -> Result<StoryEdit, ChartError> {
     let ids = checked(doc, ids)?;
-    let mut clipboard = StoryClipboard::copy(doc, &ids)?;
-    if let Some((first, last)) = range {
-        clipboard.first = first;
-        clipboard.last = last;
-    }
+    let (first, last) = range.unwrap_or(bounds(doc, &ids)?);
     let mut edit = StoryEdit::new("Transform Storyboard selection");
     for id in ids {
         let value = raw(doc, id)?;
-        let mut event: StoryEvent = serde_json::from_value(value.clone())?;
+        let mut event: StoryEvent = StoryEvent::deserialize(value)?;
         match operation {
             Transform::Shift { beats, .. } => {
                 event.start_time = event.start_time.checked_add(beats)?;
@@ -366,18 +366,10 @@ pub(crate) fn transform_bounds(
                 if factor <= Beat::ZERO {
                     return Err(invalid("Time scale must be positive"));
                 }
-                event.start_time = clipboard.first.checked_add(
-                    event
-                        .start_time
-                        .checked_sub(clipboard.first)?
-                        .checked_mul(factor)?,
-                )?;
-                event.end_time = clipboard.first.checked_add(
-                    event
-                        .end_time
-                        .checked_sub(clipboard.first)?
-                        .checked_mul(factor)?,
-                )?;
+                event.start_time =
+                    first.checked_add(event.start_time.checked_sub(first)?.checked_mul(factor)?)?;
+                event.end_time =
+                    first.checked_add(event.end_time.checked_sub(first)?.checked_mul(factor)?)?;
             }
             Transform::Quantize(division) => {
                 event.start_time = Beat::from_grid(event.start_time.as_f64(), division)?;
@@ -385,18 +377,13 @@ pub(crate) fn transform_bounds(
                     .max(event.start_time.checked_add(Beat::new(0, 1, division)?)?);
             }
             Transform::AlignTime => {
-                event.end_time = clipboard
-                    .first
-                    .checked_add(event.end_time.checked_sub(event.start_time)?)?;
-                event.start_time = clipboard.first;
+                event.end_time =
+                    first.checked_add(event.end_time.checked_sub(event.start_time)?)?;
+                event.start_time = first;
             }
             Transform::ReverseTime => {
-                let start = clipboard
-                    .first
-                    .checked_add(clipboard.last.checked_sub(event.end_time)?)?;
-                event.end_time = clipboard
-                    .first
-                    .checked_add(clipboard.last.checked_sub(event.start_time)?)?;
+                let start = first.checked_add(last.checked_sub(event.end_time)?)?;
+                event.end_time = first.checked_add(last.checked_sub(event.start_time)?)?;
                 event.start_time = start;
                 std::mem::swap(&mut event.start, &mut event.end);
                 event.reverse_curve();
@@ -439,8 +426,8 @@ pub(crate) fn transform_bounds(
                 ));
             }
         }
-        let changed = event.merge(id.kind, Some(&value))?;
-        if changed != value {
+        let changed = event.merge(id.kind, Some(value))?;
+        if &changed != value {
             edit.remove(id);
             edit.add(id.line, id.kind, changed);
         }

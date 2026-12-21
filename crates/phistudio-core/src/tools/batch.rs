@@ -56,14 +56,11 @@ pub fn batch_values(
             | ValueField::EventBoth
             | ValueField::LinkGroup
     );
-    let mut indices: Vec<usize> = (0..items.len())
-        .filter(|i| items[*i].event.is_some() == event_field)
-        .collect();
+    let indices = chronological(&items, event_field)?;
     if indices.is_empty() {
         return Err(invalid("Select objects matching the chosen field"));
     }
-    indices.sort_by_key(|i| (items[*i].start().unwrap(), *i));
-    for (at, i) in indices.into_iter().enumerate() {
+    for (at, (_, i)) in indices.into_iter().enumerate() {
         let item = &mut items[i];
         let value = values[at % values.len()];
         if let Some((_, kind)) = item.event {
@@ -101,7 +98,7 @@ pub fn batch_values(
             }
             item.value = event.merge(kind, Some(&item.value))?;
         } else {
-            let mut note: Note = serde_json::from_value(item.value.clone())?;
+            let mut note = Note::deserialize(&item.value)?;
             let target = match field {
                 ValueField::X => &mut note.x,
                 ValueField::Size => &mut note.size,

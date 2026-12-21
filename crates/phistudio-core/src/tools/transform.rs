@@ -45,7 +45,7 @@ pub(super) fn mirror(item: &mut Object, center: f64) -> Result<(), ChartError> {
         event.end = 2. * center - event.end;
         item.value = event.merge(EventType::MoveX, Some(&item.value))?;
     } else if item.event.is_none() {
-        let mut note: Note = serde_json::from_value(item.value.clone())?;
+        let mut note = Note::deserialize(&item.value)?;
         note.x = 2. * center - note.x;
         item.value = note.merge_into(Some(&item.value))?;
     }
@@ -111,26 +111,26 @@ pub(crate) fn transform_bounds(
 ) -> Result<ToolEdit, ChartError> {
     let mut items = objects(doc, selection)?;
     let (first, last) = range.map_or_else(|| bounds(&items), Ok)?;
-    let mut ordered: Vec<usize> = (0..items.len())
-        .filter(|i| items[*i].event.is_none())
-        .collect();
-    ordered.sort_by_key(|i| (items[*i].start().unwrap(), *i));
-    let ranks: BTreeMap<usize, usize> = ordered
-        .iter()
-        .enumerate()
-        .map(|(rank, i)| (*i, rank))
-        .collect();
+    let mut positions = Vec::new();
+    if matches!(operation, Transform::ArrangeX { .. }) {
+        let order = chronological(&items, false)?;
+        let steps = order.len().saturating_sub(1).max(1) as f64;
+        positions.resize(items.len(), 0.);
+        for (rank, (_, index)) in order.into_iter().enumerate() {
+            positions[index] = rank as f64 / steps;
+        }
+    }
     for (i, item) in items.iter_mut().enumerate() {
-        let start = item.start()?;
-        let end = item.end()?;
+        let timing = item.timing()?;
+        let (start, end) = (timing.start, timing.end);
         match operation {
             Transform::Shift { beats, x } => {
                 if !x.is_finite() {
                     return Err(invalid("Horizontal shift must be finite"));
                 }
-                item.with_times(start.checked_add(beats)?, end.checked_add(beats)?)?;
+                item.set_times(timing, start.checked_add(beats)?, end.checked_add(beats)?)?;
                 if item.event.is_none() && x != 0. {
-                    let mut note: Note = serde_json::from_value(item.value.clone())?;
+                    let mut note = Note::deserialize(&item.value)?;
                     note.x += x;
                     item.value = note.merge_into(Some(&item.value))?;
                 }
@@ -141,7 +141,7 @@ pub(crate) fn transform_bounds(
                     return Err(invalid("Horizontal scale and anchor must be finite"));
                 }
                 if item.event.is_none() {
-                    let mut note: Note = serde_json::from_value(item.value.clone())?;
+                    let mut note = Note::deserialize(&item.value)?;
                     let x = anchor + (note.x - anchor) * factor;
                     if x != note.x {
                         note.x = x;
@@ -151,8 +151,9 @@ pub(crate) fn transform_bounds(
                 }
             }
             Transform::ReverseTime => {
-                let end = item.extent_end()?;
-                item.with_times(
+                let end = timing.extent_end();
+                item.set_times(
+                    timing,
                     first.checked_add(last.checked_sub(end)?)?,
                     first.checked_add(last.checked_sub(start)?)?,
                 )?;
@@ -174,7 +175,8 @@ pub(crate) fn transform_bounds(
                 if factor <= Beat::ZERO {
                     return Err(invalid("Time scale must be positive"));
                 }
-                item.with_times(
+                item.set_times(
+                    timing,
                     first.checked_add(start.checked_sub(first)?.checked_mul(factor)?)?,
                     first.checked_add(end.checked_sub(first)?.checked_mul(factor)?)?,
                 )?;
@@ -182,23 +184,17 @@ pub(crate) fn transform_bounds(
             Transform::Quantize(division) => {
                 let start = Beat::from_grid(start.as_f64(), division)?;
                 let mut end = Beat::from_grid(end.as_f64(), division)?;
-                let hold = item.event.is_some()
-                    || serde_json::from_value::<Note>(item.value.clone())?.kind == NoteKind::Hold;
-                if hold && end <= start {
+                if timing.sustained && end <= start {
                     end = start.checked_add(Beat::new(0, 1, division)?)?;
                 }
-                item.with_times(start, end)?;
+                item.set_times(timing, start, end)?;
             }
             Transform::AlignTime => {
-                item.with_times(first, first.checked_add(end.checked_sub(start)?)?)?
+                item.set_times(timing, first, first.checked_add(end.checked_sub(start)?)?)?
             }
             Transform::ArrangeX { from, to } if item.event.is_none() => {
-                let t = if ordered.len() < 2 {
-                    0.
-                } else {
-                    ranks[&i] as f64 / (ordered.len() - 1) as f64
-                };
-                let mut note: Note = serde_json::from_value(item.value.clone())?;
+                let t = positions[i];
+                let mut note = Note::deserialize(&item.value)?;
                 note.x = from + (to - from) * t;
                 item.value = note.merge_into(Some(&item.value))?;
             }
@@ -208,7 +204,7 @@ pub(crate) fn transform_bounds(
             | Transform::NoteType { .. }
                 if item.event.is_none() =>
             {
-                let mut note: Note = serde_json::from_value(item.value.clone())?;
+                let mut note = Note::deserialize(&item.value)?;
                 match operation {
                     Transform::FlipSide => note.above = if note.above == 1 { 2 } else { 1 },
                     Transform::Side(side) => note.above = side,
@@ -311,11 +307,9 @@ pub fn repeat(
     let mut items = Vec::with_capacity(source.len() * count);
     for i in 1..=count {
         let delta = spacing.checked_mul(Beat::new(i as i32, 0, 1)?)?;
-        for mut item in source.clone() {
-            item.with_times(
-                item.start()?.checked_add(delta)?,
-                item.end()?.checked_add(delta)?,
-            )?;
+        for original in &source {
+            let mut item = original.clone();
+            item.shift(delta)?;
             items.push(item);
         }
     }

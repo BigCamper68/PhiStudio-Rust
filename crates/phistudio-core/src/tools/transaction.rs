@@ -239,7 +239,7 @@ pub(super) fn plan(
             LineEvent::read(kind, &item.value)?.validate(kind)?;
             Track::Events(item.line, layer, kind)
         } else {
-            serde_json::from_value::<Note>(item.value.clone())?.validate()?;
+            Note::deserialize(&item.value)?.validate()?;
             Track::Notes(item.line)
         };
         tracks
