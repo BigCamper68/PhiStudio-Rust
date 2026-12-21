@@ -1,4 +1,15 @@
 //! Stable editor control IDs and deterministic composition for immediate-mode hosts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupLayout {
+    List,
+    Row,
+    Strip,
+    Collapse,
+    Grid(u8),
+    Tabs,
+}
+
 /// Auto follows the destination. Original preserves the source widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -129,6 +140,8 @@ pub enum UiAnimation {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<GroupLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presentation: Option<Presentation>,
     pub hidden: Option<bool>,
@@ -438,6 +451,7 @@ impl UiTree {
                     ($($field:ident),*) => { $(if style.$field.is_some() { dest.$field = style.$field.clone(); })* };
                 }
                 merge!(
+                    layout,
                     presentation,
                     hidden,
                     disabled,
@@ -651,6 +665,7 @@ impl UiPatch {
                         crate::validate_package_path(path)?;
                     }
                     if !text(id)
+                        || matches!(style.layout,Some(GroupLayout::Grid(n)) if !(1..=8).contains(&n))
                         || style
                             .drag_group
                             .as_deref()
@@ -837,4 +852,17 @@ fn copied_controls_retain_handler_and_use_portable_local_ids() {
     assert_eq!(copy.style.presentation, Some(Presentation::Sidebar));
     assert_eq!(copy.style.title.as_deref(), Some("Open"));
     assert!(tree.skipped.is_empty());
+}
+
+#[test]
+fn nested_designer_grids_are_bounded() {
+    let mut p:UiPatch=serde_json::from_str(r#"{"edits":[{"op":"insert","id":"grid","at":{"first":"editor.sidebar"},"content":{"kind":"group","axis":"vertical"}},{"op":"style","id":"@grid","style":{"layout":{"grid":2}}},{"op":"move","id":"editor.toolbar.tools","at":{"last":"@grid"}}]}"#).unwrap();
+    p.validate().unwrap();
+    let mut t = UiTree::editor();
+    t.apply("test", &p);
+    assert_eq!(t.children["plugin:test/grid"][0].id, "editor.toolbar.tools");
+    if let UiEdit::Style { style, .. } = &mut p.edits[1] {
+        style.layout = Some(GroupLayout::Grid(0));
+    }
+    assert!(p.validate().is_err());
 }

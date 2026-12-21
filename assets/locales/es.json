@@ -2741,5 +2741,15 @@
   "Container": "Contenedor",
   "First": "Al inicio",
   "Action": "Acción",
-  "Copy action from element": "Copiar acción de un elemento"
+  "Copy action from element": "Copiar acción de un elemento",
+  "Vertical list": "Lista vertical",
+  "Horizontal row": "Fila horizontal",
+  "Menu": "Menú",
+  "Collapsible group": "Grupo plegable",
+  "Tabs": "Pestañas",
+  "Floating window": "Ventana flotante",
+  "Toolbar": "Barra de herramientas",
+  "Separator": "Separador",
+  "Space": "Espacio",
+  "Columns": "Columnas"
 }

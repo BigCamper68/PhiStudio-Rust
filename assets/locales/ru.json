@@ -2741,5 +2741,15 @@
   "Container": "Контейнер",
   "First": "В начало",
   "Action": "Действие",
-  "Copy action from element": "Скопировать действие с элемента"
+  "Copy action from element": "Скопировать действие с элемента",
+  "Vertical list": "Вертикальный список",
+  "Horizontal row": "Горизонтальный ряд",
+  "Menu": "Меню",
+  "Collapsible group": "Сворачиваемая группа",
+  "Tabs": "Вкладки",
+  "Floating window": "Плавающее окно",
+  "Toolbar": "Панель инструментов",
+  "Separator": "Разделитель",
+  "Space": "Отступ",
+  "Columns": "Столбцы"
 }

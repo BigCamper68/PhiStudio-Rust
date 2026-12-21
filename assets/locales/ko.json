@@ -2741,5 +2741,15 @@
   "Container": "컨테이너",
   "First": "처음",
   "Action": "동작",
-  "Copy action from element": "요소 동작 복사"
+  "Copy action from element": "요소 동작 복사",
+  "Vertical list": "세로 목록",
+  "Horizontal row": "가로 행",
+  "Menu": "메뉴",
+  "Collapsible group": "접이식 그룹",
+  "Tabs": "탭",
+  "Floating window": "플로팅 창",
+  "Toolbar": "도구 모음",
+  "Separator": "구분선",
+  "Space": "여백",
+  "Columns": "열"
 }

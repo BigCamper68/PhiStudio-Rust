@@ -77,6 +77,9 @@ impl DevTools {
 }
 #[derive(Default)]
 pub(super) struct Builder {
+    kind: usize,
+    columns: u8,
+    points: f32,
     pub(super) source: String,
     name: String,
     parent: String,
@@ -178,6 +181,32 @@ impl DevTools {
     }
     pub(super) fn create(&mut self, ui: &mut egui::Ui, c: &mut tree::Composition) {
         let b = &mut self.builder;
+        choice(
+            ui,
+            "Type",
+            &mut b.kind,
+            &[
+                (0, "Button"),
+                (1, "Vertical list"),
+                (2, "Horizontal row"),
+                (3, "Menu"),
+                (4, "Collapsible group"),
+                (5, "Grid"),
+                (6, "Tabs"),
+                (7, "Floating window"),
+                (8, "Toolbar"),
+                (9, "Separator"),
+                (10, "Text"),
+                (11, "Space"),
+            ],
+        );
+        if b.kind == 5 {
+            b.columns = b.columns.max(2);
+            ui.add(egui::Slider::new(&mut b.columns, 2..=8).text(tr("Columns")));
+        }
+        if b.kind == 11 {
+            ui.add(egui::Slider::new(&mut b.points, 0.0..=512.0).text("pt"));
+        }
         if b.parent.is_empty() {
             b.parent = "editor.sidebar".into();
         }
@@ -186,29 +215,34 @@ impl DevTools {
                 .hint_text(tr("Name"))
                 .desired_width(ui.available_width()),
         );
-        ids(
-            ui,
-            "Action",
-            &mut b.source,
-            c.tree
-                .children
-                .values()
-                .flatten()
-                .filter(|n| action(n))
-                .map(|n| n.id.clone()),
-        );
-        if rows::row(ui, "Copy action from element").clicked() {
-            self.picking = true;
+        if b.kind == 0 {
+            ids(
+                ui,
+                "Action",
+                &mut b.source,
+                c.tree
+                    .children
+                    .values()
+                    .flatten()
+                    .filter(|n| action(n))
+                    .map(|n| n.id.clone()),
+            );
+            if rows::row(ui, "Copy action from element").clicked() {
+                self.picking = true;
+            }
         }
-        let at = b.placement(ui, &c.tree);
-        let [cancel, create] = rows::pair(
-            ui,
-            ("Cancel", true),
-            (
-                "Create",
-                at.is_some() && c.tree.get(&b.source).is_some_and(action),
-            ),
-        );
+        let at = if b.kind == 7 {
+            Some(UiPlacement::Last("editor.overlay".into()))
+        } else {
+            b.placement(ui, &c.tree)
+        };
+        let name = b.name.trim();
+        let valid = match b.kind {
+            0 => c.tree.get(&b.source).is_some_and(action),
+            3 | 4 | 10 => !name.is_empty(),
+            _ => true,
+        };
+        let [cancel, create] = rows::pair(ui, ("Cancel", true), ("Create", at.is_some() && valid));
         if cancel.clicked() {
             self.tab = 0;
         }
@@ -225,16 +259,53 @@ impl DevTools {
                 })
                 .unwrap();
             let full = phistudio_sdk::ui_node_id("devtools", &id);
-            patch.edits.push(UiEdit::Copy {
-                id: id.clone(),
-                source: reference(&b.source),
-                at,
-            });
-            if !b.name.trim().is_empty() {
+            if b.kind == 0 {
+                patch.edits.push(UiEdit::Copy {
+                    id: id.clone(),
+                    source: reference(&b.source),
+                    at,
+                });
+            } else {
+                use phistudio_sdk::Axis;
+                let content = match b.kind {
+                    3 => UiContent::Menu { title: name.into() },
+                    7 => UiContent::Overlay {
+                        position: [0.15, 0.15],
+                        width: 220.,
+                    },
+                    9 => UiContent::Separator,
+                    10 => UiContent::Label { text: name.into() },
+                    11 => UiContent::Space { points: b.points },
+                    _ => UiContent::Group {
+                        axis: if matches!(b.kind, 2 | 8) {
+                            Axis::Horizontal
+                        } else {
+                            Axis::Vertical
+                        },
+                    },
+                };
+                patch.edits.push(UiEdit::Insert {
+                    id: id.clone(),
+                    at,
+                    content,
+                });
+            }
+            use phistudio_sdk::GroupLayout::*;
+            let layout = match b.kind {
+                1 => Some(List),
+                2 => Some(Row),
+                4 => Some(Collapse),
+                5 => Some(Grid(b.columns)),
+                6 => Some(Tabs),
+                8 => Some(Strip),
+                _ => None,
+            };
+            if layout.is_some() || !name.is_empty() {
                 patch.edits.push(UiEdit::Style {
                     id: format!("@{id}"),
                     style: UiStyle {
-                        title: Some(b.name.trim().into()),
+                        layout,
+                        title: (!name.is_empty()).then(|| name.into()),
                         ..Default::default()
                     },
                 });

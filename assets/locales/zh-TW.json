@@ -2741,5 +2741,15 @@
   "Container": "容器",
   "First": "開頭",
   "Action": "操作",
-  "Copy action from element": "從元素複製操作"
+  "Copy action from element": "從元素複製操作",
+  "Vertical list": "垂直清單",
+  "Horizontal row": "水平列",
+  "Menu": "選單",
+  "Collapsible group": "摺疊群組",
+  "Tabs": "分頁",
+  "Floating window": "浮動視窗",
+  "Toolbar": "工具列",
+  "Separator": "分隔線",
+  "Space": "空白",
+  "Columns": "欄數"
 }

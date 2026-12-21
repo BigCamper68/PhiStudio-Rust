@@ -2741,5 +2741,15 @@
   "Container": "コンテナ",
   "First": "先頭",
   "Action": "操作",
-  "Copy action from element": "要素から操作をコピー"
+  "Copy action from element": "要素から操作をコピー",
+  "Vertical list": "縦リスト",
+  "Horizontal row": "横並び",
+  "Menu": "メニュー",
+  "Collapsible group": "折りたたみグループ",
+  "Tabs": "タブ",
+  "Floating window": "フローティングウィンドウ",
+  "Toolbar": "ツールバー",
+  "Separator": "区切り",
+  "Space": "余白",
+  "Columns": "列数"
 }

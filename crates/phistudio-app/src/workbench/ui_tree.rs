@@ -5,6 +5,7 @@ use egui::{Color32, Ui};
 use phistudio_sdk::{Axis, Presentation, UiContent, UiNode, UiStyle, UiTree};
 
 mod face;
+mod groups;
 pub(crate) use face::Face;
 fn color([r, g, b, a]: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
@@ -95,113 +96,125 @@ impl Workbench {
             return;
         };
         for node in nodes {
-            let style = &node.style;
-            if style.hidden == Some(true) {
-                continue;
+            self.ui_child(ui, tree, parent, node, menu, section);
+        }
+    }
+
+    fn ui_child(
+        &mut self,
+        ui: &mut Ui,
+        tree: &UiTree,
+        parent: &str,
+        node: &UiNode,
+        menu: bool,
+        section: &mut dyn FnMut(&mut Self, &mut Ui, &str),
+    ) {
+        let style = &node.style;
+        if style.hidden == Some(true) {
+            return;
+        }
+        let sidebar = parent == "editor.sidebar"
+            || (parent.starts_with("plugin:") && ui.layout().main_dir().is_vertical());
+        let face = Face::new(node, sidebar && !menu);
+        // Leave native layout, IDs and touch regions untouched on the common path.
+        if node.owner.is_none() && style == &UiStyle::default() {
+            let start = ui.cursor();
+            if matches!(node.content, UiContent::Section) {
+                section(self, ui, &node.id);
+            } else {
+                self.ui_leaf(ui, node, tree, menu, face, 1.);
             }
-            let sidebar = parent == "editor.sidebar"
-                || (parent.starts_with("plugin:") && ui.layout().main_dir().is_vertical());
-            let face = Face::new(node, sidebar && !menu);
-            // Leave native layout, IDs and touch regions untouched on the common path.
-            if node.owner.is_none() && style == &UiStyle::default() {
-                let start = ui.cursor();
-                if matches!(node.content, UiContent::Section) {
-                    section(self, ui, &node.id);
-                } else {
-                    self.ui_leaf(ui, node, tree, menu, face, 1.);
+            let end = ui.cursor();
+            let mut rect = ui.min_rect();
+            let gap = ui.spacing().item_spacing;
+            match ui.layout().main_dir() {
+                egui::Direction::TopDown => {
+                    rect.min.y = start.top();
+                    rect.max.y = end.top() - gap.y;
                 }
-                let end = ui.cursor();
-                let mut rect = ui.min_rect();
-                let gap = ui.spacing().item_spacing;
-                match ui.layout().main_dir() {
-                    egui::Direction::TopDown => {
-                        rect.min.y = start.top();
-                        rect.max.y = end.top() - gap.y;
-                    }
-                    egui::Direction::BottomUp => {
-                        rect.max.y = start.bottom();
-                        rect.min.y = end.bottom() + gap.y;
-                    }
-                    egui::Direction::LeftToRight => {
-                        rect.min.x = start.left();
-                        rect.max.x = end.left() - gap.x;
-                        rect.min.y = start.top();
-                        rect.max.y = end.bottom();
-                    }
-                    egui::Direction::RightToLeft => {
-                        rect.max.x = start.right();
-                        rect.min.x = end.right() + gap.x;
-                        rect.min.y = start.top();
-                        rect.max.y = end.bottom();
-                    }
+                egui::Direction::BottomUp => {
+                    rect.max.y = start.bottom();
+                    rect.min.y = end.bottom() + gap.y;
                 }
-                self.plugins.composition.record(
-                    parent,
-                    &node.id,
-                    rect.intersect(ui.clip_rect()),
-                    ui.is_enabled(),
-                );
-                continue;
+                egui::Direction::LeftToRight => {
+                    rect.min.x = start.left();
+                    rect.max.x = end.left() - gap.x;
+                    rect.min.y = start.top();
+                    rect.max.y = end.bottom();
+                }
+                egui::Direction::RightToLeft => {
+                    rect.max.x = start.right();
+                    rect.min.x = end.right() + gap.x;
+                    rect.min.y = start.top();
+                    rect.max.y = end.bottom();
+                }
             }
-            let response = ui.push_id(("ui-node", &node.id), |ui| {
-                ui.set_enabled(
-                    (!self.modal_open() || matches!(node.content, UiContent::Section))
-                        && style.disabled != Some(true),
-                );
-                if let Some(group) = &style.drag_group {
-                    self.plugins.composition.handle(ui, &node.id, group);
-                }
-                let alpha = decorate(ui, style);
-                if let Some(texture) = style
-                    .icon
-                    .as_ref()
-                    .and_then(|key| self.plugins.composition.icons.get(key))
-                {
-                    ui.add(
-                        egui::Image::new(texture, Vec2::splat(ui.spacing().interact_size.y))
-                            .tint(Color32::WHITE.linear_multiply(alpha)),
-                    );
-                }
-                if let Some(size) = style.min_size {
-                    ui.spacing_mut().interact_size = size.into();
-                    ui.set_min_size(size.into());
-                }
-                if let Some(gap) = style.spacing {
-                    ui.spacing_mut().item_spacing = Vec2::splat(gap);
-                }
-                let draw = |ui: &mut Ui| {
-                    if matches!(node.content, UiContent::Section) {
-                        section(self, ui, &node.id);
-                    } else {
-                        self.ui_leaf(ui, node, tree, menu, face, alpha);
-                    }
-                };
-                if let Some(rgba) = style.background {
-                    Frame::none()
-                        .rounding(style.rounding.unwrap_or_default())
-                        .fill(color(rgba).linear_multiply(alpha))
-                        .show(ui, draw);
-                } else {
-                    let mut draw = draw;
-                    draw(ui);
-                }
-                if style.animation.is_some() {
-                    let rect = ui.min_rect();
-                    let id = ui.id().with("last-rect");
-                    ui.data_mut(|d| d.insert_temp(id, rect));
-                }
-            });
             self.plugins.composition.record(
                 parent,
                 &node.id,
-                response.response.rect.intersect(ui.clip_rect()),
-                response.response.enabled() && style.disabled != Some(true),
+                rect.intersect(ui.clip_rect()),
+                ui.is_enabled(),
             );
-            if let Some(tip) = &style.tooltip {
-                response.response.on_hover_text(
-                    self.tree_caption(node.owner.as_deref().unwrap_or_default(), tip),
+            return;
+        }
+        let response = ui.push_id(("ui-node", &node.id), |ui| {
+            ui.set_enabled(
+                (!self.modal_open() || matches!(node.content, UiContent::Section))
+                    && style.disabled != Some(true),
+            );
+            if let Some(group) = &style.drag_group {
+                self.plugins.composition.handle(ui, &node.id, group);
+            }
+            let alpha = decorate(ui, style);
+            if let Some(texture) = style
+                .icon
+                .as_ref()
+                .and_then(|key| self.plugins.composition.icons.get(key))
+            {
+                ui.add(
+                    egui::Image::new(texture, Vec2::splat(ui.spacing().interact_size.y))
+                        .tint(Color32::WHITE.linear_multiply(alpha)),
                 );
             }
+            if let Some(size) = style.min_size {
+                ui.spacing_mut().interact_size = size.into();
+                ui.set_min_size(size.into());
+            }
+            if let Some(gap) = style.spacing {
+                ui.spacing_mut().item_spacing = Vec2::splat(gap);
+            }
+            let draw = |ui: &mut Ui| {
+                if matches!(node.content, UiContent::Section) {
+                    section(self, ui, &node.id);
+                } else {
+                    self.ui_leaf(ui, node, tree, menu, face, alpha);
+                }
+            };
+            if let Some(rgba) = style.background {
+                Frame::none()
+                    .rounding(style.rounding.unwrap_or_default())
+                    .fill(color(rgba).linear_multiply(alpha))
+                    .show(ui, draw);
+            } else {
+                let mut draw = draw;
+                draw(ui);
+            }
+            if style.animation.is_some() {
+                let rect = ui.min_rect();
+                let id = ui.id().with("last-rect");
+                ui.data_mut(|d| d.insert_temp(id, rect));
+            }
+        });
+        self.plugins.composition.record(
+            parent,
+            &node.id,
+            response.response.rect.intersect(ui.clip_rect()),
+            response.response.enabled() && style.disabled != Some(true),
+        );
+        if let Some(tip) = &style.tooltip {
+            response
+                .response
+                .on_hover_text(self.tree_caption(node.owner.as_deref().unwrap_or_default(), tip));
         }
     }
 
@@ -242,16 +255,7 @@ impl Workbench {
                 ui.label(self.tree_caption(owner, title.unwrap_or(text)));
             }
             UiContent::Group { axis } => {
-                let draw =
-                    |ui: &mut Ui| self.ui_children(ui, tree, &node.id, menu, &mut |_, _, _| {});
-                match axis {
-                    Axis::Horizontal => {
-                        ui.horizontal_wrapped(draw);
-                    }
-                    Axis::Vertical => {
-                        ui.vertical(draw);
-                    }
-                }
+                self.group(ui, tree, node, menu, *axis);
             }
             UiContent::Menu { title: label } => {
                 ui.menu_button(self.tree_caption(owner, title.unwrap_or(label)), |ui| {
