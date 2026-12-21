@@ -172,7 +172,7 @@ impl Workbench {
         ] {
             ui.vertical(|ui| {
                 ui.label(crate::i18n::tr(label));
-                crate::beat_input::sized(ui, value, self.transport.beat, 100.);
+                ui.add(egui::TextEdit::singleline(value).desired_width(100.));
             });
         }
         number(ui, "Text height", &mut state.spec.height);

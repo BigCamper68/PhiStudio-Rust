@@ -76,12 +76,10 @@ impl Workbench {
                     ],
                 );
                 form.field(ui, "Start beat", |ui| {
-                    let response = ui.add(crate::form::text_field(ui, &mut draft.start));
-                    crate::beat_input::fill(ui, &response, &mut draft.start, self.transport.beat);
+                    ui.add(crate::form::text_field(ui, &mut draft.start));
                 });
                 form.field(ui, "End beat", |ui| {
-                    let response = ui.add(crate::form::text_field(ui, &mut draft.end));
-                    crate::beat_input::fill(ui, &response, &mut draft.end, self.transport.beat);
+                    ui.add(crate::form::text_field(ui, &mut draft.end));
                 });
                 let mut edited_end = false;
                 for (label, value) in [

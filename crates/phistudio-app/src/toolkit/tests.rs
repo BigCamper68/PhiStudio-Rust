@@ -94,13 +94,6 @@ fn mixed_selection_profile_uses_only_objects_matching_the_field() {
     assert_eq!(app.profile_values().unwrap(), vec![10., 30.]);
     app.tools.field = ValueField::EventBoth;
     assert_eq!(app.profile_values().unwrap(), vec![10.]);
-    app.tools.field = ValueField::ChainEventValues;
-    app.tools.cycles = 0.;
-    app.tools.disturbance = 50.;
-    app.tools.mode = ValueMode::Add;
-    assert_eq!(app.profile_values().unwrap(), vec![10., -30.]);
-    app.tools.sequence = "1, nope".into();
-    assert!(app.profile_values().is_err());
 }
 #[test]
 fn range_filters_can_select_a_small_region_of_a_chart_over_the_batch_limit() {

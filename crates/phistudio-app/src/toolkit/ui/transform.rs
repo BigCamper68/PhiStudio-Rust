@@ -48,12 +48,7 @@ impl Workbench {
                 &[__i18n_arg_0.to_string()],
             )
         });
-        beat_field(
-            ui,
-            "Shift beats",
-            &mut self.tools.shift,
-            self.transport.beat,
-        );
+        beat_field(ui, "Shift beats", &mut self.tools.shift);
         number(ui, "Shift note X", &mut self.tools.shift_x);
         if crate::theme::rows::row(ui, "Apply shift").clicked() {
             let edit = self.tools.shift.parse::<Beat>().and_then(|beats| {
@@ -83,10 +78,7 @@ impl Workbench {
                 self.transform_selection(Transform::AlignTime);
             }
         });
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Time scale"));
-            ui.add(egui::TextEdit::singleline(&mut self.tools.factor).desired_width(130.));
-        });
+        beat_field(ui, "Time scale", &mut self.tools.factor);
         if crate::theme::rows::row(ui, "Scale from selection start").clicked() {
             let edit = self.tools.factor.parse::<Beat>().and_then(|factor| {
                 tools::transform(
@@ -107,12 +99,7 @@ impl Workbench {
             });
         }
         choice(ui, "convert-kind", &mut self.tools.note_kind, &KINDS);
-        beat_field(
-            ui,
-            "Hold length",
-            &mut self.tools.hold_length,
-            self.transport.beat,
-        );
+        beat_field(ui, "Hold length", &mut self.tools.hold_length);
         if crate::theme::rows::row(ui, "Convert note type").clicked() {
             let edit = self
                 .tools
@@ -173,12 +160,7 @@ impl Workbench {
             ui.label(crate::i18n::tr("Additional copies"));
             ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).clamp_range(1..=4096));
         });
-        beat_field(
-            ui,
-            "Repeat every",
-            &mut self.tools.repeat_spacing,
-            self.transport.beat,
-        );
+        beat_field(ui, "Repeat every", &mut self.tools.repeat_spacing);
         if crate::theme::rows::row(ui, "Repeat selection").clicked() {
             let edit = self
                 .tools
@@ -213,62 +195,50 @@ impl Workbench {
                 (ValueField::EventStart, "Event start value"),
                 (ValueField::EventEnd, "Event end value"),
                 (ValueField::EventBoth, "Both event values"),
-                (ValueField::ChainEventValues, "Chain event values"),
                 (ValueField::LinkGroup, "Event link group"),
             ],
         );
-        let chain = self.tools.field == ValueField::ChainEventValues;
-        if !chain {
-            choice(
-                ui,
-                "value-mode",
-                &mut self.tools.mode,
-                &[
-                    (ValueMode::Set, "Set to"),
-                    (ValueMode::Add, "Add"),
-                    (ValueMode::Multiply, "Multiply by"),
-                    (ValueMode::Min, "Limit maximum to"),
-                    (ValueMode::Max, "Limit minimum to"),
-                ],
-            );
-            choice(
-                ui,
-                "value-profile",
-                &mut self.tools.profile,
-                &[
-                    (Profile::Ramp, "Eased ramp"),
-                    (Profile::Constant, "Constant"),
-                    (Profile::Sequence, "Repeating sequence"),
-                    (Profile::Sine, "Sine wave"),
-                    (Profile::Random, "Seeded random"),
-                ],
-            );
-        }
-        number(
+        choice(
             ui,
-            if chain { "From" } else { "From / value" },
-            &mut self.tools.values[0],
+            "value-mode",
+            &mut self.tools.mode,
+            &[
+                (ValueMode::Set, "Set to"),
+                (ValueMode::Add, "Add"),
+                (ValueMode::Multiply, "Multiply by"),
+                (ValueMode::Min, "Limit maximum to"),
+                (ValueMode::Max, "Limit minimum to"),
+            ],
         );
+        choice(
+            ui,
+            "value-profile",
+            &mut self.tools.profile,
+            &[
+                (Profile::Ramp, "Eased ramp"),
+                (Profile::Constant, "Constant"),
+                (Profile::Sequence, "Repeating sequence"),
+                (Profile::Sine, "Sine wave"),
+                (Profile::Random, "Seeded random"),
+            ],
+        );
+        number(ui, "From / value", &mut self.tools.values[0]);
         number(ui, "To", &mut self.tools.values[1]);
-        if !chain {
-            easing(ui, &mut self.tools.easing);
-        }
+        easing(ui, &mut self.tools.easing);
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Sequence"));
             ui.add(egui::TextEdit::singleline(&mut self.tools.sequence).desired_width(220.));
         });
-        if !chain {
-            number(ui, "Cycles", &mut self.tools.cycles);
-            number(ui, "Random disturbance ±", &mut self.tools.disturbance);
-            ui.checkbox(
-                &mut self.tools.multiply_sequence,
-                crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
-            );
-            ui.vertical(|ui| {
-                ui.label(crate::i18n::tr("Random seed"));
-                ui.add(crate::numeric::Value::new(&mut self.tools.seed));
-            });
-        }
+        number(ui, "Cycles", &mut self.tools.cycles);
+        number(ui, "Random disturbance ±", &mut self.tools.disturbance);
+        ui.checkbox(
+            &mut self.tools.multiply_sequence,
+            crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
+        );
+        ui.vertical(|ui| {
+            ui.label(crate::i18n::tr("Random seed"));
+            ui.add(crate::numeric::Value::new(&mut self.tools.seed));
+        });
         ui.small(RichText::new(crate::i18n::tr("Values follow start-beat order. Equal-beat objects keep source order. Every field change retains custom hitsound/control data.")).color(muted()));
         match self.profile_values() {
             Ok(values) => {
@@ -278,7 +248,7 @@ impl Workbench {
                         .take(6)
                         .map(|v| format!("{v:.2}"))
                         .collect::<Vec<_>>()
-                        .join(if chain { " → " } else { ", " }));
+                        .join(", "));
                     crate::i18n::format("Preview: {0}", std::slice::from_ref(__i18n_arg_0))
                 });
                 if crate::theme::rows::row(ui, "Apply batch values").clicked() {
@@ -286,11 +256,7 @@ impl Workbench {
                         self.editor.document(),
                         &self.selection(),
                         self.tools.field,
-                        if chain {
-                            ValueMode::Set
-                        } else {
-                            self.tools.mode
-                        },
+                        self.tools.mode,
                         &values,
                     ));
                 }

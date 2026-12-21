@@ -2,7 +2,6 @@ use super::*;
 
 impl Workbench {
     pub(super) fn shader_animation_ui(&mut self, ui: &mut egui::Ui) {
-        let cursor = self.grid_beat();
         let Some(mut a) = self.shaders.animation.take() else {
             return;
         };
@@ -62,10 +61,10 @@ impl Workbench {
                 ],
             );
             form.field(ui, "Start FX beat", |ui| {
-                crate::beat_input::edit(ui, &mut a.start, cursor);
+                ui.text_edit_singleline(&mut a.start);
             });
             form.field(ui, "End FX beat", |ui| {
-                crate::beat_input::edit(ui, &mut a.end, cursor);
+                ui.text_edit_singleline(&mut a.end);
             });
             form.field(ui, "From", |ui| uniform_widget(ui, &mut a.raw["start"]));
             if let Some(rgba) = rgba_value(&a.raw["start"]) {

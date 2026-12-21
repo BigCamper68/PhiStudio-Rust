@@ -63,8 +63,8 @@ impl Workbench {
                 (Scope::Both, "Notes and events"),
             ],
         );
-        beat_field(ui, "From beat", &mut self.tools.start, self.transport.beat);
-        beat_field(ui, "To beat", &mut self.tools.end, self.transport.beat);
+        beat_field(ui, "From beat", &mut self.tools.start);
+        beat_field(ui, "To beat", &mut self.tools.end);
         number(ui, "Minimum X", &mut self.tools.x_range[0]);
         number(ui, "Maximum X", &mut self.tools.x_range[1]);
         choice(

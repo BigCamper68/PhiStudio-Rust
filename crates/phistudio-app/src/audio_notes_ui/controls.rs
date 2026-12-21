@@ -19,25 +19,6 @@ fn number<N: egui::emath::Numeric>(
         )
     });
 }
-fn beat_number(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut f64,
-    speed: f64,
-    range: RangeInclusive<f64>,
-    cursor: f64,
-) {
-    crate::form::Form::new(ui, &[label]).field(ui, label, |ui| {
-        let response = ui.add(
-            crate::numeric::Value::new(value)
-                .speed(speed)
-                .clamp_range(range.clone()),
-        );
-        if crate::beat_input::held(ui, &response) && cursor.is_finite() {
-            *value = cursor.clamp(*range.start(), *range.end());
-        }
-    });
-}
 fn choice<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     label: &str,
@@ -104,20 +85,18 @@ impl Workbench {
         );
         if state.range == Range::Custom {
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "Start beat", |ui| {
-                let response = ui.add(
+                ui.add(
                     egui::TextEdit::singleline(&mut state.start)
                         .id_source("audio-note-start-beat")
                         .desired_width(ui.available_width()),
-                );
-                crate::beat_input::fill(ui, &response, &mut state.start, self.transport.beat);
+                )
             });
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "End beat", |ui| {
-                let response = ui.add(
+                ui.add(
                     egui::TextEdit::singleline(&mut state.end)
                         .id_source("audio-note-end-beat")
                         .desired_width(ui.available_width()),
-                );
-                crate::beat_input::fill(ui, &response, &mut state.end, self.transport.beat);
+                )
             });
         }
         ui.small(tr(
@@ -151,7 +130,7 @@ impl Workbench {
         ui.collapsing(tr("Density and timing"),|ui|{
             number(ui,"Minimum marker strength",&mut o.minimum_strength,0.01,0. ..=1.);
             number(ui,"Keep every Nth marker",&mut o.every,0.25,1..=1000);
-            beat_number(ui,"Minimum gap (beats)",&mut o.minimum_gap_beats,0.0625,0. ..=256.,self.transport.beat);
+            number(ui,"Minimum gap (beats)",&mut o.minimum_gap_beats,0.0625,0. ..=256.);
             number(ui,"Maximum notes",&mut o.max_notes,10.,1..=20000);
             ui.small(tr("The maximum keeps the strongest markers. Equal snapped times keep the strongest marker."));
             ui.checkbox(&mut o.quantize,tr("Quantize generated notes"));
@@ -169,7 +148,7 @@ impl Workbench {
                 for (i,label) in ["Low (<250 Hz)","Mid (250–2500 Hz)","High (>2500 Hz)"].into_iter().enumerate(){kind(ui,label,&mut o.band_kinds[i]);}
             } else {kind(ui,"Note type",&mut o.kind);}
             if o.kind==NoteKind::Hold || (o.per_band && o.band_kinds.contains(&NoteKind::Hold)) {
-                beat_number(ui,"Hold length (beats)",&mut o.hold_beats,0.125,0.000001..=256.,self.transport.beat);
+                number(ui,"Hold length (beats)",&mut o.hold_beats,0.125,0.000001..=256.);
                 ui.checkbox(&mut o.trim_holds,tr("Trim holds at the next generated note"));
                 ui.small(tr("Attack markers do not estimate sustain length. Holds use this duration and stay inside the chosen range."));
             }

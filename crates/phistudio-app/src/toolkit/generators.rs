@@ -3,12 +3,30 @@ use super::*;
 impl Workbench {
     pub(super) fn profile_values(&self) -> Result<Vec<f64>, ChartError> {
         let selection = self.selection();
-        let s = &self.tools;
-        let count = if s.field.targets_events() {
+        let event_field = matches!(
+            self.tools.field,
+            ValueField::EventEasing
+                | ValueField::EventStart
+                | ValueField::EventEnd
+                | ValueField::EventBoth
+                | ValueField::LinkGroup
+        );
+        let count = if event_field {
             selection.events.len()
         } else {
             selection.notes.len()
-        };
+        }
+        .max(1);
+        let s = &self.tools;
+        if count > tools::MAX_OBJECTS
+            || !s.cycles.is_finite()
+            || !s.disturbance.is_finite()
+            || s.cycles <= 0.
+        {
+            return Err(ChartError::Invalid(
+                "Use positive cycles and finite disturbance".into(),
+            ));
+        }
         let sequence: Vec<f64> = s
             .sequence
             .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
@@ -21,19 +39,6 @@ impl Workbench {
         if sequence.is_empty() || sequence.len() > 256 || sequence.iter().any(|v| !v.is_finite()) {
             return Err(ChartError::Invalid(
                 "A sequence needs 1–256 finite values".into(),
-            ));
-        }
-        if s.field == ValueField::ChainEventValues {
-            return tools::chain_event_values(count, s.values, &sequence);
-        }
-        let count = count.max(1);
-        if count > tools::MAX_OBJECTS
-            || !s.cycles.is_finite()
-            || !s.disturbance.is_finite()
-            || s.cycles <= 0.
-        {
-            return Err(ChartError::Invalid(
-                "Use positive cycles and finite disturbance".into(),
             ));
         }
         if s.multiply_sequence {

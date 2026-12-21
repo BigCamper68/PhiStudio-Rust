@@ -25,14 +25,13 @@ impl Workbench {
                     .collect(),
             );
         }
-        let cursor = self.grid_beat();
         let rows = self.shaders.tempo_rows.as_mut().unwrap();
         let mut remove = None;
         let count = rows.len();
         for (i, row) in rows.iter_mut().enumerate() {
             ui.vertical(|ui| {
                 ui.label(crate::i18n::tr("Beat"));
-                crate::beat_input::sized(ui, &mut row.beat, cursor, 55.);
+                ui.add(egui::TextEdit::singleline(&mut row.beat).desired_width(55.));
                 ui.label(crate::i18n::tr("BPM"));
                 ui.add(
                     crate::numeric::Value::new(&mut row.bpm)

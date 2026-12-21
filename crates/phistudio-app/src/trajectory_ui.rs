@@ -194,7 +194,7 @@ impl Workbench {
         ] {
             crate::theme::rows::strip(ui, |ui| {
                 ui.label(crate::i18n::tr(key));
-                crate::beat_input::sized(ui, value, self.transport.beat, 110.);
+                ui.add(egui::TextEdit::singleline(value).desired_width(110.));
             });
         }
         if matches!(state.spec.shape, Shape::Formula | Shape::Polar) {
