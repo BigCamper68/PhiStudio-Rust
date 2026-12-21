@@ -190,13 +190,16 @@ impl Workbench {
         for (key, value) in [
             ("Start beat", &mut state.start),
             ("End beat", &mut state.end),
-            ("Step in beats", &mut state.step),
         ] {
             crate::theme::rows::strip(ui, |ui| {
                 ui.label(crate::i18n::tr(key));
-                ui.add(egui::TextEdit::singleline(value).desired_width(110.));
+                crate::beat_input::sized(ui, value, self.transport.beat, 110.);
             });
         }
+        crate::theme::rows::strip(ui, |ui| {
+            ui.label(crate::i18n::tr("Step in beats"));
+            ui.add(egui::TextEdit::singleline(&mut state.step).desired_width(110.));
+        });
         if matches!(state.spec.shape, Shape::Formula | Shape::Polar) {
             for i in 0..2 {
                 ui.label(crate::i18n::tr(if state.spec.shape == Shape::Polar {

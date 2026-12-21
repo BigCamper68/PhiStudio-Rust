@@ -266,6 +266,7 @@ impl Workbench {
         crate::theme::apply(ctx, &colors);
         crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
+        crate::beat_input::begin_frame(ctx, canceled);
         crate::plugins::begin_canvas_frame(ctx, self.plugin_version(), canceled);
         self.release_notes_window(ctx);
         if self.playtest.active() {

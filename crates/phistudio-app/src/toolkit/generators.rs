@@ -3,21 +3,18 @@ use super::*;
 impl Workbench {
     pub(super) fn profile_values(&self) -> Result<Vec<f64>, ChartError> {
         let selection = self.selection();
-        let event_field = matches!(
-            self.tools.field,
-            ValueField::EventEasing
-                | ValueField::EventStart
-                | ValueField::EventEnd
-                | ValueField::EventBoth
-                | ValueField::LinkGroup
-        );
-        let count = if event_field {
+        let s = &self.tools;
+        let chain = s.field == ValueField::ChainEventValues;
+        let count = if s.field.targets_events() {
             selection.events.len()
         } else {
             selection.notes.len()
+        };
+        if chain && count == 0 {
+            return Err(ChartError::Invalid(
+                "Select objects matching the chosen field".into(),
+            ));
         }
-        .max(1);
-        let s = &self.tools;
         if count > tools::MAX_OBJECTS
             || !s.cycles.is_finite()
             || !s.disturbance.is_finite()
@@ -41,29 +38,7 @@ impl Workbench {
                 "A sequence needs 1–256 finite values".into(),
             ));
         }
-        if s.multiply_sequence {
-            return tools::ValueProfile {
-                from: s.values[0],
-                to: s.values[1],
-                easing: s.easing,
-                sequence,
-                disturbance: s.disturbance,
-                seed: s.seed,
-            }
-            .values(count, |e, t| {
-                f64::from(
-                    phistudio_prpr::EventCurve::new(
-                        EventType::MoveX,
-                        &LineEvent {
-                            easing_type: e,
-                            end: 1.,
-                            ..Default::default()
-                        },
-                    )
-                    .sample(t as f32),
-                )
-            });
-        }
+        let count = count.max(1) + usize::from(chain);
         let curve = phistudio_prpr::EventCurve::new(
             EventType::MoveX,
             &LineEvent {
@@ -72,6 +47,25 @@ impl Workbench {
                 ..Default::default()
             },
         );
+        let sample = |t: f64| {
+            // Preserve exact linear junctions such as 150 → -143.75 on 24 pieces.
+            if chain && s.easing == 1 {
+                t
+            } else {
+                f64::from(curve.sample(t as f32))
+            }
+        };
+        if s.uses_multipliers() {
+            return tools::ValueProfile {
+                from: s.values[0],
+                to: s.values[1],
+                easing: s.easing,
+                sequence,
+                disturbance: s.disturbance,
+                seed: s.seed,
+            }
+            .values(count, |_, t| sample(t));
+        }
         let mut random = tools::Random(s.seed);
         Ok((0..count)
             .map(|i| {
@@ -83,10 +77,7 @@ impl Workbench {
                 let value = match s.profile {
                     Profile::Sequence => sequence[i % sequence.len()],
                     Profile::Constant => s.values[0],
-                    Profile::Ramp => {
-                        s.values[0]
-                            + (s.values[1] - s.values[0]) * f64::from(curve.sample(t as f32))
-                    }
+                    Profile::Ramp => s.values[0] + (s.values[1] - s.values[0]) * sample(t),
                     Profile::Sine => {
                         s.values[0]
                             + (s.values[1] - s.values[0])

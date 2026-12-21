@@ -234,20 +234,28 @@ impl Workbench {
             }
         });
         ui.separator();
+        // The parent has already laid out the clipboard actions. Reserve most
+        // of its viewport for the nested list, leaving room to scroll back up.
+        let height = ui.clip_rect().height() * 0.8;
         egui::ScrollArea::vertical()
             .id_source("story-tools-scroll")
-            .max_height(ui.available_height().max(70.))
+            .min_scrolled_height(height)
+            .max_height(height)
             .touch_show(ui, |ui| {
                 ui.label(crate::i18n::tr("Select time range (beats)"));
                 ui.vertical(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.story_tools.range[0])
-                            .desired_width(90.),
+                    crate::beat_input::sized(
+                        ui,
+                        &mut self.story_tools.range[0],
+                        self.transport.beat,
+                        90.,
                     );
                     ui.label(crate::i18n::tr("To"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.story_tools.range[1])
-                            .desired_width(90.),
+                    crate::beat_input::sized(
+                        ui,
+                        &mut self.story_tools.range[1],
+                        self.transport.beat,
+                        90.,
                     );
                 });
                 if crate::theme::rows::row(ui, "Select range").clicked() {

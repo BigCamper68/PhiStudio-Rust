@@ -378,7 +378,7 @@ impl Workbench {
                         .max_height((ctx.screen_rect().height() - 150.).max(100.))
                         .touch_show_y(ui, |ui| {
                             ui.small(tr("Drag empty space to pan. Pinch to zoom distance; spread horizontally to zoom time. Drag the white playhead to seek. Drag the bottom range handles to set playback bounds."));
-                            curve_controls(ui, &mut state);
+                            curve_controls(ui, &mut state, self.transport.beat);
                         });
                 });
             if !context_open {
@@ -444,7 +444,7 @@ impl State {
         self.request_fit(true);
     }
 }
-fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
+fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
     if let Some(index) = state.selected.filter(|i| *i < state.points.len()) {
         let original = state.points.clone();
         let mut preview = false;
@@ -460,8 +460,9 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
                         .speed(0.25)
                         .max_decimals(6),
                 );
-                if r.changed()
-                    && let Ok(beat) = Beat::from_grid(beat, 1920)
+                let filled = crate::beat_input::position(ui, &r, cursor);
+                if (filled.is_some() || r.changed())
+                    && let Ok(beat) = Beat::from_grid(filled.unwrap_or(beat), 1920)
                 {
                     let left = index.checked_sub(1).map(|i| state.points[i].beat);
                     let right = state.points.get(index + 1).map(|p| p.beat);
@@ -470,7 +471,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
                         preview = true;
                     }
                 }
-                commit |= r.drag_released() || r.lost_focus();
+                commit |= filled.is_some() || r.drag_released() || r.lost_focus();
                 ui.label(tr("Distance"));
                 let r = ui.add_enabled(
                     !fixed,
@@ -575,7 +576,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State) {
         crate::theme::rows::strip(ui, |ui| {
             ui.label(tr("Work range"));
             for text in &mut state.range_text {
-                ui.add(egui::TextEdit::singleline(text).desired_width(80.));
+                crate::beat_input::sized(ui, text, cursor, 80.);
             }
             if ui
                 .add_enabled(

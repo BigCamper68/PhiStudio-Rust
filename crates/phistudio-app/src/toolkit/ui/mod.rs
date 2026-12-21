@@ -30,6 +30,12 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
             }
         });
 }
+fn beat_position(ui: &mut egui::Ui, label: &str, value: &mut String, cursor: f64) {
+    ui.vertical(|ui| {
+        ui.label(crate::i18n::tr(label));
+        crate::beat_input::sized(ui, value, cursor, 130.);
+    });
+}
 fn beat_field(ui: &mut egui::Ui, label: &str, value: &mut String) {
     ui.vertical(|ui| {
         ui.label(crate::i18n::tr(label));

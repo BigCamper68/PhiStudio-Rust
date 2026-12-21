@@ -12,6 +12,7 @@ pub enum ValueField {
     EventStart,
     EventEnd,
     EventBoth,
+    ChainEventValues,
     LinkGroup,
 }
 
@@ -36,6 +37,20 @@ impl ValueMode {
     }
 }
 
+impl ValueField {
+    pub fn targets_events(self) -> bool {
+        matches!(
+            self,
+            Self::EventEasing
+                | Self::EventStart
+                | Self::EventEnd
+                | Self::EventBoth
+                | Self::ChainEventValues
+                | Self::LinkGroup
+        )
+    }
+}
+
 pub fn batch_values(
     doc: &ChartDocument,
     selection: &Selection,
@@ -43,23 +58,23 @@ pub fn batch_values(
     mode: ValueMode,
     values: &[f64],
 ) -> Result<ToolEdit, ChartError> {
-    if values.is_empty() || values.len() > MAX_OBJECTS || values.iter().any(|v| !v.is_finite()) {
+    let chain = field == ValueField::ChainEventValues;
+    if values.is_empty()
+        || values.len() > MAX_OBJECTS + usize::from(chain)
+        || values.iter().any(|v| !v.is_finite())
+    {
         return Err(invalid("Value profile must contain finite numbers"));
     }
     let mut items = objects(doc, selection)?;
     bounds(&items)?;
-    let event_field = matches!(
-        field,
-        ValueField::EventEasing
-            | ValueField::EventStart
-            | ValueField::EventEnd
-            | ValueField::EventBoth
-            | ValueField::LinkGroup
-    );
-    let indices = chronological(&items, event_field)?;
+    let indices = chronological(&items, field.targets_events())?;
     if indices.is_empty() {
         return Err(invalid("Select objects matching the chosen field"));
     }
+    if chain && values.len() != indices.len() + 1 {
+        return Err(invalid("Invalid value profile"));
+    }
+    let mut previous_end = None;
     for (at, (_, i)) in indices.into_iter().enumerate() {
         let item = &mut items[i];
         let value = values[at % values.len()];
@@ -79,6 +94,14 @@ pub fn batch_values(
                 ValueField::EventBoth => {
                     event.start = mode.apply(event.start, value);
                     event.end = mode.apply(event.end, value);
+                }
+                ValueField::ChainEventValues => {
+                    // Transform each junction once. At a discontinuity the
+                    // preceding event owns the shared endpoint.
+                    event.start = previous_end.unwrap_or_else(|| mode.apply(event.start, value));
+                    event.end = mode.apply(event.end, values[at + 1]);
+                    previous_end = Some(event.end);
+                    event.constant &= event.start == event.end;
                 }
                 ValueField::LinkGroup => {
                     let result = mode.apply(f64::from(event.link_group), value).round();

@@ -542,3 +542,56 @@ fn edit_panel_detaches_and_redocks_without_changing_the_chart() {
     assert_eq!(app.editor.document().as_json(), &original);
     assert!(!app.editor.can_undo());
 }
+
+#[test]
+fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
+    for size in [vec2(873., 393.), vec2(1194., 834.)] {
+        for floating in [false, true] {
+            let mut app = Workbench::new(ChartDocument::empty("Storyboard", 120.).unwrap(), None);
+            app.advanced.right_mode = crate::advanced_ui::RightMode::Storyboard;
+            app.tools.scope = crate::toolkit::Scope::Events;
+            if floating {
+                app.tools.show = true;
+            } else {
+                app.open_panel(crate::workbench::Panel::Tools);
+            }
+            let ctx = context();
+            let render = |app: &mut Workbench| {
+                for _ in 0..4 {
+                    draw(app, &ctx, size, vec![]);
+                }
+                draw(app, &ctx, size, vec![])
+            };
+            let visible = |output: &FullOutput, label: &str| {
+                texts(output)
+                    .find_map(|(clip, text)| {
+                        let center = text.pos + text.galley.size() * 0.5;
+                        (text.galley.job.text == label && clip.contains(center)).then_some(center)
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label} at {size:?}, floating={floating}"))
+            };
+            let top = visible(&render(&mut app), "Storyboard tools");
+            let zone = crate::scroll::at(&ctx, top).unwrap();
+            assert!(crate::scroll::move_by(&ctx, zone, -zone.max_offset));
+            let range = visible(&render(&mut app), "Select time range (beats)");
+            let list = crate::scroll::at(&ctx, range).unwrap();
+            assert_ne!(list.id, zone.id);
+            assert!(
+                list.rect.height() >= zone.rect.height() * 0.7,
+                "list {:?}, panel {:?}",
+                list.rect,
+                zone.rect
+            );
+            assert!(crate::scroll::move_by(&ctx, list, -list.max_offset));
+            let bottom = visible(&render(&mut app), "Apply clone / move");
+            assert_eq!(crate::scroll::at(&ctx, bottom).unwrap().id, list.id);
+            assert_eq!(
+                egui::scroll_area::State::load(&ctx, zone.id)
+                    .unwrap()
+                    .offset
+                    .y,
+                zone.max_offset
+            );
+        }
+    }
+}

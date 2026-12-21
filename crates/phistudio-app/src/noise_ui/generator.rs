@@ -353,7 +353,14 @@ impl Workbench {
         ui.separator();
         let before = generator.input.clone();
         let imported = generator.font.selected;
-        generator_controls(ui, generator, &lines, &mut pick, &mut pick_note);
+        generator_controls(
+            ui,
+            generator,
+            self.transport.beat,
+            &lines,
+            &mut pick,
+            &mut pick_note,
+        );
         if before != generator.input || imported != generator.font.selected {
             generator.discard();
         }
@@ -664,6 +671,7 @@ fn beat(form: &Form, ui: &mut egui::Ui, name: &str, value: &mut String) {
 fn generator_controls(
     ui: &mut egui::Ui,
     state: &mut Generator,
+    cursor: f64,
     lines: &[LineSummary],
     pick: &mut Option<MediaKind>,
     pick_note: &mut bool,
@@ -731,8 +739,12 @@ fn generator_controls(
         }
     }
     ui.separator();
-    beat(&form, ui, "From beat", &mut data.first);
-    beat(&form, ui, "To beat", &mut data.last);
+    form.field(ui, "From beat", |ui| {
+        crate::beat_input::edit(ui, &mut data.first, cursor)
+    });
+    form.field(ui, "To beat", |ui| {
+        crate::beat_input::edit(ui, &mut data.last, cursor)
+    });
     number(&form, ui, "Width", &mut data.size[0], 1., 2700.);
     if matches!(data.source, Source::Line | Source::Note) {
         number(&form, ui, "Height", &mut data.size[1], 1., 2700.);

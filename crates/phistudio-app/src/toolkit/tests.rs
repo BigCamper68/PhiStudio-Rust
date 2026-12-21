@@ -206,3 +206,106 @@ fn event_stride_uses_start_times_for_range_and_box_and_preserves_additive_select
     assert_eq!(app.editor.document().as_json(), &doc);
     assert!(!app.editor.is_dirty());
 }
+
+#[test]
+fn chain_samples_all_batch_profiles_at_shared_junctions() {
+    let mut app = Workbench::new(ChartDocument::empty("Chain", 120.).unwrap(), None);
+    app.tools.field = ValueField::ChainEventValues;
+    app.tools.values = [150., 0.];
+    assert!(app.profile_values().is_err());
+    app.tools.selection.events = (0..24)
+        .map(|index| EventId {
+            line: 0,
+            layer: 0,
+            kind: EventType::Rotate,
+            index,
+        })
+        .collect();
+    let default = app.profile_values().unwrap();
+    assert_eq!(default.len(), 25);
+    for (i, &v) in default.iter().enumerate() {
+        assert_eq!(v, (150. - 6.25 * i as f64) * [1., -1.][i % 2]);
+    }
+    app.tools.easing = 4;
+    assert_ne!(app.profile_values().unwrap()[12], default[12]);
+    app.tools.easing = 1;
+    app.tools.chain_multiply_sequence = false;
+    assert_eq!(app.profile_values().unwrap()[1], 143.75);
+    app.tools.chain_multiply_sequence = true;
+    app.tools.profile = Profile::Sequence;
+    assert_eq!(&app.profile_values().unwrap()[..3], &[1., -1., 1.]);
+    app.tools.profile = Profile::Constant;
+    assert_eq!(app.profile_values().unwrap(), vec![150.; 25]);
+    app.tools.profile = Profile::Sine;
+    assert_eq!(app.profile_values().unwrap()[12], 0.);
+    app.tools.cycles = 2.;
+    assert_eq!(app.profile_values().unwrap()[12], 150.);
+    app.tools.profile = Profile::Random;
+    let random = app.profile_values().unwrap();
+    assert_eq!(random.len(), 25);
+    assert_eq!(app.profile_values().unwrap(), random);
+    app.tools.seed += 1;
+    assert_ne!(app.profile_values().unwrap(), random);
+    app.tools.profile = Profile::Ramp;
+    app.tools.disturbance = 10.;
+    assert_ne!(app.profile_values().unwrap(), default);
+    app.tools.disturbance = 0.;
+    app.tools.field = ValueField::EventBoth;
+    assert_eq!(app.profile_values().unwrap().len(), 24);
+    assert!(!app.tools.uses_multipliers());
+}
+
+#[test]
+fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
+    let mut app = Workbench::new(ChartDocument::empty("Generator", 120.).unwrap(), None);
+    app.tools.page = Page::Notes;
+    app.tools.start = "13.2".into();
+    app.tools.end = "29.8".into();
+    app.tools.step = "0.375".into();
+    app.transport.beat = 17.56;
+    let ctx = egui::Context::default();
+    let mut router = crate::touch::TouchRouter::default();
+    let mut frame = |time, events| {
+        ctx.run(
+            egui::RawInput {
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::beat_input::begin_frame(ctx, false);
+                egui::CentralPanel::default().show(ctx, |ui| app.tools_content(ui));
+            },
+        )
+    };
+    for (i, label) in ["0.375", "13.2", "29.8"].iter().enumerate() {
+        let t = i as f64;
+        let output = frame(t, vec![]);
+        let point = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.1 {
+                egui::Shape::Text(text) if text.galley.job.text == *label => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        frame(
+            t + 0.1,
+            router
+                .event_with_context(&ctx, egui::TouchPhase::Start, 1, point, t + 0.1)
+                .0,
+        );
+        frame(t + 0.7, vec![]);
+        frame(
+            t + 0.8,
+            router
+                .event_with_context(&ctx, egui::TouchPhase::End, 1, point, t + 0.8)
+                .0,
+        );
+    }
+    assert_eq!(app.tools.step, "0.375");
+    assert_eq!(app.tools.start, "17.6");
+    assert_eq!(app.tools.end, "17.6");
+}

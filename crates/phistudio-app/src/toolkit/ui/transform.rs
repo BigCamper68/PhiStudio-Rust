@@ -195,6 +195,7 @@ impl Workbench {
                 (ValueField::EventStart, "Event start value"),
                 (ValueField::EventEnd, "Event end value"),
                 (ValueField::EventBoth, "Both event values"),
+                (ValueField::ChainEventValues, "Chain event values"),
                 (ValueField::LinkGroup, "Event link group"),
             ],
         );
@@ -231,10 +232,24 @@ impl Workbench {
         });
         number(ui, "Cycles", &mut self.tools.cycles);
         number(ui, "Random disturbance ±", &mut self.tools.disturbance);
-        ui.checkbox(
-            &mut self.tools.multiply_sequence,
-            crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
-        );
+        let chain = self.tools.field == ValueField::ChainEventValues;
+        let mut multipliers = self.tools.uses_multipliers();
+        if ui
+            .checkbox(
+                &mut multipliers,
+                crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
+            )
+            .changed()
+        {
+            if chain {
+                self.tools.chain_multiply_sequence = multipliers;
+                if multipliers {
+                    self.tools.profile = Profile::Ramp;
+                }
+            } else {
+                self.tools.multiply_sequence = multipliers;
+            }
+        }
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
@@ -246,9 +261,9 @@ impl Workbench {
                     let __i18n_arg_0 = &(values
                         .iter()
                         .take(6)
-                        .map(|v| format!("{v:.2}"))
+                        .map(|&v| format!("{:.2}", if v == 0. { 0. } else { v }))
                         .collect::<Vec<_>>()
-                        .join(", "));
+                        .join(if chain { " → " } else { ", " }));
                     crate::i18n::format("Preview: {0}", std::slice::from_ref(__i18n_arg_0))
                 });
                 if crate::theme::rows::row(ui, "Apply batch values").clicked() {

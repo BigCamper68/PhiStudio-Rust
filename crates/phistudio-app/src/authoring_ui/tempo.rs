@@ -74,10 +74,11 @@ impl Workbench {
         ui.separator();
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Beat"));
-            ui.add_enabled(
+            let response = ui.add_enabled(
                 draft.index != Some(first),
                 egui::TextEdit::singleline(&mut draft.start).desired_width(155.),
             );
+            crate::beat_input::fill(ui, &response, &mut draft.start, self.transport.beat);
         });
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("BPM"));

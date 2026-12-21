@@ -4,6 +4,7 @@ mod advanced_ui;
 mod audio_guide;
 mod audio_notes_ui;
 mod authoring_ui;
+mod beat_input;
 mod color_ui;
 mod covers;
 mod creation_defaults_ui;

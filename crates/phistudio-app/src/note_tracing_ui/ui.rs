@@ -43,9 +43,11 @@ impl Workbench {
                 ],
             );
             form.field(ui, "Start beat", |ui| {
-                ui.text_edit_singleline(&mut state.start)
+                crate::beat_input::edit(ui, &mut state.start, self.transport.beat)
             });
-            form.field(ui, "End beat", |ui| ui.text_edit_singleline(&mut state.end));
+            form.field(ui, "End beat", |ui| {
+                crate::beat_input::edit(ui, &mut state.end, self.transport.beat)
+            });
             form.field(ui, "Destination", |ui| {
                 egui::ComboBox::from_id_source("note-trace-destination")
                     .selected_text(

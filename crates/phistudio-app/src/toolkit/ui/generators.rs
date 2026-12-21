@@ -12,8 +12,8 @@ impl Workbench {
                     .to_string();
             }
         });
-        beat_field(ui, "Start beat", &mut self.tools.start);
-        beat_field(ui, "End beat", &mut self.tools.end);
+        beat_position(ui, "Start beat", &mut self.tools.start, self.transport.beat);
+        beat_position(ui, "End beat", &mut self.tools.end, self.transport.beat);
         beat_field(ui, "Step in beats", &mut self.tools.step);
     }
 

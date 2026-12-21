@@ -85,18 +85,20 @@ impl Workbench {
         );
         if state.range == Range::Custom {
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "Start beat", |ui| {
-                ui.add(
+                let response = ui.add(
                     egui::TextEdit::singleline(&mut state.start)
                         .id_source("audio-note-start-beat")
                         .desired_width(ui.available_width()),
-                )
+                );
+                crate::beat_input::fill(ui, &response, &mut state.start, self.transport.beat);
             });
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "End beat", |ui| {
-                ui.add(
+                let response = ui.add(
                     egui::TextEdit::singleline(&mut state.end)
                         .id_source("audio-note-end-beat")
                         .desired_width(ui.available_width()),
-                )
+                );
+                crate::beat_input::fill(ui, &response, &mut state.end, self.transport.beat);
             });
         }
         ui.small(tr(

@@ -187,7 +187,9 @@ impl Workbench {
             if format == Format::Next && (i == 1 || i == 2) {
                 continue;
             }
-            form.field(ui, label, |ui| ui.text_edit_singleline(&mut d.times[i]));
+            form.field(ui, label, |ui| {
+                crate::beat_input::edit(ui, &mut d.times[i], self.transport.beat)
+            });
         }
         for (point, labels) in names.into_iter().zip([
             ["Bottom left X", "Bottom left Y"],
@@ -308,11 +310,11 @@ impl Workbench {
             ],
         );
         form.field(ui, if native { "Beat" } else { "Start beat" }, |ui| {
-            ui.text_edit_singleline(&mut d.times[0])
+            crate::beat_input::edit(ui, &mut d.times[0], self.transport.beat)
         });
         if !native {
             form.field(ui, "End beat", |ui| {
-                ui.text_edit_singleline(&mut d.times[1])
+                crate::beat_input::edit(ui, &mut d.times[1], self.transport.beat)
             });
         }
         let mut palette = None;

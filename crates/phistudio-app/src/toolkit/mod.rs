@@ -112,6 +112,7 @@ pub(crate) struct ToolsState {
     #[serde(skip)]
     note_preview: Option<NotePreview>,
     multiply_sequence: bool,
+    chain_multiply_sequence: bool,
 }
 impl Default for ToolsState {
     fn default() -> Self {
@@ -164,6 +165,7 @@ impl Default for ToolsState {
             include_ends: true,
             note_preview: None,
             multiply_sequence: false,
+            chain_multiply_sequence: true,
         }
     }
 }
@@ -175,6 +177,14 @@ mod tests;
 mod pair_tests;
 
 impl ToolsState {
+    fn uses_multipliers(&self) -> bool {
+        if self.field == ValueField::ChainEventValues {
+            self.profile == Profile::Ramp && self.chain_multiply_sequence
+        } else {
+            self.multiply_sequence
+        }
+    }
+
     pub(crate) fn legacy_batch_curve(&self) -> Option<LineEvent> {
         // Tool configurations from earlier versions can seed the graph once.
         self.curve_bezier.then_some(LineEvent {

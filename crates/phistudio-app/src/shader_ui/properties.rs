@@ -96,10 +96,10 @@ impl Workbench {
         ui.push_id("shader-effect-fields", |ui| {
             let form = crate::form::Form::new(ui, &["Start", "End", "Pass"]);
             form.field(ui, "Start", |ui| {
-                ui.text_edit_singleline(&mut d.start);
+                crate::beat_input::edit(ui, &mut d.start, self.grid_beat());
             });
             form.field(ui, "End", |ui| {
-                ui.text_edit_singleline(&mut d.end);
+                crate::beat_input::edit(ui, &mut d.end, self.grid_beat());
             });
             form.field(ui, "Pass", |ui| {
                 let mut global = d.raw["global"].as_bool().unwrap_or(false);

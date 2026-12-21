@@ -99,7 +99,8 @@ impl Workbench {
             self.ui_region(ui, "editor.note", |app, ui, id| match id {
                 "editor.note.start" => {
                     let response = form.field(ui, &app.ui_section_title(id, "Start"), |ui| ui.add(crate::form::text_field(ui, &mut draft.start).desired_width(ui.available_width()).hint_text("0:1/4")));
-                    if response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                    if crate::beat_input::fill(ui, &response, &mut draft.start, app.transport.beat)
+                        || response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                         match draft.start.parse::<Beat>() {
                             Ok(beat) => {
                                 draft.note.start_time = beat;
@@ -112,7 +113,8 @@ impl Workbench {
                 "editor.note.end" => {
                     if draft.note.kind == NoteKind::Hold {
                         let response = form.field(ui, &app.ui_section_title(id, "End"), |ui| ui.add(crate::form::text_field(ui, &mut draft.end)));
-                        if response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if crate::beat_input::fill(ui, &response, &mut draft.end, app.transport.beat)
+                            || response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                             match draft.end.parse::<Beat>() {
                                 Ok(beat) => {
                                     draft.note.end_time = beat;

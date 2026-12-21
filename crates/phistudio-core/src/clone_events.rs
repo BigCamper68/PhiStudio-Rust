@@ -33,7 +33,8 @@ impl ValueProfile {
         count: usize,
         mut tween: impl FnMut(i32, f64) -> f64,
     ) -> Result<Vec<f64>, ChartError> {
-        if count > MAX_OBJECTS
+        // A chain of N events samples N + 1 junctions.
+        if count > MAX_OBJECTS + 1
             || self.sequence.is_empty()
             || self.sequence.len() > 256
             || !(1..=29).contains(&self.easing)

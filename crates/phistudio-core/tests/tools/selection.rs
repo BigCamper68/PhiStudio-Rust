@@ -435,3 +435,92 @@ fn arrange_and_batch_use_source_order_for_ties_without_reordering_the_chart() {
         assert!(editor.undo());
     }
 }
+
+#[test]
+fn chain_shares_junctions_in_beat_order_and_undo_restores_constant_events() {
+    let values: Vec<_> = (0..=24)
+        .map(|i| (150. - 6.25 * i as f64) * [1., -1.][i % 2])
+        .collect();
+    let mut before = fixture().document().as_json().clone();
+    before["judgeLineList"][0]["eventLayers"][1]["rotateEvents"] = serde_json::Value::Array(
+        (0..24)
+            .rev()
+            .map(|i| {
+                json!({
+                    "startTime": [i, 0, 1], "endTime": [i + 1, 0, 1],
+                    "start": 10., "end": 10., "phiStudioConstant": true,
+                    "easingType": 3, "custom": "keep"
+                })
+            })
+            .collect(),
+    );
+    let mut editor = Editor::new(ChartDocument::from_value(before.clone()).unwrap());
+    let mut selected = events(&(0..24).collect::<Vec<_>>());
+    selected.notes = notes(&[0]).notes;
+    let chain = |values: &[f64]| {
+        tools::batch_values(
+            editor.document(),
+            &selected,
+            ValueField::ChainEventValues,
+            ValueMode::Set,
+            values,
+        )
+    };
+    assert!(chain(&values[..24]).is_err());
+    let edit = chain(&values).unwrap();
+    let result = apply(&mut editor, edit);
+    assert_eq!(result.events.len(), 24);
+    assert_eq!(result.notes.len(), 1);
+    let mut events = result
+        .events
+        .iter()
+        .map(|&id| editor.document().event(id).unwrap())
+        .collect::<Vec<_>>();
+    events.sort_by_key(|e| e.start_time);
+    for (i, e) in events.iter().enumerate() {
+        assert_eq!((e.start, e.end), (values[i], values[i + 1]));
+        assert!(!e.constant);
+        assert_eq!(e.start_time, beat(i as i32));
+        assert_eq!(e.end_time, beat(i as i32 + 1));
+        assert_eq!(e.easing_type, 3);
+    }
+    let after = editor.document().as_json().clone();
+    assert_eq!(
+        after["judgeLineList"][0]["eventLayers"][1]["rotateEvents"][1]["custom"],
+        "keep"
+    );
+    editor.undo();
+    assert_eq!(editor.document().as_json(), &before);
+    editor.redo();
+    assert_eq!(editor.document().as_json(), &after);
+}
+
+#[test]
+fn chain_applies_each_mode_once_to_the_shared_end_of_the_previous_event() {
+    for (mode, expected) in [
+        (ValueMode::Set, [2., 3., 4.]),
+        (ValueMode::Add, [22., 23., 44.]),
+        (ValueMode::Multiply, [40., 60., 160.]),
+        (ValueMode::Min, [2., 3., 4.]),
+        (ValueMode::Max, [20., 20., 40.]),
+    ] {
+        let mut editor = fixture();
+        let edit = tools::batch_values(
+            editor.document(),
+            &events(&[1, 2]),
+            ValueField::ChainEventValues,
+            mode,
+            &[2., 3., 4.],
+        )
+        .unwrap();
+        let result = apply(&mut editor, edit);
+        let mut rows = result
+            .events
+            .iter()
+            .map(|&id| editor.document().event(id).unwrap())
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|e| e.start_time);
+        assert_eq!(rows[0].end, rows[1].start);
+        assert_eq!([rows[0].start, rows[0].end, rows[1].end], expected);
+    }
+}
