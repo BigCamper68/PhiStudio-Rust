@@ -210,6 +210,7 @@ impl Workbench {
     }
 
     pub(crate) fn local_ui(&mut self, ctx: &egui::Context, canceled: bool) {
+        self.macro_tick(ctx, canceled);
         self.devtools_input(ctx, canceled);
         self.editor_focused = ctx.input(|i| i.raw.has_focus);
         self.speed_curve.input_canceled = canceled;

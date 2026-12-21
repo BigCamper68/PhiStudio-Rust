@@ -2790,5 +2790,20 @@
   "Playing": "再生中",
   "Plugin": "プラグイン",
   "Tool": "ツール",
-  "Visible when": "表示条件"
+  "Visible when": "表示条件",
+  "Add action": "操作を追加",
+  "Double tap": "ダブルタップ",
+  "Fullscreen preview": "全画面プレビュー",
+  "Help": "ヘルプ",
+  "Hide sidebar": "サイドバーを隠す",
+  "Hide toolbar": "ツールバーを隠す",
+  "Show sidebar": "サイドバーを表示",
+  "Show toolbar": "ツールバーを表示",
+  "Long press": "長押し",
+  "Macro": "マクロ",
+  "Macro stopped": "マクロ停止",
+  "On tap": "タップ",
+  "Replace action": "操作を置換",
+  "Timeline": "タイムライン",
+  "Wait": "待機"
 }

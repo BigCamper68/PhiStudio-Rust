@@ -1,6 +1,9 @@
 use super::*;
 impl Workbench {
     pub(super) fn toolbar(&mut self, ctx: &egui::Context) -> Option<Action> {
+        if self.plugins.macros.hide_toolbar {
+            return None;
+        }
         let mut jump = None;
         egui::TopBottomPanel::bottom("tools")
             .exact_height(64.)

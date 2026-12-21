@@ -39,7 +39,7 @@ impl DevTools {
         use Presentation::*;
         if !matches!(
             node.content,
-            UiContent::Button { .. } | UiContent::Native { .. }
+            UiContent::Macro { .. } | UiContent::Button { .. } | UiContent::Native { .. }
         ) {
             return;
         }
@@ -78,6 +78,7 @@ impl DevTools {
 #[derive(Default)]
 pub(super) struct Builder {
     kind: usize,
+    gestures: phistudio_sdk::Gestures,
     columns: u8,
     points: f32,
     pub(super) source: String,
@@ -90,7 +91,7 @@ pub(super) struct Builder {
 pub(super) fn action(n: &UiNode) -> bool {
     matches!(
         n.content,
-        UiContent::Button { .. } | UiContent::Native { .. }
+        UiContent::Macro { .. } | UiContent::Button { .. } | UiContent::Native { .. }
     )
 }
 
@@ -198,6 +199,7 @@ impl DevTools {
                 (9, "Separator"),
                 (10, "Text"),
                 (11, "Space"),
+                (12, "Macro"),
             ],
         );
         if b.kind == 5 {
@@ -231,6 +233,9 @@ impl DevTools {
                 self.picking = true;
             }
         }
+        if b.kind == 12 {
+            super::actions::editor(ui, &mut b.gestures, &self.commands);
+        }
         let at = if b.kind == 7 {
             Some(UiPlacement::Last("editor.overlay".into()))
         } else {
@@ -239,6 +244,7 @@ impl DevTools {
         let name = b.name.trim();
         let valid = match b.kind {
             0 => c.tree.get(&b.source).is_some_and(action),
+            12 => !name.is_empty() && b.gestures.valid(),
             3 | 4 | 10 => !name.is_empty(),
             _ => true,
         };
@@ -268,6 +274,10 @@ impl DevTools {
             } else {
                 use phistudio_sdk::Axis;
                 let content = match b.kind {
+                    12 => UiContent::Macro {
+                        title: name.into(),
+                        gestures: Box::new(b.gestures.clone()),
+                    },
                     3 => UiContent::Menu { title: name.into() },
                     7 => UiContent::Overlay {
                         position: [0.15, 0.15],

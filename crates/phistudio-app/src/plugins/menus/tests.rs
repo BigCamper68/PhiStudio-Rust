@@ -1399,3 +1399,50 @@ fn toolbar_uses_semantic_colors_under_the_editor_theme_and_respects_explicit_tin
     check(&mut app, "+ Field", theme::accent());
     app.plugins.shutdown().unwrap();
 }
+
+#[test]
+fn macro_runs_in_order_and_failed_save_stops_next_step() {
+    let ctx = egui::Context::default();
+    let mut app = Workbench::new(ChartDocument::empty("Macro", 120.).unwrap(), None);
+    let button = |steps: Vec<UiStep>| UiPatch {
+        priority: 0,
+        edits: vec![UiEdit::Insert {
+            id: "example".into(),
+            at: UiPlacement::First("editor.toolbar".into()),
+            content: UiContent::Macro {
+                title: "Try macro".into(),
+                gestures: Box::new(Gestures {
+                    tap: steps,
+                    ..Default::default()
+                }),
+            },
+        }],
+    };
+    let run = |app: &mut Workbench, steps| {
+        app.plugins.composition.set_draft(button(steps));
+        frame(app, &ctx, vec![]);
+        click(app, &ctx, "Try macro");
+        for _ in 0..4 {
+            frame(app, &ctx, vec![]);
+        }
+    };
+    run(
+        &mut app,
+        vec![
+            UiStep::Sidebar(false),
+            UiStep::Editor(EditorAction::SetTool {
+                tool: EditorTool::Drag,
+            }),
+        ],
+    );
+    assert!(!app.windows.sidebar);
+    assert!(matches!(
+        app.timeline.tool,
+        crate::workbench::Tool::Place(phistudio_core::NoteKind::Drag)
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    app.file = Some(dir.path().into());
+    run(&mut app, vec![UiStep::Save, UiStep::Sidebar(true)]);
+    assert!(app.error.is_some());
+    assert!(!app.windows.sidebar);
+}

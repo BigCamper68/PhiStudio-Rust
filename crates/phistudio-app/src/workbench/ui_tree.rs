@@ -233,6 +233,20 @@ impl Workbench {
         let owner = node.owner.as_deref().unwrap_or_default();
 
         match &node.content {
+            UiContent::Macro {
+                title: label,
+                gestures,
+            } => {
+                let response = face.draw(
+                    ui,
+                    self.tree_caption(owner, title.unwrap_or(label)),
+                    !self.modal_open(),
+                    false,
+                );
+                if self.macro_input(&response, &node.id, gestures) && menu {
+                    ui.close_menu();
+                }
+            }
             UiContent::Native { control } => {
                 let Some((parent, key)) = control.rsplit_once('.') else {
                     return;

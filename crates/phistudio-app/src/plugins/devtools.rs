@@ -5,6 +5,7 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     theme::{self, rows},
 };
+mod actions;
 mod appearance;
 mod conditions;
 mod designer;
@@ -25,6 +26,8 @@ pub(crate) struct DevTools {
     conditions: Option<(phistudio_sdk::Conditions, phistudio_sdk::Conditions)>,
     tab: usize,
     builder: designer::Builder,
+    actions: Option<phistudio_sdk::Gestures>,
+    commands: Vec<(String, String)>,
     appearance: Option<UiStyle>,
     copied_style: Option<UiStyle>,
     pub(super) selected: String,
@@ -59,6 +62,7 @@ impl DevTools {
     }
     pub(crate) fn select(&mut self, id: String) {
         self.selected = id;
+        self.actions = None;
         self.appearance = None;
         self.conditions = None;
         self.reveal = true;
@@ -170,6 +174,7 @@ impl DevTools {
             self.presentation(ui, c, node);
             self.style_editor(ui, c, node);
             self.condition_editor(ui, c, node);
+            self.actions_editor(ui, c, node);
             if designer::action(node) && rows::row(ui, "Duplicate").clicked() {
                 self.begin_create(c, true);
             }
@@ -424,6 +429,18 @@ impl Workbench {
             return;
         }
         let mut dev = std::mem::take(&mut self.plugins.devtools);
+        if dev.tab == 0 || dev.tab == 5 {
+            dev.commands.clear();
+            for p in &self.plugins.registry.plugins {
+                if p.origin.is_some() {
+                    for cmd in &p.contributions {
+                        if let Contribution::Command { id, .. } = cmd {
+                            dev.commands.push((p.manifest.id.clone(), id.clone()));
+                        }
+                    }
+                }
+            }
+        }
         if dev.picking {
             ctx.debug_painter().text(
                 ctx.screen_rect().center_top(),

@@ -73,6 +73,52 @@ impl Conditions {
                 .all(|r| !matches!(&r.test,Predicate::Plugin(id) if !valid_id(id)))
     }
 }
+/// Only user initiated, bounded sequences. Document writes use the normal save flow.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum UiStep {
+    Editor(crate::EditorAction),
+    Save,
+    Sidebar(bool),
+    Toolbar(bool),
+    Wait(u16),
+    Command { plugin: String, id: String },
+}
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Gestures {
+    pub tap: Vec<UiStep>,
+    pub hold: Vec<UiStep>,
+    pub double: Vec<UiStep>,
+}
+impl Gestures {
+    pub fn valid(&self) -> bool {
+        use crate::EditorAction::*;
+        !self.tap.is_empty()
+            && [&self.tap, &self.hold, &self.double].iter().all(|list| {
+                list.len() <= 16
+                    && list.iter().all(|step| match step {
+                        UiStep::Editor(a) => {
+                            matches!(
+                                a,
+                                SetMode { .. }
+                                    | SetTool { .. }
+                                    | SetPlayback { .. }
+                                    | SetPlaybackRate { .. }
+                                    | Navigate { .. }
+                                    | Seek { .. }
+                                    | SetZoom { .. }
+                                    | SetGrid { .. }
+                                    | SelectLine { .. }
+                            ) && a.validate().is_ok()
+                        }
+                        UiStep::Command { plugin, id } => valid_id(plugin) && valid_id(id),
+                        UiStep::Wait(ms) => *ms <= 5000,
+                        _ => true,
+                    })
+            })
+    }
+}
 /// Auto follows the destination. Original preserves the source widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -143,6 +189,10 @@ pub enum UiPlacement {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UiContent {
+    Macro {
+        title: String,
+        gestures: Box<Gestures>,
+    },
     /// A native control preserves its original handler and availability checks.
     Native {
         control: String,
@@ -628,7 +678,7 @@ impl UiTree {
                 let original = self.get(&resolve(source)).ok_or("missing action")?;
                 if !matches!(
                     original.content,
-                    UiContent::Button { .. } | UiContent::Native { .. }
+                    UiContent::Macro { .. } | UiContent::Button { .. } | UiContent::Native { .. }
                 ) {
                     return Err("expected a button");
                 }
@@ -735,6 +785,7 @@ impl UiPatch {
                             .and_then(|s| s.strip_prefix('.'))
                             .is_some_and(|s| !s.starts_with('*') && list.contains(&s))
                     }),
+                    UiContent::Macro { title, gestures } => text(title) && gestures.valid(),
                     UiContent::Section => false,
                     UiContent::Overlay { position, width } => {
                         position.iter().all(|v| (0.0..=1.0).contains(v))
@@ -980,4 +1031,17 @@ fn nested_designer_grids_are_bounded() {
         style.layout = Some(GroupLayout::Grid(0));
     }
     assert!(p.validate().is_err());
+}
+
+#[test]
+fn macros_bound_gesture_lengths_and_reject_document_mutations() {
+    let mut g = Gestures {
+        tap: vec![UiStep::Save],
+        ..Default::default()
+    };
+    assert!(g.valid());
+    g.double = vec![UiStep::Wait(30); 17];
+    assert!(!g.valid());
+    g.double = vec![UiStep::Editor(crate::EditorAction::DeleteSelection)];
+    assert!(!g.valid());
 }

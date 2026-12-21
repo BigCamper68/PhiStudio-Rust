@@ -179,6 +179,7 @@ impl Workbench {
         self.request_editor_action(EditorAction::SetPlayback { playing });
     }
     fn reject_editor_action(&mut self, source: Source, message: &str, canceled: bool) {
+        self.plugins.macros.stop();
         match source {
             Source::User => {
                 if canceled {
@@ -531,6 +532,10 @@ impl Workbench {
                                 .filter_map(|v| v.as_array_mut())
                                 .flatten()
                             {
+                                if node["content"]["kind"] == "macro" {
+                                    node["content"] =
+                                        json!({"kind":"label","text":node["content"]["title"]});
+                                }
                                 if let Some(style) = node["style"].as_object_mut() {
                                     style.retain(|name, _| {
                                         if call.request.method == "ui_tree_v2"

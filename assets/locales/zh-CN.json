@@ -2790,5 +2790,20 @@
   "Playing": "播放中",
   "Plugin": "插件",
   "Tool": "工具",
-  "Visible when": "显示条件"
+  "Visible when": "显示条件",
+  "Add action": "添加操作",
+  "Double tap": "双击",
+  "Fullscreen preview": "全屏预览",
+  "Help": "帮助",
+  "Hide sidebar": "隐藏侧栏",
+  "Hide toolbar": "隐藏工具栏",
+  "Show sidebar": "显示侧栏",
+  "Show toolbar": "显示工具栏",
+  "Long press": "长按",
+  "Macro": "宏",
+  "Macro stopped": "宏已停止",
+  "On tap": "轻触",
+  "Replace action": "替换操作",
+  "Timeline": "时间轴",
+  "Wait": "等待"
 }

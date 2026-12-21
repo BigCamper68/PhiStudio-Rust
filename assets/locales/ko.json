@@ -2790,5 +2790,20 @@
   "Playing": "재생 중",
   "Plugin": "플러그인",
   "Tool": "도구",
-  "Visible when": "표시 조건"
+  "Visible when": "표시 조건",
+  "Add action": "동작 추가",
+  "Double tap": "두 번 탭",
+  "Fullscreen preview": "전체 화면 미리보기",
+  "Help": "도움말",
+  "Hide sidebar": "사이드바 숨기기",
+  "Hide toolbar": "도구 모음 숨기기",
+  "Show sidebar": "사이드바 표시",
+  "Show toolbar": "도구 모음 표시",
+  "Long press": "길게 누르기",
+  "Macro": "매크로",
+  "Macro stopped": "매크로 중지",
+  "On tap": "탭",
+  "Replace action": "동작 교체",
+  "Timeline": "타임라인",
+  "Wait": "대기"
 }

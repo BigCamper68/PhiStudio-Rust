@@ -2790,5 +2790,20 @@
   "Playing": "Reproduciendo",
   "Plugin": "Complemento",
   "Tool": "Herramienta",
-  "Visible when": "Mostrar si"
+  "Visible when": "Mostrar si",
+  "Add action": "Añadir acción",
+  "Double tap": "Doble toque",
+  "Fullscreen preview": "Vista a pantalla completa",
+  "Help": "Ayuda",
+  "Hide sidebar": "Ocultar barra lateral",
+  "Hide toolbar": "Ocultar barra de herramientas",
+  "Show sidebar": "Mostrar barra lateral",
+  "Show toolbar": "Mostrar barra de herramientas",
+  "Long press": "Pulsación larga",
+  "Macro": "Macro",
+  "Macro stopped": "Macro detenida",
+  "On tap": "Al tocar",
+  "Replace action": "Reemplazar acción",
+  "Timeline": "Línea de tiempo",
+  "Wait": "Esperar"
 }

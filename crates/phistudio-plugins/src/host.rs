@@ -985,7 +985,9 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                                 contributions,
                                 &ButtonTarget::Panel { id: id.clone() },
                             )?,
-                            UiContent::Native { .. } => grant(slot, Capability::EditorControl)?,
+                            UiContent::Macro { .. } | UiContent::Native { .. } => {
+                                grant(slot, Capability::EditorControl)?
+                            }
                             _ => {}
                         }
                     }

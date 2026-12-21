@@ -2790,5 +2790,20 @@
   "Playing": "播放中",
   "Plugin": "外掛",
   "Tool": "工具",
-  "Visible when": "顯示條件"
+  "Visible when": "顯示條件",
+  "Add action": "新增操作",
+  "Double tap": "點兩下",
+  "Fullscreen preview": "全螢幕預覽",
+  "Help": "說明",
+  "Hide sidebar": "隱藏側欄",
+  "Hide toolbar": "隱藏工具列",
+  "Show sidebar": "顯示側欄",
+  "Show toolbar": "顯示工具列",
+  "Long press": "長按",
+  "Macro": "巨集",
+  "Macro stopped": "巨集已停止",
+  "On tap": "點按",
+  "Replace action": "取代操作",
+  "Timeline": "時間軸",
+  "Wait": "等待"
 }

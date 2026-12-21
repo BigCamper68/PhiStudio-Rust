@@ -30,7 +30,7 @@ fn permissions(patch: &UiPatch) -> Result<std::collections::BTreeSet<Capability>
         }
         if let UiEdit::Insert { content, .. } | UiEdit::Replace { content, .. } = edit {
             match content {
-                UiContent::Native { .. } => {
+                UiContent::Macro { .. } | UiContent::Native { .. } => {
                     permissions.insert(Capability::EditorControl);
                 }
                 UiContent::Button { .. } | UiContent::Panel { .. } => {

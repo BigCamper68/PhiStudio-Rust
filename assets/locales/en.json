@@ -2790,5 +2790,20 @@
   "Playing": "Playing",
   "Plugin": "Plugin",
   "Tool": "Tool",
-  "Visible when": "Visible when"
+  "Visible when": "Visible when",
+  "Add action": "Add action",
+  "Double tap": "Double tap",
+  "Fullscreen preview": "Fullscreen preview",
+  "Help": "Help",
+  "Hide sidebar": "Hide sidebar",
+  "Hide toolbar": "Hide toolbar",
+  "Show sidebar": "Show sidebar",
+  "Show toolbar": "Show toolbar",
+  "Long press": "Long press",
+  "Macro": "Macro",
+  "Macro stopped": "Macro stopped",
+  "On tap": "On tap",
+  "Replace action": "Replace action",
+  "Timeline": "Timeline",
+  "Wait": "Wait"
 }

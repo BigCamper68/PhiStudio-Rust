@@ -16,6 +16,7 @@ pub(crate) mod hooks;
 mod images;
 mod input;
 mod inspection;
+mod macros;
 pub(crate) mod manager;
 mod menus;
 mod permissions;
@@ -49,6 +50,7 @@ pub(crate) struct Panel {
 }
 #[derive(Default)]
 pub(crate) struct State {
+    pub(crate) macros: macros::Runner,
     pub open: bool,
     staged: Option<staging::Preview>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

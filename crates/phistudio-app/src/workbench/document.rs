@@ -30,6 +30,7 @@ impl Workbench {
         if unchanged {
             self.editor.mark_saved();
         }
+        self.plugins.macros.saved();
         self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
         self.error = None;
         self.status = if unchanged {
@@ -207,6 +208,7 @@ impl Workbench {
         match result {
             Ok(()) => {
                 self.editor.mark_saved();
+                self.plugins.macros.saved();
                 self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
                 self.file = Some(path);
                 self.status = "Chart saved".into();
