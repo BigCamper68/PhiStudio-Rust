@@ -17,6 +17,50 @@ use phistudio_core::{Note, NoteId, NoteKind};
 
 pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
 
+// Keep a small inset on both sides of the 38-point ruler. Measure the
+// actual font so signs, long charts and fractional display scales fit too.
+fn ruler_text(
+    painter: &egui::Painter,
+    anchor: egui::Pos2,
+    align: Align2,
+    label: String,
+    width: f32,
+    color: Color32,
+) -> Rect {
+    let layout = |label, size| painter.layout_no_wrap(label, FontId::monospace(size), color);
+    let mut galley = layout(label, 11.);
+    if galley.size().x > width {
+        galley = layout(galley.text().to_owned(), 11. * width / galley.size().x);
+    }
+    let rect = align.anchor_rect(Rect::from_min_size(anchor, galley.size()));
+    painter.galley(rect.min, galley);
+    rect
+}
+
+fn beat_label(painter: &egui::Painter, edge: f32, y: f32, beat: f64) -> Rect {
+    ruler_text(
+        painter,
+        pos2(edge - 5., y),
+        Align2::RIGHT_CENTER,
+        format!("{beat:.0}"),
+        31.,
+        muted(),
+    )
+}
+
+fn current_beat_label(painter: &egui::Painter, left: f32, y: f32, beat: f64) -> Rect {
+    let center = pos2(left + 22., y);
+    painter.rect_filled(Rect::from_center_size(center, vec2(42., 22.)), 4., accent());
+    ruler_text(
+        painter,
+        center,
+        Align2::CENTER_CENTER,
+        format!("{beat:.1}"),
+        39.,
+        base(),
+    )
+}
+
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
     if app.noise_note_picker_active() {
         ui.horizontal_wrapped(|ui| {
@@ -243,13 +287,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             ),
         );
         if main && app.options.beat_labels {
-            grid_painter.text(
-                pos2(grid.rect.left() - 12., y),
-                Align2::RIGHT_CENTER,
-                format!("{beat:.0}"),
-                FontId::monospace(12.),
-                muted(),
-            );
+            beat_label(&grid_painter, grid.rect.left(), y, beat);
         }
     }
 
@@ -330,18 +368,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             [pos2(grid.rect.right(), y), pos2(grid.event_rect.right(), y)],
             Stroke::new(1.5_f32, accent()),
         );
-        painter.rect_filled(
-            Rect::from_center_size(pos2(area.left() + 22., y), vec2(42., 22.)),
-            4.,
-            accent(),
-        );
-        painter.text(
-            pos2(area.left() + 22., y),
-            Align2::CENTER_CENTER,
-            format!("{:.1}", app.grid_beat()),
-            FontId::monospace(11.),
-            base(),
-        );
+        current_beat_label(&painter, area.left(), y, app.grid_beat());
     }
     if show_audio_guide {
         // An overlay is one audio surface regardless of how many lines share it.

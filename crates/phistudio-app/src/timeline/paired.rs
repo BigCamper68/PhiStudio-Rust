@@ -1,7 +1,7 @@
 //! Two time-synchronized surfaces use the existing grid router and divider.
 use super::*;
 use crate::grid_input;
-use egui::{Align2, FontId, Rect, Sense, Stroke, pos2, vec2};
+use egui::{Rect, Sense, Stroke, pos2, vec2};
 pub(crate) const COLUMN_WIDTH: f32 = 52.;
 
 pub(crate) fn snap_column(grid: grid_input::Grid, lane: f64) -> f64 {
@@ -116,13 +116,7 @@ pub(crate) fn show(
             );
         }
         if main && app.options.beat_labels {
-            q.text(
-                pos2(grid.rect.left() - 12., y),
-                Align2::RIGHT_CENTER,
-                format!("{beat:.0}"),
-                FontId::monospace(12.),
-                muted(),
-            );
+            beat_label(&q, grid.rect.left(), y, beat);
         }
     }
     app.paint_peer_lines(&q, grid);
@@ -145,16 +139,5 @@ pub(crate) fn show(
         [pos2(grid.rect.left(), y), pos2(grid.event_rect.right(), y)],
         Stroke::new(1.5_f32, accent()),
     );
-    q.rect_filled(
-        Rect::from_center_size(pos2(frame.left() + 22., y), vec2(42., 22.)),
-        4.,
-        accent(),
-    );
-    q.text(
-        pos2(frame.left() + 22., y),
-        Align2::CENTER_CENTER,
-        format!("{:.1}", app.grid_beat()),
-        FontId::monospace(11.),
-        base(),
-    );
+    current_beat_label(&q, frame.left(), y, app.grid_beat());
 }

@@ -274,3 +274,24 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
             .any(|s| matches!(&s.1,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
     );
 }
+
+#[test]
+fn beat_labels_fit_the_ruler_and_playhead_at_mobile_scales() {
+    for scale in [1., 1.5, 2.5, 3.] {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(scale);
+        let _ = ctx.run(Default::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let left = 64.;
+            for beat in [-1000., 999., 1000., 9999., 10000., 99999.] {
+                let tick = beat_label(&painter, left + 38., 80., beat);
+                assert!(tick.left() > left && tick.right() < left + 38., "{tick:?}");
+                let active = current_beat_label(&painter, left, 120., beat);
+                assert!(
+                    active.left() > left + 1. && active.right() < left + 43.,
+                    "{active:?}"
+                );
+            }
+        });
+    }
+}
