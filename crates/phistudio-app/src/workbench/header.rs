@@ -193,15 +193,24 @@ impl Workbench {
         key: &str,
         title: Option<&str>,
         menu: bool,
+        face: super::ui_tree::Face,
     ) {
         use crate::i18n::tr;
         match key {
             "play" => {
                 let label = if self.transport.playing { "Ⅱ" } else { "▶" };
-                if !ui
-                    .add_sized([36., 32.], egui::Button::new(tr(title.unwrap_or(label))))
-                    .on_hover_text(tr("Play / pause · Space"))
-                    .clicked()
+                if !(if face.original() {
+                    ui.add_sized([36., 32.], egui::Button::new(tr(title.unwrap_or(label))))
+                } else {
+                    face.draw(
+                        ui,
+                        tr(title.unwrap_or("Play / pause")),
+                        true,
+                        self.transport.playing,
+                    )
+                })
+                .on_hover_text(tr("Play / pause · Space"))
+                .clicked()
                 {
                     return;
                 }
@@ -209,13 +218,10 @@ impl Workbench {
             }
             "save" => {
                 let dirty = self.editor.is_dirty();
-                let save = if title.is_none() && ui.max_rect().width() < 720. {
+                let save = if face.original() && title.is_none() && ui.max_rect().width() < 720. {
                     Action::Save.button(ui, Vec2::new(36., 32.), dirty, !self.files.busy)
                 } else {
-                    ui.add_enabled(
-                        !self.files.busy,
-                        egui::Button::new(tr(title.unwrap_or("Save"))),
-                    )
+                    face.draw(ui, tr(title.unwrap_or("Save")), !self.files.busy, dirty)
                 };
                 if dirty {
                     ui.painter().circle_filled(
@@ -236,7 +242,14 @@ impl Workbench {
                 } else {
                     self.editor.can_undo()
                 };
-                let response = if let Some(title) = title {
+                let response = if !face.original() {
+                    face.draw(
+                        ui,
+                        tr(title.unwrap_or(if redo { "Redo" } else { "Undo" })),
+                        enabled,
+                        false,
+                    )
+                } else if let Some(title) = title {
                     ui.add_enabled(enabled, egui::Button::new(tr(title)))
                 } else {
                     history_button(ui, redo, enabled)
@@ -259,6 +272,7 @@ impl Workbench {
         key: &str,
         title: Option<&str>,
         menu: bool,
+        face: super::ui_tree::Face,
     ) {
         use crate::workspace_ui::View;
         let label = match key {
@@ -280,11 +294,8 @@ impl Workbench {
             "resources" => self.current_workspace().is_some(),
             _ => true,
         };
-        if !ui
-            .add_enabled(
-                enabled,
-                egui::Button::new(crate::i18n::tr(title.unwrap_or(label))),
-            )
+        if !face
+            .draw(ui, crate::i18n::tr(title.unwrap_or(label)), enabled, false)
             .clicked()
         {
             return;
@@ -318,32 +329,37 @@ impl Workbench {
         key: &str,
         title: Option<&str>,
         menu: bool,
+        face: super::ui_tree::Face,
     ) {
         let label = |default: &str| crate::i18n::tr(title.unwrap_or(default));
         let close = match key {
             "devtools" => {
-                let open = ui.button(label("DevTools")).clicked();
+                let open = face.draw(ui, label("DevTools"), true, false).clicked();
                 if open {
                     self.plugins.devtools.open = true;
                 }
                 open
             }
             "sidebar" => {
-                ui.checkbox(&mut self.windows.sidebar, label("Sidebar"));
+                face.check(ui, &mut self.windows.sidebar, label("Sidebar"), true);
                 false
             }
             "preview" => {
-                ui.add_enabled(
+                face.check(
+                    ui,
+                    &mut self.preview.floating,
+                    label("Floating preview"),
                     !self.options.preview_behind_grid,
-                    egui::Checkbox::new(&mut self.preview.floating, label("Floating preview")),
                 );
                 false
             }
             "properties" => {
-                if ui
-                    .checkbox(
+                if face
+                    .check(
+                        ui,
                         &mut self.windows.floating_properties,
                         label("Floating properties"),
+                        true,
                     )
                     .changed()
                 {
@@ -352,19 +368,19 @@ impl Workbench {
                 false
             }
             "multi-line" => {
-                let changed = ui
-                    .checkbox(&mut self.multi_line.show, label("Multiple lines"))
+                let changed = face
+                    .check(ui, &mut self.multi_line.show, label("Multiple lines"), true)
                     .changed();
                 if changed && self.multi_line.show {
                     self.open_multi_line();
                 }
                 changed
             }
-            "audio" => ui
-                .checkbox(&mut self.audio_guide.show, label("Audio guide"))
+            "audio" => face
+                .check(ui, &mut self.audio_guide.show, label("Audio guide"), true)
                 .changed(),
-            "settings" => ui
-                .checkbox(&mut self.windows.settings, label("Settings"))
+            "settings" => face
+                .check(ui, &mut self.windows.settings, label("Settings"), true)
                 .changed(),
             "line" | "bpm" => {
                 let (page, name) = if key == "line" {
@@ -372,8 +388,13 @@ impl Workbench {
                 } else {
                     (Panel::Bpm, "BPM timeline")
                 };
-                if ui
-                    .selectable_label(self.windows.dock.current() == Some(page), label(name))
+                if face
+                    .select(
+                        ui,
+                        label(name),
+                        true,
+                        self.windows.dock.current() == Some(page),
+                    )
                     .clicked()
                 {
                     self.toggle_panel(page);
@@ -383,15 +404,17 @@ impl Workbench {
                 }
             }
             "grid" => {
-                ui.checkbox(&mut self.windows.grid, label("Grid settings"));
+                face.check(ui, &mut self.windows.grid, label("Grid settings"), true);
                 false
             }
             "history" => {
-                ui.checkbox(&mut self.advanced.history, label("History"));
+                face.check(ui, &mut self.advanced.history, label("History"), true);
                 false
             }
             "help" => {
-                let hit = ui.button(label("Controls and help")).clicked();
+                let hit = face
+                    .draw(ui, label("Controls and help"), true, false)
+                    .clicked();
                 if hit {
                     self.windows.help = true;
                 }

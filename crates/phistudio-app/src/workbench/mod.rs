@@ -16,7 +16,7 @@ mod sidebar;
 mod summaries;
 mod toolbar;
 mod transport;
-mod ui_tree;
+pub(crate) mod ui_tree;
 use crate::scroll::{TouchCombo as _, TouchScroll as _};
 use crate::theme::*;
 #[cfg(test)]

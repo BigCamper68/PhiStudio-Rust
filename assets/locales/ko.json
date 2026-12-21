@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON 모드",
   "Export ZIP": "ZIP 내보내기",
   "Folder": "폴더",
-  "Expected an interactive canvas": "대화형 캔버스 필요"
+  "Expected an interactive canvas": "대화형 캔버스 필요",
+  "Button": "버튼",
+  "Button type": "버튼 유형",
+  "Dropdown": "드롭다운",
+  "Icon": "아이콘",
+  "Icon and text": "아이콘과 텍스트",
+  "Menu item": "메뉴 항목",
+  "Original": "원본",
+  "Round": "원형",
+  "Toggle": "토글"
 }

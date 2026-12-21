@@ -2,8 +2,10 @@
 use super::*;
 use crate::i18n::tr;
 use egui::{Color32, Ui};
-use phistudio_sdk::{Axis, UiContent, UiNode, UiStyle, UiTree};
+use phistudio_sdk::{Axis, Presentation, UiContent, UiNode, UiStyle, UiTree};
 
+mod face;
+pub(crate) use face::Face;
 fn color([r, g, b, a]: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
@@ -97,13 +99,16 @@ impl Workbench {
             if style.hidden == Some(true) {
                 continue;
             }
+            let sidebar = parent == "editor.sidebar"
+                || (parent.starts_with("plugin:") && ui.layout().main_dir().is_vertical());
+            let face = Face::new(node, sidebar && !menu);
             // Leave native layout, IDs and touch regions untouched on the common path.
             if node.owner.is_none() && style == &UiStyle::default() {
                 let start = ui.cursor();
                 if matches!(node.content, UiContent::Section) {
                     section(self, ui, &node.id);
                 } else {
-                    self.ui_leaf(ui, node, tree, menu, 1.);
+                    self.ui_leaf(ui, node, tree, menu, face, 1.);
                 }
                 let end = ui.cursor();
                 let mut rect = ui.min_rect();
@@ -168,7 +173,7 @@ impl Workbench {
                     if matches!(node.content, UiContent::Section) {
                         section(self, ui, &node.id);
                     } else {
-                        self.ui_leaf(ui, node, tree, menu, alpha);
+                        self.ui_leaf(ui, node, tree, menu, face, alpha);
                     }
                 };
                 if let Some(rgba) = style.background {
@@ -200,34 +205,36 @@ impl Workbench {
         }
     }
 
-    fn ui_leaf(&mut self, ui: &mut Ui, node: &UiNode, tree: &UiTree, menu: bool, alpha: f32) {
+    fn ui_leaf(
+        &mut self,
+        ui: &mut Ui,
+        node: &UiNode,
+        tree: &UiTree,
+        menu: bool,
+        face: Face,
+        alpha: f32,
+    ) {
         let title = node.style.title.as_deref();
         let owner = node.owner.as_deref().unwrap_or_default();
+
         match &node.content {
             UiContent::Native { control } => {
                 let Some((parent, key)) = control.rsplit_once('.') else {
                     return;
                 };
                 match parent {
-                    "editor.toolbar" => self.toolbar_control(
-                        ui,
-                        key,
-                        title,
-                        node.style.color.map(color),
-                        menu,
-                        alpha,
-                    ),
-                    "editor.header" => self.header_control(ui, key, title, menu),
-                    "editor.file" => self.file_control(ui, key, title, menu),
-                    "editor.windows" => self.windows_control(ui, key, title, menu),
-                    "editor.sidebar" => self.sidebar_control(ui, key, title, menu),
+                    "editor.toolbar" => self.toolbar_control(ui, key, title, face, menu, alpha),
+                    "editor.header" => self.header_control(ui, key, title, menu, face),
+                    "editor.file" => self.file_control(ui, key, title, menu, face),
+                    "editor.windows" => self.windows_control(ui, key, title, menu, face),
+                    "editor.sidebar" => self.sidebar_control(ui, key, title, menu, face),
                     _ => {}
                 }
             }
             UiContent::Button {
                 title: label,
                 target,
-            } => self.plugin_tree_button(ui, owner, title.unwrap_or(label), target, menu),
+            } => self.plugin_tree_button(ui, owner, title.unwrap_or(label), target, menu, face),
             UiContent::Panel { id } => {
                 self.plugin_page(ui, (owner.into(), id.clone()));
             }
@@ -274,7 +281,7 @@ impl Workbench {
         ui: &mut Ui,
         key: &str,
         title: Option<&str>,
-        tint: Option<Color32>,
+        face: Face,
         menu: bool,
         alpha: f32,
     ) {
@@ -283,13 +290,17 @@ impl Workbench {
         let mut clicked = false;
         match key {
             "grid" => {
-                clicked = ui.button(tr(title.unwrap_or("Grid"))).clicked();
+                clicked = face
+                    .draw(ui, tr(title.unwrap_or("Grid")), true, false)
+                    .clicked();
                 if clicked {
                     self.windows.grid = !self.windows.grid;
                 }
             }
             "edit" => {
-                clicked = ui.button(tr(title.unwrap_or("Edit"))).clicked();
+                clicked = face
+                    .draw(ui, tr(title.unwrap_or("Edit")), true, false)
+                    .clicked();
                 if clicked {
                     self.toggle_panel(Panel::Edit);
                 }
@@ -297,14 +308,16 @@ impl Workbench {
             "tools" if noise => self.noise_toolbar(ui),
             "tools" if shaders => self.shader_toolbar(ui),
             "tools" => {
-                clicked = ui.button(tr(title.unwrap_or("Tools"))).clicked();
+                clicked = face
+                    .draw(ui, tr(title.unwrap_or("Tools")), true, false)
+                    .clicked();
                 if clicked {
                     self.toggle_panel(Panel::Tools);
                 }
             }
             "add" => {
-                clicked = ui
-                    .selectable_label(self.tools.additive, tr(title.unwrap_or("Add")))
+                clicked = face
+                    .select(ui, tr(title.unwrap_or("Add")), true, self.tools.additive)
                     .on_hover_text(tr(
                         "Add or remove objects by tapping; hold Shift on desktop",
                     ))
@@ -343,13 +356,16 @@ impl Workbench {
                 let selected = self.timeline.tool == tool && !self.plugin_tool_active();
                 // The global text override belongs to the theme. Only an explicit
                 // node tint replaces a tool's semantic color.
-                let color = tint.unwrap_or(default_color).linear_multiply(alpha);
-                let response = ui.add_enabled(
+                let color = face.tint.unwrap_or(default_color).linear_multiply(alpha);
+                let response = Face {
+                    tint: Some(color),
+                    ..face
+                }
+                .select(
+                    ui,
+                    tr(title.unwrap_or(label)),
                     shaders || tool != Tool::Event || self.events.layer < 4,
-                    egui::SelectableLabel::new(
-                        selected,
-                        RichText::new(tr(title.unwrap_or(label))).color(color),
-                    ),
+                    selected,
                 );
                 if selected {
                     let bar = response.rect.shrink2(egui::vec2(6., 2.));

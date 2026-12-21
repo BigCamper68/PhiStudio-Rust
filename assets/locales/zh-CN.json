@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON 模组",
   "Export ZIP": "导出 ZIP",
   "Folder": "文件夹",
-  "Expected an interactive canvas": "需要交互式画布"
+  "Expected an interactive canvas": "需要交互式画布",
+  "Button": "按钮",
+  "Button type": "按钮类型",
+  "Dropdown": "下拉列表",
+  "Icon": "图标",
+  "Icon and text": "图标和文本",
+  "Menu item": "菜单项",
+  "Original": "原始",
+  "Round": "圆形",
+  "Toggle": "开关"
 }

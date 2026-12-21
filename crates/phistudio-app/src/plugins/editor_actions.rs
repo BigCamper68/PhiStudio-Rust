@@ -502,7 +502,7 @@ impl Workbench {
     pub(super) fn plugin_editor_service(&mut self, call: HostCall) {
         if matches!(
             call.request.method.as_str(),
-            "ui_tree" | "ui_tree_v2" | "ui_frame"
+            "ui_tree" | "ui_tree_v2" | "ui_tree_v3" | "ui_frame"
         ) {
             let tree = serde_json::from_value::<EditorStatusQuery>(call.request.arguments.clone())
                 .map_err(|e| e.to_string())
@@ -522,7 +522,7 @@ impl Workbench {
                     } else {
                         let mut tree = serde_json::to_value(self.plugins.composition.tree.as_ref())
                             .map_err(|e| e.to_string())?;
-                        if call.request.method == "ui_tree"
+                        if call.request.method != "ui_tree_v3"
                             && let Some(lists) = tree["children"].as_object_mut()
                         {
                             // The original SDK rejected unknown style fields.
@@ -533,6 +533,20 @@ impl Workbench {
                             {
                                 if let Some(style) = node["style"].as_object_mut() {
                                     style.retain(|name, _| {
+                                        if call.request.method == "ui_tree_v2"
+                                            && matches!(
+                                                name.as_str(),
+                                                "padding"
+                                                    | "rounding"
+                                                    | "opacity"
+                                                    | "animation"
+                                                    | "font"
+                                                    | "icon"
+                                                    | "drag_group"
+                                            )
+                                        {
+                                            return true;
+                                        }
                                         matches!(
                                             name.as_str(),
                                             "hidden"

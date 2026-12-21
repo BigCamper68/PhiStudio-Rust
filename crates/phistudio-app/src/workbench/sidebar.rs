@@ -1,8 +1,6 @@
 use super::*;
 use crate::{creation_defaults_ui::Defaults, i18n::tr};
 
-use crate::theme::rows::link as action_row;
-
 impl Workbench {
     pub(super) fn sidebar_control(
         &mut self,
@@ -10,6 +8,7 @@ impl Workbench {
         key: &str,
         title: Option<&str>,
         menu: bool,
+        face: super::ui_tree::Face,
     ) {
         let (page, label) = match key {
             "properties" if !self.windows.floating_properties => {
@@ -26,11 +25,7 @@ impl Workbench {
             _ => return,
         };
         let label = title.unwrap_or(label);
-        let hit = if ui.layout().main_dir().is_horizontal() || menu {
-            ui.button(tr(label)).clicked()
-        } else {
-            action_row(ui, label).clicked()
-        };
+        let hit = face.draw(ui, tr(label), true, false).clicked();
         if !hit {
             return;
         }

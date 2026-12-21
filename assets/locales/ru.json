@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON-мод",
   "Export ZIP": "Экспорт ZIP",
   "Folder": "Папка",
-  "Expected an interactive canvas": "Ожидался интерактивный холст"
+  "Expected an interactive canvas": "Ожидался интерактивный холст",
+  "Button": "Кнопка",
+  "Button type": "Тип кнопки",
+  "Dropdown": "Выпадающий список",
+  "Icon": "Значок",
+  "Icon and text": "Значок и текст",
+  "Menu item": "Пункт меню",
+  "Original": "Как в оригинале",
+  "Round": "Круглая",
+  "Toggle": "Переключатель"
 }

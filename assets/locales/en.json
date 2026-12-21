@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON mod",
   "Export ZIP": "Export ZIP",
   "Folder": "Folder",
-  "Expected an interactive canvas": "Expected an interactive canvas"
+  "Expected an interactive canvas": "Expected an interactive canvas",
+  "Button": "Button",
+  "Button type": "Button type",
+  "Dropdown": "Dropdown",
+  "Icon": "Icon",
+  "Icon and text": "Icon and text",
+  "Menu item": "Menu item",
+  "Original": "Original",
+  "Round": "Round",
+  "Toggle": "Toggle"
 }

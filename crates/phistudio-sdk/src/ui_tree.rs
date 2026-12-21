@@ -1,4 +1,22 @@
 //! Stable editor control IDs and deterministic composition for immediate-mode hosts.
+/// Auto follows the destination. Original preserves the source widget.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presentation {
+    #[default]
+    Auto,
+    Original,
+    Button,
+    Sidebar,
+    Text,
+    Icon,
+    IconText,
+    Toggle,
+    MenuItem,
+    Dropdown,
+    Round,
+}
+
 use crate::{Axis, ButtonTarget, valid_id};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,6 +123,8 @@ pub enum UiAnimation {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presentation: Option<Presentation>,
     pub hidden: Option<bool>,
     pub disabled: Option<bool>,
     pub title: Option<String>,
@@ -412,8 +432,21 @@ impl UiTree {
                     ($($field:ident),*) => { $(if style.$field.is_some() { dest.$field = style.$field.clone(); })* };
                 }
                 merge!(
-                    hidden, disabled, title, tooltip, color, background, font_size, spacing,
-                    min_size, padding, rounding, opacity, animation, drag_group
+                    presentation,
+                    hidden,
+                    disabled,
+                    title,
+                    tooltip,
+                    color,
+                    background,
+                    font_size,
+                    spacing,
+                    min_size,
+                    padding,
+                    rounding,
+                    opacity,
+                    animation,
+                    drag_group
                 );
                 if let Some(path) = &style.font {
                     dest.font = Some(ui_node_id(plugin, path));

@@ -823,6 +823,18 @@ fn patches_compose_restore_and_keep_native_handlers() {
     let size = egui::vec2(873., 393.);
     let point = control_at_size(&mut app, &ctx, "Second mod", size);
     assert!(point.x > size.x * 0.65 && point.y < size.y - 64.);
+    let bounds = app
+        .plugins
+        .composition
+        .frame
+        .nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap();
+    assert!(
+        bounds.rect[2] > 170. && bounds.rect[3] >= 36.,
+        "Tools should fill the sidebar row"
+    );
     let out = frame_at_size(&mut app, &ctx, vec![], size);
     assert!(!visible(&out, "Erase") && !visible(&out, "Tools"));
     click_at_size(&mut app, &ctx, "Second mod", size);

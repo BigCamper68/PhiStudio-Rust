@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON 模組",
   "Export ZIP": "匯出 ZIP",
   "Folder": "資料夾",
-  "Expected an interactive canvas": "需要互動畫布"
+  "Expected an interactive canvas": "需要互動畫布",
+  "Button": "按鈕",
+  "Button type": "按鈕類型",
+  "Dropdown": "下拉清單",
+  "Icon": "圖示",
+  "Icon and text": "圖示和文字",
+  "Menu item": "選單項目",
+  "Original": "原始",
+  "Round": "圓形",
+  "Toggle": "開關"
 }

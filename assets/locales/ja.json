@@ -2727,5 +2727,14 @@
   "JSON mod": "JSON モッド",
   "Export ZIP": "ZIP を書き出す",
   "Folder": "フォルダー",
-  "Expected an interactive canvas": "インタラクティブキャンバスが必要です"
+  "Expected an interactive canvas": "インタラクティブキャンバスが必要です",
+  "Button": "ボタン",
+  "Button type": "ボタンの種類",
+  "Dropdown": "ドロップダウン",
+  "Icon": "アイコン",
+  "Icon and text": "アイコンと文字",
+  "Menu item": "メニュー項目",
+  "Original": "元の表示",
+  "Round": "丸型",
+  "Toggle": "スイッチ"
 }

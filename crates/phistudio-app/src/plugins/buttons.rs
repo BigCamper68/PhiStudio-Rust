@@ -10,6 +10,7 @@ impl Workbench {
         title: &str,
         target: &ButtonTarget,
         menu: bool,
+        face: crate::workbench::ui_tree::Face,
     ) {
         let Some(origin) = self
             .plugins
@@ -40,10 +41,9 @@ impl Workbench {
 
         let title = widgets::Labels::new(&self.plugins.registry, origin).tr(title);
         let hit = if matches!(target, ButtonTarget::Tool { .. }) {
-            ui.add_enabled(enabled, egui::SelectableLabel::new(selected, title))
-                .clicked()
+            face.select(ui, title, enabled, selected).clicked()
         } else {
-            ui.add_enabled(enabled, egui::Button::new(title)).clicked()
+            face.draw(ui, title, enabled, false).clicked()
         };
         if !hit || !runtime.is_current(origin) {
             return;

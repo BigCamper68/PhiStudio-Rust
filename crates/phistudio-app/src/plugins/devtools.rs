@@ -5,6 +5,7 @@ use crate::{
     scroll::{TouchCombo as _, TouchScroll as _},
     theme::{self, rows},
 };
+mod designer;
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -121,6 +122,7 @@ impl DevTools {
                 ));
                 ui.small(&entry.parent);
             }
+            self.presentation(ui, c, node);
             let hidden = node.style.hidden.unwrap_or(false);
             let disabled = node.style.disabled.unwrap_or(false);
             let [visibility, toggle] = rows::pair(

@@ -2727,5 +2727,14 @@
   "JSON mod": "Mod JSON",
   "Export ZIP": "Exportar ZIP",
   "Folder": "Carpeta",
-  "Expected an interactive canvas": "Se esperaba un lienzo interactivo"
+  "Expected an interactive canvas": "Se esperaba un lienzo interactivo",
+  "Button": "Botón",
+  "Button type": "Tipo de botón",
+  "Dropdown": "Desplegable",
+  "Icon": "Icono",
+  "Icon and text": "Icono y texto",
+  "Menu item": "Elemento de menú",
+  "Original": "Original",
+  "Round": "Redondo",
+  "Toggle": "Interruptor"
 }

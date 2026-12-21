@@ -84,6 +84,7 @@ impl Worker {
                 "ui.buttons.v1",
                 "ui.tree.v1",
                 "ui.tree.v2",
+                "ui.tree.v3",
                 "editor.hooks.v2",
                 "editor.custom.v1",
                 "ui.translations.v1",
