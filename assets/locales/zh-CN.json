@@ -2736,5 +2736,10 @@
   "Menu item": "菜单项",
   "Original": "原始",
   "Round": "圆形",
-  "Toggle": "开关"
+  "Toggle": "开关",
+  "Create": "创建",
+  "Container": "容器",
+  "First": "开头",
+  "Action": "操作",
+  "Copy action from element": "从元素复制操作"
 }

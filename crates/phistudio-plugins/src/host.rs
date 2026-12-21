@@ -972,6 +972,9 @@ fn validate_response(slot: &Slot, request: &Request, response: &Response) -> Res
                 }
                 patch.validate()?;
                 for edit in &patch.edits {
+                    if matches!(edit, UiEdit::Copy { .. }) {
+                        grant(slot, Capability::EditorControl)?;
+                    }
                     if let UiEdit::Insert { content, .. } | UiEdit::Replace { content, .. } = edit {
                         match content {
                             UiContent::Button { target, .. } => {

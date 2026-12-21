@@ -2736,5 +2736,10 @@
   "Menu item": "メニュー項目",
   "Original": "元の表示",
   "Round": "丸型",
-  "Toggle": "スイッチ"
+  "Toggle": "スイッチ",
+  "Create": "作成",
+  "Container": "コンテナ",
+  "First": "先頭",
+  "Action": "操作",
+  "Copy action from element": "要素から操作をコピー"
 }

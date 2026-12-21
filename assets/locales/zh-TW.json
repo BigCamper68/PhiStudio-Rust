@@ -2736,5 +2736,10 @@
   "Menu item": "選單項目",
   "Original": "原始",
   "Round": "圓形",
-  "Toggle": "開關"
+  "Toggle": "開關",
+  "Create": "建立",
+  "Container": "容器",
+  "First": "開頭",
+  "Action": "操作",
+  "Copy action from element": "從元素複製操作"
 }

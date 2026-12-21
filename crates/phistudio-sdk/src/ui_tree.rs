@@ -32,6 +32,12 @@ pub struct UiPatch {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UiEdit {
+    /// Copy the registered handler without transferring ownership.
+    Copy {
+        id: String,
+        source: String,
+        at: UiPlacement,
+    },
     Insert {
         id: String,
         at: UiPlacement,
@@ -456,7 +462,9 @@ impl UiTree {
                 }
                 return Ok(());
             }
-            UiEdit::Insert { id, at, .. } => (ui_node_id(plugin, id), at),
+            UiEdit::Copy { id, at, .. } | UiEdit::Insert { id, at, .. } => {
+                (ui_node_id(plugin, id), at)
+            }
             UiEdit::Move { id, at } => (resolve(id), at),
         };
         use UiPlacement::*;
@@ -510,6 +518,24 @@ impl UiTree {
             depth += 1;
         }
         let node = match edit {
+            UiEdit::Copy { source, .. } => {
+                if self.get(&id).is_some() {
+                    return Err("duplicate node");
+                }
+                let original = self.get(&resolve(source)).ok_or("missing action")?;
+                if !matches!(
+                    original.content,
+                    UiContent::Button { .. } | UiContent::Native { .. }
+                ) {
+                    return Err("expected a button");
+                }
+                UiNode {
+                    id,
+                    owner: original.owner.clone(),
+                    content: original.content.clone(),
+                    style: UiStyle::default(),
+                }
+            }
             UiEdit::Insert { content, .. } => {
                 if self.get(&id).is_some() {
                     return Err("duplicate node");
@@ -606,7 +632,10 @@ impl UiPatch {
                     }
                     continue;
                 }
-                UiEdit::Insert { id, at, .. } => {
+                UiEdit::Copy { source, .. } if !text(source) => {
+                    return Err("Invalid action source".into());
+                }
+                UiEdit::Copy { id, at, .. } | UiEdit::Insert { id, at, .. } => {
                     if !valid_id(id) || !ids.insert(id) {
                         return Err("Invalid UI node or duplicate ID".into());
                     }
@@ -792,4 +821,20 @@ mod tests {
         assert_eq!(tree.skipped.len(), 2);
         assert!(tree.get("plugin:test/group7").is_some());
     }
+}
+
+#[test]
+fn copied_controls_retain_handler_and_use_portable_local_ids() {
+    let patch:UiPatch=serde_json::from_str(r#"{"edits":[{"op":"copy","id":"tools","source":"editor.toolbar.tools","at":{"first":"editor.sidebar"}},{"op":"style","id":"@tools","style":{"presentation":"sidebar","title":"Open"}}]}"#).unwrap();
+    patch.validate().unwrap();
+    let mut tree = UiTree::editor();
+    tree.apply("example", &patch);
+    let copy = &tree.children["editor.sidebar"][0];
+    assert_eq!(
+        copy.content,
+        tree.get("editor.toolbar.tools").unwrap().content
+    );
+    assert_eq!(copy.style.presentation, Some(Presentation::Sidebar));
+    assert_eq!(copy.style.title.as_deref(), Some("Open"));
+    assert!(tree.skipped.is_empty());
 }

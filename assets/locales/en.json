@@ -2736,5 +2736,10 @@
   "Menu item": "Menu item",
   "Original": "Original",
   "Round": "Round",
-  "Toggle": "Toggle"
+  "Toggle": "Toggle",
+  "Create": "Create",
+  "Container": "Container",
+  "First": "First",
+  "Action": "Action",
+  "Copy action from element": "Copy action from element"
 }

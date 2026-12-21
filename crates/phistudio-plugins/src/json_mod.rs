@@ -25,6 +25,9 @@ fn permissions(patch: &UiPatch) -> Result<std::collections::BTreeSet<Capability>
     patch.validate()?;
     let mut permissions = std::collections::BTreeSet::from([Capability::Ui, Capability::Layout]);
     for edit in &patch.edits {
+        if matches!(edit, UiEdit::Copy { .. }) {
+            permissions.insert(Capability::EditorControl);
+        }
         if let UiEdit::Insert { content, .. } | UiEdit::Replace { content, .. } = edit {
             match content {
                 UiContent::Native { .. } => {

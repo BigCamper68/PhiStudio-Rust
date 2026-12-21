@@ -2736,5 +2736,10 @@
   "Menu item": "메뉴 항목",
   "Original": "원본",
   "Round": "원형",
-  "Toggle": "토글"
+  "Toggle": "토글",
+  "Create": "만들기",
+  "Container": "컨테이너",
+  "First": "처음",
+  "Action": "동작",
+  "Copy action from element": "요소 동작 복사"
 }

@@ -2736,5 +2736,10 @@
   "Menu item": "Elemento de menú",
   "Original": "Original",
   "Round": "Redondo",
-  "Toggle": "Interruptor"
+  "Toggle": "Interruptor",
+  "Create": "Crear",
+  "Container": "Contenedor",
+  "First": "Al inicio",
+  "Action": "Acción",
+  "Copy action from element": "Copiar acción de un elemento"
 }

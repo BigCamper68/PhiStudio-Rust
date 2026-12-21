@@ -24,7 +24,7 @@ fn choice<T: PartialEq + Clone>(
     *current != before
 }
 
-fn reference(id: &str) -> String {
+pub(super) fn reference(id: &str) -> String {
     id.strip_prefix("plugin:devtools/")
         .map_or_else(|| id.to_owned(), |s| format!("@{s}"))
 }
@@ -72,6 +72,178 @@ impl DevTools {
                     },
                 },
             );
+        }
+    }
+}
+#[derive(Default)]
+pub(super) struct Builder {
+    pub(super) source: String,
+    name: String,
+    parent: String,
+    anchor: String,
+    place: usize,
+}
+
+pub(super) fn action(n: &UiNode) -> bool {
+    matches!(
+        n.content,
+        UiContent::Button { .. } | UiContent::Native { .. }
+    )
+}
+
+fn ids(ui: &mut egui::Ui, key: &str, current: &mut String, items: impl Iterator<Item = String>) {
+    let list = items.collect::<Vec<_>>();
+    choice(
+        ui,
+        key,
+        current,
+        &list
+            .iter()
+            .map(|s| (s.clone(), s.as_str()))
+            .collect::<Vec<_>>(),
+    );
+}
+
+impl Builder {
+    fn placement(
+        &mut self,
+        ui: &mut egui::Ui,
+        tree: &phistudio_sdk::UiTree,
+    ) -> Option<UiPlacement> {
+        ids(
+            ui,
+            "Container",
+            &mut self.parent,
+            tree.children
+                .keys()
+                .filter(|s| *s != "editor.overlay")
+                .cloned(),
+        );
+        let children = tree.children.get(&self.parent)?;
+        choice(
+            ui,
+            "Position",
+            &mut self.place,
+            &[(0, "Last"), (1, "First"), (2, "Before"), (3, "After")],
+        );
+        let parent = reference(&self.parent);
+        if self.place == 0 {
+            return Some(UiPlacement::Last(parent));
+        }
+        if self.place == 1 {
+            return Some(UiPlacement::First(parent));
+        }
+        ids(
+            ui,
+            "Anchor",
+            &mut self.anchor,
+            children.iter().map(|n| n.id.clone()),
+        );
+        if !children.iter().any(|n| n.id == self.anchor) {
+            return None;
+        }
+        let anchor = reference(&self.anchor);
+        Some(if self.place == 2 {
+            UiPlacement::Before(anchor)
+        } else {
+            UiPlacement::After(anchor)
+        })
+    }
+}
+impl DevTools {
+    pub(super) fn begin_create(&mut self, c: &tree::Composition, duplicate: bool) {
+        let selected = &self.selected;
+        let parent = c
+            .tree
+            .children
+            .iter()
+            .find(|(_, ns)| ns.iter().any(|n| &n.id == selected))
+            .map(|(k, _)| k.clone());
+        self.builder = Builder {
+            source: if duplicate {
+                selected.clone()
+            } else {
+                "editor.toolbar.tools".into()
+            },
+            parent: if c.tree.children.contains_key(selected) {
+                selected.clone()
+            } else {
+                parent.unwrap_or_else(|| "editor.sidebar".into())
+            },
+            anchor: selected.clone(),
+            place: if duplicate { 3 } else { 0 },
+            ..Default::default()
+        };
+        self.tab = 5;
+    }
+    pub(super) fn create(&mut self, ui: &mut egui::Ui, c: &mut tree::Composition) {
+        let b = &mut self.builder;
+        if b.parent.is_empty() {
+            b.parent = "editor.sidebar".into();
+        }
+        ui.add(
+            egui::TextEdit::singleline(&mut b.name)
+                .hint_text(tr("Name"))
+                .desired_width(ui.available_width()),
+        );
+        ids(
+            ui,
+            "Action",
+            &mut b.source,
+            c.tree
+                .children
+                .values()
+                .flatten()
+                .filter(|n| action(n))
+                .map(|n| n.id.clone()),
+        );
+        if rows::row(ui, "Copy action from element").clicked() {
+            self.picking = true;
+        }
+        let at = b.placement(ui, &c.tree);
+        let [cancel, create] = rows::pair(
+            ui,
+            ("Cancel", true),
+            (
+                "Create",
+                at.is_some() && c.tree.get(&b.source).is_some_and(action),
+            ),
+        );
+        if cancel.clicked() {
+            self.tab = 0;
+        }
+        if create.clicked()
+            && let Some(at) = at
+        {
+            let mut patch = c.draft.clone();
+            let id = (1..)
+                .map(|i| format!("item{i}"))
+                .find(|k| {
+                    c.tree
+                        .get(&phistudio_sdk::ui_node_id("devtools", k))
+                        .is_none()
+                })
+                .unwrap();
+            let full = phistudio_sdk::ui_node_id("devtools", &id);
+            patch.edits.push(UiEdit::Copy {
+                id: id.clone(),
+                source: reference(&b.source),
+                at,
+            });
+            if !b.name.trim().is_empty() {
+                patch.edits.push(UiEdit::Style {
+                    id: format!("@{id}"),
+                    style: UiStyle {
+                        title: Some(b.name.trim().into()),
+                        ..Default::default()
+                    },
+                });
+            }
+            self.apply(c, patch);
+            if self.error.is_empty() {
+                self.tab = 0;
+                self.select(full);
+            }
         }
     }
 }

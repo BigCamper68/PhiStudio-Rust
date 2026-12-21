@@ -17,6 +17,7 @@ pub(crate) struct DevTools {
     pub open: bool,
     pub picking: bool,
     tab: usize,
+    builder: designer::Builder,
     pub(super) selected: String,
     reveal: bool,
     diagnostics: String,
@@ -71,7 +72,14 @@ impl DevTools {
     }
 
     fn navigation(&mut self, ui: &mut egui::Ui) {
-        let pages = ["UI Tree", "JSON", "Log", "Diagnostics", "Reload plugins"];
+        let pages = [
+            "UI Tree",
+            "JSON",
+            "Log",
+            "Diagnostics",
+            "Reload plugins",
+            "Create",
+        ];
         egui::ComboBox::from_id_source("devtools-page")
             .width(ui.available_width())
             .selected_text(rows::combo(ui, tr(pages[self.tab])))
@@ -105,6 +113,9 @@ impl DevTools {
         if reset.clicked() {
             self.apply(c, UiPatch::default());
         }
+        if rows::row(ui, "Create").clicked() {
+            self.begin_create(c, false);
+        }
         let tree = c.tree.clone();
         if let Some(node) = tree.get(&self.selected) {
             let id = node.id.clone();
@@ -123,6 +134,9 @@ impl DevTools {
                 ui.small(&entry.parent);
             }
             self.presentation(ui, c, node);
+            if designer::action(node) && rows::row(ui, "Duplicate").clicked() {
+                self.begin_create(c, true);
+            }
             let hidden = node.style.hidden.unwrap_or(false);
             let disabled = node.style.disabled.unwrap_or(false);
             let [visibility, toggle] = rows::pair(
@@ -134,7 +148,7 @@ impl DevTools {
                 self.add(
                     c,
                     UiEdit::Style {
-                        id: id.clone(),
+                        id: designer::reference(&id),
                         style: UiStyle {
                             hidden: visibility.clicked().then_some(!hidden),
                             disabled: toggle.clicked().then_some(!disabled),
@@ -161,7 +175,7 @@ impl DevTools {
                 self.add(
                     c,
                     UiEdit::Style {
-                        id: id.clone(),
+                        id: designer::reference(&id),
                         style: UiStyle {
                             title: Some(self.caption.trim().into()),
                             ..Default::default()
@@ -178,8 +192,8 @@ impl DevTools {
                 self.add(
                     c,
                     UiEdit::Move {
-                        id: id.clone(),
-                        at: UiPlacement::After(self.destination.trim().into()),
+                        id: designer::reference(&id),
+                        at: UiPlacement::After(designer::reference(self.destination.trim())),
                     },
                 );
             }
@@ -365,7 +379,19 @@ impl Workbench {
                 .min_by(|a, b| tree::bounds(a).area().total_cmp(&tree::bounds(b).area()))
                 .map(|node| node.id.clone())
                 .unwrap_or_default();
-            dev.select(selected);
+            if dev.tab == 5 {
+                if self
+                    .plugins
+                    .composition
+                    .tree
+                    .get(&selected)
+                    .is_some_and(designer::action)
+                {
+                    dev.builder.source = selected;
+                }
+            } else {
+                dev.select(selected);
+            }
         }
     }
     pub(crate) fn devtools_window(&mut self, ctx: &egui::Context) {
@@ -469,6 +495,7 @@ impl Workbench {
                                         &dev.diagnostics.trim().to_lowercase(),
                                     );
                                 }
+                                5 => dev.create(ui, &mut self.plugins.composition),
                                 _ => self.devtools_reload(ui, &mut dev),
                             }
                             if !dev.error.is_empty() {
