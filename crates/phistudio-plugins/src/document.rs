@@ -6,6 +6,12 @@ use serde_json::{Value, json};
 
 pub const MAX_QUERY_BYTES: usize = 256 * 1024;
 pub const MAX_QUERY_ITEMS: usize = 4096;
+// Reserve space for the version, paging fields and outer JSON syntax.
+const PAYLOAD_LIMIT: usize = MAX_QUERY_BYTES - 512;
+
+fn parse<T: serde::de::DeserializeOwned>(arguments: &Value) -> Result<T, QueryError> {
+    T::deserialize(arguments).map_err(|e| invalid(e.to_string()))
+}
 
 impl Runtime {
     /// Resolve on the document-owning thread. Only the bounded result crosses
@@ -80,8 +86,7 @@ fn validate_source(
     version: DocumentVersion,
 ) -> Result<Value, QueryError> {
     use phistudio_core::SourceLocation;
-    let request: DocumentQuery =
-        serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+    let request: DocumentQuery = parse(arguments)?;
     if request.version != version {
         return Err(("stale_document", "Validation document changed".into()));
     }
@@ -92,7 +97,7 @@ fn validate_source(
         .ok_or(("path_not_found", "Validation path does not exist".into()))?;
     // Native validators may walk/deserialize their object. Keep each invocation
     // bounded by the same size limit as a normal document query.
-    serialized_size(value, MAX_QUERY_BYTES - 512).ok_or_else(too_large)?;
+    serialized_size(value, PAYLOAD_LIMIT).ok_or_else(too_large)?;
     let result = if request.path == "/phiStudioExtra" {
         phistudio_core::shaders::validate_shader_extra(value)
     } else {
@@ -144,8 +149,7 @@ fn query(
         return projected_query(method, arguments, version, root);
     }
     if method == "plugin_data" {
-        let args: PluginDataQuery =
-            serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+        let args: PluginDataQuery = parse(arguments)?;
         if args.version != version {
             return Err((
                 "stale_document",
@@ -162,25 +166,19 @@ fn query(
         }
         let entry = namespace.and_then(|v| v.get(&args.plugin));
         if let Some(entry) = entry {
-            serialized_size(entry, MAX_QUERY_BYTES - 512).ok_or_else(too_large)?;
+            serialized_size(entry, PAYLOAD_LIMIT).ok_or_else(too_large)?;
         }
-        return Ok(json!(PluginDataValue {
-            version,
-            present: entry.is_some(),
-            entry: entry.cloned().unwrap_or(Value::Null)
-        }));
+        return Ok(json!({"version":version,"present":entry.is_some(),"entry":entry}));
     }
     let paged = matches!(method, "slice" | "keys");
     let (requested, path, page) = if paged {
-        let page: DocumentPage =
-            serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+        let page: DocumentPage = parse(arguments)?;
         if page.limit == 0 || page.limit > MAX_QUERY_ITEMS {
             return Err(invalid("Query limit must be between 1 and 4096"));
         }
         (page.version, page.path.clone(), Some(page))
     } else if matches!(method, "read" | "inspect") {
-        let request: DocumentQuery =
-            serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+        let request: DocumentQuery = parse(arguments)?;
         (request.version, request.path, None)
     } else {
         return Err(("method_not_found", "Unknown document query method".into()));
@@ -197,11 +195,8 @@ fn query(
         .ok_or_else(|| ("path_not_found", "JSON pointer does not exist".into()))?;
     match method {
         "read" => {
-            serialized_size(value, MAX_QUERY_BYTES - 512).ok_or_else(too_large)?;
-            Ok(json!(DocumentValue {
-                version,
-                value: value.clone()
-            }))
+            serialized_size(value, PAYLOAD_LIMIT).ok_or_else(too_large)?;
+            Ok(json!({"version":version,"value":value}))
         }
         "inspect" => {
             let (kind, length) = match value {
@@ -219,26 +214,17 @@ fn query(
                 .as_array()
                 .ok_or_else(|| invalid("slice requires an array"))?;
             let page = page.ok_or_else(|| invalid("Missing page arguments"))?;
-            collect_page(array.iter().skip(page.offset), array.len(), page)
+            collect_page(array.iter(), array.len(), page, copy_value)
         }
         "keys" => {
             let object = value
                 .as_object()
                 .ok_or_else(|| invalid("keys requires an object"))?;
             let page = page.ok_or_else(|| invalid("Missing page arguments"))?;
-            let mut remaining = MAX_QUERY_BYTES - 512;
-            let mut keys = vec![];
-            for key in object.keys().skip(page.offset).take(page.limit) {
-                let Some(size) = serialized_size(key, remaining.saturating_sub(1)) else {
-                    if keys.is_empty() {
-                        return Err(too_large());
-                    }
-                    break;
-                };
-                remaining -= size + 1;
-                keys.push(Value::String(key.clone()));
-            }
-            page_result(keys, object.len(), page)
+            collect_page(object.keys(), object.len(), page, |key, limit| {
+                let size = serialized_size(key, limit)?;
+                Some((Value::String(key.clone()), size))
+            })
         }
         _ => Err(invalid("Unknown query method")),
     }
@@ -251,12 +237,10 @@ fn projected_query(
     root: &Value,
 ) -> Result<Value, QueryError> {
     let (requested, path, fields, page) = if method == "fields" {
-        let request: DocumentFields =
-            serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+        let request: DocumentFields = parse(arguments)?;
         (request.version, request.path, request.fields, None)
     } else {
-        let request: DocumentRows =
-            serde_json::from_value(arguments.clone()).map_err(|e| invalid(e.to_string()))?;
+        let request: DocumentRows = parse(arguments)?;
         if !(1..=MAX_QUERY_ITEMS).contains(&request.limit) {
             return Err(invalid("Query limit must be between 1 and 4096"));
         }
@@ -295,79 +279,70 @@ fn projected_query(
         let array = value
             .as_array()
             .ok_or_else(|| invalid("rows requires an array"))?;
-        let mut remaining = MAX_QUERY_BYTES - 512;
-        let mut items = vec![];
-        for row in array.iter().skip(page.offset).take(page.limit) {
-            let projected = match project_fields(row, &fields, remaining.saturating_sub(1)) {
-                Ok(value) => value,
-                Err(error) if error.0 == "response_too_large" && !items.is_empty() => break,
-                Err(error) => return Err(error),
-            };
-            let size =
-                serialized_size(&projected, remaining.saturating_sub(1)).ok_or_else(too_large)?;
-            remaining -= size + 1;
-            items.push(projected);
-        }
-        page_result(items, array.len(), page)
+        collect_page(array.iter(), array.len(), page, |row, limit| {
+            project_fields(row, &fields, limit)
+        })
     } else {
         if !value.is_object() {
             return Err(invalid("fields requires an object"));
         }
-        Ok(json!(DocumentValue {
-            version,
-            value: project_fields(value, &fields, MAX_QUERY_BYTES - 512)?,
-        }))
+        let (fields, _) = project_fields(value, &fields, PAYLOAD_LIMIT).ok_or_else(too_large)?;
+        let mut result = json!({"version":version});
+        result["value"] = fields;
+        Ok(result)
     }
 }
 
-fn project_fields(value: &Value, fields: &[String], limit: usize) -> Result<Value, QueryError> {
+fn copy_value(value: &Value, limit: usize) -> Option<(Value, usize)> {
+    let size = serialized_size(value, limit)?;
+    Some((value.clone(), size))
+}
+
+fn project_fields(value: &Value, fields: &[String], limit: usize) -> Option<(Value, usize)> {
     let Some(object) = value.as_object() else {
-        serialized_size(value, limit).ok_or_else(too_large)?;
-        return Ok(value.clone());
+        return copy_value(value, limit);
     };
     let selected: std::collections::BTreeMap<_, _> = fields
         .iter()
         .filter_map(|key| object.get(key).map(|value| (key.as_str(), value)))
         .collect();
-    // Size the borrowed selection before cloning any selected subtree.
-    serialized_size(&selected, limit).ok_or_else(too_large)?;
-    Ok(Value::Object(
-        selected
-            .into_iter()
-            .map(|(key, value)| (key.to_owned(), value.clone()))
-            .collect(),
-    ))
+    // The projected object has exactly the same wire size as this borrowed map.
+    let size = serialized_size(&selected, limit)?;
+    let projected = selected
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.clone()))
+        .collect();
+    Some((Value::Object(projected), size))
 }
 
-fn collect_page<'a>(
-    values: impl Iterator<Item = &'a Value>,
+fn collect_page<T>(
+    values: impl Iterator<Item = T>,
     total: usize,
     page: DocumentPage,
+    prepare: impl Fn(T, usize) -> Option<(Value, usize)>,
 ) -> Result<Value, QueryError> {
-    let mut remaining = MAX_QUERY_BYTES - 512;
+    let mut remaining = PAYLOAD_LIMIT;
     let mut items = vec![];
-    for value in values.take(page.limit) {
-        let Some(size) = serialized_size(value, remaining.saturating_sub(1)) else {
+    for value in values.skip(page.offset).take(page.limit) {
+        let Some((item, size)) = prepare(value, remaining.saturating_sub(1)) else {
             if items.is_empty() {
                 return Err(too_large());
             }
             break;
         };
         remaining -= size + 1;
-        items.push(value.clone());
+        items.push(item);
     }
-    page_result(items, total, page)
-}
-
-fn page_result(items: Vec<Value>, total: usize, page: DocumentPage) -> Result<Value, QueryError> {
     let next = page.offset.saturating_add(items.len());
-    Ok(json!(DocumentItems {
-        version: page.version,
-        offset: page.offset,
-        total,
-        next_offset: (next < total).then_some(next),
-        items
-    }))
+    // Move the bounded page into the envelope without serializing every row again.
+    let mut result = json!({
+        "version":page.version,
+        "offset":page.offset,
+        "total":total,
+        "next_offset":(next < total).then_some(next)
+    });
+    result["items"] = Value::Array(items);
+    Ok(result)
 }
 
 fn validate_pointer(path: &str) -> Result<(), QueryError> {
@@ -633,5 +608,74 @@ mod tests {
             .0,
             "stale_document"
         );
+    }
+
+    #[test]
+    fn projected_size_matches_wire_format_and_paging_at_the_exact_boundary() {
+        let fields = vec!["z".to_owned(), "a".to_owned(), "missing".to_owned()];
+        for row in [
+            json!({"z":["\\","\n","🎵"],"a":null,"other":true}),
+            json!([]),
+            json!(null),
+            json!(false),
+        ] {
+            let (value, size) = project_fields(&row, &fields, PAYLOAD_LIMIT).unwrap();
+            assert_eq!(size, serde_json::to_vec(&value).unwrap().len());
+            assert!(project_fields(&row, &fields, size - 1).is_none());
+            assert_eq!(project_fields(&row, &fields, size), Some((value, size)));
+        }
+        let version = DocumentVersion::default();
+        let args = json!({"version":version,"path":"","offset":0,"limit":2});
+        let exact = "x".repeat(PAYLOAD_LIMIT - 3);
+        for method in ["rows", "slice", "keys"] {
+            let mut request = args.clone();
+            if method == "rows" {
+                request["fields"] = json!(fields);
+            }
+            let source = |key: &str| {
+                if method == "keys" {
+                    json!({(key):1,"other":2})
+                } else {
+                    json!([key, null])
+                }
+            };
+            let response = query(method, &request, version, &source(&exact)).unwrap();
+            assert!(serde_json::to_vec(&response).unwrap().len() <= MAX_QUERY_BYTES);
+            let page: DocumentItems = serde_json::from_value(response).unwrap();
+            assert_eq!(page.next_offset, Some(1));
+            assert_eq!(page.items, vec![json!(exact)]);
+            assert_eq!(
+                query(method, &request, version, &source(&format!("{exact}x")))
+                    .unwrap_err()
+                    .0,
+                "response_too_large"
+            );
+            request["offset"] = json!(usize::MAX);
+            let empty: DocumentItems =
+                serde_json::from_value(query(method, &request, version, &source("a")).unwrap())
+                    .unwrap();
+            assert!(empty.items.is_empty());
+            assert_eq!(empty.next_offset, None);
+        }
+    }
+
+    #[test]
+    #[ignore = "manual projection timing"]
+    fn projection_performance() {
+        let version = DocumentVersion {
+            session: 1,
+            revision: 0,
+        };
+        let row = json!({"type":1,"startTime":[0,0,1],"endTime":[1,0,1],"future":"x".repeat(512)});
+        let root = Value::Array(vec![row; 4096]);
+        let request = json!({"version":version,"path":"","offset":0,"limit":4096,
+            "fields":["type","startTime","endTime"]});
+        let start = std::time::Instant::now();
+        for _ in 0..10 {
+            let result = query("rows", &request, version, &root).unwrap();
+            assert_eq!(result["items"].as_array().unwrap().len(), 4096);
+            std::hint::black_box(result);
+        }
+        eprintln!("PERF projection 10 pages: {:?}", start.elapsed());
     }
 }
