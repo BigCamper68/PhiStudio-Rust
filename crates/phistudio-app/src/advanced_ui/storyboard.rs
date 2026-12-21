@@ -136,7 +136,7 @@ impl Workbench {
             );
             for (label, text) in [("Start beat", &mut d.start), ("End beat", &mut d.end)] {
                 form.field(ui, label, |ui| {
-                    ui.text_edit_singleline(text);
+                    crate::beat_input::edit(ui, text, self.transport.beat);
                 });
             }
             for (end, label, value) in [

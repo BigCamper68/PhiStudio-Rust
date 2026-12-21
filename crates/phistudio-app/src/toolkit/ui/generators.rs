@@ -12,9 +12,14 @@ impl Workbench {
                     .to_string();
             }
         });
-        beat_field(ui, "Start beat", &mut self.tools.start);
-        beat_field(ui, "End beat", &mut self.tools.end);
-        beat_field(ui, "Step in beats", &mut self.tools.step);
+        beat_field(ui, "Start beat", &mut self.tools.start, self.transport.beat);
+        beat_field(ui, "End beat", &mut self.tools.end, self.transport.beat);
+        beat_field(
+            ui,
+            "Step in beats",
+            &mut self.tools.step,
+            self.transport.beat,
+        );
     }
 
     pub(super) fn note_generator_ui(&mut self, ui: &mut egui::Ui) {
@@ -43,7 +48,12 @@ impl Workbench {
         easing(ui, &mut self.tools.easing);
         number(ui, "Cycles", &mut self.tools.cycles);
         if self.tools.note_kind == NoteKind::Hold {
-            beat_field(ui, "Hold length", &mut self.tools.hold_length);
+            beat_field(
+                ui,
+                "Hold length",
+                &mut self.tools.hold_length,
+                self.transport.beat,
+            );
         }
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Random seed"));

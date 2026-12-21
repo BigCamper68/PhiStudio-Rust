@@ -353,7 +353,14 @@ impl Workbench {
         ui.separator();
         let before = generator.input.clone();
         let imported = generator.font.selected;
-        generator_controls(ui, generator, &lines, &mut pick, &mut pick_note);
+        generator_controls(
+            ui,
+            generator,
+            self.transport.beat,
+            &lines,
+            &mut pick,
+            &mut pick_note,
+        );
         if before != generator.input || imported != generator.font.selected {
             generator.discard();
         }
@@ -655,15 +662,16 @@ fn number<N: egui::emath::Numeric>(
     });
 }
 
-fn beat(form: &Form, ui: &mut egui::Ui, name: &str, value: &mut String) {
+fn beat(form: &Form, ui: &mut egui::Ui, cursor: f64, name: &str, value: &mut String) {
     form.field(ui, name, |ui| {
-        ui.text_edit_singleline(value);
+        crate::beat_input::edit(ui, value, cursor);
     });
 }
 
 fn generator_controls(
     ui: &mut egui::Ui,
     state: &mut Generator,
+    cursor: f64,
     lines: &[LineSummary],
     pick: &mut Option<MediaKind>,
     pick_note: &mut bool,
@@ -731,8 +739,8 @@ fn generator_controls(
         }
     }
     ui.separator();
-    beat(&form, ui, "From beat", &mut data.first);
-    beat(&form, ui, "To beat", &mut data.last);
+    beat(&form, ui, cursor, "From beat", &mut data.first);
+    beat(&form, ui, cursor, "To beat", &mut data.last);
     number(&form, ui, "Width", &mut data.size[0], 1., 2700.);
     if matches!(data.source, Source::Line | Source::Note) {
         number(&form, ui, "Height", &mut data.size[1], 1., 2700.);
@@ -746,7 +754,7 @@ fn generator_controls(
         );
         ui.checkbox(&mut data.rotate, tr("Follow rotation"));
     } else {
-        beat(&form, ui, "Lifetime (beats)", &mut data.lifetime);
+        beat(&form, ui, cursor, "Lifetime (beats)", &mut data.lifetime);
         number(
             &form,
             ui,
@@ -806,12 +814,14 @@ fn generator_controls(
     beat(
         &form,
         ui,
+        cursor,
         "Activation delay (beats)",
         &mut data.active_delay,
     );
     beat(
         &form,
         ui,
+        cursor,
         "Activation duration (beats)",
         &mut data.active_length,
     );

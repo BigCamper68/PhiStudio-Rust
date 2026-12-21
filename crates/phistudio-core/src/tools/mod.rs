@@ -11,7 +11,7 @@ use transform::mirror;
 pub(crate) use transform::transform_bounds;
 pub use transform::{Transform, relocate, remove_duplicates, repeat, reversed_easing, transform};
 mod batch;
-pub use batch::{ValueField, ValueMode, batch_values};
+pub use batch::{ValueField, ValueMode, batch_values, chain_event_values};
 mod events;
 pub use events::{
     connect_events, create_event, join_events, subdivide_events, synchronize_xy, update_event,

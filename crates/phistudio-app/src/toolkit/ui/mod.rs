@@ -30,10 +30,10 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
             }
         });
 }
-fn beat_field(ui: &mut egui::Ui, label: &str, value: &mut String) {
+fn beat_field(ui: &mut egui::Ui, label: &str, value: &mut String, cursor: f64) {
     ui.vertical(|ui| {
         ui.label(crate::i18n::tr(label));
-        ui.add(egui::TextEdit::singleline(value).desired_width(130.));
+        crate::beat_input::sized(ui, value, cursor, 130.);
     });
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
