@@ -276,7 +276,9 @@ mod tests {
                 .image
                 .unwrap()
                 .rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .any(|p| p[3] != 0)
         );
         assert!(inspect_media(&path, "sample.ttf").unwrap().image.is_none());

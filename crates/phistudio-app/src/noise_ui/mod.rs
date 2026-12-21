@@ -206,6 +206,7 @@ impl Workbench {
         };
         self.noise.key_draft = Some(KeyDraft { raw, times });
     }
+    #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
     pub(super) fn noise_tick(&self) -> Beat {
         Beat::new(
             0,
