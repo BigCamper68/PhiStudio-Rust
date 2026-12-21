@@ -95,15 +95,61 @@ pub(super) fn action(n: &UiNode) -> bool {
     )
 }
 
-fn ids(ui: &mut egui::Ui, key: &str, current: &mut String, items: impl Iterator<Item = String>) {
-    let list = items.collect::<Vec<_>>();
+fn ids(
+    ui: &mut egui::Ui,
+    key: &str,
+    current: &mut String,
+    tree: &phistudio_sdk::UiTree,
+    items: impl Iterator<Item = String>,
+) {
+    let list = items
+        .map(|id| {
+            let caption = tree.get(&id).and_then(|n| {
+                n.style.title.as_deref().or(match &n.content {
+                    UiContent::Macro { title, .. }
+                    | UiContent::Button { title, .. }
+                    | UiContent::Menu { title } => Some(title.as_str()),
+                    _ => None,
+                })
+            });
+            let label = if let Some(title) = caption {
+                format!("{} · {id}", tr(title))
+            } else if let Some(key) = id.strip_prefix("editor.") {
+                let name = key.rsplit('.').next().unwrap_or(key);
+                let translated = match name {
+                    "bpm" => tr("BPM"),
+                    "tools" => tr("Tools"),
+                    "event" => tr("+ Event"),
+                    "box" => tr("Box"),
+                    "play" => tr("Play"),
+                    "monitor" => tr("Line monitor"),
+                    "line" => tr("Line properties"),
+                    "video" => tr("Export MP4…"),
+                    "properties" => tr("Properties"),
+                    "multi-line" => tr("Multiple lines"),
+                    _ => {
+                        let mut chars = name.chars();
+                        let first = chars
+                            .next()
+                            .map(|x| x.to_ascii_uppercase())
+                            .unwrap_or_default();
+                        tr(format!("{first}{}", chars.as_str().replace('-', " ")))
+                    }
+                };
+                format!("{translated} · {id}")
+            } else {
+                id.clone()
+            };
+            (id, label)
+        })
+        .collect::<Vec<_>>();
     choice(
         ui,
         key,
         current,
         &list
             .iter()
-            .map(|s| (s.clone(), s.as_str()))
+            .map(|(id, label)| (id.clone(), label.as_str()))
             .collect::<Vec<_>>(),
     );
 }
@@ -118,6 +164,7 @@ impl Builder {
             ui,
             "Container",
             &mut self.parent,
+            tree,
             tree.children
                 .keys()
                 .filter(|s| *s != "editor.overlay")
@@ -141,6 +188,7 @@ impl Builder {
             ui,
             "Anchor",
             &mut self.anchor,
+            tree,
             children.iter().map(|n| n.id.clone()),
         );
         if !children.iter().any(|n| n.id == self.anchor) {
@@ -222,6 +270,7 @@ impl DevTools {
                 ui,
                 "Action",
                 &mut b.source,
+                &c.tree,
                 c.tree
                     .children
                     .values()

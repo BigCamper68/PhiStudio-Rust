@@ -6,6 +6,7 @@ use phistudio_sdk::{Gestures, UiContent, UiStep};
 pub(crate) struct Runner {
     pub(crate) hide_toolbar: bool,
     held: Option<egui::Id>,
+    tap: Option<(egui::Id, f64)>,
     job: Option<Job>,
     saved: u64,
 }
@@ -22,6 +23,7 @@ impl Runner {
     pub(crate) fn stop(&mut self) {
         self.job = None;
         self.held = None;
+        self.tap = None;
     }
     pub(crate) fn saved(&mut self) {
         self.saved = self.saved.wrapping_add(1);
@@ -44,20 +46,34 @@ impl Workbench {
             )
         });
         let run = &mut self.plugins.macros;
-        let (steps, delay) = if !g.hold.is_empty() && r.is_pointer_button_down_on() {
+        let (steps, delay) = if !g.hold.is_empty()
+            && r.is_pointer_button_down_on()
+            && r.ctx.input(|i| i.pointer.primary_down())
+        {
             r.ctx
                 .request_repaint_after(std::time::Duration::from_millis(32));
             if !held || run.held == Some(r.id) {
                 return false;
             }
+            run.tap = None;
             run.held = Some(r.id);
             (&g.hold, 0.)
         } else if run.held == Some(r.id) {
             return false;
-        } else if !g.double.is_empty() && r.double_clicked() {
-            (&g.double, 0.)
+        } else if r.clicked() && !g.double.is_empty() {
+            if run
+                .tap
+                .take()
+                .is_some_and(|(key, until)| key == r.id && now < until)
+            {
+                (&g.double, 0.)
+            } else {
+                run.tap = Some((r.id, now + 0.32));
+                (&g.tap, 0.32)
+            }
         } else if r.clicked() {
-            (&g.tap, if g.double.is_empty() { 0. } else { 0.32 })
+            run.tap = None;
+            (&g.tap, 0.)
         } else {
             return false;
         };

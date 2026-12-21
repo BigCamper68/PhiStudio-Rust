@@ -124,11 +124,21 @@ impl Workbench {
         self.windows.scroll_to_properties = true;
         true
     }
-    pub(crate) fn noise_toolbar(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn noise_toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        face: crate::workbench::ui_tree::Face,
+        title: Option<&str>,
+    ) {
         self.ui_region(ui, "editor.noise.toolbar", |app, ui, id| match id {
             "editor.noise.toolbar.generate" => {
-                if ui
-                    .button(app.ui_section_title(id, "Noise Field generators"))
+                if face
+                    .draw(
+                        ui,
+                        app.ui_section_title(id, title.unwrap_or("Noise Field generators")),
+                        true,
+                        false,
+                    )
                     .clicked()
                 {
                     app.open_noise_generator();

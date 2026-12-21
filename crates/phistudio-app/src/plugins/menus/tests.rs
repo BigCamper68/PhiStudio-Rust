@@ -1446,3 +1446,116 @@ fn macro_runs_in_order_and_failed_save_stops_next_step() {
     assert!(app.error.is_some());
     assert!(!app.windows.sidebar);
 }
+
+#[test]
+fn designer_grid_keeps_clipped_clickable_columns_on_resize() {
+    let ctx = egui::Context::default();
+    let mut app = Workbench::new(ChartDocument::empty("Grid", 120.).unwrap(), None);
+    let p:UiPatch=serde_json::from_value(json!({"edits":[
+        {"op":"insert","id":"row","content":{"kind":"group","axis":"vertical"},"at":{"first":"editor.sidebar"}},
+        {"op":"style","id":"@row","style":{"layout":{"grid":2}}},
+        {"op":"copy","id":"left","source":"editor.toolbar.tools","at":{"first":"@row"}},
+        {"op":"copy","id":"right","source":"editor.toolbar.edit","at":{"last":"@row"}}
+    ]})).unwrap();
+    app.plugins.composition.set_draft(p);
+    for size in [egui::vec2(873., 393.), egui::vec2(1200., 585.)] {
+        frame_at_size(&mut app, &ctx, vec![], size);
+        frame_at_size(&mut app, &ctx, vec![], size);
+        let children: Vec<_> = app
+            .plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .filter(|n| n.parent == "plugin:devtools/row")
+            .collect();
+        assert_eq!(children.len(), 2);
+        let [x, y, w, h] = children[0].rect;
+        assert!(h >= 35. && w > 40.);
+        assert!((children[1].rect[1] - y).abs() < 1. && x + w <= children[1].rect[0]);
+    }
+}
+
+#[test]
+fn rearrange_consumes_a_complete_drag_and_relocates_tools() {
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1000., 720.);
+    let from = control_at_size(&mut app, &ctx, "Tools", size);
+    let to = control_at_size(&mut app, &ctx, "Line monitor", size);
+    app.plugins.devtools.open = true;
+    click(&mut app, &ctx, "Rearrange");
+    for (pos, pressed) in [(from, true), (to, false)] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    frame(&mut app, &ctx, vec![]);
+    assert!(!app.tools_visible());
+    assert!(
+        app.plugins.composition.tree.children["editor.sidebar"]
+            .iter()
+            .any(|n| n.id == "editor.toolbar.tools")
+    );
+}
+
+#[test]
+fn macro_hold_and_double_tap_do_not_fire_the_single_tap() {
+    for hold in [false, true] {
+        let ctx = egui::Context::default();
+        let mut app = Workbench::new(ChartDocument::empty("Gestures", 120.).unwrap(), None);
+        let gestures = Gestures {
+            tap: vec![UiStep::Toolbar(false)],
+            hold: vec![UiStep::Sidebar(false)],
+            double: vec![UiStep::Sidebar(false)],
+        };
+        app.plugins.composition.set_draft(UiPatch {
+            priority: 0,
+            edits: vec![UiEdit::Insert {
+                id: "example".into(),
+                at: UiPlacement::First("editor.toolbar".into()),
+                content: UiContent::Macro {
+                    title: "Gesture".into(),
+                    gestures: Box::new(gestures),
+                },
+            }],
+        });
+        let pos = control_at_size(&mut app, &ctx, "Gesture", egui::vec2(1000., 720.));
+        let press = |pressed| {
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]
+        };
+        frame(&mut app, &ctx, press(true));
+        if hold {
+            for _ in 0..36 {
+                frame(&mut app, &ctx, vec![]);
+            }
+        } else {
+            frame(&mut app, &ctx, press(false));
+            frame(&mut app, &ctx, press(true));
+        }
+        frame(&mut app, &ctx, press(false));
+        for _ in 0..24 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        assert!(!app.windows.sidebar, "hold = {hold}");
+        assert!(!app.plugins.macros.hide_toolbar);
+    }
+}

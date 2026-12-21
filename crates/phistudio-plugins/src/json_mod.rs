@@ -47,7 +47,10 @@ impl Package {
         let patch: UiPatch = serde_json::from_slice(&self.asset(entry, 256 * 1024)?)
             .map_err(|e| format!("{entry}: {e}"))?;
         if permissions(&patch)? != self.manifest.capabilities {
-            return Err("Declare UI and Layout, plus EditorControl only for native copies".into());
+            return Err(
+                "Declare UI and Layout, plus EditorControl for native controls, copies and macros"
+                    .into(),
+            );
         }
         self.prepare_patch_assets(&patch, &mut Default::default())?;
         Ok(JsonMod(patch))
@@ -139,4 +142,29 @@ mod tests {
                 .contains(&Capability::EditorControl)
         );
     }
+}
+
+#[test]
+fn documented_designer_patch_exports_with_editor_control() {
+    let data = include_str!("../../../docs/UI-TREE.md")
+        .split("## UI tree v3")
+        .nth(1)
+        .unwrap()
+        .split("```json")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let patch: UiPatch = serde_json::from_str(data).unwrap();
+    assert!(
+        permissions(&patch)
+            .unwrap()
+            .contains(&Capability::EditorControl)
+    );
+    let mut tree = UiTree::editor();
+    tree.apply("local.test", &patch);
+    assert!(tree.skipped.is_empty());
+    assert_eq!(tree.children["plugin:local.test/favorites"].len(), 2);
+    json_mod_zip("local.test", &patch).unwrap();
 }

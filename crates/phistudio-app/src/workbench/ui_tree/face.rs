@@ -90,11 +90,11 @@ impl Face {
             Sidebar if self.width.is_none() && self.align.is_none() && self.tint.is_none() => {
                 rows::caption_button(ui, "", label, enabled, true, ui.available_width())
             }
-            Toggle => ui.add_enabled(
+            Toggle if self.width.is_none() && self.align.is_none() => ui.add_enabled(
                 enabled,
                 egui::Checkbox::new(&mut active.clone(), rich(&label)),
             ),
-            Text | MenuItem => {
+            Text | MenuItem if self.width.is_none() && self.align.is_none() => {
                 ui.add_enabled(enabled, egui::SelectableLabel::new(active, rich(&label)))
             }
             kind if matches!(kind, Round | Icon | IconText | Dropdown | Sidebar)
@@ -104,6 +104,11 @@ impl Face {
                 use phistudio_sdk::{ButtonWidth, CaptionAlign};
                 let icon = matches!(self.kind, Round | Icon | IconText);
                 let only = matches!(self.kind, Round | Icon);
+                let extra = if icon || matches!(self.kind, Toggle | Sidebar | Dropdown) {
+                    40.
+                } else {
+                    16.
+                };
                 let text = if only { String::new() } else { label.clone() };
                 let width = if only {
                     36.
@@ -111,12 +116,15 @@ impl Face {
                     ui.painter()
                         .layout_no_wrap(
                             text.clone(),
-                            egui::TextStyle::Button.resolve(ui.style()),
+                            ui.style()
+                                .override_font_id
+                                .clone()
+                                .unwrap_or_else(|| egui::TextStyle::Button.resolve(ui.style())),
                             ui.visuals().text_color(),
                         )
                         .size()
                         .x
-                        + 40.
+                        + extra
                 };
                 let width = match self.width {
                     Some(ButtonWidth::Fixed(w)) => w,
@@ -126,7 +134,10 @@ impl Face {
                 };
                 let response = ui.add_enabled(enabled, |ui: &mut Ui| {
                     let (rect, r) = ui.allocate_exact_size(
-                        egui::vec2(width.min(ui.available_width().max(36.)), 36.),
+                        egui::vec2(
+                            width.min(ui.available_width().max(1.)),
+                            ui.spacing().interact_size.y.max(36.),
+                        ),
                         egui::Sense::click(),
                     );
                     let v = ui.style().interact(&r);
@@ -134,18 +145,22 @@ impl Face {
                     let c = self
                         .tint
                         .unwrap_or_else(|| if active { accent() } else { v.text_color() });
-                    painter.rect(
-                        rect,
-                        if self.kind == Round {
-                            18.
-                        } else {
-                            v.rounding.nw
-                        },
-                        v.weak_bg_fill,
-                        v.bg_stroke,
-                    );
+                    if !matches!(self.kind, Text | MenuItem) || active || r.hovered() {
+                        painter.rect(
+                            rect,
+                            if self.kind == Round {
+                                18.
+                            } else {
+                                v.rounding.nw
+                            },
+                            v.weak_bg_fill,
+                            v.bg_stroke,
+                        );
+                    }
                     let center = egui::pos2(
-                        if icon {
+                        if only {
+                            rect.center().x
+                        } else if icon {
                             rect.left() + 18.
                         } else {
                             rect.right() - 14.
@@ -154,12 +169,20 @@ impl Face {
                     );
                     if icon {
                         rows::glyph(&painter, center, self.symbol, c);
+                    } else if self.kind == Toggle {
+                        painter.circle_stroke(center, 7., (1.5, c));
+                        if active {
+                            painter.circle_filled(center, 4., c);
+                        }
                     } else if self.kind == Sidebar {
                         painter.text(
                             center,
                             egui::Align2::CENTER_CENTER,
                             "›",
-                            egui::TextStyle::Button.resolve(ui.style()),
+                            ui.style()
+                                .override_font_id
+                                .clone()
+                                .unwrap_or_else(|| egui::TextStyle::Button.resolve(ui.style())),
                             c,
                         );
                     } else if self.kind == Dropdown {
@@ -177,8 +200,11 @@ impl Face {
                         let g = rows::single_line(
                             ui,
                             &text,
-                            rect.width() - 40.,
-                            egui::TextStyle::Button.resolve(ui.style()),
+                            rect.width() - extra,
+                            ui.style()
+                                .override_font_id
+                                .clone()
+                                .unwrap_or_else(|| egui::TextStyle::Button.resolve(ui.style())),
                             c,
                         );
                         painter.galley(
@@ -186,7 +212,7 @@ impl Face {
                                 + egui::vec2(
                                     {
                                         let start = if icon { 32. } else { 8. };
-                                        let gap = (rect.width() - 40. - g.size().x).max(0.);
+                                        let gap = (rect.width() - extra - g.size().x).max(0.);
                                         start
                                             + match self.align.unwrap_or(CaptionAlign::Left) {
                                                 CaptionAlign::Left => 0.,

@@ -142,7 +142,11 @@ pub(crate) fn caption_button(
             let style = ui.style().interact(&response);
             let painter = ui.painter_at(rect);
             painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
-            let font = TextStyle::Button.resolve(ui.style());
+            let font = ui
+                .style()
+                .override_font_id
+                .clone()
+                .unwrap_or_else(|| TextStyle::Button.resolve(ui.style()));
             let color = if key.starts_with("Delete")
                 || key == "Remove"
                 || key.starts_with("Discard and")

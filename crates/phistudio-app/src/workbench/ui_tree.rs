@@ -325,8 +325,8 @@ impl Workbench {
                     self.toggle_panel(Panel::Edit);
                 }
             }
-            "tools" if noise => self.noise_toolbar(ui),
-            "tools" if shaders => self.shader_toolbar(ui),
+            "tools" if noise => self.noise_toolbar(ui, face, title),
+            "tools" if shaders => self.shader_toolbar(ui, face, title),
             "tools" => {
                 clicked = face
                     .draw(ui, tr(title.unwrap_or("Tools")), true, false)

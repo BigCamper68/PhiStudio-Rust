@@ -48,7 +48,9 @@ impl Workbench {
                 rows::strip(ui, |ui| {
                     for n in &visible {
                         let fallback = match &n.content {
-                            UiContent::Button { title, .. } | UiContent::Menu { title } => title,
+                            UiContent::Macro { title, .. }
+                            | UiContent::Button { title, .. }
+                            | UiContent::Menu { title } => title,
                             UiContent::Label { text } => text,
                             _ => &n.id,
                         };
@@ -81,7 +83,10 @@ impl Workbench {
                                     egui::Layout::top_down(Align::Min),
                                     |ui| {
                                         ui.set_width(width);
-                                        ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+                                        let mut clip = ui.clip_rect();
+                                        clip.min.x = clip.min.x.max(ui.max_rect().left());
+                                        clip.max.x = clip.max.x.min(ui.max_rect().right());
+                                        ui.set_clip_rect(clip);
                                         self.ui_child(
                                             ui,
                                             tree,

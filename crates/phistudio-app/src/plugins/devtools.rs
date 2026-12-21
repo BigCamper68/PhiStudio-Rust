@@ -79,6 +79,7 @@ impl DevTools {
         if self.history.len() >= 32 {
             self.history.pop_front();
         }
+        self.actions = None;
         self.redo.clear();
         self.appearance = None;
         self.conditions = None;
@@ -111,14 +112,20 @@ impl DevTools {
                     ui.selectable_value(&mut self.tab, i, tr(title));
                 }
             });
-        if self.tab == 0 && rows::row(ui, "Pick element").clicked() {
-            self.picking = true;
+        if self.tab == 0 {
+            let [pick, arrange] = rows::pair(ui, ("Pick element", true), ("Rearrange", true));
+            if pick.clicked() || arrange.clicked() {
+                self.picking = true;
+                self.arranging = arrange.clicked();
+            }
         }
         ui.separator();
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, c: &mut tree::Composition) {
-        if std::mem::take(&mut self.reveal) {
+        if (self.selected.is_empty() || ui.clip_rect().height() >= 360.)
+            && std::mem::take(&mut self.reveal)
+        {
             ui.scroll_to_cursor(Some(egui::Align::Min));
         }
         let [undo, reset] = rows::pair(
@@ -129,6 +136,7 @@ impl DevTools {
         if undo.clicked()
             && let Some(previous) = self.history.pop_back()
         {
+            self.actions = None;
             self.redo.push(c.draft.clone());
             self.appearance = None;
             self.conditions = None;
@@ -143,6 +151,7 @@ impl DevTools {
         if redo.clicked()
             && let Some(next) = self.redo.pop()
         {
+            self.actions = None;
             self.history.push_back(c.draft.clone());
             c.set_draft(next);
             self.appearance = None;
@@ -150,15 +159,14 @@ impl DevTools {
             self.json.clear();
             self.error.clear();
         }
-        if rows::row(ui, "Rearrange").clicked() {
-            self.arranging = true;
-            self.picking = true;
-        }
         if create.clicked() {
             self.begin_create(c, false);
         }
         let tree = c.tree.clone();
         if let Some(node) = tree.get(&self.selected) {
+            if std::mem::take(&mut self.reveal) {
+                ui.scroll_to_cursor(Some(egui::Align::Min));
+            }
             let id = node.id.clone();
             ui.separator();
             ui.colored_label(theme::accent(), egui::RichText::new(&id).strong());
@@ -389,6 +397,7 @@ impl Workbench {
                 .map(|node| node.id.clone())
                 .unwrap_or_default();
             if dev.tab == 5 {
+                dev.builder.source.clear();
                 if self
                     .plugins
                     .composition

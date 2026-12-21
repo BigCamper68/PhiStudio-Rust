@@ -77,8 +77,12 @@ fn list(ui: &mut egui::Ui, steps: &mut Vec<S>, cmds: &[(String, String)]) {
     let mut up = None;
     for (i, s) in steps.iter_mut().enumerate() {
         ui.push_id(i, |ui| {
-            if matches!(s, S::Wait(_)) {
-                options[7].0 = s.clone();
+            if matches!(s, S::Wait(_))
+                && let Some((wait, _)) = options
+                    .iter_mut()
+                    .find(|(step, _)| matches!(step, S::Wait(_)))
+            {
+                *wait = s.clone();
             }
             choice(ui, "Action", s, &options);
             if let S::Wait(v) = s {

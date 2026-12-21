@@ -56,12 +56,22 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn shader_toolbar(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn shader_toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        face: crate::workbench::ui_tree::Face,
+        title: Option<&str>,
+    ) {
         self.refresh_shaders();
         let page = crate::workbench::Panel::ShaderLibrary;
         let visible = self.windows.sidebar && self.windows.dock.current() == Some(page);
-        if ui
-            .selectable_label(visible, crate::i18n::tr("GLSL library"))
+        if face
+            .select(
+                ui,
+                crate::i18n::tr(title.unwrap_or("GLSL library")),
+                true,
+                visible,
+            )
             .clicked()
         {
             self.toggle_panel(page);
