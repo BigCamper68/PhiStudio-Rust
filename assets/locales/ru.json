@@ -2775,5 +2775,20 @@
   "Spacing": "Интервал",
   "Text color": "Цвет текста",
   "Rearrange": "Перетащить элемент",
-  "Restore element": "Восстановить элемент"
+  "Restore element": "Восстановить элемент",
+  "Add condition": "Добавить условие",
+  "All": "Все",
+  "Any": "Любое",
+  "Clipboard": "Буфер обмена",
+  "Condition": "Условие",
+  "Conditions": "Условия",
+  "Enabled when": "Доступен, если",
+  "Event selected": "Выбрано событие",
+  "Match": "Совпадение",
+  "Note selected": "Выбрана нота",
+  "Panel": "Панель",
+  "Playing": "Идёт воспроизведение",
+  "Plugin": "Плагин",
+  "Tool": "Инструмент",
+  "Visible when": "Показывать, если"
 }

@@ -17,7 +17,7 @@ impl Workbench {
         let title = self.tree_caption(owner, node.style.title.as_deref().unwrap_or("Group"));
         let visible = children
             .iter()
-            .filter(|n| n.style.hidden != Some(true))
+            .filter(|n| self.node_visible(&n.style, ui.ctx().screen_rect().size()))
             .collect::<Vec<_>>();
         let draw = |ui: &mut Ui| self.ui_children(ui, tree, &node.id, menu, &mut |_, _, _| {});
         match node.style.layout.unwrap_or(match axis {

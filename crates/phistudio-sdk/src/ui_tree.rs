@@ -26,6 +26,53 @@ pub enum CaptionAlign {
     Right,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Predicate {
+    Playing,
+    NoteSelected,
+    EventSelected,
+    Multiple,
+    Mode(crate::GridMode),
+    Tool(crate::EditorTool),
+    Notes,
+    Sidebar,
+    Panel(crate::EditorPage),
+    Plugin(String),
+    MinWidth(u16),
+    MinHeight(u16),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Condition {
+    pub test: Predicate,
+    #[serde(default)]
+    pub invert: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Conditions {
+    pub any: bool,
+    pub rules: Vec<Condition>,
+}
+impl Conditions {
+    pub fn matches(&self, test: impl Fn(&Predicate) -> bool) -> bool {
+        self.rules.is_empty()
+            || self
+                .rules
+                .iter()
+                .any(|r| (test(&r.test) != r.invert) == self.any)
+                == self.any
+    }
+    fn valid(&self) -> bool {
+        self.rules.len() <= 16
+            && self
+                .rules
+                .iter()
+                .all(|r| !matches!(&r.test,Predicate::Plugin(id) if !valid_id(id)))
+    }
+}
 /// Auto follows the destination. Original preserves the source widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -156,6 +203,10 @@ pub enum UiAnimation {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visible_when: Option<Box<Conditions>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled_when: Option<Box<Conditions>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_appearance: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -482,6 +533,8 @@ impl UiTree {
                     ($($field:ident),*) => { $(if style.$field.is_some() { dest.$field = style.$field.clone(); })* };
                 }
                 merge!(
+                    visible_when,
+                    enabled_when,
                     width,
                     align,
                     margin,
@@ -722,6 +775,8 @@ impl UiPatch {
                         crate::validate_package_path(path)?;
                     }
                     if !text(id)
+                        || style.visible_when.as_ref().is_some_and(|r| !r.valid())
+                        || style.enabled_when.as_ref().is_some_and(|r| !r.valid())
                         || matches!(style.width,Some(ButtonWidth::Fixed(w)) if !(24.0..=1024.).contains(&w))
                         || style.margin.is_some_and(|m| !(0.0..=48.).contains(&m))
                         || style.symbol.as_deref().is_some_and(|k| !text(k))

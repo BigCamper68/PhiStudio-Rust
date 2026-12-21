@@ -22,7 +22,7 @@ impl Workbench {
             let UiContent::Overlay { position, width } = node.content else {
                 continue;
             };
-            if node.style.hidden == Some(true) {
+            if !self.node_visible(&node.style, screen.size()) {
                 continue;
             }
             let width = width.min(screen.width());
@@ -36,7 +36,7 @@ impl Workbench {
                 .movable(true)
                 .constrain(true)
                 .show(ctx, |ui| {
-                    ui.set_enabled(node.style.disabled != Some(true));
+                    ui.set_enabled(self.node_enabled(&node.style, screen.size()));
                     ui.set_max_width(width);
                     let mut frame = Frame::window(ui.style());
                     if let Some(bg) = node.style.background {
@@ -110,7 +110,7 @@ impl Workbench {
         section: &mut dyn FnMut(&mut Self, &mut Ui, &str),
     ) {
         let style = &node.style;
-        if style.hidden == Some(true) {
+        if !self.node_visible(style, ui.ctx().screen_rect().size()) {
             return;
         }
         let sidebar = parent == "editor.sidebar"
@@ -157,10 +157,10 @@ impl Workbench {
             );
             return;
         }
+        let enabled = self.node_enabled(style, ui.ctx().screen_rect().size());
         let response = ui.push_id(("ui-node", &node.id), |ui| {
             ui.set_enabled(
-                (!self.modal_open() || matches!(node.content, UiContent::Section))
-                    && style.disabled != Some(true),
+                (!self.modal_open() || matches!(node.content, UiContent::Section)) && enabled,
             );
             if let Some(group) = &style.drag_group {
                 self.plugins.composition.handle(ui, &node.id, group);
@@ -211,7 +211,7 @@ impl Workbench {
             parent,
             &node.id,
             response.response.rect.intersect(ui.clip_rect()),
-            response.response.enabled() && style.disabled != Some(true),
+            response.response.enabled() && enabled,
         );
         if let Some(tip) = &style.tooltip {
             response

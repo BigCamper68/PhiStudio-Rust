@@ -6,6 +6,7 @@ use crate::{
     theme::{self, rows},
 };
 mod appearance;
+mod conditions;
 mod designer;
 mod hierarchy;
 use phistudio_sdk::{Backend, UiEdit, UiPatch, UiPlacement, UiStyle};
@@ -21,6 +22,7 @@ pub(crate) struct DevTools {
     arranging: bool,
     drag: Option<(String, egui::Pos2)>,
     redo: Vec<UiPatch>,
+    conditions: Option<(phistudio_sdk::Conditions, phistudio_sdk::Conditions)>,
     tab: usize,
     builder: designer::Builder,
     appearance: Option<UiStyle>,
@@ -58,6 +60,7 @@ impl DevTools {
     pub(crate) fn select(&mut self, id: String) {
         self.selected = id;
         self.appearance = None;
+        self.conditions = None;
         self.reveal = true;
         self.caption.clear();
         self.placement = Default::default();
@@ -72,6 +75,7 @@ impl DevTools {
         }
         self.redo.clear();
         self.appearance = None;
+        self.conditions = None;
         self.history.push_back(composition.draft.clone());
         composition.set_draft(patch);
         self.json.clear();
@@ -120,6 +124,7 @@ impl DevTools {
         {
             self.redo.push(c.draft.clone());
             self.appearance = None;
+            self.conditions = None;
             c.set_draft(previous);
             self.json.clear();
             self.error.clear();
@@ -134,6 +139,7 @@ impl DevTools {
             self.history.push_back(c.draft.clone());
             c.set_draft(next);
             self.appearance = None;
+            self.conditions = None;
             self.json.clear();
             self.error.clear();
         }
@@ -163,6 +169,7 @@ impl DevTools {
             }
             self.presentation(ui, c, node);
             self.style_editor(ui, c, node);
+            self.condition_editor(ui, c, node);
             if designer::action(node) && rows::row(ui, "Duplicate").clicked() {
                 self.begin_create(c, true);
             }

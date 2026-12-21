@@ -2775,5 +2775,20 @@
   "Spacing": "Spacing",
   "Text color": "Text color",
   "Rearrange": "Rearrange",
-  "Restore element": "Restore element"
+  "Restore element": "Restore element",
+  "Add condition": "Add condition",
+  "All": "All",
+  "Any": "Any",
+  "Clipboard": "Clipboard",
+  "Condition": "Condition",
+  "Conditions": "Conditions",
+  "Enabled when": "Enabled when",
+  "Event selected": "Event selected",
+  "Match": "Match",
+  "Note selected": "Note selected",
+  "Panel": "Panel",
+  "Playing": "Playing",
+  "Plugin": "Plugin",
+  "Tool": "Tool",
+  "Visible when": "Visible when"
 }

@@ -2775,5 +2775,20 @@
   "Spacing": "Espaciado",
   "Text color": "Color de texto",
   "Rearrange": "Reorganizar",
-  "Restore element": "Restaurar elemento"
+  "Restore element": "Restaurar elemento",
+  "Add condition": "Añadir condición",
+  "All": "Todos",
+  "Any": "Cualquiera",
+  "Clipboard": "Portapapeles",
+  "Condition": "Condición",
+  "Conditions": "Condiciones",
+  "Enabled when": "Activar si",
+  "Event selected": "Evento seleccionado",
+  "Match": "Coincidencia",
+  "Note selected": "Nota seleccionada",
+  "Panel": "Panel",
+  "Playing": "Reproduciendo",
+  "Plugin": "Complemento",
+  "Tool": "Herramienta",
+  "Visible when": "Mostrar si"
 }

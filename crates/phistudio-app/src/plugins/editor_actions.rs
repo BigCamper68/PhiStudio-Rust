@@ -145,7 +145,7 @@ impl Workbench {
         self.reject_editor_action(pending.source, "Plugin operation canceled", true);
         true
     }
-    fn selection_counts(&self) -> EditorSelectionCounts {
+    pub(crate) fn selection_counts(&self) -> EditorSelectionCounts {
         let selection = &self.tools.selection;
         let fallback = selection.is_empty();
         EditorSelectionCounts {

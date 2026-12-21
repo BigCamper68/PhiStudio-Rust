@@ -2775,5 +2775,20 @@
   "Spacing": "간격",
   "Text color": "텍스트 색상",
   "Rearrange": "재배치",
-  "Restore element": "요소 복원"
+  "Restore element": "요소 복원",
+  "Add condition": "조건 추가",
+  "All": "모두",
+  "Any": "하나 이상",
+  "Clipboard": "클립보드",
+  "Condition": "조건",
+  "Conditions": "조건 목록",
+  "Enabled when": "활성화 조건",
+  "Event selected": "이벤트 선택됨",
+  "Match": "일치",
+  "Note selected": "노트 선택됨",
+  "Panel": "패널",
+  "Playing": "재생 중",
+  "Plugin": "플러그인",
+  "Tool": "도구",
+  "Visible when": "표시 조건"
 }

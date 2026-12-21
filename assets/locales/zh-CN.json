@@ -2775,5 +2775,20 @@
   "Spacing": "间距",
   "Text color": "文字颜色",
   "Rearrange": "重新排列",
-  "Restore element": "恢复元素"
+  "Restore element": "恢复元素",
+  "Add condition": "添加条件",
+  "All": "全部",
+  "Any": "任意",
+  "Clipboard": "剪贴板",
+  "Condition": "条件",
+  "Conditions": "条件设置",
+  "Enabled when": "启用条件",
+  "Event selected": "已选事件",
+  "Match": "匹配",
+  "Note selected": "已选音符",
+  "Panel": "面板",
+  "Playing": "播放中",
+  "Plugin": "插件",
+  "Tool": "工具",
+  "Visible when": "显示条件"
 }
