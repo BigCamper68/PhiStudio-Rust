@@ -105,9 +105,10 @@ impl Scale {
     ) -> ([f32; 3], [f32; 3], [f32; 3]) {
         let first = center as isize - self.n as isize / 2;
         let mean = C::new(dc[0], dc[1]);
-        for (j, v) in self.buffer.iter_mut().enumerate() {
+        let length = source.frame_count() as isize;
+        let rate = source.sample_rate() as f32;
+        for (j, (v, w)) in self.buffer.iter_mut().zip(&self.window).enumerate() {
             let i = first + j as isize;
-            let length = source.frame_count() as isize;
             let index = if i >= 0 && i < length {
                 i
             } else {
@@ -119,13 +120,13 @@ impl Scale {
                 }
             };
             let [l, r] = source.frame(index as usize);
-            *v = C::new(l, r);
-        }
-        for (v, w) in self.buffer.iter_mut().zip(&self.window) {
-            *v = (*v - mean) * w;
+            *v = (C::new(l, r) - mean) * w;
         }
         self.fft
             .process_with_scratch(&mut self.buffer, &mut self.scratch);
+        let mut global_peak = 0_f32;
+        let mut group_peak = [0_f32; 3];
+        let mut power = [0_f32; 3];
         for k in 1..=self.n / 2 {
             let z = self.buffer[k];
             let opposite = self.buffer[self.n - k].conj();
@@ -148,14 +149,13 @@ impl Scale {
                     self.prev_channels[k][channel] = current;
                 }
             }
-            self.magnitudes[k] = (energy * 0.5).sqrt() * 2. / self.n as f32;
-            self.errors[k] = (error * 0.5).sqrt() * 2. / self.n as f32;
-        }
-        let global_peak = self.magnitudes.iter().copied().fold(0_f32, f32::max);
-        let mut group_peak = [0_f32; 3];
-        let mut power = [0_f32; 3];
-        for (k, mag) in self.magnitudes.iter().enumerate().skip(1) {
-            let hz = k as f32 * source.sample_rate() as f32 / self.n as f32;
+            let mag = (energy * 0.5).sqrt() * 2. / self.n as f32;
+            self.magnitudes[k] = mag;
+            if phase {
+                self.errors[k] = (error * 0.5).sqrt() * 2. / self.n as f32;
+            }
+            global_peak = global_peak.max(mag);
+            let hz = k as f32 * rate / self.n as f32;
             let group = if hz < 250. {
                 0
             } else if hz < 2500. {
@@ -163,8 +163,10 @@ impl Scale {
             } else {
                 2
             };
-            group_peak[group] = group_peak[group].max(*mag);
-            power[group] += mag * mag;
+            group_peak[group] = group_peak[group].max(mag);
+            if phase {
+                power[group] += mag * mag;
+            }
         }
         let mut flux = [0.; 3];
         let mut complex = [0.; 3];
