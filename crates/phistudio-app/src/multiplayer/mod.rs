@@ -3,6 +3,7 @@ mod chat;
 mod credits;
 mod cursors;
 mod directory;
+mod draft;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_udp;
 mod lobby;
@@ -17,6 +18,7 @@ use self::access::{Policy, Role};
 use self::routes::{Probe, Route};
 use self::session::{Event, Peer, Session};
 use crate::{i18n::tr, scroll::TouchScroll as _, theme::rows, workbench::Workbench};
+pub(crate) use draft::Interval;
 use egui::Context;
 pub(crate) use lobby::Lobby;
 
@@ -118,6 +120,11 @@ impl Workbench {
     fn peer(&self) -> Peer {
         let share = self.share_grid_cursor();
         Peer {
+            draft: if share && self.options.presence.share_selection && self.multiplayer.active() {
+                draft::Draft::capture(self)
+            } else {
+                None
+            },
             touches: if share {
                 self.multiplayer.touches.clone()
             } else {

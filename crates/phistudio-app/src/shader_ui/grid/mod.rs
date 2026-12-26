@@ -61,3 +61,53 @@ pub(crate) struct Edit {
     lane: f64,
     group: Vec<(Item, Value)>,
 }
+
+impl ShaderGesture {
+    pub(crate) fn creation(&self, app: &Workbench) -> Option<crate::multiplayer::Interval> {
+        let Self::Edit(d) = self else { return None };
+        if !d.creating {
+            return None;
+        }
+        let (lane, parent) = if let Some((name, _)) = &d.keyframe {
+            let lane = app
+                .shaders
+                .parameters
+                .iter()
+                .position(|p| p.name == *name)?;
+            (lane as f64, Some(d.effect))
+        } else {
+            (layout::lane(&d.current, d.effect), None)
+        };
+        Some(crate::multiplayer::Interval {
+            lane,
+            parent,
+            range: d.interval.current,
+        })
+    }
+}
+
+pub(crate) fn paint_creation(
+    app: &Workbench,
+    ui: &egui::Ui,
+    grid: Grid,
+    d: &crate::multiplayer::Interval,
+    color: egui::Color32,
+) {
+    if let Some(effect) = d.parent
+        && (Some(effect) != app.shaders.selected || d.lane as usize >= app.shaders.parameters.len())
+    {
+        return;
+    }
+    let keys = d.parent.is_some();
+    let grid = if keys { grid.events() } else { grid };
+    let col = layout::column(app, grid, keys, d.lane);
+    let r = hit_test::interval_rect(grid, col, d.range);
+    crate::story_grid::paint_block_shape(
+        &ui.painter_at(grid.rect),
+        grid.rect,
+        r,
+        true,
+        color,
+        |_| {},
+    );
+}

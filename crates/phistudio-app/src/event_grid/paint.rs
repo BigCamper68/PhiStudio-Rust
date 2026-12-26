@@ -149,7 +149,7 @@ pub(super) fn color(kind: EventType) -> Color32 {
     }
 }
 
-pub(super) fn draw(
+pub(crate) fn draw(
     p: &egui::Painter,
     grid: Grid,
     id: EventId,

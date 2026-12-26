@@ -167,28 +167,8 @@ pub(super) fn paint(
             );
         }
         if line == original_line
-            && let Some(Gesture::Create {
-                start,
-                end,
-                x,
-                kind,
-                ..
-            }) = &app.timeline.drag
+            && let Some(ghost) = creation_note(app)
         {
-            let mut ghost = Note {
-                kind: *kind,
-                start_time: *start,
-                end_time: if *kind == NoteKind::Hold {
-                    (*end).max(*start)
-                } else {
-                    *start
-                },
-                x: *x,
-                ..Default::default()
-            };
-            app.options
-                .new_note_defaults
-                .apply_style(&mut ghost, phistudio_core::NoteCreationPolicy::Regular);
             draw_note(&mut batch, &grid, &ghost, true, true, skin);
         }
         batch.flush();
@@ -234,6 +214,34 @@ pub(super) fn paint(
         }
     }
     app.line = original_line;
+}
+
+pub(crate) fn creation_note(app: &Workbench) -> Option<Note> {
+    let Gesture::Create {
+        start,
+        end,
+        x,
+        kind,
+        ..
+    } = app.timeline.drag.as_ref()?
+    else {
+        return None;
+    };
+    let mut ghost = Note {
+        kind: *kind,
+        start_time: *start,
+        end_time: if *kind == NoteKind::Hold {
+            (*end).max(*start)
+        } else {
+            *start
+        },
+        x: *x,
+        ..Default::default()
+    };
+    app.options
+        .new_note_defaults
+        .apply_style(&mut ghost, phistudio_core::NoteCreationPolicy::Regular);
+    Some(ghost)
 }
 
 pub(crate) fn gesture_note<'a>(

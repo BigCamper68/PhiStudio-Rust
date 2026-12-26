@@ -11,10 +11,14 @@ pub(super) fn interval(grid: Grid, col: Rect, raw: &Value, keyframe: bool) -> Op
     let [start, end] = interval_fields(keyframe);
     let start = Beat::deserialize(&raw[start]).ok()?;
     let end = Beat::deserialize(&raw[end]).ok()?;
-    Some(Rect::from_min_max(
+    Some(interval_rect(grid, col, [start, end]))
+}
+
+pub(super) fn interval_rect(grid: Grid, col: Rect, [start, end]: [Beat; 2]) -> Rect {
+    Rect::from_min_max(
         pos2(col.left() + 3., grid.y(end.as_f64())),
         pos2(col.right() - 3., grid.y(start.as_f64())),
-    ))
+    )
 }
 
 pub(super) fn rows_for<'a>(app: &'a Workbench, name: Option<&str>) -> &'a [Value] {

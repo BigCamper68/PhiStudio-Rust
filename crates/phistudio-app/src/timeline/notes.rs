@@ -148,7 +148,7 @@ pub(crate) fn draw_note(
     draw_with_outline(batch, grid, note, selected.then(accent), ghost, skin)
 }
 
-pub(super) fn draw_with_outline(
+pub(crate) fn draw_with_outline(
     batch: &mut NoteBatch<'_>,
     grid: &Grid,
     note: &Note,

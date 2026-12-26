@@ -32,6 +32,8 @@ const LIMIT: usize = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Peer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<super::draft::Draft>,
     pub touches: Vec<super::cursors::Cursor>,
     pub cursor: Option<super::cursors::Cursor>,
     pub selection: Vec<u64>,
@@ -53,6 +55,7 @@ impl Peer {
             self.touches.len() <= 16
                 && self.touches.iter().all(|c| c.valid())
                 && self.cursor.is_none_or(|c| c.valid())
+                && self.draft.as_ref().is_none_or(|d| d.valid())
                 && self.selection.len() <= 512
                 && self.selection.is_sorted()
                 && !self.name.trim().is_empty()

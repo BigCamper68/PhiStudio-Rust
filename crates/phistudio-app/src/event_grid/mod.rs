@@ -11,9 +11,10 @@ use crate::{
     workbench::{Tool, Workbench},
 };
 use egui::{Align2, Color32, FontId, Pos2, Rect, Shape, Stroke, pos2, vec2};
-pub use paint::paint;
+pub(crate) use paint::draw;
 #[cfg(test)]
-use paint::{draw, header_label};
+use paint::header_label;
+pub use paint::paint;
 pub(crate) use paint::{number_label, paint_interval_labels};
 use phistudio_core::{Beat, Command, EventId, EventType, LineEvent};
 

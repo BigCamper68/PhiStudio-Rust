@@ -33,7 +33,7 @@ fn column(grid: Grid, kind: StoryKind) -> Rect {
         ),
     )
 }
-fn rect(grid: Grid, kind: StoryKind, event: &StoryEvent) -> Rect {
+pub(crate) fn rect(grid: Grid, kind: StoryKind, event: &StoryEvent) -> Rect {
     let col = column(grid, kind).shrink2(vec2(3., 0.));
     Rect::from_min_max(
         pos2(col.left(), grid.y(event.end_time.as_f64())),

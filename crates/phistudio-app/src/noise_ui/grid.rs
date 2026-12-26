@@ -100,12 +100,20 @@ fn rect_span(
     } else {
         layout::lane(raw, index)
     };
-    let col = layout::column(app, grid, view, lane);
+    interval_rect(
+        grid,
+        layout::column(app, grid, view, lane),
+        view.keys,
+        range,
+    )
+}
+
+fn interval_rect(grid: Grid, col: Rect, keys: bool, range: [Beat; 2]) -> Rect {
     let col = col.shrink2(vec2((col.width() * 0.25).min(4.), 0.));
     let bottom = grid.y(range[0].as_f64());
     let top = grid
         .y(range[1].as_f64())
-        .min(bottom - if view.keys { 1. } else { 8. });
+        .min(bottom - if keys { 1. } else { 8. });
     Rect::from_min_max(pos2(col.left(), top), pos2(col.right(), bottom))
 }
 struct Span {
@@ -689,4 +697,66 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
         }
         _ => {}
     }
+}
+
+impl NoiseGesture {
+    pub(crate) fn creation(&self, app: &Workbench) -> Option<crate::multiplayer::Interval> {
+        let Self::Edit(d) = self else { return None };
+        if !d.creating {
+            return None;
+        }
+        let mut range = endpoints(app, &d.current)?;
+        if let Some(tail) = &d.end_key {
+            range[1] = endpoints(app, &tail.current)?[0];
+        }
+        let (lane, parent) = if d.key {
+            let lane = Track::all(app.noise_format())
+                .iter()
+                .position(|t| *t == app.noise.track)?;
+            (lane as f64, Some(app.noise.selected?))
+        } else {
+            (layout::lane(&d.current, d.index), None)
+        };
+        Some(crate::multiplayer::Interval {
+            lane,
+            parent,
+            range,
+        })
+    }
+}
+
+pub(crate) fn paint_creation(
+    app: &Workbench,
+    ui: &egui::Ui,
+    grid: Grid,
+    d: &crate::multiplayer::Interval,
+    color: egui::Color32,
+) {
+    let (grid, view) = if let Some(field) = d.parent {
+        if Some(field) != app.noise.selected {
+            return;
+        }
+        let Some(&track) = Track::all(app.noise_format()).get(d.lane as usize) else {
+            return;
+        };
+        (grid.events(), View { keys: true, track })
+    } else {
+        (
+            grid,
+            View {
+                keys: false,
+                track: app.noise.track,
+            },
+        )
+    };
+    let col = layout::column(app, grid, view, d.lane);
+    let r = interval_rect(grid, col, view.keys, d.range);
+    crate::story_grid::paint_block_shape(
+        &ui.painter_at(grid.rect),
+        grid.rect,
+        r,
+        true,
+        color,
+        |_| {},
+    );
 }

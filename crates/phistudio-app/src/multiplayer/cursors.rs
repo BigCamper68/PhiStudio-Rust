@@ -81,6 +81,7 @@ impl Workbench {
             .find(|peer| {
                 !self.multiplayer.presence.hidden.contains(&peer.id)
                     && peer.selection.binary_search(&key).is_ok()
+                    && !(opt.previews && peer.draft.as_ref().is_some_and(|d| d.moves_note(key)))
             })
             .map(super::Peer::color)
     }
@@ -198,15 +199,6 @@ impl Workbench {
         };
         let preview = if gesture && self.options.presence.share_selection {
             match &self.timeline.drag {
-                Some(Gesture::Create { start, end, x, .. }) => {
-                    Some([*x, start.as_f64(), *x, end.as_f64()])
-                }
-                Some(Gesture::Move { current, .. } | Gesture::Resize { current, .. }) => Some([
-                    current.x,
-                    current.start_time.as_f64(),
-                    current.x,
-                    current.end_time.as_f64(),
-                ]),
                 Some(Gesture::Box {
                     origin, current, ..
                 }) => Some([
@@ -224,13 +216,31 @@ impl Workbench {
         } else {
             None
         };
+        // The finger can leave its originating pane while a draft continues
+        // beyond the viewport. Only the marker is bounded on this device.
+        let (x, y) = if touch && frozen.is_some() {
+            let viewport = if right { grid.event_rect } else { grid.rect };
+            let clip = rect.intersect(viewport);
+            if !clip.is_positive() {
+                return None;
+            }
+            let point = clip.clamp(pos);
+            let x = if surface == 0 {
+                pane.camera_x + pane.x_delta(point.x - rect.center().x)
+            } else {
+                f64::from((point.x - rect.left()) / rect.width())
+            };
+            (x, point.y)
+        } else {
+            (x, pos.y)
+        };
         let cursor = Cursor {
             selection_box: matches!(self.timeline.drag, Some(Gesture::Box { .. })),
             preview,
             line,
             surface,
             x,
-            beat: grid.raw_beat(pos.y),
+            beat: grid.raw_beat(y),
             touch,
             alpha: 1.,
         };
@@ -273,6 +283,17 @@ impl Workbench {
             return;
         }
         for peer in &self.multiplayer.peers {
+            if self.multiplayer.presence.hidden.contains(&peer.id) {
+                continue;
+            }
+            if opt.previews
+                && let Some(draft) = &peer.draft
+            {
+                let color = peer
+                    .color()
+                    .linear_multiply(f32::from(opt.cursor_opacity.min(100)) / 100.);
+                draft.paint(self, ui, grid, color);
+            }
             for (index, c) in self
                 .multiplayer
                 .presence
@@ -281,9 +302,7 @@ impl Workbench {
                 .chain(peer.touches.iter().copied())
                 .enumerate()
             {
-                if self.multiplayer.presence.hidden.contains(&peer.id)
-                    || !(if c.touch { opt.touches } else { opt.cursors })
-                {
+                if !(if c.touch { opt.touches } else { opt.cursors }) {
                     continue;
                 }
                 let right = matches!(c.surface, 1 | 2 | 4 | 6);
@@ -323,10 +342,6 @@ impl Workbench {
                         Rect::from_two_pos(pos2(map(x1), pane.y(b1)), pos2(map(x2), pane.y(b2)));
                     if c.selection_box {
                         crate::timeline::selection_box(&ui.painter_at(grid.full_rect()), r, color);
-                    } else if c.surface == 0 {
-                        let r = r.expand2(vec2(pane.note_width * 0.41, 6.));
-                        p.rect_filled(r, 3., color.linear_multiply(0.25));
-                        p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
                     }
                 }
                 // Capture is bounded on the sender. A different viewport must
@@ -540,7 +555,9 @@ mod tests {
                 });
                 let c = host.point_cursor(ui, grid, outside, true, true).unwrap();
                 assert!(!c.selection_box);
-                assert_eq!(c.preview, Some([10., 0., 10., 4.]));
+                let draft = super::super::draft::Draft::capture(&host).unwrap();
+                assert!(matches!(draft, super::super::draft::Draft::Note {note, ..}
+                    if note.kind == NoteKind::Hold && note.x == 10. && note.end_time.as_f64() == 4.));
             });
         });
     }

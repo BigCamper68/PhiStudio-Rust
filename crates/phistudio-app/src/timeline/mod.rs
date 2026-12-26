@@ -8,11 +8,11 @@ use crate::{
     workbench::Workbench,
 };
 use egui::{Align2, Color32, FontId, Rect, Sense, Shape, Stroke, pos2, vec2};
-pub(crate) use note_surface::gesture_note;
-pub(crate) use notes::note_margin;
+pub(crate) use note_surface::{creation_note, gesture_note};
 #[cfg(test)]
 use notes::repeat_span;
 pub(crate) use notes::{NoteBatch, draw_note, draw_texture_at};
+pub(crate) use notes::{draw_with_outline, note_margin};
 use phistudio_core::{Note, NoteId, NoteKind};
 
 pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
