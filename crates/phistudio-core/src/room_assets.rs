@@ -81,18 +81,55 @@ impl Manifest {
     }
 }
 
+#[derive(Clone)]
 pub struct Bundle {
     pub manifest: Manifest,
-    directory: tempfile::TempDir,
+    sources: Vec<std::sync::Arc<tempfile::TempPath>>,
 }
 
 impl Bundle {
     pub fn capture(
         doc: &ChartDocument,
-        mut options: ProjectOptions,
+        options: ProjectOptions,
         assets: Option<&Path>,
     ) -> Result<Self, ChartError> {
-        let directory = tempfile::tempdir()?;
+        let mut refs = BTreeSet::new();
+        if let Some(root) = assets {
+            refs.extend(resources::references(doc, &options)?.into_keys());
+            // Include earlier imports even if no line uses them yet. Avoid
+            // enumerating arbitrary files beside a standalone chart.
+            let folder = root.join("phistudio-media");
+            if folder.is_dir() && !folder.is_symlink() {
+                for entry in fs::read_dir(folder)? {
+                    let entry = entry?;
+                    if entry.file_type()?.is_file()
+                        && let Some(name) = entry.file_name().to_str()
+                        && resources::ResourceKind::from_name(name).is_some()
+                    {
+                        refs.insert(format!("phistudio-media/{name}"));
+                    }
+                }
+            }
+        }
+        Self::stage(doc.name().to_owned(), options, assets, refs)
+    }
+
+    pub fn imports(root: &Path, names: BTreeSet<String>) -> Result<Self, ChartError> {
+        let count = names.len();
+        let delta = Self::stage(String::new(), ProjectOptions::default(), Some(root), names)?;
+        if delta.manifest.files.len() != count {
+            return Err(invalid());
+        }
+        Ok(delta)
+    }
+
+    fn stage(
+        title: String,
+        mut options: ProjectOptions,
+        assets: Option<&Path>,
+        refs: BTreeSet<String>,
+    ) -> Result<Self, ChartError> {
+        let mut sources = Vec::new();
         let mut files = Vec::new();
         if let Some(root) = assets {
             for reference in [&mut options.music, &mut options.illustration]
@@ -102,10 +139,10 @@ impl Bundle {
                 *reference = package::project_entry_path(reference)?;
             }
             let root = root.canonicalize()?;
-            let refs = resources::references(doc, &options)?;
+
             let mut total = 0;
             let mut names = BTreeSet::new();
-            for name in refs.keys().filter(|n| allowed(n)) {
+            for name in refs.iter().filter(|n| allowed(n)) {
                 let Ok(name) = package::project_entry_path(name) else {
                     continue;
                 };
@@ -134,7 +171,7 @@ impl Bundle {
                     return Err(invalid());
                 }
                 total += size;
-                let mut output = fs::File::create(directory.path().join(files.len().to_string()))?;
+                let mut output = tempfile::NamedTempFile::new()?;
                 let mut digest = Sha256::new();
                 let mut buf = vec![0; 64 * 1024];
                 let mut remaining = size;
@@ -145,6 +182,7 @@ impl Bundle {
                     output.write_all(&buf[..n])?;
                     remaining -= n as u64;
                 }
+                sources.push(std::sync::Arc::new(output.into_temp_path()));
                 files.push(Asset {
                     name,
                     size,
@@ -156,28 +194,140 @@ impl Bundle {
             options.illustration = None;
         }
         let manifest = Manifest {
-            title: doc.name().to_owned(),
+            title,
             options,
             files,
         };
         manifest.total()?;
-        Ok(Self {
-            manifest,
-            directory,
-        })
-    }
-
-    pub fn cover_path(&self) -> Option<PathBuf> {
-        let name = self.manifest.options.illustration.as_ref()?;
-        let i = self.manifest.files.iter().position(|f| &f.name == name)?;
-        Some(self.directory.path().join(i.to_string()))
+        Ok(Self { manifest, sources })
     }
 
     pub fn open(&self, index: usize) -> Result<fs::File, ChartError> {
         self.manifest.files.get(index).ok_or_else(invalid)?;
         Ok(fs::File::open(
-            self.directory.path().join(index.to_string()),
+            self.sources.get(index).ok_or_else(invalid)?.as_ref(),
         )?)
+    }
+
+    /// Retain the immutable bytes of earlier imports for peers joining later.
+    pub fn merged(&self, delta: &Self) -> Result<Self, ChartError> {
+        let mut next = self.clone();
+        for (file, source) in delta.manifest.files.iter().zip(&delta.sources) {
+            if let Some(i) = next.manifest.files.iter().position(|f| f.name == file.name) {
+                next.manifest.files[i] = file.clone();
+                next.sources[i] = source.clone();
+            } else {
+                next.manifest.files.push(file.clone());
+                next.sources.push(source.clone());
+            }
+        }
+        next.manifest.total()?;
+        Ok(next)
+    }
+
+    /// A live connection already has its last inventory. Avoid re-reading
+    /// the entire music and image cache for each new texture.
+    pub fn changes_since(&self, previous: &Self) -> Self {
+        let known: std::collections::BTreeMap<_, _> = previous
+            .manifest
+            .files
+            .iter()
+            .map(|file| (&file.name, file.hash))
+            .collect();
+        let mut files = Vec::new();
+        let mut sources = Vec::new();
+        for (file, source) in self.manifest.files.iter().zip(&self.sources) {
+            if known.get(&file.name) != Some(&file.hash) {
+                files.push(file.clone());
+                sources.push(source.clone());
+            }
+        }
+        Self {
+            manifest: Manifest {
+                title: String::new(),
+                options: ProjectOptions::default(),
+                files,
+            },
+            sources,
+        }
+    }
+
+    /// Guest paths may only create imported media or replace an already shared resource.
+    pub fn prepare_upload(
+        &self,
+        upload: &Manifest,
+        cache: &Path,
+        assets: &Path,
+    ) -> Result<Upload, ChartError> {
+        upload.total()?;
+        if assets.is_symlink() || upload.files.is_empty() {
+            return Err(invalid());
+        }
+        let mut delta = Self {
+            manifest: upload.clone(),
+            sources: Vec::new(),
+        };
+        let mut staged = Vec::new();
+        for file in &upload.files {
+            let target = file.target(assets)?;
+            let existing = self.manifest.files.iter().find(|f| f.name == file.name);
+            if resources::ResourceKind::from_name(&file.name).is_none() || file.size == 0 {
+                return Err(invalid());
+            }
+            if existing.is_none()
+                && !file
+                    .name
+                    .strip_prefix("phistudio-media/")
+                    .is_some_and(|s| !s.contains('/'))
+            {
+                return Err(invalid());
+            }
+            let input = file.cache_path(cache)?;
+            if !file.verified(&input)? {
+                return Err(invalid());
+            }
+            let mut immutable = tempfile::NamedTempFile::new()?;
+            std::io::copy(&mut fs::File::open(&input)?, &mut immutable)?;
+            delta
+                .sources
+                .push(std::sync::Arc::new(immutable.into_temp_path()));
+            if file.verified(&target)? {
+                continue;
+            }
+            if target.exists()
+                && !existing.is_some_and(|old| old.verified(&target).unwrap_or(false))
+            {
+                return Err(invalid());
+            }
+            let parent = target.parent().ok_or_else(invalid)?;
+            fs::create_dir_all(parent)?;
+            if !parent.canonicalize()?.starts_with(assets.canonicalize()?) {
+                return Err(invalid());
+            }
+            let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+            std::io::copy(&mut fs::File::open(input)?, &mut temp)?;
+            staged.push((temp, target, existing.is_some()));
+        }
+        let merged = self.merged(&delta)?;
+        Ok(Upload { merged, staged })
+    }
+}
+pub struct Upload {
+    merged: Bundle,
+    staged: Vec<(tempfile::NamedTempFile, PathBuf, bool)>,
+}
+
+impl Upload {
+    pub fn publish(self) -> Result<Bundle, ChartError> {
+        for (temp, target, replace) in self.staged {
+            if replace {
+                temp.persist(target)
+            } else {
+                temp.persist_noclobber(target)
+            }
+            .map_err(|e| e.error)?;
+        }
+        Ok(self.merged)
     }
 }
 
@@ -331,6 +481,42 @@ impl Manifest {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn imports_are_shared_without_exposing_other_files_or_overwriting_local_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let doc = ChartDocument::empty("Room", 120.).unwrap();
+        let file = root.path().join("unrelated.png");
+        fs::write(&file, b"private").unwrap();
+        let (name, _) = resources::add(root.path(), &file, "import.png").unwrap();
+        let room = Bundle::capture(&doc, Default::default(), Some(root.path())).unwrap();
+        assert_eq!(room.manifest.files.len(), 1);
+        assert_eq!(room.manifest.files[0].name, name);
+        let mut update = room.manifest.clone();
+        let bytes = b"replacement";
+        update.files[0].size = bytes.len() as u64;
+        update.files[0].hash = Sha256::digest(bytes).into();
+        fs::write(update.files[0].cache_path(cache.path()).unwrap(), bytes).unwrap();
+        let prepare =
+            |manifest: &Manifest| room.prepare_upload(manifest, cache.path(), root.path());
+        update.files[0].name = "unrelated.png".into();
+        assert!(prepare(&update).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"private");
+        update.files[0].name = "phistudio-media/nested/file.png".into();
+        assert!(prepare(&update).is_err());
+        update.files[0].name = name.clone();
+        let target = root.path().join(&name);
+        fs::write(&target, b"local edit").unwrap();
+        assert!(prepare(&update).is_err());
+        fs::write(&target, b"private").unwrap();
+        let prepared = prepare(&update).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"private");
+        let next = prepared.publish().unwrap();
+        assert_eq!(fs::read(&target).unwrap(), bytes);
+        assert!(next.changes_since(&next).manifest.files.is_empty());
+        assert_eq!(next.changes_since(&room).manifest.files.len(), 1);
+    }
+
     #[test]
     fn rejects_escape_duplicates_and_corrupt_cache_before_publication() {
         let root = tempfile::tempdir().unwrap();

@@ -68,6 +68,15 @@ enum Backup {
     Group(cleanup::Removed),
 }
 impl ResourceUndo {
+    /// Actual destinations after import deduplication and filename sanitization.
+    pub fn imported_names(&self) -> impl Iterator<Item = &str> {
+        self.after
+            .iter()
+            .filter(|_| self.restore_name.is_none())
+            .map(|_| self.name.as_str())
+            .chain(self.additional.iter().map(|(name, _)| name.as_str()))
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
