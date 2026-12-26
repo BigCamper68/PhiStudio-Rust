@@ -224,37 +224,58 @@ impl Category {
                     labels: &["Scroll speed"],
                 },
             ],
-            Self::Multiplayer => &[Group {
-                draw: Workbench::settings_presence,
-                labels: &[
-                    "Presence",
-                    "Chat",
-                    "Chat overlay",
-                    "Chat opacity",
-                    "Message duration",
-                    "Visible messages",
-                    "Hide chat during playback",
-                    "Share my cursor",
-                    "Share my selection",
-                    "Show selections",
-                    "Show cursors",
-                    "Show touches",
-                    "Object authorship",
-                    "Cursor opacity",
-                    "Show editing previews",
-                    "Confirm guest deletions from (0 = off)",
-                    "Messages per participant in 2 seconds",
-                    "Show participants",
-                    "Participant lines",
-                    "Nicknames",
-                    "Seek bar markers",
-                    "Show other judge lines",
-                    "Line opacity",
-                    "Smooth movement",
-                    "Hide during playback",
-                    "Hide inactive participants",
-                ],
-            }],
+            Self::Multiplayer => &[
+                Group {
+                    draw: Workbench::settings_presence,
+                    labels: &[
+                        "Presence",
+                        "Show participants",
+                        "Participant lines",
+                        "Nicknames",
+                        "Seek bar markers",
+                        "Show other judge lines",
+                        "Line opacity",
+                        "Smooth movement",
+                        "Hide during playback",
+                        "Hide inactive participants",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_cursors,
+                    labels: &[
+                        "Cursors and selections",
+                        "Show cursors",
+                        "Show touches",
+                        "Cursor opacity",
+                        "Show selections",
+                        "Show editing previews",
+                        "Object authorship",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_sharing,
+                    labels: &["What I share", "Share my cursor", "Share my selection"],
+                },
+                Group {
+                    draw: Workbench::settings_chat,
+                    labels: &[
+                        "Chat",
+                        "Chat overlay",
+                        "Chat opacity",
+                        "Message duration",
+                        "Visible messages",
+                        "Hide chat during playback",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_host,
+                    labels: &[
+                        "Host controls",
+                        "Confirm guest deletions from (0 = off)",
+                        "Messages per participant in 2 seconds",
+                    ],
+                },
+            ],
             Self::Storage => &[Group {
                 draw: Workbench::settings_recovery,
                 labels: &[
@@ -289,6 +310,18 @@ fn matches(terms: &[String], labels: &[&str]) -> bool {
                 .iter()
                 .all(|term| source.contains(term) || local.contains(term))
         })
+}
+
+fn multiplayer_slider(
+    ui: &mut egui::Ui,
+    form: &crate::form::Form,
+    label: &str,
+    slider: egui::Slider<'_>,
+) {
+    form.field(ui, label, |ui| {
+        ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 240.);
+        ui.add(slider);
+    });
 }
 
 impl Workbench {
@@ -455,53 +488,108 @@ impl Workbench {
 
     fn settings_presence(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
-        ui.label(tr("Confirm guest deletions from (0 = off)"));
-        ui.add(egui::Slider::new(&mut p.deletion_limit, 0..=1000));
-        ui.label(tr("Messages per participant in 2 seconds"));
-        ui.add(egui::Slider::new(&mut p.chat_limit, 1..=20));
-        ui.checkbox(&mut p.previews, tr("Show editing previews"));
-        ui.checkbox(&mut p.chat, tr("Chat"));
-        ui.add_enabled_ui(p.chat, |ui| {
-            ui.checkbox(&mut p.chat_overlay, tr("Chat overlay"));
-            ui.checkbox(&mut p.chat_hide_playing, tr("Hide chat during playback"));
-            ui.label(tr("Visible messages"));
-            ui.add(egui::Slider::new(&mut p.chat_rows, 1..=6));
-            ui.label(tr("Message duration"));
-            ui.add(egui::Slider::new(&mut p.chat_seconds, 1..=30));
-            ui.label(tr("Chat opacity"));
-            ui.add(egui::Slider::new(&mut p.chat_opacity, 0..=100).suffix("%"));
-        });
         ui.strong(tr("Presence"));
-        ui.label(tr("Cursor opacity"));
-        ui.add(egui::Slider::new(&mut p.cursor_opacity, 0..=100).suffix("%"));
-        ui.checkbox(&mut p.cursors, tr("Show cursors"));
-        ui.checkbox(&mut p.touches, tr("Show touches"));
-        ui.checkbox(&mut p.selections, tr("Show selections"));
-        ui.checkbox(&mut p.share_cursor, tr("Share my cursor"));
-        ui.checkbox(&mut p.share_selection, tr("Share my selection"));
-        ui.checkbox(&mut p.authorship, tr("Object authorship"));
-
         ui.checkbox(&mut p.enabled, tr("Show participants"));
         ui.add_enabled_ui(p.enabled, |ui| {
-            ui.checkbox(&mut p.lines, tr("Participant lines"));
             ui.checkbox(&mut p.names, tr("Nicknames"));
-            ui.checkbox(&mut p.seek_bar, tr("Seek bar markers"));
-            ui.checkbox(&mut p.other_lines, tr("Show other judge lines"));
-            ui.label(tr("Line opacity"));
-            ui.add(egui::Slider::new(&mut p.opacity, 0..=100).suffix("%"));
             ui.checkbox(&mut p.smooth, tr("Smooth movement"));
             ui.checkbox(&mut p.hide_playing, tr("Hide during playback"));
-            ui.label(tr("Hide inactive participants"));
-            ui.add(
+            ui.separator();
+            ui.checkbox(&mut p.lines, tr("Participant lines"));
+            ui.checkbox(&mut p.other_lines, tr("Show other judge lines"));
+            ui.checkbox(&mut p.seek_bar, tr("Seek bar markers"));
+            let form = crate::form::Form::new(ui, &["Line opacity", "Hide inactive participants"]);
+            ui.add_enabled_ui(p.lines, |ui| {
+                multiplayer_slider(
+                    ui,
+                    &form,
+                    "Line opacity",
+                    egui::Slider::new(&mut p.opacity, 0..=100).suffix("%"),
+                );
+            });
+            multiplayer_slider(
+                ui,
+                &form,
+                "Hide inactive participants",
                 egui::Slider::new(&mut p.idle_seconds, 0..=300).custom_formatter(|n, _| {
                     if n == 0. {
-                        tr("Never").to_string()
+                        tr("Never")
                     } else {
                         crate::i18n::format("{0} s", &[format!("{n:.0}")])
                     }
                 }),
             );
         });
+    }
+
+    fn settings_cursors(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.options.presence;
+        ui.strong(tr("Cursors and selections"));
+        ui.add_enabled_ui(p.enabled, |ui| {
+            ui.checkbox(&mut p.cursors, tr("Show cursors"));
+            ui.checkbox(&mut p.touches, tr("Show touches"));
+            ui.checkbox(&mut p.selections, tr("Show selections"));
+            ui.checkbox(&mut p.previews, tr("Show editing previews"));
+            let form = crate::form::Form::new(ui, &["Cursor opacity"]);
+            multiplayer_slider(
+                ui,
+                &form,
+                "Cursor opacity",
+                egui::Slider::new(&mut p.cursor_opacity, 0..=100).suffix("%"),
+            );
+        });
+        ui.checkbox(&mut p.authorship, tr("Object authorship"));
+    }
+
+    fn settings_sharing(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.options.presence;
+        ui.strong(tr("What I share"));
+        ui.checkbox(&mut p.share_cursor, tr("Share my cursor"));
+        ui.checkbox(&mut p.share_selection, tr("Share my selection"));
+    }
+
+    fn settings_chat(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.options.presence;
+        ui.checkbox(&mut p.chat, egui::RichText::new(tr("Chat")).strong());
+        ui.add_enabled_ui(p.chat, |ui| {
+            ui.checkbox(&mut p.chat_overlay, tr("Chat overlay"));
+        });
+        ui.add_enabled_ui(p.chat && p.chat_overlay, |ui| {
+            ui.checkbox(&mut p.chat_hide_playing, tr("Hide chat during playback"));
+            let form = crate::form::Form::new(
+                ui,
+                &["Visible messages", "Message duration", "Chat opacity"],
+            );
+            multiplayer_slider(
+                ui,
+                &form,
+                "Visible messages",
+                egui::Slider::new(&mut p.chat_rows, 1..=6),
+            );
+            multiplayer_slider(
+                ui,
+                &form,
+                "Message duration",
+                egui::Slider::new(&mut p.chat_seconds, 1..=30)
+                    .custom_formatter(|n, _| crate::i18n::format("{0} s", &[format!("{n:.0}")])),
+            );
+            multiplayer_slider(
+                ui,
+                &form,
+                "Chat opacity",
+                egui::Slider::new(&mut p.chat_opacity, 0..=100).suffix("%"),
+            );
+        });
+    }
+
+    fn settings_host(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.options.presence;
+        ui.strong(tr("Host controls"));
+        ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 240.);
+        ui.label(tr("Confirm guest deletions from (0 = off)"));
+        ui.add(egui::Slider::new(&mut p.deletion_limit, 0..=1000));
+        ui.label(tr("Messages per participant in 2 seconds"));
+        ui.add(egui::Slider::new(&mut p.chat_limit, 1..=20));
     }
 
     // Legacy UI. Inline wrapping language selector.
@@ -853,6 +941,89 @@ mod tests {
                 ],
             );
         }
+    }
+
+    #[test]
+    fn multiplayer_cards_fit_translations_and_search_independently() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        ctx.set_fonts(crate::fonts::definitions());
+        let groups = Category::Multiplayer.groups();
+        for language in phistudio_core::Language::ALL {
+            let _scope = crate::i18n::Scope::enter(language);
+            for width in [245., 540.] {
+                for group in groups {
+                    let query = tr(group.labels.last().unwrap());
+                    app.windows.settings_navigation.query = query.clone();
+                    let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 650.));
+                    let output = ctx.run(
+                        RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            egui::CentralPanel::default().show(ctx, |ui| {
+                                ui.style_mut().wrap = Some(true);
+                                app.settings_content(ui, ui.available_height(), true);
+                            });
+                        },
+                    );
+                    for section in groups {
+                        let name = tr(section.labels[0]);
+                        assert_eq!(
+                            label(&output, &name).is_some(),
+                            section.labels == group.labels,
+                            "{language:?} {width} {query} {name}"
+                        );
+                    }
+                    for shape in &output.shapes {
+                        if let Shape::Text(text) = &shape.1 {
+                            let rect = Rect::from_min_size(text.pos, text.galley.size());
+                            assert!(
+                                shape.0.intersect(screen).expand(1.).contains_rect(rect),
+                                "{language:?} {width} {query} {} {rect:?}",
+                                text.galley.job.text
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn disabling_chat_overlay_keeps_preferences_and_chat_access() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        app.windows.settings_navigation.query = "Chat opacity".into();
+        app.options.presence.chat_opacity = 67;
+        let original = app.options.presence.clone();
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(873., 580.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw(&mut app, &ctx, size, vec![]);
+        let overlay = label(&out, "Chat overlay").unwrap();
+        click(&mut app, &ctx, size, overlay);
+        assert!(app.options.presence.chat && !app.options.presence.chat_overlay);
+        click(
+            &mut app,
+            &ctx,
+            size,
+            label(&out, "Hide chat during playback").unwrap(),
+        );
+        click(&mut app, &ctx, size, overlay);
+        assert_eq!(app.options.presence, original);
     }
 
     #[test]
