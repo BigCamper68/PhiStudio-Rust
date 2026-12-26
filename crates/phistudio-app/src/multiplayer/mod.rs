@@ -2,8 +2,10 @@ mod access;
 mod chat;
 mod credits;
 mod cursors;
+mod directory;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_udp;
+mod lobby;
 mod media;
 mod network;
 mod presence;
@@ -16,10 +18,13 @@ use self::routes::{Probe, Route};
 use self::session::{Event, Peer, Session};
 use crate::{i18n::tr, scroll::TouchScroll as _, theme::rows, workbench::Workbench};
 use egui::Context;
+pub(crate) use lobby::Lobby;
 
 #[derive(Default)]
 pub(crate) struct State {
     pub open: bool,
+    setup: lobby::Setup,
+    last_invite: String,
     settings: network::Settings,
     from_home: bool,
     answer: String,
@@ -78,6 +83,8 @@ impl State {
         self.session.is_some()
     }
     pub(crate) fn stop(&mut self) {
+        self.setup = Default::default();
+        self.last_invite.clear();
         self.reload_resources = false;
         self.answer.clear();
         self.route = None;
@@ -154,10 +161,13 @@ impl Workbench {
             &self.peer(),
             join,
             self.multiplayer.settings.clone(),
-            self.workspace.root.clone(),
-            self.asset_root().map(ToOwned::to_owned),
-            self.project_options.clone(),
-            if resume { self.file.clone() } else { None },
+            session::Project {
+                root: self.workspace.root.clone(),
+                assets: self.asset_root().map(ToOwned::to_owned),
+                options: self.project_options.clone(),
+                resume: if resume { self.file.clone() } else { None },
+            },
+            self.multiplayer.setup.access(self.multiplayer.policy),
         ) {
             Ok(session) => {
                 self.multiplayer.resuming = resume;
@@ -168,7 +178,7 @@ impl Workbench {
                 self.multiplayer.from_home = self.show_projects;
                 self.multiplayer.error = None;
                 self.multiplayer.session = Some(session);
-                self.multiplayer.invite.clear();
+                self.multiplayer.last_invite = std::mem::take(&mut self.multiplayer.invite);
             }
             Err(error) => self.multiplayer.error = Some(error.to_string()),
         }
@@ -201,6 +211,7 @@ impl Workbench {
 
     pub(crate) fn poll_multiplayer(&mut self, ctx: &Context) {
         let _language = crate::i18n::Scope::enter(self.options.language);
+        self.poll_lobby(ctx);
         if self.multiplayer.active() && self.show_projects != self.multiplayer.from_home {
             self.multiplayer.stop();
             self.multiplayer.open = false;
@@ -225,6 +236,7 @@ impl Workbench {
                 self.multiplayer.activity = self.multiplayer.activity.wrapping_add(1);
             }
             self.update_presence(ctx);
+            self.update_listing();
         }
         let Some(session) = self.multiplayer.session.as_ref() else {
             return;
@@ -310,6 +322,15 @@ impl Workbench {
                 self.multiplayer.host_offer = wire::parse(&invite).ok();
                 self.multiplayer.invite = invite;
                 self.multiplayer.revision = Some(self.editor.revision());
+                if let Err(error) = self.publish_host() {
+                    let setup = std::mem::take(&mut self.multiplayer.setup);
+                    let policy = self.multiplayer.policy;
+                    self.multiplayer.stop();
+                    self.multiplayer.setup = setup;
+                    self.multiplayer.policy = policy;
+                    self.multiplayer.error = Some(error.to_string());
+                    self.multiplayer.open = true;
+                }
             }
             Event::Failed(message) => {
                 self.multiplayer.stop();
@@ -330,6 +351,11 @@ impl Workbench {
                 self.multiplayer.retries = 0;
                 self.multiplayer.progress = None;
                 self.multiplayer.synced = synced;
+                if self.multiplayer.revision.is_none()
+                    && let Some(host) = peers.first()
+                {
+                    self.remember_join(&host.name);
+                }
                 self.multiplayer.peers = peers;
                 self.multiplayer.revision = Some(revision);
             }
@@ -425,6 +451,9 @@ impl Workbench {
         if !open && self.multiplayer.from_home {
             self.multiplayer.stop();
         }
+        if !open {
+            self.lobby.cancel_join();
+        }
         self.multiplayer.open = open;
     }
 
@@ -513,34 +542,47 @@ impl Workbench {
                 tr(if host { "Hosting" } else { "Connected" })
             ));
             if host {
-                ui.label(tr("Only share the invitation with trusted editors."));
-                if self.multiplayer.settings.p2p {
-                    // A partial invitation without its certificate cannot be pasted.
-                    let internet = tr("Internet P2P");
-                    if self
-                        .multiplayer
-                        .host_offer
-                        .as_ref()
-                        .is_some_and(|offer| offer.lan.is_some())
-                    {
-                        ui.label(format!("{internet} + LAN"));
+                if let Some(listing) = &self.multiplayer.setup.listing {
+                    if listing.online {
+                        ui.strong(&listing.code);
+                        if rows::row(ui, "Copy room code").clicked() {
+                            ui.output_mut(|o| o.copied_text = listing.code.clone());
+                        }
                     } else {
-                        ui.label(internet);
+                        ui.label(tr("Waiting for room directory…"));
                     }
-                } else {
-                    ui.label(&self.multiplayer.invite);
                 }
-                if let Some(code) = self
-                    .multiplayer
-                    .host_offer
-                    .as_ref()
-                    .and_then(wire::Invitation::code)
-                    && rows::row(ui, "Copy room code").clicked()
-                {
-                    ui.output_mut(|o| o.copied_text = code);
-                }
-                if rows::row(ui, "Copy invitation").clicked() {
-                    ui.output_mut(|o| o.copied_text = self.multiplayer.invite.clone());
+                if !self.multiplayer.setup.protected() {
+                    ui.label(tr("Only share the invitation with trusted editors."));
+                    if self.multiplayer.settings.p2p {
+                        // A partial invitation without its certificate cannot be pasted.
+                        let internet = tr("Internet P2P");
+                        if self
+                            .multiplayer
+                            .host_offer
+                            .as_ref()
+                            .is_some_and(|offer| offer.lan.is_some())
+                        {
+                            ui.label(format!("{internet} + LAN"));
+                        } else {
+                            ui.label(internet);
+                        }
+                    } else {
+                        ui.label(&self.multiplayer.invite);
+                    }
+                    if self.multiplayer.setup.listing.is_none()
+                        && let Some(code) = self
+                            .multiplayer
+                            .host_offer
+                            .as_ref()
+                            .and_then(wire::Invitation::code)
+                        && rows::row(ui, "Copy room code").clicked()
+                    {
+                        ui.output_mut(|o| o.copied_text = code);
+                    }
+                    if rows::row(ui, "Copy invitation").clicked() {
+                        ui.output_mut(|o| o.copied_text = self.multiplayer.invite.clone());
+                    }
                 }
                 if self.multiplayer.settings.p2p {
                     self.guest_address_controls(ui);
@@ -715,6 +757,10 @@ impl Workbench {
     }
 
     fn room_setup(&mut self, ui: &mut egui::Ui) {
+        if self.lobby.busy() {
+            ui.spinner();
+            return;
+        }
         ui.label(tr("Player name"));
         ui.add(
             egui::TextEdit::singleline(&mut self.options.multiplayer_name)
@@ -725,6 +771,7 @@ impl Workbench {
             ui.label(tr(
                 "The room shares the chart and referenced media with everyone invited.",
             ));
+            let configured = self.host_settings(ui);
             ui.collapsing(tr("Connection settings"), |ui| {
                 let s = &mut self.multiplayer.settings;
                 ui.label(tr("TCP relay (IP:port, optional)"));
@@ -749,7 +796,7 @@ impl Workbench {
                 &mut self.multiplayer.policy.viewers,
                 tr("New guests are viewers"),
             );
-            if rows::enabled_row(ui, "Create room", named).clicked() {
+            if rows::enabled_row(ui, "Create room", named && configured).clicked() {
                 self.start_multiplayer(true);
             }
             ui.separator();
@@ -758,7 +805,10 @@ impl Workbench {
         #[cfg(target_os = "android")]
         if rows::row(ui, "Paste").clicked() {
             match crate::android::room_invitation() {
-                Ok(invite) if wire::parse(&invite).is_ok() => {
+                Ok(invite)
+                    if wire::parse(&invite).is_ok()
+                        || directory::valid_code(&invite.trim().to_ascii_uppercase()) =>
+                {
                     self.multiplayer.invite = invite;
                     self.multiplayer.error = None;
                 }
@@ -768,6 +818,17 @@ impl Workbench {
         ui.add(
             egui::TextEdit::singleline(&mut self.multiplayer.invite).desired_width(f32::INFINITY),
         );
+        let short = directory::valid_code(&self.multiplayer.invite.trim().to_ascii_uppercase());
+        if short {
+            ui.small(self.lobby.endpoint());
+            ui.small(tr("Joining shares your network address and project resources. Public rooms are visible to everyone."));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.multiplayer.setup.join_password)
+                    .password(true)
+                    .hint_text(tr("Room password"))
+                    .desired_width(f32::INFINITY),
+            );
+        }
         ui.label(tr(if self.workspace.root.is_some() {
             "Save first. Joining creates a new local project."
         } else {
@@ -777,6 +838,7 @@ impl Workbench {
             ui.label(tr("Internet P2P · Cloudflare STUN"));
         }
         if !self.show_projects
+            && !short
             && self.file.is_some()
             && self.workspace.root.is_some()
             && rows::enabled_row(
@@ -792,7 +854,7 @@ impl Workbench {
         }
         let ready = named && !self.multiplayer.invite.trim().is_empty() && !self.editor.is_dirty();
         if rows::enabled_row(ui, "Join room", ready).clicked() {
-            self.start_multiplayer(false);
+            self.start_join();
         }
     }
 }

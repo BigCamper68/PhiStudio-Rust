@@ -91,7 +91,7 @@ impl Workbench {
                     ui.set_max_width(content_width);
                     let gap = ui.spacing().item_spacing.x;
                     let buttons = button_width(ui, "Plugins").max(76.)
-                        + button_width(ui, "Join room").max(76.)
+                        + button_width(ui, "Multiplayer").max(76.)
                         + 36.
                         + gap * 2.;
                     let title = crate::i18n::tr("Projects");
@@ -150,12 +150,12 @@ impl Workbench {
                             if ui
                                 .add_enabled(
                                     !blocked && !self.files.recovery_loading,
-                                    egui::Button::new(crate::i18n::tr("Join room"))
+                                    egui::Button::new(crate::i18n::tr("Multiplayer"))
                                         .min_size(egui::vec2(76., 32.)),
                                 )
                                 .clicked()
                             {
-                                self.multiplayer.open = true;
+                                self.open_room_browser();
                             }
                         });
                     });

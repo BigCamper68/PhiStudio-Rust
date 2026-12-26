@@ -67,7 +67,7 @@ fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names(
 }
 
 #[test]
-fn join_room_and_plugins_share_the_project_header() {
+fn multiplayer_and_plugins_share_the_project_header() {
     let mut app = Workbench::new(ChartDocument::empty("Header", 120.).unwrap(), None);
     app.show_projects = true;
     app.files.project_search = "probe".into();
@@ -103,7 +103,7 @@ fn join_room_and_plugins_share_the_project_header() {
                     })
                     .unwrap_or_else(|| panic!("{language:?} {width} {key}"))
             };
-            let join = label("Join room");
+            let join = label("Multiplayer");
             let plugins = label("Plugins");
             assert!(
                 join.right() < plugins.left() && (join.center().y - plugins.center().y).abs() < 1.

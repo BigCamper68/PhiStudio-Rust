@@ -58,7 +58,7 @@ pub(super) fn local_ipv4() -> Option<Ipv4Addr> {
 
 pub(super) const NO_IPV6: &str = "No usable IPv6 route. Try LAN or Internet P2P.";
 
-fn global(ip: Ipv6Addr) -> bool {
+pub(super) fn global(ip: Ipv6Addr) -> bool {
     let [a, b, ..] = ip.segments();
     a >> 13 == 1 && (a, b) != (0x2001, 0xdb8) && !(a == 0x3fff && b < 0x1000)
 }

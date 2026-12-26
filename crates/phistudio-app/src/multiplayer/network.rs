@@ -21,7 +21,7 @@ use std::{
 };
 use tokio::runtime::Runtime;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Settings {
     pub relay: String,
     pub p2p: bool,

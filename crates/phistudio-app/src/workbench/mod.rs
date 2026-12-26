@@ -48,6 +48,7 @@ pub struct NoteDraft {
 }
 
 pub struct Workbench {
+    pub(crate) lobby: crate::multiplayer::Lobby,
     pub(crate) multiplayer: crate::multiplayer::State,
     pub(crate) editor_focused: bool,
     pub(crate) updates: crate::updates::State,
@@ -133,6 +134,7 @@ impl Workbench {
             ),
         };
         Self {
+            lobby: Default::default(),
             multiplayer: Default::default(),
             plugins: Default::default(),
             timeline: TimelineState::default(),
@@ -323,6 +325,8 @@ impl Workbench {
             self.plugins.workspace_panel = None;
             if self.plugins.open {
                 self.plugin_manager_page(ctx);
+            } else if self.lobby.open {
+                self.multiplayer_home(ctx);
             } else {
                 self.projects_home(ctx);
             }

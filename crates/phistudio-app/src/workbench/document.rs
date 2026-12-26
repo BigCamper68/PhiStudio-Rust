@@ -121,7 +121,9 @@ impl Workbench {
         let managed_storage = self.managed_storage;
         let timeline_split = self.timeline.split;
         let video_media_root = self.video.media_root.take();
+        let lobby = std::mem::take(&mut self.lobby);
         *self = Self::new(document, file);
+        self.lobby = lobby;
         self.video.media_root = video_media_root;
         self.plugins = plugins;
         if self
@@ -153,6 +155,7 @@ impl Workbench {
         self.apply_preferences(&preferences);
         self.files.last_deleted = last_deleted;
         self.tools.clipboard = clipboard;
+        self.room_project_loaded();
         self.sync_plugin_project();
     }
 

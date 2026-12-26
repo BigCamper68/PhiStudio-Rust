@@ -1,4 +1,4 @@
-use super::access::{Access, Admission, Policy, Role};
+use super::access::{Access, Admission, Grants, Policy, Role, RoomAccess};
 use super::routes::{self, Probe, Route};
 use super::wire::{self, Wire};
 use super::{
@@ -239,6 +239,13 @@ impl Bridge {
     }
 }
 
+pub(super) struct Project {
+    pub root: Option<PathBuf>,
+    pub assets: Option<PathBuf>,
+    pub options: ProjectOptions,
+    pub resume: Option<PathBuf>,
+}
+
 pub(super) struct Session {
     connections: Arc<Connections>,
     pub rx: mpsc::Receiver<Event>,
@@ -268,17 +275,23 @@ impl Session {
         peer: &Peer,
         join: Option<(&str, u64)>,
         settings: Settings,
-        root: Option<PathBuf>,
-        assets: Option<PathBuf>,
-        options: ProjectOptions,
-        resume: Option<PathBuf>,
+        project: Project,
+        access: RoomAccess,
     ) -> Result<Self> {
         peer.validate()?;
+        let Project {
+            root,
+            assets,
+            options,
+            resume,
+        } = project;
         let target = join
             .map(|(invite, rev)| wire::parse(invite).map(|address| (address, rev)))
             .transpose()?;
         let (tx, rx) = mpsc::channel();
+        let guest_token = access.guest_token;
         let connections = Arc::new(Connections {
+            access: Mutex::new(Access::new(access)),
             host_assets: assets.clone(),
             relay: !settings.relay.trim().is_empty(),
             credits: super::credits::Credits::new(join.is_none()),
@@ -292,7 +305,9 @@ impl Session {
             .name("multiplayer".into())
             .spawn(move || {
                 let result = match target {
-                    Some((invite, revision)) => guest(&bridge, invite, revision, root, resume),
+                    Some((invite, revision)) => {
+                        guest(&bridge, invite, revision, root, resume, guest_token)
+                    }
                     None => (|| {
                         let snapshot = bridge
                             .poll(None)?
@@ -366,6 +381,9 @@ impl Session {
 
     pub fn guests(&self) -> Vec<Peer> {
         self.connections.access.lock().unwrap().peers(0)
+    }
+    pub fn changed_grants(&self) -> Option<Grants> {
+        self.connections.access.lock().unwrap().changed_grants()
     }
     pub fn policy(&self) -> Policy {
         self.connections.access.lock().unwrap().policy
@@ -773,6 +791,7 @@ fn guest(
     starting_revision: u64,
     root: Option<PathBuf>,
     resume: Option<PathBuf>,
+    guest_token: Option<[u8; 16]>,
 ) -> Result<()> {
     let wire::Invitation {
         relay,
@@ -781,7 +800,10 @@ fn guest(
         certificate: cert,
         lan,
     } = invite;
-    let token = wire::secret()?;
+    let token = match guest_token {
+        Some(token) => token,
+        None => wire::secret()?,
+    };
     let mut state = Guest::default();
     state
         .room

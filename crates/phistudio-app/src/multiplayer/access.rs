@@ -1,6 +1,7 @@
 //! Roles belong to the host. A private random credential survives transport
 //! retries. Only the public participant number appears in the roster.
 use super::session::Peer;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -27,8 +28,30 @@ pub(super) struct Policy {
     pub viewers: bool,
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) struct Grant {
+    role: Option<Role>,
+    upload: bool,
+}
+pub(super) type Grants = BTreeMap<String, Grant>;
+
+fn member_key(token: &[u8; 16]) -> String {
+    URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, token))
+}
+
+#[derive(Default)]
+pub(super) struct RoomAccess {
+    pub policy: Policy,
+    pub capacity: u8,
+    pub grants: Grants,
+    pub guest_token: Option<[u8; 16]>,
+}
+
 #[derive(Default)]
 pub(super) struct Access {
+    capacity: u8,
+    saved: Grants,
+    changed: bool,
     pub policy: Policy,
     members: BTreeMap<u64, Member>,
 }
@@ -50,7 +73,48 @@ pub(super) enum Admission {
 }
 
 impl Access {
+    pub fn new(options: RoomAccess) -> Self {
+        Self {
+            policy: options.policy,
+            capacity: options.capacity,
+            saved: options.grants,
+            ..Self::default()
+        }
+    }
+
+    fn remember(&mut self, id: u64) {
+        let Some(m) = self.members.get(&id) else {
+            return;
+        };
+        let key = member_key(&m.token);
+        if self.saved.len() < 256 || self.saved.contains_key(&key) {
+            self.saved.insert(
+                key,
+                Grant {
+                    role: m.role,
+                    upload: m.upload,
+                },
+            );
+            self.changed = true;
+        }
+    }
+
+    pub fn changed_grants(&mut self) -> Option<Grants> {
+        std::mem::take(&mut self.changed).then(|| self.saved.clone())
+    }
+
     pub fn admit(&mut self, connection: u64, token: [u8; 16]) -> Admission {
+        if self.capacity >= 2
+            && self
+                .members
+                .values()
+                .filter(|m| m.connection != 0 && m.token != token)
+                .count()
+                + 1
+                >= self.capacity as usize
+        {
+            return Admission::Locked;
+        }
         let slot = (1..=6)
             .find(|s| {
                 !self
@@ -69,9 +133,21 @@ impl Access {
             member.connection = connection;
             return Admission::Allowed;
         }
-        if self.policy.locked {
+        let known = self.saved.get(&member_key(&token)).copied();
+        if self.policy.locked && known.is_none() {
             return Admission::Locked;
         }
+        let role = match known {
+            Some(Grant {
+                role: None | Some(Role::Host),
+                ..
+            }) => return Admission::Removed,
+            Some(Grant {
+                role: Some(role), ..
+            }) => role,
+            None if self.policy.viewers => Role::Viewer,
+            None => Role::Editor,
+        };
         if self.members.len() >= 256
             && let Some(id) = self
                 .members
@@ -84,15 +160,11 @@ impl Access {
         self.members.insert(
             connection,
             Member {
-                upload: false,
+                upload: role == Role::Editor && known.is_some_and(|g| g.upload),
                 token,
                 connection,
                 slot,
-                role: Some(if self.policy.viewers {
-                    Role::Viewer
-                } else {
-                    Role::Editor
-                }),
+                role: Some(role),
                 peer: None,
             },
         );
@@ -132,6 +204,7 @@ impl Access {
             && m.role == Some(Role::Editor)
         {
             m.upload = enabled;
+            self.remember(id);
         }
     }
 
@@ -188,6 +261,7 @@ impl Access {
             self.policy.locked = true;
             self.policy.viewers = true;
         }
+        self.remember(id);
     }
 }
 
@@ -214,4 +288,27 @@ mod tests {
         access.change(1, Some(Role::Editor));
         assert!(!access.can_upload(3));
     }
+}
+
+#[test]
+fn saved_room_permissions_follow_the_returning_credential_and_respect_capacity() {
+    let mut first = Access::default();
+    assert!(matches!(first.admit(1, [1; 16]), Admission::Allowed));
+    first.set_upload(1, true);
+    let mut second = Access::new(RoomAccess {
+        grants: first.changed_grants().unwrap(),
+        capacity: 2,
+        policy: Policy {
+            viewers: true,
+            locked: false,
+        },
+        ..Default::default()
+    });
+    assert!(matches!(second.admit(2, [1; 16]), Admission::Allowed));
+    assert!(second.can_upload(2));
+    assert!(matches!(second.admit(3, [2; 16]), Admission::Locked));
+    second.disconnect(2);
+    assert!(matches!(second.admit(4, [2; 16]), Admission::Allowed));
+    assert_eq!(second.permission(4), Some(Role::Viewer));
+    assert!(!second.can_upload(4));
 }

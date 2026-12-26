@@ -139,6 +139,7 @@ impl Workbench {
             return;
         }
         if self.multiplayer.open {
+            self.lobby.cancel_join();
             if self.show_projects {
                 self.multiplayer.stop();
             }
@@ -227,6 +228,10 @@ impl Workbench {
             return;
         }
         if self.show_projects && !self.files.modal_open() && self.plugins.close_top(false) {
+            return;
+        }
+        if self.show_projects && self.lobby.open {
+            self.lobby.back();
             return;
         }
         if std::mem::take(&mut self.show_projects) {
