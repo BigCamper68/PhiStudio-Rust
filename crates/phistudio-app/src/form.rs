@@ -99,18 +99,24 @@ impl Form {
     }
 }
 
-/// Reserve the clear target even when empty so typing never shifts the field.
+/// Keep the total row width fixed, giving unused clear-button space to the field.
 pub(crate) fn search(ui: &mut Ui, id: &str, query: &mut String, hint: &str, width: f32) -> bool {
     let height = ui.spacing().interact_size.y;
-    let padding = ui.spacing().button_padding.x;
-    let edit_width = (width - height - ui.spacing().item_spacing.x - padding * 2.).max(1.);
+    let show_clear = !query.is_empty();
+    let clear_width = if show_clear {
+        height + ui.spacing().item_spacing.x
+    } else {
+        0.
+    };
+    let edit_width = (width.min(ui.available_width()) - clear_width).max(1.);
     let response = ui.add(
         text_field(ui, query)
             .id_source(id)
             .desired_width(edit_width)
+            .min_size(vec2(edit_width, 0.))
             .hint_text(crate::i18n::tr(hint)),
     );
-    if !query.is_empty()
+    if show_clear
         && ui
             .add_sized([height; 2], egui::Button::new("×"))
             .on_hover_text(crate::i18n::tr("Clear search"))

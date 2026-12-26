@@ -359,7 +359,7 @@ impl Workbench {
                     "settings-search",
                     &mut nav.query,
                     "Search settings…",
-                    ui.available_width() * 0.9,
+                    ui.available_width(),
                 )
             })
             .inner;
@@ -1061,7 +1061,17 @@ mod tests {
             "{hint:?} {search:?}"
         );
         let window = crate::window::visible_rect(&ctx, egui::Id::new("Settings")).unwrap();
-        assert!(search.width() < window.width() * 0.9);
+        assert!(
+            (search.center().x - window.center().x).abs() <= 1.,
+            "{search:?} {window:?}"
+        );
+        assert!(search.width() > window.width() - 24.);
+        let hint_color = out.shapes.iter().find_map(|s| match &s.1 {
+            Shape::Text(t) if t.galley.job.text == "Search settings…" => t.override_text_color,
+            _ => None,
+        });
+        assert_eq!(hint_color, Some(ctx.style().visuals.weak_text_color()));
+        assert_ne!(hint_color, Some(crate::theme::text()));
         let button = ctx
             .data_mut(|d| d.get_temp::<Rect>(egui::Id::new("new-note-defaults-header")))
             .unwrap();

@@ -115,7 +115,8 @@ pub fn style() -> Style {
     style.spacing.interact_size = Vec2::new(32., 32.);
     style.spacing.scroll_bar_width = 6.;
     style.spacing.scroll_bar_inner_margin = 3.;
-    style.visuals.override_text_color = Some(text());
+    // Widget foregrounds below supply the text color. A global override also
+    // colors TextEdit hints and prevents egui from dimming empty fields.
     style.visuals.extreme_bg_color = base();
     style.visuals.faint_bg_color = blend(panel(), raised(), 0.5);
     style.visuals.code_bg_color = raised();
