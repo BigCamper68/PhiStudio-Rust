@@ -105,28 +105,18 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             })) if *drag_id == *id => current,
             _ => group_preview.as_ref().unwrap_or(event),
         };
-        let col = column(grid, id.kind).shrink2(vec2(4., 0.));
-        let r = Rect::from_two_pos(
-            pos2(col.left(), grid.y(visual.start_time.as_f64())),
-            pos2(col.right(), grid.y(visual.end_time.as_f64())),
-        );
-
+        let selected = app.events.selected == Some(*id)
+            || app.tools.selection.events.binary_search(id).is_ok();
         draw(
             &clipped,
             grid,
             *id,
             visual,
-            app.events.selected == Some(*id)
-                || app.tools.selection.events.binary_search(id).is_ok(),
+            selected
+                .then(accent)
+                .or_else(|| app.peer_color(|| app.editor.event_key(*id))),
             false,
         );
-        if let Some(color) = app.peer_color(|| app.editor.event_key(*id)) {
-            let p = clipped.with_clip_rect(col.intersect(clipped.clip_rect()));
-            p.rect_stroke(r, 2., Stroke::new(1.8_f32, color));
-            for y in [r.top(), r.bottom()] {
-                p.circle_filled(pos2(r.center().x, y), 4.5, color);
-            }
-        }
     }
     if let Some(Gesture::Event(EventGesture::Create {
         line, kind, event, ..
@@ -143,7 +133,7 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
                 index: usize::MAX,
             },
             event,
-            true,
+            Some(accent()),
             true,
         );
     }
@@ -164,7 +154,7 @@ pub(super) fn draw(
     grid: Grid,
     id: EventId,
     event: &LineEvent,
-    selected: bool,
+    outline: Option<Color32>,
     ghost: bool,
 ) {
     let col = column(grid, id.kind).shrink2(vec2(4., 0.));
@@ -182,12 +172,8 @@ pub(super) fn draw(
         rect,
         2.,
         Stroke::new(
-            if selected { 1.8_f32 } else { 0.8_f32 },
-            if selected {
-                accent()
-            } else {
-                c.gamma_multiply(0.7)
-            },
+            if outline.is_some() { 1.8_f32 } else { 0.8_f32 },
+            outline.unwrap_or_else(|| c.gamma_multiply(0.7)),
         ),
     );
     let curve = phistudio_prpr::EventCurve::new(id.kind, event);
@@ -215,9 +201,9 @@ pub(super) fn draw(
         &number_label(event.start),
         &number_label(event.end),
     );
-    if selected {
+    if let Some(color) = outline {
         for y in [start, end] {
-            p.circle_filled(pos2(col.center().x, y), 4.5, accent());
+            p.circle_filled(pos2(col.center().x, y), 4.5, color);
         }
     }
 }

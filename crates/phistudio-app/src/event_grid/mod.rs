@@ -120,7 +120,7 @@ mod tests {
                                     index: 0,
                                 },
                                 &event,
-                                false,
+                                None,
                                 false,
                             );
                         },
