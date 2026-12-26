@@ -626,3 +626,43 @@ fn relay_joins_without_opening_a_listener() {
     assert_eq!(guest.multiplayer.route, Some(Route::Relay));
     assert_eq!(guest.editor.document().name(), "Relay");
 }
+
+#[test]
+fn shared_selection_resolves_creator_after_guest_edit() {
+    let (mut host, invite) = room();
+    let mut guest = join("Creator", &invite);
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.synced.is_some()
+    });
+    guest.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    let id = phistudio_core::NoteId { line: 0, index: 0 };
+    guest.select(Some(id));
+    let key = guest.editor.note_key(id).unwrap();
+    until(&mut [&mut host, &mut guest], |a| {
+        a[0].multiplayer.peers.iter().any(|p| p.selection == [key])
+            && a[1]
+                .multiplayer
+                .session
+                .as_ref()
+                .unwrap()
+                .credits()
+                .get(key)
+                .is_some()
+    });
+    let credit = host
+        .multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .credits()
+        .get(key)
+        .unwrap();
+    assert_eq!(credit.created.unwrap().0, "Creator");
+    guest.options.presence.share_selection = false;
+    until(&mut [&mut host, &mut guest], |a| {
+        a[0].multiplayer.peers[0].selection.is_empty()
+    });
+}

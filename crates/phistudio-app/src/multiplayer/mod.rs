@@ -1,5 +1,6 @@
 mod access;
 mod chat;
+mod credits;
 mod cursors;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_udp;
@@ -163,12 +164,26 @@ impl Workbench {
     }
 
     fn shared_snapshot(&mut self) -> phistudio_core::collaboration::Snapshot {
+        self.attributed_snapshot(None)
+    }
+    fn attributed_snapshot(
+        &mut self,
+        author: Option<String>,
+    ) -> phistudio_core::collaboration::Snapshot {
         if let Some(snapshot) = &self.multiplayer.cached
             && snapshot.revision() == self.editor.revision()
         {
             return snapshot.clone();
         }
         let snapshot = self.editor.collaboration_snapshot();
+        if let Some(room) = &self.multiplayer.session
+            && room.host
+        {
+            room.credits().track(
+                snapshot.clone(),
+                author.unwrap_or_else(|| self.options.multiplayer_name.trim().to_owned()),
+            );
+        }
         self.multiplayer.cached = Some(snapshot.clone());
         snapshot
     }
@@ -363,7 +378,7 @@ impl Workbench {
                     }
                     self.reset_after_external_edit();
                     self.status = label;
-                    let _ = reply.send(Some(self.shared_snapshot()));
+                    let _ = reply.send(Some(self.attributed_snapshot(Some(author))));
                 } else {
                     let _ = reply.send(None);
                 }

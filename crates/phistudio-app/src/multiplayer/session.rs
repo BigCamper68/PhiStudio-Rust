@@ -76,6 +76,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    credit: Option<(u64, super::credits::Credit)>,
     messages: Vec<super::chat::Message>,
     refresh: bool,
     role: Option<Role>,
@@ -125,6 +126,7 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    credits: super::credits::Credits,
     chat: Mutex<super::chat::Log>,
     published: Mutex<Option<Arc<Bundle>>>,
     #[cfg(test)]
@@ -219,7 +221,10 @@ impl Session {
             .map(|(invite, rev)| wire::parse(invite).map(|address| (address, rev)))
             .transpose()?;
         let (tx, rx) = mpsc::channel();
-        let connections = Arc::new(Connections::default());
+        let connections = Arc::new(Connections {
+            credits: super::credits::Credits::new(join.is_none()),
+            ..Default::default()
+        });
         let bridge = Bridge {
             tx: tx.clone(),
             connections: connections.clone(),
@@ -283,6 +288,9 @@ impl Session {
         });
     }
 
+    pub fn credits(&self) -> &super::credits::Credits {
+        &self.connections.credits
+    }
     pub fn chat(&self) -> &Mutex<super::chat::Log> {
         &self.connections.chat
     }
@@ -525,6 +533,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         };
         if role.is_none() {
             wire.send(&Response {
+                credit: None,
                 messages: vec![],
                 refresh: false,
                 role,
@@ -605,7 +614,16 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             .as_ref()
             .is_some_and(|new| sent.as_ref().is_none_or(|old| !Arc::ptr_eq(old, new)));
         let messages = bridge.connections.chat.lock().unwrap().since(request.seen);
+        let credit = match request.peer.selection.as_slice() {
+            [key] => bridge
+                .connections
+                .credits
+                .get(*key)
+                .map(|credit| (*key, credit)),
+            _ => None,
+        };
         wire.send(&Response {
+            credit,
             messages,
             refresh,
             role,
@@ -821,6 +839,7 @@ impl Guest {
                 !response.peers.is_empty() && response.peers.len() <= LIMIT,
                 "Invalid roster"
             );
+            bridge.connections.credits.receive(response.credit);
             ensure!(response.messages.len() <= 16, "Invalid chat batch");
             for message in response.messages {
                 bridge.connections.chat.lock().unwrap().append(message);

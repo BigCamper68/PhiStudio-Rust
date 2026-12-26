@@ -387,6 +387,7 @@ impl Workbench {
         match page {
             Panel::Properties => {
                 use crate::advanced_ui::RightMode;
+                self.object_credit(ui);
                 let count = self.dedicated_selection_count();
                 if count > 1 {
                     ui.strong(format!("{} · {count}", tr("Selection properties")));

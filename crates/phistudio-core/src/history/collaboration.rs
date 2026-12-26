@@ -119,6 +119,19 @@ impl Editor {
 }
 
 impl Snapshot {
+    /// Room IDs that were created (true) or edited (false), ignoring index shifts.
+    pub fn changed_objects(&self, before: &Self) -> Vec<(u64, bool)> {
+        let old: std::collections::HashMap<_, _> = before.keys.objects(before.root()).collect();
+        self.keys
+            .objects(self.root())
+            .filter_map(|(id, value)| match old.get(&id) {
+                None => Some((id, true)),
+                Some(previous) if *previous != value => Some((id, false)),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn revision(&self) -> u64 {
         self.revision
     }

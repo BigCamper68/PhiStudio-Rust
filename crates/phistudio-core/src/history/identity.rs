@@ -68,6 +68,17 @@ fn line_tracks(i: usize, line: &Value, mut visit: impl FnMut(String, usize)) {
 }
 
 impl Keys {
+    pub(super) fn objects<'a>(&'a self, root: &'a Value) -> impl Iterator<Item = (u64, &'a Value)> {
+        self.0.iter().flat_map(move |(path, keys)| {
+            let values = root
+                .pointer(path)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten();
+            keys.iter().copied().zip(values)
+        })
+    }
+
     pub(super) fn new(root: &Value) -> Self {
         let mut keys = Self::default();
         tracks(root, |path, n| {
