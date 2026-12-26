@@ -299,6 +299,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn open_chat_keeps_manual_scroll_and_allows_editor_input() {
+        let (mut host, _) = room();
+        host.multiplayer.open = false;
+        host.multiplayer.chat.open = true;
+        assert!(!host.modal_open());
+        let message = |seq| Message {
+            seq,
+            sender: 1,
+            name: "Player".into(),
+            color: [255; 3],
+            post: Post {
+                text: "Hello".into(),
+                pin: None,
+            },
+        };
+        for seq in 1..=60 {
+            host.multiplayer
+                .session
+                .as_ref()
+                .unwrap()
+                .chat()
+                .lock()
+                .unwrap()
+                .append(message(seq));
+        }
+        let ctx = Context::default();
+        let draw = |app: &mut Workbench| {
+            let _ = ctx.run(Default::default(), |ctx| app.chat_window(ctx));
+        };
+        draw(&mut host);
+        draw(&mut host);
+        let (id, max) = host.multiplayer.chat.bottom.unwrap();
+        assert!(max > 100.);
+        let mut state = egui::scroll_area::State::load(&ctx, id).unwrap();
+        state.offset.y = 25.;
+        state.store(&ctx, id);
+        draw(&mut host);
+        host.multiplayer
+            .session
+            .as_ref()
+            .unwrap()
+            .chat()
+            .lock()
+            .unwrap()
+            .append(message(61));
+        draw(&mut host);
+        assert_eq!(
+            egui::scroll_area::State::load(&ctx, id).unwrap().offset.y,
+            25.
+        );
+    }
+
+    #[test]
     fn guest_ping_is_echoed_once_with_host_assigned_identity() {
         let (mut host, invite) = room();
         let mut guest = join("Guest", &invite);

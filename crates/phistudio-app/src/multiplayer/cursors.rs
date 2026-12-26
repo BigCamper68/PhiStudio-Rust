@@ -354,7 +354,7 @@ mod tests {
     use crate::{grid_input::geometry, touch::TouchRouter};
     use egui::{Context, Event, RawInput, TouchPhase};
     #[test]
-    fn touch_and_mouse_share_chart_coordinates_and_pinch_cancels() {
+    fn touch_and_mouse_share_chart_coordinates_and_pinch_shows_each_finger() {
         let (mut host, _) = super::super::tests::room();
         host.multiplayer.open = false;
         let ctx = Context::default();
@@ -370,23 +370,73 @@ mod tests {
                 },
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
+                        let events = ui.input(|i| i.events.clone());
+                        crate::grid_input::handle(&mut host, &events, grid, area, |_| true, cancel);
                         host.grid_cursors(ui, grid, cancel);
                         host.chat_overlay(ui, grid);
                     });
                 },
             );
-            host.peer().cursor
+            host.peer()
         };
         frame(vec![], false);
-        let mouse = frame(vec![Event::PointerMoved(point)], false).unwrap();
+        let mouse = frame(vec![Event::PointerMoved(point)], false)
+            .cursor
+            .unwrap();
         assert!(!mouse.touch);
         assert!((mouse.beat - grid.raw_beat(point.y)).abs() < 0.001);
         let mut router = TouchRouter::default();
         let (start, cancel) = router.event(TouchPhase::Start, 1, point);
-        let finger = frame(start, cancel).unwrap();
+        let finger = frame(start, cancel).cursor.unwrap();
         assert!(finger.touch);
         assert_eq!(finger.x, mouse.x);
         let (pinch, cancel) = router.event(TouchPhase::Start, 2, point + vec2(50., 0.));
-        assert!(frame(pinch, cancel).is_none());
+        let peer = frame(pinch, cancel);
+        assert!(peer.cursor.is_none());
+        assert_eq!(peer.touches.len(), 2);
+        assert!(peer.touches.iter().all(|c| c.touch));
+        assert_ne!(peer.touches[0].x, peer.touches[1].x);
+        let third = point + vec2(0., 40.);
+        let (events, cancel) = router.event(TouchPhase::Start, 3, third);
+        assert_eq!(frame(events, cancel).touches.len(), 3);
+        let (events, cancel) = router.event(TouchPhase::End, 3, third);
+        assert_eq!(frame(events, cancel).touches.len(), 2);
+    }
+
+    #[test]
+    fn box_and_hold_previews_survive_dragging_outside_the_grid() {
+        use phistudio_core::{Beat, NoteKind};
+        let mut host = Workbench::new(
+            phistudio_core::ChartDocument::empty("Host", 120.).unwrap(),
+            None,
+        );
+        let ctx = Context::default();
+        let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
+        let grid = geometry(area, &host);
+        let outside = area.right_top() + vec2(35., -20.);
+        let _ = ctx.run(RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                host.timeline.drag = Some(Gesture::Box {
+                    origin: grid.rect.center(),
+                    current: outside,
+                    grid,
+                    additive: false,
+                });
+                let c = host.point_cursor(ui, grid, outside, true, true).unwrap();
+                assert!(c.selection_box && c.preview.is_some());
+                assert_eq!(c.surface, 0);
+                host.timeline.drag = Some(Gesture::Create {
+                    start: Beat::ZERO,
+                    end: Beat::new(4, 0, 1).unwrap(),
+                    x: 10.,
+                    kind: NoteKind::Hold,
+                    above: None,
+                    grid,
+                });
+                let c = host.point_cursor(ui, grid, outside, true, true).unwrap();
+                assert!(!c.selection_box);
+                assert_eq!(c.preview, Some([10., 0., 10., 4.]));
+            });
+        });
     }
 }
