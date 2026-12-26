@@ -95,6 +95,45 @@ pub(crate) struct Chat {
     pub muted: BTreeSet<u64>,
 }
 
+fn paint_chat_icon(p: &egui::Painter, button: egui::Rect, unread: usize, active: bool) {
+    use crate::theme;
+    use egui::{Rect, Shape, Stroke, vec2};
+
+    let center = button.center()
+        - if unread > 0 {
+            vec2(5., 4.)
+        } else {
+            vec2(0., 2.)
+        };
+    let at = |x, y| center + vec2(x, y);
+    let fill = if active {
+        theme::text()
+    } else {
+        theme::accent()
+    };
+    p.rect_filled(Rect::from_center_size(center, vec2(26., 20.)), 7., fill);
+    p.add(Shape::convex_polygon(
+        vec![at(-8., 7.), at(-9., 14.), at(0., 8.)],
+        fill,
+        Stroke::NONE,
+    ));
+    for (y, end) in [(-2.5, 6.), (2.5, 1.)] {
+        p.line_segment([at(-6., y), at(end, y)], Stroke::new(2_f32, theme::base()));
+    }
+    if unread == 0 {
+        return;
+    }
+    let count = p.layout_no_wrap(
+        unread.to_string(),
+        egui::FontId::proportional(11.),
+        theme::base(),
+    );
+    let size = vec2((count.size().x + 6.).max(16.), 16.);
+    let badge = Rect::from_min_size(button.right_bottom() - size - vec2(1., 1.), size);
+    p.rect(badge, 8., theme::flick(), Stroke::new(2_f32, theme::base()));
+    p.galley(badge.center() - count.size() * 0.5, count);
+}
+
 impl Workbench {
     pub(crate) fn chat_button(&self, grid: crate::grid_input::Grid) -> egui::Rect {
         if !self.options.presence.chat || self.multiplayer.revision.is_none() {
@@ -130,30 +169,12 @@ impl Workbench {
             chat.open = true;
         }
         let p = ui.painter_at(grid.full_rect());
-        let bubble = button.shrink2(egui::vec2(8., 7.));
-        p.rect_filled(bubble, 5., crate::theme::raised());
-        p.rect_stroke(
-            bubble,
-            5.,
-            egui::Stroke::new(1.5_f32, crate::theme::accent()),
-        );
-        p.line_segment(
-            [
-                bubble.left_bottom() + egui::vec2(6., 0.),
-                bubble.left_bottom() + egui::vec2(2., 5.),
-            ],
-            egui::Stroke::new(2_f32, crate::theme::accent()),
-        );
-        p.text(
-            bubble.center(),
-            egui::Align2::CENTER_CENTER,
-            if unread > 0 {
-                unread.to_string()
-            } else {
-                "...".into()
-            },
-            egui::FontId::proportional(14.),
-            crate::theme::text(),
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tr("Chat")));
+        paint_chat_icon(
+            &p,
+            button,
+            unread,
+            chat.open || (!blocked && response.hovered()),
         );
         if !opt.chat_overlay || (self.transport.playing && opt.chat_hide_playing) {
             return;
@@ -297,6 +318,30 @@ impl Message {
 mod tests {
     use super::super::tests::{join, room, until};
     use super::*;
+
+    #[test]
+    fn chat_badge_fits_the_touch_target_even_for_a_full_log() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let target = egui::Rect::from_min_size(egui::pos2(10., 10.), egui::vec2(42., 34.));
+        for count in [0, 1, 25, 100] {
+            let frame = ctx.run(Default::default(), |ctx| {
+                paint_chat_icon(&ctx.debug_painter(), target, count, false);
+            });
+            let mut labels = vec![];
+            for shape in &frame.shapes {
+                assert!(target.contains_rect(shape.1.visual_bounding_rect()));
+                if let egui::Shape::Text(t) = &shape.1 {
+                    labels.push(t.galley.job.text.as_str());
+                }
+            }
+            if count == 0 {
+                assert!(labels.is_empty());
+            } else {
+                assert_eq!(labels, [count.to_string()]);
+            }
+        }
+    }
 
     #[test]
     fn open_chat_keeps_manual_scroll_and_allows_editor_input() {
