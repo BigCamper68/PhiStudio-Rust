@@ -147,6 +147,30 @@ fn real_properties_keep_their_position_after_a_fast_fling_settles() {
 }
 
 #[test]
+fn floating_preview_uses_the_maximized_body_and_releases_it_when_minimized() {
+    let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
+    app.preview.floating = true;
+    let ctx = egui::Context::default();
+    ctx.set_style(crate::theme::style());
+    let id = egui::Id::new("Preview");
+    ctx.data_mut(|d| d.insert_temp(id.with("expanded"), true));
+    for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
+        for _ in 0..3 {
+            frame(&mut app, &ctx, size, vec![], false);
+        }
+        let rect = app.preview.rect;
+        assert!((rect.center().x - size.x / 2.).abs() <= 1.);
+        assert!((rect.center().y - size.y / 2.).abs() < 30.);
+        assert!(rect.width() > size.x - 25. || rect.height() > size.y - 75.);
+        assert!((rect.width() / rect.height() - app.preview_aspect()).abs() < 0.001);
+        assert!(!app.preview.expanded());
+    }
+    ctx.data_mut(|d| d.insert_temp(id.with("minimized"), true));
+    frame(&mut app, &ctx, Vec2::new(393., 873.), vec![], false);
+    assert_eq!(app.preview.rect, egui::Rect::NOTHING);
+}
+
+#[test]
 fn a_floating_window_consumes_taps_over_the_grid() {
     let mut app = Workbench::new(ChartDocument::empty("Test", 120.).unwrap(), None);
     app.preview.floating = true;

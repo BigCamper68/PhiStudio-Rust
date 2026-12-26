@@ -49,7 +49,7 @@ impl Workbench {
         let mut retry = false;
         crate::i18n::window("Release notes")
             .open(&mut open)
-            .collapsible(false)
+            .dialog()
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width((ctx.screen_rect().width() - 48.).clamp(160., 560.))
             .min_width(120.)

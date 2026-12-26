@@ -1,10 +1,6 @@
 use super::*;
 
 impl Workbench {
-    pub(super) fn preview_panel(&mut self, ui: &mut egui::Ui) {
-        self.preview_panel_impl(ui);
-    }
-
     pub(super) fn properties(&mut self, ui: &mut egui::Ui) {
         if self.selected.is_some() {
             self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Note);

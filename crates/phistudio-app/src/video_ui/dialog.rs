@@ -32,10 +32,8 @@ impl Workbench {
         let body_height = (screen.height() - chrome - error_height).max(28.);
         crate::i18n::window("Export MP4")
             .open(&mut open)
-            .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
-            .expandable()
             .default_width(width)
             .default_height(content_height)
             .resize(|resize| resize.max_size(egui::vec2(width, content_height)))

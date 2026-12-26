@@ -496,7 +496,6 @@ impl Workbench {
             .default_pos([48., 52.])
             .min_width(140.)
             .resize(|r| r.max_size(max))
-            .expandable()
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());
                 dock = !self.shell_without_sidebar() && rows::row(ui, "Dock in sidebar").clicked();

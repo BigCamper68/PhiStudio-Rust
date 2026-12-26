@@ -360,11 +360,9 @@ impl Workbench {
         let height = (screen.height() - 65.).clamp(90., 570.);
         crate::i18n::window("Settings")
             .open(&mut open)
-            .expandable()
             .default_size([width, height])
             .default_pos([screen.center().x - width / 2., screen.top() + 16.])
             .min_width(170.)
-            .collapsible(false)
             .resize(|resize| resize.max_size(egui::vec2(width, height)))
             .show(ctx, |ui| {
                 ui.set_enabled(!self.modal_open());

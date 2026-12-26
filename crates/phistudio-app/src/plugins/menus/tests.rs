@@ -1573,7 +1573,7 @@ fn devtools_expansion_and_restore_stay_inside_viewport() {
     let portrait = egui::vec2(390., 820.);
     let bounds = |id| crate::window::visible_rect(&ctx, id).unwrap();
     let toggle = |app: &mut Workbench, id, size| {
-        let pos = bounds(id).min + egui::vec2(21., 21.);
+        let pos = bounds(id).right_top() + egui::vec2(-59., 22.);
         for pressed in [true, false] {
             frame_at_size(
                 app,

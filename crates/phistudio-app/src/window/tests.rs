@@ -170,3 +170,82 @@ fn title_bar_close_accepts_taps_around_the_icon_only() {
         assert_eq!(!open, should_close, "offset {offset:?}");
     }
 }
+
+#[test]
+fn right_hand_title_controls_preserve_geometry_and_hide_only_the_body() {
+    for viewport in [vec2(320., 590.), vec2(873., 393.)] {
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        let title = "A very long floating window title that cannot fit on a narrow phone";
+        let mut open = true;
+        let mut frame = |events| {
+            let mut bounds = Rect::NOTHING;
+            let mut body = false;
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    let result = Window::new(title, Id::new("title-control-test"))
+                        .open(&mut open)
+                        .default_pos([24., 36.])
+                        .default_size([214., 170.])
+                        .show(ctx, |ui| {
+                            body = true;
+                            ui.set_min_size(ui.available_size());
+                        })
+                        .unwrap();
+                    assert_eq!(body, result.inner.is_some());
+                    bounds = result.response.rect;
+                },
+            );
+            // egui measures new window layers invisibly for the first frame.
+            if bounds.width() == 0. {
+                return (bounds, body);
+            }
+            let caption = output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.1 {
+                    egui::Shape::Text(t) if t.galley.job.text == title => Some(s.0),
+                    _ => None,
+                })
+                .unwrap();
+            assert!(
+                caption.right() <= bounds.right() - 112.,
+                "{caption:?} {bounds:?} body {body}"
+            );
+            assert!((caption.left() - bounds.left() - 6.).abs() < 1.);
+            (bounds, body)
+        };
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        let (normal, _) = frame(vec![]);
+        let mut router = crate::touch::TouchRouter::default();
+        let mut tap = |rect: Rect, x: f32| {
+            let pos = rect.right_top() + vec2(-x, 22.);
+            for phase in [egui::TouchPhase::Start, egui::TouchPhase::End] {
+                let time = ctx.input(|i| i.time) + 0.02;
+                let (events, canceled) = router.event_with_context(&ctx, phase, 1, pos, time);
+                assert!(!canceled);
+                frame(events);
+            }
+            frame(vec![]);
+            frame(vec![])
+        };
+        let (small, body) = tap(normal, 96.);
+        assert!(!body && small.height() <= 45.);
+        assert_eq!(small.width(), normal.width());
+        assert_eq!(tap(small, 96.), (normal, true));
+        let (full, body) = tap(normal, 59.);
+        assert!(body && (full.size() - viewport + Vec2::splat(6.)).length() < 1.);
+        let (small, body) = tap(full, 96.);
+        assert!(!body && small.height() <= 45.);
+        assert_eq!(tap(small, 96.), (full, true));
+        assert_eq!(tap(full, 59.), (normal, true));
+        assert!(open);
+    }
+}

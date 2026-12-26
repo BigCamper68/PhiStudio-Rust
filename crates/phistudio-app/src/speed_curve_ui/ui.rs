@@ -156,7 +156,6 @@ impl Workbench {
         }
         crate::i18n::window("Note speed curve")
             .open(&mut open)
-            .expandable()
             .default_width(820.)
             .default_height((ctx.screen_rect().height() - 110.).clamp(200., 680.))
             .default_pos([16., 32.])
@@ -368,7 +367,7 @@ impl Workbench {
             crate::i18n::window("Curve actions")
                 .id(egui::Id::new("speed-curve-context"))
                 .open(&mut context_open)
-                .collapsible(false).resizable(false)
+                .resizable(false)
                 .default_pos(anchor)
                 .default_width((ctx.screen_rect().width() - 56.).min(430.))
                 .show(ctx, |ui| {

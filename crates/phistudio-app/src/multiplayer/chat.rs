@@ -230,7 +230,7 @@ impl Workbench {
         crate::i18n::window("Chat")
             .open(&mut open)
             .default_width(320.)
-            .show(ctx, |ui| {
+            .show_with_state(ctx, |ui, maximized| {
                 let previous = chat.read;
                 let messages = {
                     let log = room.chat().lock().unwrap();
@@ -244,9 +244,16 @@ impl Workbench {
                         && egui::scroll_area::State::load(ctx, id)
                             .is_none_or(|s| s.offset.y >= max - 1.)
                 });
+                let history_height = if maximized {
+                    let row = ui.spacing().interact_size.y;
+                    (ui.available_height() - row - row.max(36.) - 2. * ui.spacing().item_spacing.y)
+                        .max(0.)
+                } else {
+                    (ctx.screen_rect().height() * 0.45).min(360.)
+                };
                 let mut area = egui::ScrollArea::vertical()
                     .id_source("room-history")
-                    .max_height((ctx.screen_rect().height() * 0.45).min(360.));
+                    .max_height(history_height);
                 if follow {
                     area = area.vertical_scroll_offset(1e6);
                 }

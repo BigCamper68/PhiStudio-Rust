@@ -115,7 +115,7 @@ impl Workbench {
             egui::Id::new(("plugin-dialog", &dialog.origin.plugin, &dialog.panel)),
         )
         .open(&mut open)
-        .collapsible(false)
+        .dialog()
         .default_width(420.)
         .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
         .resize(|r| {

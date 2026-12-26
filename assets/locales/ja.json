@@ -2497,6 +2497,7 @@
   "Unpin panel": "固定を解除",
   "Open in window": "ウィンドウで開く",
   "Dock in sidebar": "サイドバーに戻す",
+  "Minimize window": "ウィンドウを最小化",
   "Restore window": "元のサイズに戻す",
   "Expand window": "ウィンドウを拡大",
   "Selected {0} · Clipboard {1}": "選択 {0} · コピー {1}",

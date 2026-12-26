@@ -2497,6 +2497,7 @@
   "Unpin panel": "패널 고정 해제",
   "Open in window": "창에서 열기",
   "Dock in sidebar": "사이드바에 고정",
+  "Minimize window": "창 최소화",
   "Restore window": "창 복원",
   "Expand window": "창 확대",
   "Selected {0} · Clipboard {1}": "선택 {0} · 복사 {1}",

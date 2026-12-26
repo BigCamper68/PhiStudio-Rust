@@ -248,26 +248,30 @@ impl Workbench {
                 self.open_expanded_preview(!self.options.preview_in_workspace);
             }
         } else if !self.preview.floating {
-            self.preview_panel_contents(ui, true);
-        }
-        ui.separator();
-    }
-    pub(crate) fn preview_panel_impl(&mut self, ui: &mut egui::Ui) {
-        self.preview_panel_contents(ui, false);
-    }
-    fn preview_panel_contents(&mut self, ui: &mut egui::Ui, fill_width: bool) {
-        let aspect = self.preview_aspect();
-        let width = ui.available_width().max(1.);
-        let height = if fill_width {
             // Size the stage to the scroll viewport, excluding the paint margin
             // reserved for button outlines on short screens.
             let room = ui.max_rect().height()
                 - SIDEBAR_PREVIEW_BUTTON_SIZE.y
                 - ui.spacing().item_spacing.y;
-            (width / aspect).min(room.max(44.))
+            self.preview_panel_contents(ui, room.max(44.), true);
+        }
+        ui.separator();
+    }
+    pub(crate) fn preview_panel(&mut self, ui: &mut egui::Ui, maximized: bool) {
+        if maximized {
+            ui.centered_and_justified(|ui| {
+                self.preview_panel_contents(ui, ui.available_height(), false);
+            });
         } else {
-            (width / aspect).min((ui.ctx().screen_rect().height() * 0.4).clamp(90., 240.))
-        };
+            let limit = (ui.ctx().screen_rect().height() * 0.4).clamp(90., 240.);
+            self.preview_panel_contents(ui, limit, false);
+        }
+    }
+
+    fn preview_panel_contents(&mut self, ui: &mut egui::Ui, limit: f32, fill_width: bool) {
+        let aspect = self.preview_aspect();
+        let width = ui.available_width().max(1.);
+        let height = (width / aspect).min(limit);
         let size = vec2((height * aspect).min(width), height);
         let (slot, response) = ui.allocate_exact_size(
             if fill_width {

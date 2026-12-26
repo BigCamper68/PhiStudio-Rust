@@ -189,7 +189,6 @@ impl Workbench {
         crate::i18n::window("Color palette")
             .id(egui::Id::new("color-palette"))
             .open(&mut open)
-            .collapsible(false)
             .default_pos([48., 48.])
             .default_width((ctx.screen_rect().width() - 32.).min(610.))
             .resizable(false)

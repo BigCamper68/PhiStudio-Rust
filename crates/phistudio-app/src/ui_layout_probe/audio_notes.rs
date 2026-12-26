@@ -120,13 +120,9 @@ pub(super) async fn run(
     let deadline = get_time() + 0.35;
     while get_time() < deadline {
         paint_observed(gui, app, preview, 260., |ctx| {
-            let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
-                ctx,
-                Id::new("Notes from audio markers").with("collapsing"),
-                true,
-            );
-            state.set_open(false);
-            state.store(ctx);
+            ctx.data_mut(|d| {
+                d.insert_temp(Id::new("Notes from audio markers").with("minimized"), true)
+            });
         })?;
         next_frame().await;
     }

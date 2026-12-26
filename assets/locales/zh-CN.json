@@ -2497,6 +2497,7 @@
   "Unpin panel": "取消固定面板",
   "Open in window": "在窗口中打开",
   "Dock in sidebar": "停靠到侧栏",
+  "Minimize window": "最小化窗口",
   "Restore window": "还原窗口",
   "Expand window": "放大窗口",
   "Selected {0} · Clipboard {1}": "已选 {0} · 剪贴板 {1}",

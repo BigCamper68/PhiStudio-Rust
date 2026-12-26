@@ -22,7 +22,6 @@ impl Workbench {
             .id(egui::Id::new(id))
             .open(&mut open)
             .default_pos([24.,48.])
-            .expandable()
             .default_size(default_size)
             .min_width(240.)
             .resize(|r|r.max_size([

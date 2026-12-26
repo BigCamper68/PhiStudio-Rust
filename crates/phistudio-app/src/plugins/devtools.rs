@@ -477,7 +477,6 @@ impl Workbench {
             let mut open = true;
             crate::i18n::window("DevTools")
                 .open(&mut open)
-                .expandable()
                 .min_width(220.)
                 .default_pos([
                     ((ctx.screen_rect().width() - 362.) * 0.55).max(0.),

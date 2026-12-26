@@ -107,7 +107,7 @@ impl Workbench {
             return;
         }
         let mut open = true;
-        crate::i18n::window("Playtest").open(&mut open).collapsible(false).resizable(false)
+        crate::i18n::window("Playtest").open(&mut open).dialog().resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.]).default_width(330.).show(ctx, |ui| {
                 ui.label(crate::i18n::tr("Play the chart with Phira's original judgement and hit effects."));
                 ui.checkbox(&mut self.options.playtest_from_cursor, crate::i18n::tr("Start from current cursor"));
@@ -234,7 +234,7 @@ impl Workbench {
             } else {
                 "Playtest paused"
             })
-            .collapsible(false)
+            .dialog()
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .default_width(310.)

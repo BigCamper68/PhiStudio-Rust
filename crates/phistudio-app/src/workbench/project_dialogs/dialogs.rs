@@ -4,7 +4,7 @@ impl Workbench {
     pub(in super::super) fn project_dialogs(&mut self, ctx: &egui::Context) {
         if let Some(snapshot) = &self.files.recovery {
             let name = snapshot.document.name().to_owned();
-            crate::i18n::window("Restore unsaved changes?").collapsible(false).resizable(false)
+            crate::i18n::window("Restore unsaved changes?").dialog().resizable(false)
                 .default_width((ctx.screen_rect().width() - 80.).clamp(260., 420.))
                 .anchor(Align2::CENTER_CENTER, [0., 0.]).show(ctx, |ui| {
                     ui.label(RichText::new(name).strong());
@@ -20,7 +20,7 @@ impl Workbench {
             let screen = ctx.screen_rect();
             crate::i18n::window("Delete project?")
                 .open(&mut open)
-                .collapsible(false)
+                .dialog()
                 .resizable(false)
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .default_width((screen.width() - 34.).clamp(180., 360.))
@@ -60,7 +60,7 @@ impl Workbench {
             let available = !self.files.busy && self.files.media.is_none();
             crate::i18n::window("Create chart")
                 .open(&mut open)
-                .collapsible(false)
+                .dialog()
                 .resizable(false)
                 .default_width((ctx.screen_rect().width() - 34.).clamp(180., 350.))
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
@@ -202,7 +202,7 @@ impl Workbench {
                 egui::Id::new(("media-picker", kind.label())),
             )
             .open(&mut open)
-            .collapsible(false)
+            .dialog()
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .show(ctx, |ui| {
@@ -277,7 +277,7 @@ impl Workbench {
                 "Export project"
             })
             .open(&mut open)
-            .collapsible(false)
+            .dialog()
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .show(ctx, |ui| {

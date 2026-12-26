@@ -2,6 +2,9 @@
 //! App windows retain their geometry across temporary software-keyboard insets.
 use egui::{Context, Id, InnerResponse, Pos2, Rect, Resize, Ui, Vec2};
 
+mod title;
+use title::{Action, TitleBar};
+
 #[derive(Clone, Copy)]
 struct Geometry {
     viewport: Rect,
@@ -16,13 +19,13 @@ struct GeometryMemory {
     before_keyboard: Option<Geometry>,
 }
 
-/// The ordinary egui builder with one geometry safeguard at show().
+/// Shared floating controls and geometry for editor windows.
 pub(crate) struct Window<'a> {
     inner: egui::Window<'a>,
     open: Option<&'a mut bool>,
     id: Id,
     anchored: bool,
-    expandable: bool,
+    title: Option<egui::WidgetText>,
 }
 
 macro_rules! builder {
@@ -36,12 +39,13 @@ macro_rules! builder {
 
 impl<'a> Window<'a> {
     pub(crate) fn new(title: impl Into<egui::WidgetText>, id: Id) -> Self {
+        let title = title.into();
         Self {
-            inner: egui::Window::new(title).id(id),
+            inner: egui::Window::new(title.clone()).id(id),
             id,
             open: None,
             anchored: false,
-            expandable: false,
+            title: Some(title),
         }
     }
 
@@ -63,13 +67,11 @@ impl<'a> Window<'a> {
         default_height(height: f32);
         min_width(width: f32);
         resizable(resizable: bool);
-        collapsible(collapsible: bool);
     }
 
-    /// Reuse the left side of the title bar on large editors. The expanded
-    /// window has independent geometry so restoring never loses its old bounds.
-    pub(crate) fn expandable(mut self) -> Self {
-        self.expandable = true;
+    /// Modal prompts keep their native title and cannot hide their decision buttons.
+    pub(crate) fn dialog(mut self) -> Self {
+        self.title = None;
         self.inner = self.inner.collapsible(false);
         self
     }
@@ -86,21 +88,68 @@ impl<'a> Window<'a> {
     }
 
     pub(crate) fn show<R>(
-        mut self,
+        self,
         ctx: &Context,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> Option<InnerResponse<Option<R>>> {
+        self.show_with_state(ctx, |ui, _| content(ui))
+    }
+
+    /// The second argument lets content with a compact size limit fill a maximized window.
+    pub(crate) fn show_with_state<R>(
+        mut self,
+        ctx: &Context,
+        content: impl FnOnce(&mut Ui, bool) -> R,
+    ) -> Option<InnerResponse<Option<R>>> {
         let expand_id = self.id.with("expanded");
-        let expanded =
-            self.expandable && ctx.data_mut(|d| d.get_temp::<bool>(expand_id).unwrap_or_default());
+        let minimize_id = self.id.with("minimized");
+        let (minimized, maximized) = ctx.data_mut(|d| {
+            if self.title.is_none() {
+                return (false, false);
+            }
+            (
+                d.get_temp::<bool>(minimize_id).unwrap_or_default(),
+                d.get_temp::<bool>(expand_id).unwrap_or_default(),
+            )
+        });
+        let expanded = !minimized && maximized;
         let viewport = ctx.screen_rect();
+        let style = ctx.style();
+        let side = style.spacing.interact_size.y;
+        let gap = style.spacing.item_spacing.y;
+        let mut margin = style.spacing.window_margin;
+        // Keep the bottom resize handle outside the scroll area's paint margin.
+        if !minimized {
+            margin.bottom = margin
+                .bottom
+                .max(style.interaction.resize_grab_radius_side + style.visuals.clip_rect_margin);
+        }
+        let header = self.title.map(|title| TitleBar {
+            title,
+            minimized,
+            expanded,
+            closable: self.open.is_some(),
+        });
+        let reserve = if minimized { side } else { side + gap };
+        if header.is_some() {
+            // Reserve the header in the frame so resize gestures still measure
+            // the content alone and the scroll area never clips the controls.
+            let mut frame = egui::Frame::window(&style);
+            frame.inner_margin = margin;
+            frame.inner_margin.top += reserve;
+            self.inner = self.inner.title_bar(false).frame(frame);
+        }
+        if minimized {
+            self.inner = self.inner.resizable(false);
+        }
         if expanded {
             // egui resolves anchors against the space left by editor panels.
             // Use the viewport origin even on the first frame after rotation,
             // when the area still reports its previous size.
             let inset = Vec2::splat(3.);
             let offset = viewport.min - ctx.available_rect().min + inset;
-            let size = (viewport.size() - egui::vec2(18., 58.)).max(egui::vec2(120., 52.));
+            let size = (viewport.size() - 2. * inset - margin.sum() - Vec2::Y * reserve)
+                .max(egui::vec2(120., 52.));
             self.inner = self
                 .inner
                 .id(expand_id)
@@ -120,6 +169,7 @@ impl<'a> Window<'a> {
                 && (scale - geometry.scale).abs() < 0.001
         };
         if !expanded
+            && !minimized
             && memory.before_keyboard.is_none()
             && let Some(last) = memory.last
             && compatible(last)
@@ -148,50 +198,67 @@ impl<'a> Window<'a> {
         } else {
             self.inner
         };
-        let response = window.show(ctx, |ui| {
-            // This is Resize's content rectangle, before any child scroll area.
-            size = Some(ui.max_rect().size());
-            if self.expandable {
-                let side = ui.spacing().interact_size.y;
-                let top = ui.min_rect().top() - ui.spacing().item_spacing.y - side;
-                let rect =
-                    Rect::from_min_size(egui::pos2(ui.min_rect().left(), top), Vec2::splat(side));
-                let mut title = ui.child_ui(rect, egui::Layout::top_down(egui::Align::Center));
-                title.set_clip_rect(rect.intersect(ctx.screen_rect()));
-                let action = title
-                    .interact(rect, expand_id.with("button"), egui::Sense::click())
-                    .on_hover_text(crate::i18n::tr(if expanded {
-                        "Restore window"
-                    } else {
-                        "Expand window"
-                    }));
-                let stroke = egui::Stroke::new(
-                    1.6_f32,
-                    if action.hovered() {
-                        crate::theme::accent()
-                    } else {
-                        crate::theme::text()
-                    },
-                );
-                for sign in [-1., 1.] {
-                    let edge = if expanded { 2. } else { 7. };
-                    let inside = if expanded { 7. } else { 2. };
-                    let p = |x: f32, y: f32| rect.center() + egui::vec2(x * sign, -y * sign);
-                    title.painter().add(egui::Shape::line(
-                        vec![p(inside, edge), p(edge, edge), p(edge, inside)],
-                        stroke,
-                    ));
+        let mut action = None;
+        let response = window
+            .show(ctx, |ui| {
+                let Some(header) = &header else {
+                    size = Some(ui.max_rect().size());
+                    return Some(content(ui, false));
+                };
+                let visible = ui.is_visible();
+                let origin = ui.min_rect().min - Vec2::Y * reserve;
+                let min_width = side * 4. + 3. * style.spacing.item_spacing.x;
+                ui.set_min_width(min_width.min(viewport.width() - margin.sum().x));
+                let result = if minimized {
+                    if let Some(last) = memory.last {
+                        ui.set_min_width(last.outer.width().min(viewport.width()) - margin.sum().x);
+                    }
+                    None
+                } else {
+                    size = Some(ui.max_rect().size());
+                    if expanded {
+                        ui.set_min_size(ui.max_rect().size());
+                    }
+                    ui.add_space(2. * gap);
+                    Some(content(ui, expanded))
+                };
+                if !visible {
+                    return result;
                 }
-                if action.clicked() {
-                    ctx.data_mut(|d| d.insert_temp(expand_id, !expanded));
+                let rect = Rect::from_min_size(origin, egui::vec2(ui.min_rect().width(), side));
+                if !minimized {
+                    let x = rect.left() - margin.left..=rect.right() + margin.right;
+                    let stroke = style.visuals.widgets.noninteractive.bg_stroke;
+                    ctx.layer_painter(ui.layer_id())
+                        .hline(x, rect.bottom() + 1.5 * gap, stroke);
                 }
-            }
-            content(ui)
-        });
+                action = header.show(ui, rect);
+                result
+            })
+            .map(|r| InnerResponse {
+                inner: r.inner.flatten(),
+                response: r.response,
+            });
+        if let Some(action) = action {
+            ctx.data_mut(|d| match action {
+                Action::Minimize => d.insert_temp(minimize_id, !minimized),
+                Action::Maximize => {
+                    d.insert_temp(minimize_id, false);
+                    d.insert_temp(expand_id, !expanded);
+                }
+                Action::Close => {
+                    d.insert_temp(minimize_id, false);
+                    d.insert_temp(expand_id, false);
+                    open = false;
+                }
+            });
+            ctx.request_repaint();
+        }
         if let Some(flag) = self.open {
             // egui only makes the icon clickable. Include the surrounding title
             // bar padding, leaving the glyph and the resize border unchanged.
-            if let Some(window) = &response
+            if header.is_none()
+                && let Some(window) = &response
                 && window.response.clicked()
                 && let Some(pos) = window.response.interact_pointer_pos()
             {

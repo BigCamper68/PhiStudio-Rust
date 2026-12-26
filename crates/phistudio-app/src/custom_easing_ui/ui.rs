@@ -83,11 +83,9 @@ impl Workbench {
         let max_height = (screen.height() - 52.).max(1.);
         let window = crate::window::Window::new(tr(title), egui::Id::new("Custom easing editor"))
             .open(&mut open)
-            .expandable()
             .default_pos(screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }))
             .default_width((screen.width() - 32.).clamp(1., 840.))
             .default_height((screen.height() - 64.).clamp(1., 680.))
-            .collapsible(false)
             .resize(|r| {
                 r.min_size([120_f32.min(max_width), 100_f32.min(max_height)])
                     .max_size([max_width, max_height])

@@ -74,11 +74,12 @@ impl Workbench {
             && !self.options.preview_behind_grid
         {
             let mut open = true;
+            self.preview.rect = egui::Rect::NOTHING;
             crate::i18n::window("Preview")
                 .open(&mut open)
                 .default_width(340.)
                 .default_pos([ctx.screen_rect().right() - 360., 48.])
-                .show(ctx, |ui| self.preview_panel(ui));
+                .show_with_state(ctx, |ui, maximized| self.preview_panel(ui, maximized));
             self.preview.floating = open;
         }
         if !self.show_projects && self.windows.grid {
@@ -91,7 +92,7 @@ impl Workbench {
             let mut selected = None;
             let mut cancel = false;
             crate::i18n::window("Choose a chart")
-                .collapsible(false)
+                .dialog()
                 .resizable(true)
                 .default_width(360.)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
@@ -141,7 +142,7 @@ impl Workbench {
         }
         if self.files.package_dialog {
             crate::i18n::window("Import ZIP/PEZ package")
-                .collapsible(false)
+                .dialog()
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
@@ -181,7 +182,7 @@ impl Workbench {
             .filter(|_| !self.files.package_dialog)
         {
             crate::i18n::window("Unsaved changes")
-                .collapsible(false)
+                .dialog()
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
@@ -221,7 +222,7 @@ impl Workbench {
         }
         if self.close_requested && !self.files.package_dialog {
             crate::i18n::window("Quit the editor?")
-                .collapsible(false)
+                .dialog()
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
