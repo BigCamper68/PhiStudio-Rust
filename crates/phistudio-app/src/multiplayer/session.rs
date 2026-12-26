@@ -286,8 +286,67 @@ impl Session {
     }
 }
 
+fn signal(socket: &mut TcpStream, expected: u8) -> Result<()> {
+    use std::io::Read;
+    let mut byte = [0];
+    socket.read_exact(&mut byte)?;
+    ensure!(byte[0] == expected, "Room unavailable");
+    Ok(())
+}
+
+fn rendezvous(address: std::net::SocketAddr, key: &[u8; 16], host: bool) -> Result<TcpStream> {
+    use std::io::Write;
+    routes::check_destination(address)?;
+    let mut socket = TcpStream::connect_timeout(&address, Duration::from_secs(6))?;
+    socket.set_read_timeout(Some(Duration::from_secs(6)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(6)))?;
+    let mut header = vec![if host { b'H' } else { b'G' }];
+    header.extend_from_slice(ring::digest::digest(&ring::digest::SHA256, key).as_ref());
+    socket.write_all(&header)?;
+    Ok(socket)
+}
+
+fn relay_host(
+    bridge: &Bridge,
+    address: std::net::SocketAddr,
+    key: [u8; 16],
+    bundle: Arc<Bundle>,
+) -> Result<()> {
+    let mut id = 0;
+    while !bridge.connections.stopped.load(Ordering::Acquire) {
+        let mut socket = rendezvous(address, &key, true)?;
+        signal(&mut socket, b'R')?;
+        if id == 0 {
+            let _ = bridge.tx.send(Event::Ready(format!(
+                "relay:{}",
+                wire::invite(address, &key)
+            )));
+        }
+        id += 1;
+        socket.set_read_timeout(Some(Duration::from_secs(35)))?;
+        if signal(&mut socket, b'P').is_err() {
+            continue;
+        }
+        if bridge.register(id, &socket).is_ok() {
+            let worker = bridge.clone();
+            let files = bundle.clone();
+            thread::Builder::new()
+                .name("relay-peer".into())
+                .spawn(move || {
+                    let _ = serve(&worker, id, Channel::Tcp(socket), key, &files);
+                    worker.connections.access.lock().unwrap().disconnect(id);
+                    worker.connections.sockets.lock().unwrap().remove(&id);
+                })?;
+        }
+    }
+    Ok(())
+}
+
 fn host(bridge: &Bridge, settings: Settings, bundle: Arc<Bundle>) -> Result<()> {
     let key = wire::secret()?;
+    if !settings.relay.trim().is_empty() {
+        return relay_host(bridge, settings.relay.trim().parse()?, key, bundle);
+    }
     if settings.p2p {
         return internet_host(bridge, key, settings.port()?, bundle);
     }
@@ -544,6 +603,7 @@ fn guest(
     resume: Option<PathBuf>,
 ) -> Result<()> {
     let wire::Invitation {
+        relay,
         address,
         key,
         certificate: cert,
@@ -577,7 +637,12 @@ fn guest(
         }
         let mut missing_mapping = false;
         let result = (|| -> Result<()> {
-            let (channel, route) = if let Some(cert) = &cert {
+            let (channel, route) = if relay {
+                let mut socket = rendezvous(address, &key, false)?;
+                bridge.register(0, &socket)?;
+                signal(&mut socket, b'P')?;
+                (Channel::Tcp(socket), Route::Relay)
+            } else if let Some(cert) = &cert {
                 let net = Internet::new(0, Some(cert), !cfg!(test))?;
                 *bridge.connections.endpoint.lock().unwrap() = Some(net.endpoint.clone());
                 missing_mapping = net.external.ip().is_unspecified();

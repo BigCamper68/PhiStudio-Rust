@@ -11,6 +11,7 @@ pub(super) enum Route {
     Ipv6,
     Internet,
     Direct,
+    Relay,
 }
 
 impl Route {
@@ -28,6 +29,7 @@ impl Route {
             Self::Lan => "LAN",
             Self::Ipv6 => "IPv6",
             Self::Internet => "Internet P2P",
+            Self::Relay => "TCP relay",
             Self::Direct => "TCP/IPv4",
         }
     }

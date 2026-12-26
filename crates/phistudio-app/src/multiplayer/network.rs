@@ -23,6 +23,7 @@ use tokio::runtime::Runtime;
 
 #[derive(Clone, Default)]
 pub(super) struct Settings {
+    pub relay: String,
     pub p2p: bool,
     pub ipv6: bool,
     pub port: String,

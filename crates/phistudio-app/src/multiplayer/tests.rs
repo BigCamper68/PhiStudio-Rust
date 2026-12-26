@@ -141,9 +141,20 @@ fn bad_key_and_competing_renames_do_not_overwrite_local_work() {
     guest.execute(Command::RenameChart("Local".into()));
     host.execute(Command::RenameChart("Remote".into()));
     until(&mut [&mut host, &mut guest], |a| {
-        a[1].multiplayer.error.is_some()
+        a[1].multiplayer.conflict.is_some()
     });
     assert_eq!(guest.editor.document().as_json()["META"]["name"], "Local");
+    guest
+        .multiplayer
+        .conflict
+        .take()
+        .unwrap()
+        .send(guest.editor.revision())
+        .unwrap();
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].editor.document().name() == "Remote"
+    });
+    assert!(guest.multiplayer.active());
     assert_eq!(host.editor.document().as_json()["META"]["name"], "Remote");
 }
 
@@ -591,3 +602,16 @@ fn interrupted_handshake_does_not_report_a_closed_room() {
 }
 
 mod personal;
+
+#[test]
+#[ignore = "requires tools/room-relay.py listening on localhost"]
+fn relay_joins_without_opening_a_listener() {
+    let mut host = editor("Relay");
+    host.multiplayer.settings.relay = "127.0.0.1:7401".into();
+    host.start_multiplayer(true);
+    until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
+    let mut guest = join("Guest", &host.multiplayer.invite);
+    until(&mut [&mut host, &mut guest], |a| a[1].multiplayer.synced.is_some());
+    assert_eq!(guest.multiplayer.route, Some(Route::Relay));
+    assert_eq!(guest.editor.document().name(), "Relay");
+}

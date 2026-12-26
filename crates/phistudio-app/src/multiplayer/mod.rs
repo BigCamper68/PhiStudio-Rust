@@ -604,6 +604,9 @@ impl Workbench {
             ));
             ui.collapsing(tr("Connection settings"), |ui| {
                 let s = &mut self.multiplayer.settings;
+                ui.label(tr("TCP relay (IP:port, optional)"));
+                ui.text_edit_singleline(&mut s.relay);
+                if !s.relay.trim().is_empty(){s.p2p=false;return;}
                 ui.checkbox(&mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
                 ui.label(tr("Port (blank for automatic)"));
                 ui.text_edit_singleline(&mut s.port);

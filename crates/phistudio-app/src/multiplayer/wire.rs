@@ -14,7 +14,7 @@ use std::{
 };
 
 const MAX_FRAME: usize = 16 * 1024 * 1024;
-const MAGIC: &[u8; 4] = b"PSM4";
+const MAGIC: &[u8; 4] = b"PSM5";
 const AUTH: &str = "Invalid invitation or damaged message";
 
 pub(super) fn secret() -> Result<[u8; 16]> {
@@ -30,6 +30,7 @@ pub(super) fn invite(address: SocketAddr, key: &[u8; 16]) -> String {
 }
 
 pub(super) struct Invitation {
+    pub relay: bool,
     pub address: SocketAddr,
     pub key: [u8; 16],
     pub certificate: Option<Vec<u8>>,
@@ -38,7 +39,9 @@ pub(super) struct Invitation {
 
 pub(super) fn parse(text: &str) -> Result<Invitation> {
     fn decode(text: &str) -> Option<Invitation> {
-        let mut parts = text.trim().split('~');
+        let text = text.trim();
+        let relay = text.starts_with("relay:");
+        let mut parts = text.strip_prefix("relay:").unwrap_or(text).split('~');
         let (address, code) = parts.next()?.split_once('#')?;
         let address: SocketAddr = address.parse().ok()?;
         let key = URL_SAFE_NO_PAD.decode(code).ok()?.try_into().ok()?;
@@ -58,12 +61,14 @@ pub(super) fn parse(text: &str) -> Result<Invitation> {
         } else {
             None
         };
-        (parts.next().is_none() && address.port() > 0).then_some(Invitation {
-            address,
-            key,
-            certificate,
-            lan,
-        })
+        ((!relay || certificate.is_none()) && parts.next().is_none() && address.port() > 0)
+            .then_some(Invitation {
+                relay,
+                address,
+                key,
+                certificate,
+                lan,
+            })
     }
     ensure!(text.len() <= 2048, "Invalid invitation");
     decode(text).ok_or_else(|| anyhow!("Invalid invitation"))
