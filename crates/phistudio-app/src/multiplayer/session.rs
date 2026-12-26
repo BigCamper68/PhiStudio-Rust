@@ -69,6 +69,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    refresh: bool,
     role: Option<Role>,
     peers: Vec<Peer>,
     accepted: bool,
@@ -79,6 +80,8 @@ struct Response {
 }
 
 pub(super) enum Event {
+    Published(Result<(), String>),
+    Refreshed(Box<ProjectOptions>),
     Conflict(mpsc::Sender<u64>),
     Ready(String),
     Offer(String, u64, Vec<u8>, mpsc::Sender<()>),
@@ -114,6 +117,7 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    published: Mutex<Option<Arc<Bundle>>>,
     #[cfg(test)]
     drop_ack: AtomicBool,
     receipts: Mutex<std::collections::VecDeque<[u8; 16]>>,
@@ -167,6 +171,7 @@ impl Bridge {
 }
 
 pub(super) struct Session {
+    tx: mpsc::Sender<Event>,
     connections: Arc<Connections>,
     pub rx: mpsc::Receiver<Event>,
     pub host: bool,
@@ -207,7 +212,7 @@ impl Session {
         let (tx, rx) = mpsc::channel();
         let connections = Arc::new(Connections::default());
         let bridge = Bridge {
-            tx,
+            tx: tx.clone(),
             connections: connections.clone(),
         };
         thread::Builder::new()
@@ -251,10 +256,22 @@ impl Session {
                 }
             })?;
         Ok(Self {
+            tx,
             connections,
             rx,
             host: join.is_none(),
         })
+    }
+
+    pub fn publish(&self, snapshot: Snapshot, options: ProjectOptions, assets: Option<PathBuf>) {
+        let connections = self.connections.clone();
+        let tx = self.tx.clone();
+        thread::spawn(move || {
+            let result = Bundle::capture(snapshot.document(), options, assets.as_deref())
+                .map(|bundle| *connections.published.lock().unwrap() = Some(Arc::new(bundle)))
+                .map_err(|e| e.to_string());
+            let _ = tx.send(Event::Published(result));
+        });
     }
 
     pub fn guests(&self) -> Vec<Peer> {
@@ -471,7 +488,8 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         return Ok(());
     }
     bridge.connections.probe.lock().unwrap().confirm(remote);
-    media::serve(&mut wire, bundle)?;
+    let mut sent = bridge.connections.published.lock().unwrap().clone();
+    media::serve(&mut wire, sent.as_deref().unwrap_or(bundle))?;
     let mut last: Option<Snapshot> = None;
     let mut objects = Objects::default();
     loop {
@@ -488,6 +506,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         };
         if role.is_none() {
             wire.send(&Response {
+                refresh: false,
                 role,
                 peers: vec![],
                 accepted: false,
@@ -561,7 +580,12 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             return Ok(());
         }
         let role = bridge.connections.access.lock().unwrap().permission(id);
+        let next = bridge.connections.published.lock().unwrap().clone();
+        let refresh = next
+            .as_ref()
+            .is_some_and(|new| sent.as_ref().is_none_or(|old| !Arc::ptr_eq(old, new)));
         wire.send(&Response {
+            refresh,
             role,
             peers,
             accepted,
@@ -570,12 +594,17 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             keys,
             revision,
         })?;
-        thread::sleep(Duration::from_millis(35));
+        if refresh && let Some(bundle) = next {
+            media::serve(&mut wire, &bundle)?;
+            sent = Some(bundle);
+        }
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
 #[derive(Default)]
 struct Guest {
+    assets: Option<PathBuf>,
     room: [u8; 32],
     base: Option<Snapshot>,
     recovered: Option<phistudio_core::collaboration::RoomKeys>,
@@ -615,6 +644,7 @@ fn guest(
         .room
         .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, &key).as_ref());
     if let Some(chart) = resume {
+        state.assets = chart.parent().map(|dir| dir.join("assets"));
         let local = bridge
             .poll(None)?
             .1
@@ -818,6 +848,7 @@ impl Guest {
                         );
                         let download = Download::prepare(root, remote.document(), &manifest)?;
                         let (reply, rx) = mpsc::channel();
+                        self.assets = Some(download.assets_path());
                         let _ = bridge.tx.send(Event::Install {
                             download,
                             snapshot: Box::new(remote.clone()),
@@ -896,6 +927,13 @@ impl Guest {
                 revision: response.revision,
                 synced: (!pending).then_some(snapshot.revision()),
             });
+            if response.refresh {
+                let update = media::receive(wire, root, &bridge.tx, &mut self.approved, false)?;
+                if let (Some(root), Some(assets)) = (root, self.assets.as_deref()) {
+                    update.refresh(root, assets)?;
+                    let _ = bridge.tx.send(Event::Refreshed(Box::new(update.options)));
+                }
+            }
             local = Some(snapshot);
             thread::sleep(POLL);
         }

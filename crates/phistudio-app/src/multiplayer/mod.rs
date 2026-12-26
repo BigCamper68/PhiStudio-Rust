@@ -41,6 +41,7 @@ pub(crate) struct State {
     policy: Policy,
     removing: Option<u64>,
     presence: presence::Presence,
+    publishing: bool,
     activity: u64,
     resuming: bool,
 }
@@ -63,6 +64,7 @@ impl State {
         self.session.is_some()
     }
     pub(crate) fn stop(&mut self) {
+        self.publishing = false;
         self.answer.clear();
         self.route = None;
         self.host_offer = None;
@@ -184,6 +186,19 @@ impl Workbench {
             return;
         };
         match event {
+            Event::Published(result) => {
+                self.multiplayer.publishing = false;
+                self.multiplayer.error = result.err();
+                if self.multiplayer.error.is_none() {
+                    self.status = tr("Resources published");
+                }
+            }
+            Event::Refreshed(options) => {
+                self.project_options = *options;
+                self.asset_revision = self.asset_revision.wrapping_add(1);
+                self.multiplayer.progress = None;
+                self.status = tr("Resources updated");
+            }
             Event::Conflict(reply) => {
                 self.multiplayer.conflict = Some(reply);
                 self.multiplayer.open = true;
@@ -393,7 +408,15 @@ impl Workbench {
             }
             ui.strong(title);
             ui.label(format!("{:.2} MiB", *size as f64 / 1048576.));
-            if rows::row(ui, "Download a new project").clicked()
+            if rows::row(
+                ui,
+                if self.multiplayer.revision.is_some() {
+                    "Update and replace shared resources"
+                } else {
+                    "Download a new project"
+                },
+            )
+            .clicked()
                 && let Some((_, _, reply)) = self.multiplayer.offer.take()
             {
                 let _ = reply.send(());
@@ -417,6 +440,15 @@ impl Workbench {
                 tr(if host { "Hosting" } else { "Connected" })
             ));
             if host {
+                if rows::enabled_row(
+                    ui,
+                    "Publish referenced resources",
+                    !self.multiplayer.publishing,
+                )
+                .clicked()
+                {
+                    self.publish_resources();
+                }
                 ui.label(tr("Only share the invitation with trusted editors."));
                 if self.multiplayer.settings.p2p {
                     // A partial invitation without its certificate cannot be pasted.
@@ -588,6 +620,20 @@ impl Workbench {
             if remove.clicked() {
                 self.multiplayer.removing = Some(peer.id);
             }
+        }
+    }
+
+    fn publish_resources(&mut self) {
+        let snapshot = self.shared_snapshot();
+        if let Some(room) = &self.multiplayer.session
+            && room.host
+        {
+            self.multiplayer.publishing = true;
+            room.publish(
+                snapshot,
+                self.project_options.clone(),
+                self.asset_root().map(ToOwned::to_owned),
+            );
         }
     }
 

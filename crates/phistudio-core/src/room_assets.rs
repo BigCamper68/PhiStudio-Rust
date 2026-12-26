@@ -252,6 +252,10 @@ impl Download {
         Ok(Self { stage })
     }
 
+    pub fn assets_path(&self) -> PathBuf {
+        self.stage.path().join("assets")
+    }
+
     pub fn publish(self) -> ProjectLocation {
         let dir = self.stage.keep();
         ProjectLocation {
@@ -296,5 +300,47 @@ mod tests {
             fs::read_dir(root.path().join("projects")).unwrap().count(),
             0
         );
+    }
+}
+
+impl Manifest {
+    /// Stage changed files next to their targets. Keep unrelated guest files.
+    pub fn refresh(&self, root: &Path, assets: &Path) -> Result<(), ChartError> {
+        self.total()?;
+        let projects = crate::library::projects_root(root)?.canonicalize()?;
+        if assets.is_symlink() || !assets.canonicalize()?.starts_with(projects) {
+            return Err(invalid());
+        }
+        let mut staged = Vec::new();
+        for file in &self.files {
+            let mut target = assets.to_owned();
+            for component in Path::new(&file.name).components() {
+                target.push(component);
+                if target.is_symlink() {
+                    return Err(invalid());
+                }
+            }
+            if file.verified(&target)? {
+                continue;
+            }
+            let parent = target.parent().ok_or_else(invalid)?;
+            fs::create_dir_all(parent)?;
+            if !parent.canonicalize()?.starts_with(assets.canonicalize()?) {
+                return Err(invalid());
+            }
+            let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+            std::io::copy(
+                &mut fs::File::open(file.cache_path(root)?)?.take(file.size),
+                &mut temp,
+            )?;
+            if !file.verified(temp.path())? {
+                return Err(invalid());
+            }
+            staged.push((temp, target));
+        }
+        for (temp, target) in staged {
+            temp.persist(target).map_err(|e| e.error)?;
+        }
+        Ok(())
     }
 }

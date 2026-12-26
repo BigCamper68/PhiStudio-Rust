@@ -338,6 +338,15 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
         1
     );
 
+    fs::write(src.path().join("bg.png"), b"new cover").unwrap();
+    host.publish_resources();
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.offer.is_some()
+    });
+    guest.multiplayer.offer.take().unwrap().2.send(()).unwrap();
+    until(&mut [&mut host, &mut guest], |a| {
+        fs::read(a[1].asset_root().unwrap().join("bg.png")).unwrap() == b"new cover"
+    });
     let file = guest.file.clone().unwrap();
     let mut checkpoints = crate::persistence::Checkpoints::new(Some(dst.path().into()));
     checkpoints.flush(&guest, false).unwrap();
@@ -611,7 +620,9 @@ fn relay_joins_without_opening_a_listener() {
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
     let mut guest = join("Guest", &host.multiplayer.invite);
-    until(&mut [&mut host, &mut guest], |a| a[1].multiplayer.synced.is_some());
+    until(&mut [&mut host, &mut guest], |a| {
+        a[1].multiplayer.synced.is_some()
+    });
     assert_eq!(guest.multiplayer.route, Some(Route::Relay));
     assert_eq!(guest.editor.document().name(), "Relay");
 }
