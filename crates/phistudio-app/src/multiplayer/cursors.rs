@@ -95,10 +95,13 @@ impl Workbench {
         }
     }
 
+    pub(super) fn share_grid_cursor(&self) -> bool {
+        self.options.presence.share_cursor
+            && !self.modal_open()
+            && (!self.transport.playing || self.timeline.input.is_scrubbing())
+    }
+
     fn capture_cursor(&self, ui: &Ui, grid: Grid) -> Option<Cursor> {
-        if self.modal_open() || self.transport.playing || !self.options.presence.share_cursor {
-            return None;
-        }
         let (pos, touch, multi) = ui.input(|i| {
             (
                 i.pointer.interact_pos(),
@@ -113,13 +116,14 @@ impl Workbench {
             )
         });
         if multi
-            || matches!(
-                self.timeline.drag,
-                Some(Gesture::Tap {
-                    intent: Intent::Seek | Intent::Pan,
-                    ..
-                })
-            )
+            || (!touch
+                && matches!(
+                    self.timeline.drag,
+                    Some(Gesture::Tap {
+                        intent: Intent::Seek | Intent::Pan,
+                        ..
+                    })
+                ))
         {
             return None;
         }
@@ -156,23 +160,34 @@ impl Workbench {
         } else {
             None
         };
-        let (line, pane, right) = if let Some((pane, right)) = frozen {
-            (self.line, pane, right)
+        let (line, pane, right, pos) = if let Some((pane, right)) = frozen {
+            // Keep unbounded coordinates for Box and Hold previews.
+            (self.line, pane, right, pos)
         } else {
-            if self.chat_button(grid).contains(pos)
-                || ui.ctx().layer_id_at(pos) != Some(ui.layer_id())
+            // Only a gesture owned by the grid can continue over other UI.
+            let captured = touch && self.timeline.input.is_scrubbing();
+            if !captured
+                && (self.chat_button(grid).contains(pos)
+                    || ui.ctx().layer_id_at(pos) != Some(ui.layer_id()))
             {
                 return None;
             }
-            let right = grid.event_rect.contains(pos);
-            if !right && !grid.rect.contains(pos) {
-                return None;
-            }
-            let (line, pane) = self
+            let right = grid.event_rect.distance_sq_to_pos(pos) < grid.rect.distance_sq_to_pos(pos);
+            let viewport = if right { grid.event_rect } else { grid.rect };
+            let (line, pane, visible) = self
                 .line_panels(grid, right)
                 .into_iter()
-                .find(|(_, g)| if right { g.event_rect } else { g.rect }.contains(pos))?;
-            (line, pane, right)
+                .filter_map(|(line, pane)| {
+                    let rect = if right { pane.event_rect } else { pane.rect };
+                    let visible = viewport.intersect(rect);
+                    (visible.is_positive() && (captured || visible.contains(pos)))
+                        .then_some((line, pane, visible))
+                })
+                .min_by(|a, b| {
+                    a.2.distance_sq_to_pos(pos)
+                        .total_cmp(&b.2.distance_sq_to_pos(pos))
+                })?;
+            (line, pane, right, visible.clamp(pos))
         };
         let surface = self.surface(right);
         let rect = if right { pane.event_rect } else { pane.rect };
@@ -226,10 +241,8 @@ impl Workbench {
         if !self.multiplayer.active() {
             return;
         }
-        self.multiplayer.touches = if !self.modal_open()
-            && self.options.presence.share_cursor
-            && !self.transport.playing
-        {
+        let share = self.share_grid_cursor();
+        self.multiplayer.touches = if share {
             self.timeline
                 .input
                 .pinch_points()
@@ -239,7 +252,7 @@ impl Workbench {
             vec![]
         };
         let held = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
-        let next = if canceled || !self.multiplayer.touches.is_empty() {
+        let next = if !share || canceled || !self.multiplayer.touches.is_empty() {
             None
         } else {
             self.capture_cursor(ui, grid)
@@ -316,9 +329,21 @@ impl Workbench {
                         p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
                     }
                 }
-                if !clip.contains(pos) {
+                // The receiving editor may be scrolled or zoomed differently.
+                // Keep the entire ring visible without moving the preview.
+                if !clip.is_positive() || (!c.touch && !clip.contains(pos)) {
                     continue;
                 }
+                let pos = if c.touch {
+                    let inset = clip.shrink(9.);
+                    if inset.is_positive() {
+                        inset.clamp(pos)
+                    } else {
+                        clip.clamp(pos)
+                    }
+                } else {
+                    pos
+                };
                 if c.touch {
                     p.circle_filled(pos, 8., color.linear_multiply(0.35));
                     p.circle_stroke(pos, 8., Stroke::new(2_f32, color));
@@ -396,11 +421,97 @@ mod tests {
         assert_eq!(peer.touches.len(), 2);
         assert!(peer.touches.iter().all(|c| c.touch));
         assert_ne!(peer.touches[0].x, peer.touches[1].x);
+        let (events, cancel) = router.event(TouchPhase::Move, 2, point - vec2(0., 500.));
+        let peer = frame(events, cancel);
+        assert_eq!(peer.touches.len(), 2);
+        assert!((grid.y(peer.touches[1].beat) - grid.rect.top()).abs() < 0.01);
         let third = point + vec2(0., 40.);
         let (events, cancel) = router.event(TouchPhase::Start, 3, third);
         assert_eq!(frame(events, cancel).touches.len(), 3);
         let (events, cancel) = router.event(TouchPhase::End, 3, third);
         assert_eq!(frame(events, cancel).touches.len(), 2);
+    }
+
+    #[test]
+    fn scrub_touch_stays_visible_at_the_edge_until_canceled() {
+        let (mut host, _) = super::super::tests::room();
+        host.multiplayer.open = false;
+        host.transport.playing = true;
+        let ctx = Context::default();
+        let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
+        let grid = geometry(area, &host);
+        let mut router = TouchRouter::default();
+        let mut frame = |app: &mut Workbench, phase, point| {
+            let (events, cancel) = router.event(phase, 1, point);
+            let _ = ctx.run(
+                RawInput {
+                    screen_rect: Some(area),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let events = ui.input(|i| i.events.clone());
+                        crate::grid_input::handle(
+                            app,
+                            &events,
+                            geometry(area, app),
+                            area,
+                            |_| true,
+                            cancel,
+                        );
+                        app.grid_cursors(ui, geometry(area, app), cancel);
+                    });
+                },
+            );
+            app.peer()
+        };
+        let start = grid.rect.left_center() - vec2(12., 0.);
+        let outside = grid.rect.left_bottom() + vec2(-60., 120.);
+        let first = frame(&mut host, TouchPhase::Start, start);
+        assert!(first.cursor.unwrap().touch);
+        let peer = frame(&mut host, TouchPhase::Move, outside);
+        let finger = peer.cursor.unwrap();
+        assert!(peer.beat > first.beat);
+        let current = geometry(area, &host);
+        assert!((current.y(finger.beat) - current.rect.bottom()).abs() < 0.01);
+        assert!((current.x(finger.x) - current.rect.left()).abs() < 0.01);
+        let back = frame(&mut host, TouchPhase::Move, grid.rect.center());
+        assert!((current.x(back.cursor.unwrap().x) - current.rect.center().x).abs() < 0.01);
+        assert!(
+            frame(&mut host, TouchPhase::Cancel, outside)
+                .cursor
+                .is_none()
+        );
+        assert!(
+            frame(&mut host, TouchPhase::Start, outside)
+                .cursor
+                .is_none()
+        );
+
+        // Reproject on another device with a different scroll position.
+        host.transport.playing = false;
+        host.multiplayer.peers = vec![peer];
+        let mut receiver = grid;
+        receiver.beat = finger.beat + 100.;
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(area),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| host.grid_cursors(ui, receiver, false));
+            },
+        );
+        let corner = receiver.rect.shrink(9.).left_bottom();
+        assert!(
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.1, egui::Shape::Circle(c)
+            if c.radius == 8. && c.center.distance(corner) < 0.01))
+        );
     }
 
     #[test]

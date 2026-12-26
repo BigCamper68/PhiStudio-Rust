@@ -109,11 +109,9 @@ impl State {
 
 impl Workbench {
     fn peer(&self) -> Peer {
+        let share = self.share_grid_cursor();
         Peer {
-            touches: if self.options.presence.share_cursor
-                && !self.modal_open()
-                && !self.transport.playing
-            {
+            touches: if share {
                 self.multiplayer.touches.clone()
             } else {
                 vec![]
@@ -121,11 +119,7 @@ impl Workbench {
             cursor: self
                 .multiplayer
                 .cursor
-                .filter(|(t, _)| {
-                    t.elapsed().as_secs_f32() < 1.6
-                        && self.options.presence.share_cursor
-                        && !self.modal_open()
-                })
+                .filter(|(t, _)| share && t.elapsed().as_secs_f32() < 1.6)
                 .map(|(_, c)| c),
             selection: if self.options.presence.share_selection && self.multiplayer.active() {
                 self.selected_keys()
