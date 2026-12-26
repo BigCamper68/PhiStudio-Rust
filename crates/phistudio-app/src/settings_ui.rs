@@ -312,16 +312,41 @@ fn matches(terms: &[String], labels: &[&str]) -> bool {
         })
 }
 
+// Keep the same rail length across cards. Allow space for the editable
+// value, including units, and move captions above the rail on narrow screens.
+const SLIDER_VALUE_WIDTH: f32 = 76.;
+
+fn labeled_slider(ui: &mut egui::Ui, label: &str, slider: egui::Slider<'_>) -> egui::Response {
+    let caption = tr(label);
+    let width = ui
+        .painter()
+        .layout_no_wrap(
+            caption.clone(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x;
+    if ui.available_width() >= ui.spacing().slider_width + SLIDER_VALUE_WIDTH + width {
+        ui.add(slider.text(caption))
+    } else {
+        let label = ui.label(caption);
+        ui.add(slider).labelled_by(label.id)
+    }
+}
+
 fn multiplayer_slider(
     ui: &mut egui::Ui,
     form: &crate::form::Form,
     label: &str,
     slider: egui::Slider<'_>,
 ) {
-    form.field(ui, label, |ui| {
-        ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 240.);
-        ui.add(slider);
-    });
+    if ui.available_width() < ui.spacing().slider_width + SLIDER_VALUE_WIDTH + 128. {
+        let label = ui.label(tr(label));
+        ui.add(slider).labelled_by(label.id);
+    } else {
+        form.field(ui, label, |ui| ui.add(slider));
+    }
 }
 
 impl Workbench {
@@ -472,6 +497,9 @@ impl Workbench {
                                     .inner_margin(10.)
                                     .show(ui, |ui| {
                                         ui.set_width(ui.available_width());
+                                        ui.spacing_mut().slider_width = (ui.available_width()
+                                            - SLIDER_VALUE_WIDTH)
+                                            .clamp(36., 240.);
                                         (group.draw)(self, ui);
                                     });
                             }
@@ -585,7 +613,6 @@ impl Workbench {
     fn settings_host(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
         ui.strong(tr("Host controls"));
-        ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 240.);
         ui.label(tr("Confirm guest deletions from (0 = off)"));
         ui.add(egui::Slider::new(&mut p.deletion_limit, 0..=1000));
         ui.label(tr("Messages per participant in 2 seconds"));
@@ -666,11 +693,12 @@ impl Workbench {
                         .map(|v| v / 100.)
                 }),
         );
-        ui.add(
+        labeled_slider(
+            ui,
+            "Note scale",
             egui::Slider::new(&mut self.options.preview_note_scale, 0.800..=1.200)
                 .step_by(0.001)
-                .fixed_decimals(3)
-                .text(crate::i18n::tr("Note scale")),
+                .fixed_decimals(3),
         )
         .on_hover_text(crate::i18n::tr(
             "Phira note_scale: scales notes and hit effects. Default: 1.000.",
@@ -765,9 +793,10 @@ impl Workbench {
                 );
             }
             "editor.settings.grid.width" => {
-                ui.add(
-                    egui::Slider::new(&mut app.options.grid_note_width, 24. ..=90.)
-                        .text(crate::i18n::tr("Grid note width")),
+                labeled_slider(
+                    ui,
+                    "Grid note width",
+                    egui::Slider::new(&mut app.options.grid_note_width, 24. ..=90.),
                 );
             }
             "editor.settings.grid.minor" => {
@@ -784,9 +813,10 @@ impl Workbench {
     }
 
     fn settings_scroll_speed(&mut self, ui: &mut egui::Ui) {
-        ui.add(
-            egui::Slider::new(&mut self.options.scroll_speed, 0.25..=3.)
-                .text(crate::i18n::tr("Scroll speed")),
+        labeled_slider(
+            ui,
+            "Scroll speed",
+            egui::Slider::new(&mut self.options.scroll_speed, 0.25..=3.),
         );
     }
 
@@ -795,9 +825,10 @@ impl Workbench {
             ("Music volume", &mut self.transport.music_volume),
             ("Hitsound volume", &mut self.transport.hitsound_volume),
         ] {
-            ui.add(
+            labeled_slider(
+                ui,
+                label,
                 egui::Slider::new(value, 0. ..=1.)
-                    .text(crate::i18n::tr(label))
                     .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
                     .custom_parser(|s| {
                         s.trim()
@@ -817,7 +848,7 @@ impl Workbench {
             "Flick delay (ms)",
             "Drag delay (ms)",
         ]) {
-            ui.add(egui::Slider::new(delay, -200. ..=200.).text(crate::i18n::tr(label)));
+            labeled_slider(ui, label, egui::Slider::new(delay, -200. ..=200.));
         }
         if delays != current {
             self.options.set_hitsound_delays_ms(delays);
@@ -840,9 +871,10 @@ impl Workbench {
     }
 
     fn settings_recovery(&mut self, ui: &mut egui::Ui) {
-        ui.add(
-            egui::Slider::new(&mut self.options.recovery_seconds, 1..=60)
-                .text(crate::i18n::tr("Recovery interval (s)")),
+        labeled_slider(
+            ui,
+            "Recovery interval (s)",
+            egui::Slider::new(&mut self.options.recovery_seconds, 1..=60),
         );
         ui.separator();
         self.automatic_versions_ui(ui);
@@ -857,13 +889,15 @@ impl Workbench {
             tr("Automatic versions"),
         );
         if self.options.automatic_versions {
-            ui.add(
-                egui::Slider::new(&mut self.options.version_interval_minutes, 1..=120)
-                    .text(tr("Interval (min)")),
+            labeled_slider(
+                ui,
+                "Interval (min)",
+                egui::Slider::new(&mut self.options.version_interval_minutes, 1..=120),
             );
-            ui.add(
-                egui::Slider::new(&mut self.options.version_limit, 1..=100)
-                    .text(tr("Versions to keep")),
+            labeled_slider(
+                ui,
+                "Versions to keep",
+                egui::Slider::new(&mut self.options.version_limit, 1..=100),
             );
             ui.small(tr(
                 "Only changed projects are captured. Pin or edit a version to keep it.",
@@ -940,6 +974,68 @@ mod tests {
                     },
                 ],
             );
+        }
+    }
+
+    #[test]
+    fn settings_sliders_match_multiplayer_on_narrow_and_wide_screens() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        app.options.automatic_versions = true;
+        let ctx = Context::default();
+        ctx.set_style(crate::theme::style());
+        ctx.set_fonts(crate::fonts::definitions());
+        for width in [245., 360., 540.] {
+            let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 1200.));
+            let mut reference = None;
+            for (query, count) in [
+                ("Chat opacity", 3),
+                ("Gradient angle", 5),
+                ("Grid note width", 1),
+                ("Grid preview brightness", 2),
+                ("Music volume", 6),
+                ("Editor sound volume", 1),
+                ("Waveform opacity", 4),
+                ("Scroll speed", 1),
+                ("Recovery interval (s)", 3),
+            ] {
+                app.windows.settings_navigation.query = query.into();
+                let out = ctx.run(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            ui.style_mut().wrap = Some(true);
+                            app.settings_content(ui, ui.available_height(), true);
+                        });
+                    },
+                );
+                let rails: Vec<_> = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.1 {
+                        Shape::Rect(r) if r.rect.height() == 16. && r.rect.width() >= 36. => {
+                            Some(r.rect)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(rails.len(), count, "{width} {query} {rails:?}");
+                let expected = *reference.get_or_insert(rails[0].width());
+                if width == 540. {
+                    assert_eq!(expected, 240.);
+                }
+                for rail in rails {
+                    assert!(
+                        (rail.width() - expected).abs() < 0.1 && screen.contains_rect(rail),
+                        "{width} {query} {rail:?} {expected}"
+                    );
+                }
+            }
         }
     }
 

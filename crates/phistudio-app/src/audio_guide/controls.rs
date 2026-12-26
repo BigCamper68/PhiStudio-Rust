@@ -7,7 +7,6 @@ impl Guide {
     pub fn controls(&mut self, ui: &mut egui::Ui, options: &mut AudioGuideOptions) -> bool {
         use crate::i18n::{format, tr};
         ui.style_mut().wrap = Some(true);
-        ui.spacing_mut().slider_width = (ui.available_width() - 80.).clamp(40., 280.);
         ui.checkbox(&mut options.waveform, tr("Waveform behind notes"));
         ui.checkbox(&mut options.attacks, tr("Sound attack markers"));
         ui.small(tr("Attacks mark the start of a sound. Use the note generator to preview and insert notes explicitly."));
@@ -207,6 +206,8 @@ impl crate::workbench::Workbench {
                             .stems
                             .controls(ui, &mut self.options.audio_guide.separation);
                         ui.separator();
+                        ui.spacing_mut().slider_width =
+                            (ui.available_width() - 80.).clamp(40., 280.);
                         generate = self.audio_guide.controls(ui, &mut self.options.audio_guide);
                     });
             });
