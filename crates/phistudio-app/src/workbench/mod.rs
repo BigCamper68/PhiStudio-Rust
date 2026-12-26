@@ -325,8 +325,6 @@ impl Workbench {
             self.plugins.workspace_panel = None;
             if self.plugins.open {
                 self.plugin_manager_page(ctx);
-            } else if self.lobby.open {
-                self.multiplayer_home(ctx);
             } else {
                 self.projects_home(ctx);
             }

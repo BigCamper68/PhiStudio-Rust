@@ -111,6 +111,7 @@ pub(crate) struct Lobby {
     pub(crate) open: bool,
     page: Page,
     query: String,
+    pub(crate) project_query: String,
     available_only: bool,
     forget: Option<usize>,
     book: Book,
@@ -129,6 +130,7 @@ pub(super) struct Setup {
     save: bool,
     password: String,
     pub join_password: String,
+    pub host_only: bool,
     guest: Option<Record>,
     pub listing: Option<directory::Listing>,
     pub host_id: Option<String>,
@@ -150,6 +152,10 @@ impl Setup {
 }
 
 impl Lobby {
+    pub(crate) fn picking_project(&self) -> bool {
+        self.open && self.page == Page::Create
+    }
+
     pub(super) fn endpoint(&self) -> &str {
         &self.book.endpoint
     }
@@ -226,6 +232,7 @@ impl Workbench {
         s.error = None;
         s.setup = Setup::default();
         s.setup.save = true;
+        s.setup.host_only = true;
         if let Some(profile) = profile {
             s.policy.viewers = profile.record.info.viewers != 0;
             s.settings = profile.settings.clone();

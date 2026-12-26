@@ -23,7 +23,7 @@ impl Workbench {
         self.project_covers
             .get_or_insert_with(crate::covers::Covers::new)
             .update(ctx);
-        let current_counts = self.view.counts(&self.editor, self.session);
+        let picking = self.lobby.picking_project();
         let blocked = self.projects_blocked();
         let short = ctx.screen_rect().height() < 400.;
         let background = ctx.available_rect();
@@ -50,6 +50,11 @@ impl Workbench {
                     + ui.spacing().scroll_bar_inner_margin
                     + ui.spacing().scroll_bar_outer_margin;
                 let content_width = (ui.available_width() - gutter).max(1.);
+                if self.lobby.open && !picking {
+                    self.multiplayer_home(ui, content_width, short);
+                    return;
+                }
+                let current_counts = self.view.counts(&self.editor, self.session);
                 let button_width = |ui: &egui::Ui, text: &str| {
                     ui.painter()
                         .layout_no_wrap(
@@ -89,6 +94,11 @@ impl Workbench {
                         .is_some_and(|library| !library.projects.is_empty());
                 ui.scope(|ui| {
                     ui.set_max_width(content_width);
+                    if picking {
+                        ui.set_enabled(!blocked);
+                        query_changed = self.room_picker_header(ui, content_width, short);
+                        return;
+                    }
                     let gap = ui.spacing().item_spacing.x;
                     let buttons = button_width(ui, "Plugins").max(76.)
                         + button_width(ui, "Multiplayer").max(76.)
@@ -233,26 +243,30 @@ impl Workbench {
                     }
                 });
                 let blocked = self.projects_blocked();
-                let terms: Vec<_> = self
-                    .files
-                    .project_search
-                    .split_whitespace()
-                    .map(str::to_lowercase)
-                    .collect();
+                let query = if picking {
+                    &self.lobby.project_query
+                } else {
+                    &self.files.project_search
+                };
+                let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
                 let mut selected = None;
                 let mut export = None;
                 let mut delete = None;
                 let mut manage = None;
                 if let Some(library) = &self.library {
                     let mut list = egui::ScrollArea::vertical()
-                        .id_source("project-list")
+                        .id_source(if picking {
+                            "room-project-list"
+                        } else {
+                            "project-list"
+                        })
                         .min_scrolled_height(0.);
                     if query_changed {
                         list = list.vertical_scroll_offset(0.);
                     }
                     list.max_height(
                         (ui.available_height()
-                            - if self.files.last_deleted.is_some() {
+                            - if !picking && self.files.last_deleted.is_some() {
                                 52.
                             } else {
                                 0.
@@ -284,15 +298,19 @@ impl Workbench {
                                 .as_ref()
                                 .is_some_and(|p| p.starts_with(&project.workspace));
                             ui.horizontal(|ui| {
-                                let width = (content_width
-                                    - more_width
-                                    - ui.spacing().item_spacing.x
-                                    - if compact_actions {
-                                        0.
-                                    } else {
-                                        delete_width + ui.spacing().item_spacing.x
-                                    })
-                                .max(90.);
+                                let width = if picking {
+                                    content_width
+                                } else {
+                                    (content_width
+                                        - more_width
+                                        - ui.spacing().item_spacing.x
+                                        - if compact_actions {
+                                            0.
+                                        } else {
+                                            delete_width + ui.spacing().item_spacing.x
+                                        })
+                                    .max(90.)
+                                };
                                 let (rect, mut response) = ui.allocate_exact_size(
                                     egui::vec2(width, 64.),
                                     egui::Sense::click(),
@@ -464,11 +482,14 @@ impl Workbench {
                                     );
                                 }
                                 if response.clicked() {
-                                    if current {
+                                    if current && !picking {
                                         self.show_projects = false;
                                     } else {
                                         selected = Some(project.workspace.clone());
                                     }
+                                }
+                                if picking {
+                                    return;
                                 }
                                 match project_actions(
                                     ui,
@@ -500,7 +521,7 @@ impl Workbench {
                             });
                             ui.add_space(4.);
                         }
-                        if library.projects.is_empty() {
+                        if library.projects.is_empty() && !picking {
                             ui.label(crate::i18n::tr(
                                 "Create a chart or import a ZIP/PEZ package to start.",
                             ));
@@ -508,7 +529,7 @@ impl Workbench {
                         if !found && !library.projects.is_empty() {
                             ui.label(crate::i18n::tr("No matching projects"));
                         }
-                        if !library.issues.is_empty() {
+                        if !picking && !library.issues.is_empty() {
                             ui.collapsing(
                                 {
                                     let __i18n_arg_0 = &(library.issues.len());
@@ -525,6 +546,12 @@ impl Workbench {
                             );
                         }
                     });
+                }
+                if picking {
+                    if let Some(path) = selected {
+                        self.choose_room_project(path);
+                    }
+                    return;
                 }
                 if let Some(trash) = &self.files.last_deleted {
                     ui.separator();

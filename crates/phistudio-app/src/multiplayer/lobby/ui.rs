@@ -5,7 +5,97 @@ use crate::{
     scroll::TouchScroll as _,
     theme::{self, rows},
 };
-use egui::{Context, Frame, RichText, Ui, vec2};
+use egui::{RichText, Ui, vec2};
+
+fn action(ui: &mut Ui, label: &str, width: f32, primary: bool) -> egui::Response {
+    let mut text = RichText::new(tr(label));
+    if primary {
+        text = text.color(theme::accent());
+    }
+    ui.add_sized([width, 32.], egui::Button::new(text))
+}
+
+// Keep the same 64-point rhythm and single-line clipping as Projects.
+fn room_row(
+    ui: &mut Ui,
+    room: &Summary,
+    detail: &str,
+    left: &str,
+    right: &str,
+    enabled: bool,
+) -> (bool, bool) {
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let button_width = |label: &str| {
+        ui.painter()
+            .layout_no_wrap(
+                tr(label),
+                egui::TextStyle::Button.resolve(ui.style()),
+                theme::text(),
+            )
+            .size()
+            .x
+            .max(64.)
+            + 2. * ui.spacing().button_padding.x
+    };
+    let (a, b) = (button_width(left), button_width(right));
+    let inline = width >= a + b + 2. * gap + 300.;
+    let info = |ui: &mut Ui, width: f32| {
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 64.), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        let style = ui.style().interact(&response);
+        painter.rect_filled(rect, style.rounding, style.bg_fill);
+        let caption = |text: &str, y: f32, size: f32, color| {
+            let mut job = egui::text::LayoutJob::simple(
+                text.to_owned(),
+                egui::FontId::proportional(size),
+                color,
+                (width - 20.).max(1.),
+            );
+            job.wrap.max_rows = 1;
+            let galley = ui.fonts(|fonts| fonts.layout_job(job));
+            painter.galley(
+                rect.left_top() + vec2(10., y - galley.size().y * 0.5),
+                galley,
+            );
+        };
+        if room.description.is_empty() {
+            caption(&room.title, 20., 14., style.text_color());
+            caption(detail, 42., 12., theme::muted());
+        } else {
+            caption(&room.title, 13., 14., style.text_color());
+            caption(&room.description, 32., 12., style.text_color());
+            caption(detail, 51., 12., theme::muted());
+        }
+        response.on_hover_text(format!("{}\n{}\n{}", room.title, room.description, detail));
+    };
+    if !inline {
+        info(ui, width);
+    }
+    ui.horizontal(|ui| {
+        let (a, b, height) = if inline {
+            info(ui, width - a - b - 2. * gap);
+            (a, b, 64.)
+        } else {
+            ((width - gap) * 0.5, (width - gap) * 0.5, 32.)
+        };
+        let primary = ui
+            .add_enabled_ui(enabled, |ui| {
+                ui.add_sized([a, height], egui::Button::new(tr(left)))
+                    .clicked()
+            })
+            .inner;
+        let mut label = RichText::new(tr(right));
+        if right == "Confirm delete" {
+            label = label.color(theme::flick());
+        }
+        let secondary = ui
+            .add_sized([b, height], egui::Button::new(label))
+            .clicked();
+        (primary, secondary)
+    })
+    .inner
+}
 
 impl Page {
     fn title(self) -> &'static str {
@@ -38,42 +128,31 @@ impl Workbench {
         self.multiplayer.open = true;
     }
 
-    pub(crate) fn multiplayer_home(&mut self, ctx: &Context) {
-        self.project_covers
-            .get_or_insert_with(crate::covers::Covers::new)
-            .update(ctx);
-        let short = ctx.screen_rect().height() < 400.;
-        let gradient = self.options.theme_gradient.enabled;
-        let panel = egui::CentralPanel::default().frame(
-            Frame::none()
-                .fill(if gradient {
-                    egui::Color32::TRANSPARENT
-                } else {
-                    theme::base()
-                })
-                .inner_margin(egui::Margin::symmetric(14., if short { 6. } else { 16. })),
-        );
-        panel.show(ctx, |ui| {
-            if gradient {
-                theme::gradient::paint(
-                    ui.painter(),
-                    ctx.screen_rect(),
-                    &self.options.theme_gradient,
-                );
-            }
-            ui.style_mut().wrap = Some(true);
-            ui.set_enabled(!self.modal_open_except_projects() && !self.files.busy);
+    pub(crate) fn multiplayer_home(&mut self, ui: &mut Ui, width: f32, short: bool) {
+        ui.style_mut().wrap = Some(true);
+        ui.set_enabled(!self.modal_open_except_projects());
+        let settings = self.lobby.page == Page::Settings;
+        let mut reset = false;
+        ui.scope(|ui| {
+            ui.set_max_width(width);
             ui.horizontal(|ui| {
-                ui.heading(tr("Multiplayer"));
+                ui.heading(tr(if settings {
+                    "Room directory"
+                } else {
+                    "Multiplayer"
+                }));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add_sized([36., 32.], egui::Button::new("×")).clicked() {
                         self.lobby.back();
                     }
-                    let settings = egui::Button::new(tr("Settings")).min_size(vec2(36., 32.));
-                    if ui
-                        .add_enabled(!self.lobby.busy(), settings)
-                        .on_hover_text(tr("Room directory"))
-                        .clicked()
+                    if !settings
+                        && ui
+                            .add_enabled(
+                                !self.lobby.busy(),
+                                egui::Button::new(tr("Settings")).min_size(vec2(76., 32.)),
+                            )
+                            .on_hover_text(tr("Room directory"))
+                            .clicked()
                     {
                         self.lobby.page = Page::Settings;
                         self.lobby.url = self.lobby.book.endpoint.clone();
@@ -81,40 +160,45 @@ impl Workbench {
                     }
                 });
             });
-            if self.lobby.page == Page::Settings {
-                egui::ScrollArea::vertical()
-                    .id_source("room-settings")
-                    .touch_show_y(ui, |ui| self.directory_settings(ui));
+            ui.add_space(if short { 2. } else { 12. });
+            if !settings {
+                reset = self.room_actions(ui, width, short);
+            }
+            ui.separator();
+        });
+        if settings {
+            egui::ScrollArea::vertical()
+                .id_source("room-settings")
+                .touch_show_y(ui, |ui| {
+                    ui.set_max_width(width);
+                    self.directory_settings(ui);
+                });
+            return;
+        }
+        let mut list = egui::ScrollArea::vertical()
+            .id_source(("room-browser", self.lobby.page as u8))
+            .min_scrolled_height(0.);
+        if reset {
+            list = list.vertical_scroll_offset(0.);
+        }
+        list.touch_show_y(ui, |ui| {
+            ui.set_max_width(width);
+            if let Some(error) = &self.lobby.error {
+                ui.colored_label(theme::flick(), tr(error));
+            }
+            if self.lobby.busy() {
+                ui.spinner();
                 return;
             }
-            self.room_actions(ui);
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .id_source(("room-browser", self.lobby.page as u8))
-                .min_scrolled_height(0.)
-                .touch_show_y(ui, |ui| {
-                    if let Some(error) = &self.lobby.error {
-                        ui.colored_label(theme::flick(), tr(error));
-                    }
-                    if self.lobby.busy() {
-                        ui.spinner();
-                        return;
-                    }
-                    let query = self.lobby.query.trim().to_lowercase();
-                    if self.lobby.page == Page::Create {
-                        self.room_projects(ui, &query);
-                    } else {
-                        self.room_cards(ui, &query);
-                    }
-                });
+            let query = self.lobby.query.trim().to_lowercase();
+            self.room_cards(ui, &query);
         });
     }
 
     fn directory_settings(&mut self, ui: &mut Ui) {
-        ui.heading(tr("Room directory"));
         ui.label(tr("Use a trusted HTTPS directory for public rooms and short codes. Leave blank for direct invitations only."));
         ui.add(
-            egui::TextEdit::singleline(&mut self.lobby.url)
+            crate::form::text_field(ui, &mut self.lobby.url)
                 .desired_width(f32::INFINITY)
                 .hint_text("https://…"),
         );
@@ -143,93 +227,124 @@ impl Workbench {
         }
     }
 
-    fn room_actions(&mut self, ui: &mut Ui) {
-        if self.lobby.page == Page::Create {
-            if rows::row(ui, "Back").clicked() {
-                self.lobby.back();
-            }
-        } else {
-            let ready = !self.lobby.busy();
-            let [create, join] = rows::pair(ui, ("Create room", ready), ("Join room", ready));
-            if create.clicked() {
-                self.lobby.page = Page::Create;
-                self.lobby.query.clear();
-                self.lobby.error = None;
-            }
-            if join.clicked() {
-                self.join_dialog(String::new());
-            }
-        }
-        if self.lobby.page == Page::Create {
-            ui.strong(tr("Choose a project"));
-        } else {
-            rows::strip(ui, |ui| {
-                for page in [Page::Mine, Page::Public, Page::Recent, Page::Favorites] {
-                    if ui
-                        .selectable_label(self.lobby.page == page, tr(page.title()))
-                        .clicked()
-                    {
-                        self.lobby.query.clear();
-                        self.lobby.error = None;
-                        self.lobby.forget = None;
-                        self.lobby.page = page;
-                        if page == Page::Public {
-                            self.lobby.refresh();
-                        }
+    fn room_actions(&mut self, ui: &mut Ui, width: f32, short: bool) -> bool {
+        let ready = !self.lobby.busy();
+        let mut reset = false;
+        ui.add_enabled_ui(ready, |ui| {
+            let half = (width - ui.spacing().item_spacing.x) * 0.5;
+            ui.horizontal(|ui| {
+                if action(ui, "Create room", half, true).clicked() {
+                    self.lobby.page = Page::Create;
+                    self.lobby.project_query.clear();
+                    self.lobby.error = None;
+                    self.lobby.forget = None;
+                }
+                if action(ui, "Join room", half, false).clicked() {
+                    self.join_dialog(String::new());
+                }
+            });
+        });
+        ui.add_space(if short { 2. } else { 12. });
+        rows::strip(ui, |ui| {
+            for page in [Page::Mine, Page::Public, Page::Recent, Page::Favorites] {
+                if ui
+                    .selectable_label(self.lobby.page == page, tr(page.title()))
+                    .clicked()
+                {
+                    self.lobby.query.clear();
+                    self.lobby.error = None;
+                    self.lobby.forget = None;
+                    self.lobby.page = page;
+                    reset = true;
+                    if page == Page::Public {
+                        self.lobby.refresh();
                     }
+                }
+            }
+        });
+        let public = self.lobby.page == Page::Public;
+        let populated = match self.lobby.page {
+            Page::Mine => !self.lobby.book.mine.is_empty(),
+            Page::Public => !self.lobby.book.endpoint.is_empty(),
+            _ => !self.lobby.book.visited.is_empty(),
+        };
+        if populated || !self.lobby.query.is_empty() {
+            ui.horizontal(|ui| {
+                let search_width = width
+                    - if public {
+                        36. + ui.spacing().item_spacing.x
+                    } else {
+                        0.
+                    };
+                reset |= crate::form::search(
+                    ui,
+                    "room-search",
+                    &mut self.lobby.query,
+                    "Search…",
+                    search_width,
+                );
+                if public
+                    && ui
+                        .add_enabled(ready, egui::Button::new("↻").min_size(vec2(36., 32.)))
+                        .on_hover_text(tr("Reload list"))
+                        .clicked()
+                {
+                    reset = true;
+                    self.lobby.refresh();
                 }
             });
         }
-        ui.horizontal(|ui| {
-            let public = self.lobby.page == Page::Public;
-            let width = (ui.available_width() - if public { 44. } else { 0. }).max(1.);
-            crate::form::search(ui, "room-search", &mut self.lobby.query, "Search…", width);
-            let reload = egui::Button::new("↻").min_size(vec2(36., 32.));
-            if public
-                && ui
-                    .add_enabled(!self.lobby.busy(), reload)
-                    .on_hover_text(tr("Reload list"))
-                    .clicked()
-            {
-                self.lobby.refresh();
-            }
-        });
+        reset
     }
 
-    fn room_projects(&mut self, ui: &mut Ui, query: &str) {
-        if rows::row(ui, "+ Create chart").clicked() {
-            self.lobby.requested = Some((None, None));
-            self.files.new_chart = Some(Default::default());
-        }
-        let mut selected = None;
-        if let Some(library) = &self.library {
-            for project in &library.projects {
-                if !project.name.to_lowercase().contains(query) {
-                    continue;
+    pub(crate) fn room_picker_header(&mut self, ui: &mut Ui, width: f32, short: bool) -> bool {
+        ui.horizontal(|ui| {
+            ui.heading(tr("Choose a project"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(egui::Button::new(tr("Back")).min_size(vec2(76., 32.)))
+                    .clicked()
+                {
+                    self.lobby.back();
                 }
-                let name = format!("{} · {} {}", project.name, project.notes, tr("Notes"));
-                ui.push_id(&project.workspace, |ui| {
-                    ui.horizontal(|ui| {
-                        if let Some(cover) = &project.cover
-                            && let Some(texture) = self
-                                .project_covers
-                                .as_mut()
-                                .and_then(|covers| covers.texture(ui.ctx(), cover))
-                        {
-                            ui.image(texture, vec2(60., 36.));
-                        }
-                        if rows::caption_button(ui, "", name, true, true, ui.available_width())
-                            .clicked()
-                        {
-                            selected = Some(project.workspace.clone());
-                        }
-                    });
-                });
+            });
+        });
+        ui.add_space(if short { 2. } else { 12. });
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            let create_width = (width * 0.4).clamp(140., 280.).min(width);
+            if action(ui, "+ Create chart", create_width, true).clicked() {
+                self.lobby.requested = Some((None, None));
+                self.files.new_chart = Some(Default::default());
             }
+            if self
+                .library
+                .as_ref()
+                .is_some_and(|l| !l.projects.is_empty())
+                || !self.lobby.project_query.is_empty()
+            {
+                changed = crate::form::search(
+                    ui,
+                    "room-project-search",
+                    &mut self.lobby.project_query,
+                    "Search projects…",
+                    ui.available_width(),
+                );
+            }
+        });
+        ui.add_space(if short { 2. } else { 12. });
+        ui.separator();
+        if self.files.busy {
+            ui.label(RichText::new(tr(&self.status)).color(theme::muted()));
         }
-        if let Some(path) = selected {
-            self.host_project(path, None);
+        if let Some(error) = &self.error {
+            ui.colored_label(theme::flick(), tr(error));
         }
+        changed
+    }
+
+    pub(crate) fn choose_room_project(&mut self, path: PathBuf) {
+        self.host_project(path, None);
     }
 
     fn host_project(&mut self, path: PathBuf, profile: Option<Profile>) {
@@ -303,75 +418,60 @@ impl Workbench {
                 .visited
                 .iter()
                 .any(|r| r.same(&record) && r.favorite);
-            let mut action = false;
-            let mut toggle = false;
-            ui.push_id(i, |ui| {
-                Frame::none()
-                    .fill(theme::panel())
-                    .rounding(6.)
-                    .inner_margin(10.)
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.strong(&room.title);
-                        if !room.description.is_empty() {
-                            ui.label(&room.description);
-                        }
-                        let mut details = vec![room.host.clone()];
-                        if listed {
-                            details.push(room.code.clone());
-                        }
-                        if public {
-                            details.push(format!("{}/{}", room.players, room.capacity));
-                            if room.locked != 0 {
-                                details.push(tr("Locked"));
-                            }
-                            if room.viewers != 0 {
-                                details.push(tr("Viewer"));
-                            }
-                        }
-                        if room.protected != 0 {
-                            details.push(tr("Room password"));
-                        }
-                        ui.label(RichText::new(details.join("  ·  ")).color(theme::muted()));
-                        if listed && record.endpoint != self.lobby.book.endpoint {
-                            ui.small(&record.endpoint);
-                        }
-                        if mine.is_some() && self.lobby.forget == mine {
-                            let [confirm, cancel] =
-                                rows::pair(ui, ("Confirm delete", true), ("Cancel", true));
-                            toggle = confirm.clicked();
-                            if cancel.clicked() || toggle {
-                                self.lobby.forget = None;
-                            }
-                        } else if mine.is_some() {
-                            let [open, forget] =
-                                rows::pair(ui, ("Open room", true), ("Forget room", true));
-                            action = open.clicked();
-                            if forget.clicked() {
-                                self.lobby.forget = mine;
-                            }
-                        } else {
-                            let [join, star] = rows::pair(
-                                ui,
-                                ("Join room", !public || room.players < room.capacity),
-                                (
-                                    if favorite {
-                                        "Remove favorite"
-                                    } else {
-                                        "Add favorite"
-                                    },
-                                    true,
-                                ),
-                            );
-                            action = join.clicked();
-                            toggle = star.clicked();
-                            if !listed && record.direct.is_empty() {
-                                ui.small(tr("Paste a new invitation to rejoin."));
-                            }
-                        }
-                    });
-            });
-            ui.add_space(5.);
+            let mut details = vec![room.host.clone()];
+            if listed {
+                details.push(room.code.clone());
+            }
+            if public {
+                details.push(format!("{}/{}", room.players, room.capacity));
+                if room.locked != 0 {
+                    details.push(tr("Locked"));
+                }
+                if room.viewers != 0 {
+                    details.push(tr("Viewer"));
+                }
+            }
+            if room.protected != 0 {
+                details.push(tr("Room password"));
+            }
+            let mut detail = details.join("  ·  ");
+            if listed && record.endpoint != self.lobby.book.endpoint {
+                detail.push_str(&format!("  ·  {}", record.endpoint));
+            }
+            if !listed && mine.is_none() && record.direct.is_empty() {
+                detail.push_str(&format!("  ·  {}", tr("Paste a new invitation to rejoin.")));
+            }
+            let confirming = mine.is_some() && self.lobby.forget == mine;
+            let (left, right) = if confirming {
+                ("Cancel", "Confirm delete")
+            } else if mine.is_some() {
+                ("Open room", "Forget room")
+            } else {
+                (
+                    "Join room",
+                    if favorite {
+                        "Remove favorite"
+                    } else {
+                        "Add favorite"
+                    },
+                )
+            };
+            let (mut action, mut toggle) = ui
+                .push_id(i, |ui| {
+                    let enabled = !public || room.players < room.capacity;
+                    room_row(ui, room, &detail, left, right, enabled)
+                })
+                .inner;
+            ui.add_space(4.);
+            if confirming {
+                if action || toggle {
+                    self.lobby.forget = None;
+                }
+                action = false;
+            } else if toggle && mine.is_some() {
+                self.lobby.forget = mine;
+                toggle = false;
+            }
             if toggle {
                 if let Some(index) = mine {
                     self.lobby.book.mine.remove(index);
@@ -433,12 +533,12 @@ impl Workbench {
             setup.save = managed;
         }
         ui.add(
-            egui::TextEdit::singleline(&mut info.title)
+            crate::form::text_field(ui, &mut info.title)
                 .hint_text(tr("Room name"))
                 .desired_width(f32::INFINITY),
         );
         ui.add(
-            egui::TextEdit::singleline(&mut info.description)
+            crate::form::text_field(ui, &mut info.description)
                 .hint_text(tr("Description"))
                 .desired_width(f32::INFINITY),
         );
@@ -488,7 +588,7 @@ impl Workbench {
         info.protected = u8::from(protected);
         if protected {
             ui.add(
-                egui::TextEdit::singleline(&mut setup.password)
+                crate::form::text_field(ui, &mut setup.password)
                     .password(true)
                     .desired_width(f32::INFINITY),
             );

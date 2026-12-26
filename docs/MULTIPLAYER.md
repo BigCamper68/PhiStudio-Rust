@@ -4,7 +4,7 @@ Use the same PhiStudio build on all devices. One open editor hosts up to five gu
 
 ## Start and join
 
-1. In **Projects → Multiplayer → Create room**, choose a project or create a chart. You can also open **File → Multiplayer** inside an existing chart. Enter your player name, set the room name and capacity (2–6 people including the host), and select **Create room**. To change the network mode first, expand **Connection settings**.
+1. In **Projects → Multiplayer → Create room**, choose a project or create a chart. The picker shares the Projects cards and searches chart names and source filenames. Selecting the current project keeps unsaved edits. You can also open **File → Multiplayer** inside an existing chart. Enter your player name, set the room name and capacity (2–6 people including the host), and select **Create room**. To change the network mode first, expand **Connection settings**.
 2. For a private room, use **Copy invitation** and share the complete text privately. Admitted participants receive the chart, referenced media and project imports. Editors can also change embedded data and shader sources. Player names are self-reported.
 3. Guests choose **Projects → Multiplayer → Join room** or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation or code and select **Join room**. Joining automatically downloads the project into managed storage. Only join rooms you trust.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.

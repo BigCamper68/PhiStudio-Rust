@@ -125,3 +125,120 @@ fn direct_join_is_recent_and_favorites_survive_reordering_without_direct_secrets
     assert!(book.visited[0].favorite);
     assert!(!serde_json::to_string(book).unwrap().contains(&invite));
 }
+
+#[test]
+fn room_picker_reuses_the_project_card_and_opens_setup_without_management_actions() {
+    use egui::{Context, Event, PointerButton, RawInput, Rect, Shape, vec2};
+    let root = tempfile::tempdir().unwrap();
+    let mut app = home();
+    let location = phistudio_core::create_project(root.path(), app.editor.document()).unwrap();
+    app.file = Some(location.chart);
+    app.workspace.root = Some(root.path().to_owned());
+    app.library = Some(phistudio_core::list_projects(root.path()).unwrap());
+    app.lobby.page = Page::Create;
+    app.files.project_search = "older filter".into();
+    let ctx = Context::default();
+    ctx.set_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let frame = |app: &mut Workbench, events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.ui(ctx, false),
+        )
+    };
+    let output = frame(&mut app, vec![]);
+    let labels: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.1 {
+            Shape::Text(t) => Some((t.galley.job.text.as_str(), t.pos + t.galley.size() * 0.5)),
+            _ => None,
+        })
+        .collect();
+    for key in [
+        "More…",
+        "Delete",
+        "Import ZIP/PEZ…",
+        "Export project…",
+        "Plugins",
+        "Undo delete",
+    ] {
+        assert!(!labels.iter().any(|(s, _)| *s == tr(key)), "{key}");
+    }
+    let (_, pos) = labels
+        .iter()
+        .find(|(s, _)| s.starts_with("Chart") && s.contains(tr("  ·  Current").as_str()))
+        .unwrap();
+    assert!(labels.iter().any(|(s, _)| s.contains("0 notes")));
+    assert!(
+        output.shapes.iter().any(
+            |s| matches!(&s.1,Shape::Rect(r) if r.rect.contains(*pos) && r.rect.height()==64.)
+        )
+    );
+    let pointer = |pressed| Event::PointerButton {
+        pos: *pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![Event::PointerMoved(*pos), pointer(true)]);
+    frame(&mut app, vec![pointer(false)]);
+    assert!(app.multiplayer.open && app.multiplayer.setup.host_only);
+    assert!(!app.show_projects && !app.multiplayer.active());
+    assert_eq!(app.files.project_search, "older filter");
+    app.back();
+    assert!(!app.multiplayer.setup.host_only);
+}
+
+#[test]
+fn saved_room_actions_fit_beside_or_below_long_captions() {
+    let mut app = home();
+    let mut profile = Profile::default();
+    profile.record.info.title = "Long title ".repeat(4);
+    profile.record.info.description = "Long description ".repeat(7);
+    profile.record.info.host = "Host".into();
+    app.lobby.book.save_host(profile);
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    ctx.set_style(crate::theme::style());
+    for language in Language::ALL {
+        let _scope = Scope::enter(language);
+        app.options.language = language;
+        for width in [375., 568., 873., 1194.] {
+            let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 393.));
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(viewport),
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, false),
+            );
+            let label = |key| {
+                let name = tr(key);
+                out.shapes
+                    .iter()
+                    .find_map(|s| match &s.1 {
+                        egui::Shape::Text(t) if t.galley.job.text == name => {
+                            let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                            assert!(
+                                s.0.intersect(viewport).contains_rect(rect),
+                                "{language:?} {width} {key} {rect:?}"
+                            );
+                            Some(rect)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{language:?} {width} {key}"))
+            };
+            let open = label("Open room");
+            let forget = label("Forget room");
+            assert!(
+                open.right() < forget.left() && (open.center().y - forget.center().y).abs() < 1.
+            );
+        }
+    }
+}

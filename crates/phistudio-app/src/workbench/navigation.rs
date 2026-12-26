@@ -139,7 +139,7 @@ impl Workbench {
             return;
         }
         if self.multiplayer.open {
-            self.lobby.cancel_join();
+            self.cancel_room_dialog();
             if self.show_projects {
                 self.multiplayer.stop();
             }

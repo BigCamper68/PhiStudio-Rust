@@ -437,11 +437,22 @@ impl Workbench {
         }
         let mut open = true;
         let screen = ctx.screen_rect();
-        crate::i18n::window("Multiplayer")
+        let title = if self.multiplayer.active() {
+            "Multiplayer"
+        } else if self.show_projects {
+            "Join room"
+        } else if self.multiplayer.setup.host_only {
+            "Create room"
+        } else {
+            "Multiplayer"
+        };
+        crate::i18n::window(title)
             .open(&mut open)
             .default_width((screen.width() - 36.).clamp(180., 420.))
             .show(ctx, |ui| {
+                ui.style_mut().wrap = Some(true);
                 egui::ScrollArea::vertical()
+                    .id_source(("room-content", title))
                     .max_height((screen.height() - 100.).max(60.))
                     .touch_show(ui, |ui| {
                         if let Some(error) = &self.multiplayer.error {
@@ -459,7 +470,7 @@ impl Workbench {
             self.multiplayer.stop();
         }
         if !open {
-            self.lobby.cancel_join();
+            self.cancel_room_dialog();
         }
         self.multiplayer.open = open;
     }
@@ -763,6 +774,13 @@ impl Workbench {
         }
     }
 
+    pub(crate) fn cancel_room_dialog(&mut self) {
+        self.lobby.cancel_join();
+        if !self.multiplayer.active() {
+            self.multiplayer.setup = Default::default();
+        }
+    }
+
     fn room_setup(&mut self, ui: &mut egui::Ui) {
         if self.lobby.busy() {
             ui.spinner();
@@ -770,7 +788,7 @@ impl Workbench {
         }
         ui.label(tr("Player name"));
         ui.add(
-            egui::TextEdit::singleline(&mut self.options.multiplayer_name)
+            crate::form::text_field(ui, &mut self.options.multiplayer_name)
                 .desired_width(f32::INFINITY),
         );
         let named = !self.options.multiplayer_name.trim().is_empty();
@@ -803,8 +821,13 @@ impl Workbench {
                 &mut self.multiplayer.policy.viewers,
                 tr("New guests are viewers"),
             );
-            if rows::enabled_row(ui, "Create room", named && configured).clicked() {
+            ui.add_space(4.);
+            if room_button(ui, "Create room", named && configured) {
                 self.start_multiplayer(true);
+                return;
+            }
+            if self.multiplayer.setup.host_only {
+                return;
             }
             ui.separator();
         }
@@ -823,14 +846,14 @@ impl Workbench {
             }
         }
         ui.add(
-            egui::TextEdit::singleline(&mut self.multiplayer.invite).desired_width(f32::INFINITY),
+            crate::form::text_field(ui, &mut self.multiplayer.invite).desired_width(f32::INFINITY),
         );
         let short = directory::valid_code(&self.multiplayer.invite.trim().to_ascii_uppercase());
         if short {
             ui.small(self.lobby.endpoint());
             ui.small(tr("Joining shares your network address and project resources. Public rooms are visible to everyone."));
             ui.add(
-                egui::TextEdit::singleline(&mut self.multiplayer.setup.join_password)
+                crate::form::text_field(ui, &mut self.multiplayer.setup.join_password)
                     .password(true)
                     .hint_text(tr("Room password"))
                     .desired_width(f32::INFINITY),
@@ -860,10 +883,20 @@ impl Workbench {
             return;
         }
         let ready = named && !self.multiplayer.invite.trim().is_empty() && !self.editor.is_dirty();
-        if rows::enabled_row(ui, "Join room", ready).clicked() {
+        ui.add_space(4.);
+        if room_button(ui, "Join room", ready) {
             self.start_join();
         }
     }
+}
+
+fn room_button(ui: &mut egui::Ui, key: &str, enabled: bool) -> bool {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(egui::RichText::new(tr(key)).color(crate::theme::accent()))
+            .min_size(egui::vec2(ui.available_width(), 32.)),
+    )
+    .clicked()
 }
 
 #[cfg(test)]
