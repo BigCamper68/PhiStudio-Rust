@@ -153,6 +153,9 @@ pub(super) fn paint(
                 continue;
             }
             let visual = gesture_note(app, id, note);
+            app.peer_outline(&clipped, grid.note_rect(&visual), || {
+                app.editor.note_key(id)
+            });
             draw_note(
                 &mut batch,
                 &grid,

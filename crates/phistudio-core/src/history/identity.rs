@@ -347,3 +347,32 @@ impl KeyChange {
         })
     }
 }
+
+impl super::Editor {
+    fn room_key(&self, path: String, index: usize) -> Option<u64> {
+        self.keys.0.get(&path)?.get(index).copied()
+    }
+
+    pub fn note_key(&self, id: crate::NoteId) -> Option<u64> {
+        self.room_key(format!("/judgeLineList/{}/notes", id.line), id.index)
+    }
+
+    pub fn event_key(&self, id: crate::EventId) -> Option<u64> {
+        self.room_key(
+            format!(
+                "/judgeLineList/{}/eventLayers/{}/{}",
+                id.line,
+                id.layer,
+                id.kind.key()
+            ),
+            id.index,
+        )
+    }
+
+    pub fn story_key(&self, id: crate::story_tools::StoryId) -> Option<u64> {
+        self.room_key(
+            format!("/judgeLineList/{}/extended/{}", id.line, id.kind.key()),
+            id.index,
+        )
+    }
+}

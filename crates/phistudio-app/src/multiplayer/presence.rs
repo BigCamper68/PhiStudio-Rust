@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default)]
 pub(super) struct Presence {
     motion: BTreeMap<u64, Motion>,
-    hidden: BTreeSet<u64>,
+    pub(super) hidden: BTreeSet<u64>,
     follow: Option<(u64, Position)>,
 }
 

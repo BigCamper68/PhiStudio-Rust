@@ -27,11 +27,13 @@ use std::{
     time::Duration,
 };
 
-const POLL: Duration = Duration::from_millis(180);
+const POLL: Duration = Duration::from_millis(40);
 const LIMIT: usize = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Peer {
+    pub cursor: Option<super::cursors::Cursor>,
+    pub selection: Vec<u64>,
     pub id: u64,
     #[serde(skip)]
     pub route: Option<Route>,
@@ -47,7 +49,10 @@ pub(super) struct Peer {
 impl Peer {
     fn validate(&self) -> Result<()> {
         ensure!(
-            !self.name.trim().is_empty()
+            self.cursor.is_none_or(|c| c.valid())
+                && self.selection.len() <= 512
+                && self.selection.is_sorted()
+                && !self.name.trim().is_empty()
                 && self.name.len() <= 64
                 && !self.name.contains(char::is_control)
                 && self.line < 1_000_000

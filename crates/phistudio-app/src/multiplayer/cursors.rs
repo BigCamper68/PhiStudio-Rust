@@ -1,0 +1,225 @@
+//! Transient grid coordinates and stable object selections. Never record gestures in history.
+use super::Workbench;
+use crate::{
+    advanced_ui::RightMode,
+    grid_input::{Gesture, Grid, Intent},
+};
+use egui::{Painter, Rect, Stroke, Ui, pos2, vec2};
+use serde::{Deserialize, Serialize};
+use std::time::Instant;
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) struct Cursor {
+    line: usize,
+    surface: u8,
+    x: f64,
+    beat: f64,
+    touch: bool,
+    alpha: f32,
+}
+
+impl Cursor {
+    pub fn valid(self) -> bool {
+        self.line < 1_000_000
+            && self.surface <= 6
+            && self.x.abs() <= 1e7
+            && self.beat.abs() <= 1e9
+            && (0.0..=1.).contains(&self.alpha)
+    }
+}
+
+impl Workbench {
+    pub(super) fn selected_keys(&self) -> Vec<u64> {
+        let selection = self.selection();
+        let stories = self.story_selection();
+        let mut keys: Vec<_> = selection
+            .notes
+            .iter()
+            .filter_map(|id| self.editor.note_key(*id))
+            .chain(
+                selection
+                    .events
+                    .iter()
+                    .filter_map(|id| self.editor.event_key(*id)),
+            )
+            .chain(stories.iter().filter_map(|id| self.editor.story_key(*id)))
+            .take(512)
+            .collect();
+        keys.sort_unstable();
+        keys
+    }
+
+    pub(crate) fn peer_outline(&self, p: &Painter, r: Rect, key: impl FnOnce() -> Option<u64>) {
+        let opt = &self.options.presence;
+        if !opt.selections
+            || !opt.enabled
+            || self.multiplayer.peers.is_empty()
+            || (opt.hide_playing && self.transport.playing)
+        {
+            return;
+        }
+        let Some(key) = key() else { return };
+        let mut pad = 2.;
+        for peer in &self.multiplayer.peers {
+            if !self.multiplayer.presence.hidden.contains(&peer.id)
+                && peer.selection.binary_search(&key).is_ok()
+            {
+                p.rect_stroke(r.expand(pad), 3., Stroke::new(1.5_f32, peer.color()));
+                pad += 2.;
+            }
+        }
+    }
+
+    fn surface(&self, right: bool) -> u8 {
+        match (self.advanced.right_mode, right) {
+            (RightMode::Shaders, _) => 3 + u8::from(right),
+            (RightMode::NoiseFields, _) => 5 + u8::from(right),
+            (_, false) => 0,
+            (RightMode::Events, true) => 1,
+            (RightMode::Storyboard, true) => 2,
+        }
+    }
+
+    fn capture_cursor(&self, ui: &Ui, grid: Grid) -> Option<Cursor> {
+        if self.modal_open() || self.transport.playing || !self.options.presence.share_cursor {
+            return None;
+        }
+        let (pos, touch, multi) = ui.input(|i| {
+            (
+                i.pointer.interact_pos(),
+                i.any_touches() || cfg!(any(target_os = "android", target_os = "ios")),
+                i.multi_touch().is_some(),
+            )
+        });
+        if multi
+            || matches!(
+                self.timeline.drag,
+                Some(Gesture::Tap {
+                    intent: Intent::Seek | Intent::Pan,
+                    ..
+                })
+            )
+        {
+            return None;
+        }
+        if touch && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+            let (time, mut last) = self.multiplayer.cursor?;
+            last.alpha = (1.5 - time.elapsed().as_secs_f32()).clamp(0., 1.);
+            return (last.alpha > 0.).then_some(last);
+        }
+        let pos = pos?;
+        if self.chat_button(grid).contains(pos) || ui.ctx().layer_id_at(pos) != Some(ui.layer_id())
+        {
+            return None;
+        }
+        let right = grid.event_rect.contains(pos);
+        if !right && !grid.rect.contains(pos) {
+            return None;
+        }
+        let (line, pane) = self
+            .line_panels(grid, right)
+            .into_iter()
+            .find(|(_, g)| if right { g.event_rect } else { g.rect }.contains(pos))?;
+        let surface = self.surface(right);
+        let rect = if right { pane.event_rect } else { pane.rect };
+        let x = if surface == 0 {
+            pane.camera_x + pane.x_delta(pos.x - rect.center().x)
+        } else {
+            f64::from((pos.x - rect.left()) / rect.width())
+        };
+        let cursor = Cursor {
+            line,
+            surface,
+            x,
+            beat: grid.raw_beat(pos.y),
+            touch,
+            alpha: 1.,
+        };
+        cursor.valid().then_some(cursor)
+    }
+
+    pub(crate) fn grid_cursors(&mut self, ui: &Ui, grid: Grid, canceled: bool) {
+        if !self.multiplayer.active() {
+            return;
+        }
+        let held = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        let next = if canceled {
+            None
+        } else {
+            self.capture_cursor(ui, grid)
+        };
+        self.multiplayer.cursor = next.map(|c| {
+            let time = if c.touch && !held {
+                self.multiplayer
+                    .cursor
+                    .map(|v| v.0)
+                    .unwrap_or_else(Instant::now)
+            } else {
+                Instant::now()
+            };
+            (time, c)
+        });
+        let opt = &self.options.presence;
+        if !opt.enabled || (opt.hide_playing && self.transport.playing) {
+            return;
+        }
+        for peer in &self.multiplayer.peers {
+            let Some(c) = peer.cursor else { continue };
+            if self.multiplayer.presence.hidden.contains(&peer.id)
+                || !(if c.touch { opt.touches } else { opt.cursors })
+            {
+                continue;
+            }
+            let right = matches!(c.surface, 1 | 2 | 4 | 6);
+            if c.surface != self.surface(right) {
+                continue;
+            }
+            let Some((_, pane)) = self
+                .line_panels(grid, right)
+                .into_iter()
+                .find(|(l, _)| *l == c.line || self.advanced.right_mode.dedicated())
+            else {
+                continue;
+            };
+            let rect = if right { pane.event_rect } else { pane.rect };
+            let clip = rect.intersect(if right { grid.event_rect } else { grid.rect });
+            let x = if c.surface == 0 {
+                pane.x(c.x)
+            } else {
+                rect.left() + c.x as f32 * rect.width()
+            };
+            let pos = pos2(x, pane.y(c.beat));
+            if !clip.contains(pos) {
+                continue;
+            }
+            let p = ui.painter_at(clip);
+            let color = peer
+                .color()
+                .linear_multiply(c.alpha * f32::from(opt.cursor_opacity.min(100)) / 100.);
+            if c.touch {
+                p.circle_filled(pos, 8., color.linear_multiply(0.35));
+                p.circle_stroke(pos, 8., Stroke::new(2_f32, color));
+            } else {
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        pos,
+                        pos + vec2(4., 15.),
+                        pos + vec2(8., 9.),
+                        pos + vec2(15., 7.),
+                    ],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+            if opt.names {
+                p.text(
+                    pos + vec2(12., 10.),
+                    egui::Align2::LEFT_TOP,
+                    &peer.name,
+                    egui::FontId::proportional(12.),
+                    color,
+                );
+            }
+        }
+    }
+}

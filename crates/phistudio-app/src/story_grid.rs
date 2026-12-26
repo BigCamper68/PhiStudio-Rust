@@ -359,6 +359,7 @@ pub fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                 event.end_time = event.end_time.checked_add(delta).unwrap_or(event.end_time);
             }
             block(&p, grid, kind, &event, selected.contains(&id), range);
+            app.peer_outline(&p, rect(grid, kind, &event), || app.editor.story_key(id));
         }
         if let Some(event) = created {
             block(&p, grid, kind, event, true, range);

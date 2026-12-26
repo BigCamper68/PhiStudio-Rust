@@ -1,5 +1,6 @@
 mod access;
 mod chat;
+mod cursors;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_udp;
 mod media;
@@ -44,6 +45,7 @@ pub(crate) struct State {
     presence: presence::Presence,
     publishing: bool,
     pub(crate) chat: chat::Chat,
+    cursor: Option<(std::time::Instant, cursors::Cursor)>,
     activity: u64,
     resuming: bool,
 }
@@ -84,6 +86,7 @@ impl State {
         self.removing = None;
         self.presence = Default::default();
         self.resuming = false;
+        self.cursor = None;
         self.chat = Default::default();
         self.peers.clear();
         self.revision = None;
@@ -97,6 +100,20 @@ impl State {
 impl Workbench {
     fn peer(&self) -> Peer {
         Peer {
+            cursor: self
+                .multiplayer
+                .cursor
+                .filter(|(t, _)| {
+                    t.elapsed().as_secs_f32() < 1.6
+                        && self.options.presence.share_cursor
+                        && !self.modal_open()
+                })
+                .map(|(_, c)| c),
+            selection: if self.options.presence.share_selection && self.multiplayer.active() {
+                self.selected_keys()
+            } else {
+                vec![]
+            },
             id: 0,
             route: None,
             color_slot: 0,

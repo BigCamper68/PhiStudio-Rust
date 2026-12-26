@@ -125,6 +125,7 @@ pub(crate) fn show(
     }
     app.paint_peer_lines(&q, grid);
     paint(app, &p, grid);
+    app.grid_cursors(ui, grid, canceled);
     app.chat_overlay(ui, grid);
     p.rect_filled(
         splitter,

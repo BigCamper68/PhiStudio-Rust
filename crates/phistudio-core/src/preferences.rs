@@ -108,6 +108,14 @@ impl HudStyle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresenceOptions {
+    pub cursor_opacity: u8,
+    pub cursors: bool,
+    pub touches: bool,
+    pub selections: bool,
+    pub share_cursor: bool,
+    pub share_selection: bool,
+    pub authorship: bool,
+
     pub chat: bool,
     pub chat_overlay: bool,
     pub chat_hide_playing: bool,
@@ -136,6 +144,13 @@ impl Default for PresenceOptions {
             chat_rows: 3,
             chat_seconds: 6,
             chat_opacity: 45,
+            cursor_opacity: 85,
+            cursors: true,
+            touches: true,
+            selections: true,
+            share_cursor: true,
+            share_selection: true,
+            authorship: true,
             lines: true,
             names: true,
             seek_bar: true,

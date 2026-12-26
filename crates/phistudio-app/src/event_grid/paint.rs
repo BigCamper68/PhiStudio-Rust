@@ -105,6 +105,12 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             })) if *drag_id == *id => current,
             _ => group_preview.as_ref().unwrap_or(event),
         };
+        let col = column(grid, id.kind).shrink2(vec2(4., 0.));
+        let r = Rect::from_two_pos(
+            pos2(col.left(), grid.y(visual.start_time.as_f64())),
+            pos2(col.right(), grid.y(visual.end_time.as_f64())),
+        );
+        app.peer_outline(&clipped, r, || app.editor.event_key(*id));
         draw(
             &clipped,
             grid,

@@ -325,6 +325,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         }
     }
     app.line = original_line;
+    app.grid_cursors(ui, grid, canceled);
     app.chat_overlay(ui, grid);
 
     let line = app.line;

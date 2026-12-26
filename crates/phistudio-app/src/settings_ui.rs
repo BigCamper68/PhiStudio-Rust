@@ -451,6 +451,15 @@ impl Workbench {
             ui.add(egui::Slider::new(&mut p.chat_opacity, 0..=100).suffix("%"));
         });
         ui.strong(tr("Presence"));
+        ui.label(tr("Cursor opacity"));
+        ui.add(egui::Slider::new(&mut p.cursor_opacity, 0..=100).suffix("%"));
+        ui.checkbox(&mut p.cursors, tr("Show cursors"));
+        ui.checkbox(&mut p.touches, tr("Show touches"));
+        ui.checkbox(&mut p.selections, tr("Show selections"));
+        ui.checkbox(&mut p.share_cursor, tr("Share my cursor"));
+        ui.checkbox(&mut p.share_selection, tr("Share my selection"));
+        ui.checkbox(&mut p.authorship, tr("Object authorship"));
+
         ui.checkbox(&mut p.enabled, tr("Show participants"));
         ui.add_enabled_ui(p.enabled, |ui| {
             ui.checkbox(&mut p.lines, tr("Participant lines"));
