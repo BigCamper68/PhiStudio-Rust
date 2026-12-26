@@ -242,3 +242,77 @@ fn saved_room_actions_fit_beside_or_below_long_captions() {
         }
     }
 }
+
+#[test]
+fn room_and_project_search_precede_actions_and_share_the_title_row_when_wide() {
+    let mut app = home();
+    app.lobby.book.endpoint = "https://rooms.example.org".into();
+    app.lobby.query = "room filter".into();
+    app.lobby.project_query = "chart filter".into();
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    ctx.set_style(crate::theme::style());
+    for language in Language::ALL {
+        let _scope = Scope::enter(language);
+        app.options.language = language;
+        for width in [375., 568., 873.] {
+            let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 393.));
+            for (page, title, query, action, trailing) in [
+                (
+                    Page::Mine,
+                    "Multiplayer",
+                    "room filter",
+                    "Create room",
+                    "Settings",
+                ),
+                (
+                    Page::Public,
+                    "Multiplayer",
+                    "room filter",
+                    "Create room",
+                    "↻",
+                ),
+                (
+                    Page::Create,
+                    "Choose a project",
+                    "chart filter",
+                    "+ Create chart",
+                    "Back",
+                ),
+            ] {
+                app.lobby.page = page;
+                let out = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(viewport),
+                        ..Default::default()
+                    },
+                    |ctx| app.ui(ctx, false),
+                );
+                let rect = |name: &str| {
+                    out.shapes
+                        .iter()
+                        .find_map(|s| match &s.1 {
+                            egui::Shape::Text(t) if t.galley.job.text == name => {
+                                let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
+                                assert!(
+                                    s.0.intersect(viewport).contains_rect(rect),
+                                    "{language:?} {width} {name} {rect:?} {:?}",
+                                    s.0
+                                );
+                                Some(rect)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("{language:?} {width} {name}"))
+                };
+                let field = rect(query);
+                let heading = rect(&tr(title));
+                assert!(field.bottom() < rect(&tr(action)).top());
+                assert!(!field.intersects(heading) && !field.intersects(rect(&tr(trailing))));
+                if width >= 873. {
+                    assert!((field.center().y - heading.center().y).abs() < 2.);
+                }
+            }
+        }
+    }
+}

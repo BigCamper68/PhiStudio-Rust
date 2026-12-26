@@ -135,34 +135,10 @@ impl Workbench {
         let mut reset = false;
         ui.scope(|ui| {
             ui.set_max_width(width);
-            ui.horizontal(|ui| {
-                ui.heading(tr(if settings {
-                    "Room directory"
-                } else {
-                    "Multiplayer"
-                }));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_sized([36., 32.], egui::Button::new("×")).clicked() {
-                        self.lobby.back();
-                    }
-                    if !settings
-                        && ui
-                            .add_enabled(
-                                !self.lobby.busy(),
-                                egui::Button::new(tr("Settings")).min_size(vec2(76., 32.)),
-                            )
-                            .on_hover_text(tr("Room directory"))
-                            .clicked()
-                    {
-                        self.lobby.page = Page::Settings;
-                        self.lobby.url = self.lobby.book.endpoint.clone();
-                        self.lobby.error = None;
-                    }
-                });
-            });
+            reset = self.room_header(ui, width);
             ui.add_space(if short { 2. } else { 12. });
             if !settings {
-                reset = self.room_actions(ui, width, short);
+                reset |= self.room_actions(ui, width, short);
             }
             ui.separator();
         });
@@ -262,28 +238,87 @@ impl Workbench {
                 }
             }
         });
-        let public = self.lobby.page == Page::Public;
-        let populated = match self.lobby.page {
-            Page::Mine => !self.lobby.book.mine.is_empty(),
-            Page::Public => !self.lobby.book.endpoint.is_empty(),
-            _ => !self.lobby.book.visited.is_empty(),
+        reset
+    }
+
+    fn room_header(&mut self, ui: &mut Ui, width: f32) -> bool {
+        let page = self.lobby.page;
+        let picking = page == Page::Create;
+        let settings = page == Page::Settings;
+        let refresh = page == Page::Public && !self.lobby.book.endpoint.is_empty();
+        let ready = !self.lobby.busy();
+        let search = match page {
+            Page::Settings => false,
+            Page::Create => {
+                !self.lobby.project_query.is_empty()
+                    || self
+                        .library
+                        .as_ref()
+                        .is_some_and(|l| !l.projects.is_empty())
+            }
+            Page::Mine => !self.lobby.query.is_empty() || !self.lobby.book.mine.is_empty(),
+            Page::Public => !self.lobby.query.is_empty() || refresh,
+            _ => !self.lobby.query.is_empty() || !self.lobby.book.visited.is_empty(),
         };
-        if populated || !self.lobby.query.is_empty() {
-            ui.horizontal(|ui| {
-                let search_width = width
-                    - if public {
-                        36. + ui.spacing().item_spacing.x
-                    } else {
-                        0.
-                    };
-                reset |= crate::form::search(
-                    ui,
-                    "room-search",
-                    &mut self.lobby.query,
-                    "Search…",
-                    search_width,
-                );
-                if public
+        let title = tr(if picking || settings {
+            page.title()
+        } else {
+            "Multiplayer"
+        });
+        let measure = |text, style: egui::TextStyle| {
+            ui.painter()
+                .layout_no_wrap(text, style.resolve(ui.style()), theme::text())
+                .size()
+                .x
+                .ceil()
+        };
+        let gap = ui.spacing().item_spacing.x;
+        let action = tr(if picking { "Back" } else { "Settings" });
+        let button = (measure(action.clone(), egui::TextStyle::Button)
+            + 2. * ui.spacing().button_padding.x)
+            .max(76.);
+        let mut controls = if picking { button } else { 36. };
+        if !picking && !settings {
+            controls += gap + button;
+        }
+        if refresh {
+            controls += gap + 36.;
+        }
+        let available =
+            width - measure(title.clone(), egui::TextStyle::Heading) - controls - 2. * gap;
+        let inline = search && available >= 130.;
+        let mut reset = false;
+        ui.horizontal(|ui| {
+            ui.heading(title);
+            if inline {
+                reset = self.room_search(ui, picking, available.min(380.));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if picking {
+                    if ui
+                        .add_sized([button, 32.], egui::Button::new(action))
+                        .clicked()
+                    {
+                        self.lobby.back();
+                    }
+                    return;
+                }
+                if ui.add_sized([36., 32.], egui::Button::new("×")).clicked() {
+                    self.lobby.back();
+                }
+                if settings {
+                    return;
+                }
+                if ui
+                    .add_enabled(ready, egui::Button::new(action).min_size(vec2(button, 32.)))
+                    .on_hover_text(tr("Room directory"))
+                    .clicked()
+                {
+                    self.lobby.page = Page::Settings;
+                    self.lobby.url = self.lobby.book.endpoint.clone();
+                    self.lobby.error = None;
+                }
+                if refresh
                     && ui
                         .add_enabled(ready, egui::Button::new("↻").min_size(vec2(36., 32.)))
                         .on_hover_text(tr("Reload list"))
@@ -293,45 +328,36 @@ impl Workbench {
                     self.lobby.refresh();
                 }
             });
+        });
+        if search && !inline {
+            reset |= ui
+                .horizontal(|ui| self.room_search(ui, picking, width))
+                .inner;
         }
         reset
     }
 
+    fn room_search(&mut self, ui: &mut Ui, picking: bool, width: f32) -> bool {
+        if picking {
+            crate::form::search(
+                ui,
+                "room-project-search",
+                &mut self.lobby.project_query,
+                "Search projects…",
+                width,
+            )
+        } else {
+            crate::form::search(ui, "room-search", &mut self.lobby.query, "Search…", width)
+        }
+    }
+
     pub(crate) fn room_picker_header(&mut self, ui: &mut Ui, width: f32, short: bool) -> bool {
-        ui.horizontal(|ui| {
-            ui.heading(tr("Choose a project"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add(egui::Button::new(tr("Back")).min_size(vec2(76., 32.)))
-                    .clicked()
-                {
-                    self.lobby.back();
-                }
-            });
-        });
+        let changed = self.room_header(ui, width);
         ui.add_space(if short { 2. } else { 12. });
-        let mut changed = false;
-        ui.horizontal(|ui| {
-            let create_width = (width * 0.4).clamp(140., 280.).min(width);
-            if action(ui, "+ Create chart", create_width, true).clicked() {
-                self.lobby.requested = Some((None, None));
-                self.files.new_chart = Some(Default::default());
-            }
-            if self
-                .library
-                .as_ref()
-                .is_some_and(|l| !l.projects.is_empty())
-                || !self.lobby.project_query.is_empty()
-            {
-                changed = crate::form::search(
-                    ui,
-                    "room-project-search",
-                    &mut self.lobby.project_query,
-                    "Search projects…",
-                    ui.available_width(),
-                );
-            }
-        });
+        if action(ui, "+ Create chart", width, true).clicked() {
+            self.lobby.requested = Some((None, None));
+            self.files.new_chart = Some(Default::default());
+        }
         ui.add_space(if short { 2. } else { 12. });
         ui.separator();
         if self.files.busy {
