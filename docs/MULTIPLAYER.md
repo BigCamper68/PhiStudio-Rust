@@ -1,6 +1,6 @@
 # Multiplayer
 
-Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM4 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
+Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM5 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
 
 ## Start and join
 
@@ -18,6 +18,14 @@ Managed storage creates a new local project for each fresh join. The initial dow
 - The host checks admission before transferring the manifest and media, and checks editing rights again when applying a queued proposal. If access changes while a guest has unconfirmed edits, the guest may leave synchronization with the unsent work kept locally.
 - Permissions use a private random credential for automatic retries. These retries can enter a locked room. Manual joins, including after an app restart, use fresh credentials. A lock keeps new participants out. It cannot revoke downloaded copies.
 
+## Participants and chat
+
+Open **Windows → Participants** or use **Participants** on the sidebar home page. The panel supports docking, following, jumping to peers, muting chat, hiding timeline markers and host moderation. The Multiplayer button opens connection and room controls.
+
+The speech bubble at the top left of the grid opens the last 100 room messages. The passive overlay leaves grid gestures available outside the button. **Ping** attaches your line and playback position to a message, even with no text. **Go to ping** jumps to that position. The host limits messages per participant over two seconds (five by default). Messages stay in memory and new participants can see recent history. In Settings → Multiplayer, adjust chat visibility, playback behavior, duration, message count and opacity.
+
+The host can require approval for proposals removing many tracked objects. The default threshold is 100. Set it to zero to disable the check. Rejection lets the guest take the room version or leave with their edits. This check covers removed identities in one proposal. It cannot prevent every destructive edit.
+
 ## Mobile presence
 
 Open **Settings → Multiplayer → Presence**. Participant lines, nicknames, seek bar markers, other judge lines and smoothing start enabled. Lines use 40% opacity. Markers stay visible during playback and fade after 30 seconds of inactivity. Set the timeout to zero to keep them visible. Disabling **Show participants** hides the overlays locally while editing and synchronization continue.
@@ -25,6 +33,10 @@ Open **Settings → Multiplayer → Presence**. Participant lines, nicknames, se
 The note and event grids show each participant at their current beat on the matching judge line. Multi-line mode uses the visible column. A short ruler tick marks a participant working on another line. Passive overlays leave grid gestures and the seek bar available. Shader and noise field grids show positions across both panels. Shader grids convert chart beats through song time to the shader tempo. Positions outside the visible grid have no edge controls.
 
 Use **Go to participant** in the room window for a single jump, **Follow** for continuous navigation or **Show on timeline** to control one person's visibility. Manual navigation, local playback, stopping follow and the participant leaving all end following.
+
+Mouse pointers use arrows. Active touches use rings and fade after release. Pinching cancels the pointer. The note grid uses chart X and beat, other grids use relative pane width and grid beat. The cursor and selection settings include separate send and display switches. Peers can see up to 512 selected notes, events and Storyboard objects by stable ID. A note move, Hold draft or box selection can appear as a translucent preview. These indicators do not lock objects.
+
+Select a single tracked note, event or Storyboard object to see available creator and last-editor information in Properties. Times show elapsed seconds. The host records changes observed since room creation. Earlier creators are unknown. Guests receive attribution for their shared selection, so turning off selection sharing also hides attribution on that guest. Names are self-reported. Credits are session data and do not enter exported charts.
 
 ## Connections
 
@@ -34,6 +46,14 @@ Use **Go to participant** in the room window for a single jump, **Follow** for c
 - **Automatic LAN in Internet P2P** works with a single invitation. It contains the public UDP endpoint, the room certificate and a private IPv4 address with the local UDP port when available. The guest gives LAN a 100 ms head start, then tries the public address while the LAN handshake is still pending. Both routes require the same certificate. Only the winning connection joins the room. This lets guests on the same Wi-Fi connect even if the router cannot loop public traffic back into the LAN. Guests can still attempt a connection if their own STUN query fails.
 
 The room window shows the guest's connection route after admission. The host sees the route for each guest in the participant list. The host classifies the connection by the observed peer address, which can differ from the address the guest used when a router translates traffic.
+
+### Room codes and optional TCP relay
+
+For direct IPv4 or relayed IPv4 rooms, **Copy room code** gives a 32-character alternative to the invitation. Paste it in the same join field. The code encodes the endpoint and the entire 128-bit secret. Keep it private. QUIC invitations also need the host certificate and use the full invitation.
+
+For networks that block incoming connections, run `python3 tools/room-relay.py --bind 0.0.0.0 --port 7401` on a reachable machine with Python 3.11 or newer. Restrict access and bandwidth with a firewall. The example relay defaults to loopback, pairs waiting sockets by a digest of the invitation secret and forwards encrypted room traffic. It sees IP addresses, the digest, traffic sizes and timing. It provides no accounts or public room directory.
+
+Before hosting, enter the reachable **IP:port** in **Connection settings → TCP relay**. Both devices connect outwards to this endpoint. Guests only need the invitation or code. Clear the field to restore direct connection settings. Relay mode is explicitly selected when creating a room. A failed P2P attempt does not automatically contact a relay.
 
 ### If Internet P2P stalls
 
@@ -45,9 +65,9 @@ The invitation exchange provides signaling. There is no TURN fallback. UDP block
 
 ## Files and editing
 
-The host snapshots media references at room creation. The inventory includes supported audio, images, fonts and shader files referenced by the document or project options. Assets are copied into a private staging directory. Files added or replaced later require a new room and fresh join. Each guest downloads independently before entering the editing loop. Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
+The host snapshots media references at room creation. The inventory includes supported audio, images, fonts and shader files referenced by the document or project options. Assets are copied into a private staging directory. For later additions or replacements, the host chooses **Publish referenced resources** in File → Multiplayer. Review chart references first, including those changed by guests. Guests with managed storage confirm **Update and replace shared resources**. Confirming can overwrite same-name files. Verified cached content is reused. Files no longer referenced stay on disk. A returning guest can receive missed updates. Standalone guests manage files locally. The transfer is host-to-guest only. Each guest downloads independently before entering the editing loop. Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
 
-The host orders proposals. Each connection uses short-lived indices to send native note, event and BPM edits. Complex transactions, new containers and history navigation use validated JSON patches. Alongside these edits, the room synchronizes stable IDs for notes, line events, storyboard events and BPM changes. Even when a deletion and insertion produce identical JSON between polls, the identity change still travels to every participant. The IDs remain outside exported charts. The chart is still cloned on revision changes for validation and recovery. Each guest polls about every 180 ms. Gestures and modal workflows can delay incoming edits.
+The host orders proposals. Each connection uses short-lived indices to send native note, event and BPM edits. Complex transactions, new containers and history navigation use validated JSON patches. Alongside these edits, the room synchronizes stable IDs for notes, line events, storyboard events and BPM changes. Even when a deletion and insertion produce identical JSON between polls, the identity change still travels to every participant. The IDs remain outside exported charts. The chart is still cloned on revision changes for validation and recovery. Guests wait 40 ms between exchanges. Latency also depends on network round trips and UI processing. Gestures and modal workflows can delay incoming edits.
 
 ## Personal Undo and Redo
 
@@ -55,7 +75,7 @@ Only local actions appear in the editor history. Incoming edits keep the redo br
 
 If an object is missing or replay would overwrite a conflicting edit, the whole action stays in history as **Waiting for changes**. The tap leaves the chart unchanged. Another tap can reach an earlier action. When the original is restored, the author can retry Undo. Redo follows the same conflict rules. A new local edit still replaces the redo branch. Viewers retain their history while editing is disabled.
 
-A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. Conflicting concurrent edits during synchronization can disconnect a guest. Save or export the local result before resolving a conflict. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
+A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. When a merge conflicts, **Use room version** discards all unconfirmed guest changes and continues in the room. **Keep local edits and leave** disconnects with the local chart intact. Save or export that copy before rejoining. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
 
 ## Recovery
 
@@ -66,3 +86,5 @@ A standalone guest can undo the project switch after leaving. Joining never make
 ## Checks
 
 Run `cargo test --locked -p phistudio-core --lib history::` and `cargo test --locked -p phistudio-app --lib multiplayer`. The room tests use loopback without contacting a public server. To explicitly test external address discovery, run `cargo test --locked -p phistudio-app --lib public_binding -- --ignored`.
+
+To exercise the relay, start `python3 tools/room-relay.py` on loopback and run `cargo test --locked -p phistudio-app --lib relay_joins -- --ignored`.
