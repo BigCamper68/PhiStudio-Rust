@@ -58,9 +58,9 @@ struct Book {
 
 impl Default for Book {
     fn default() -> Self {
-        let endpoint = option_env!("PHISTUDIO_ROOM_DIRECTORY")
-            .and_then(|url| directory::origin(url).ok())
-            .unwrap_or_default();
+        let url = option_env!("PHISTUDIO_ROOM_DIRECTORY")
+            .unwrap_or("https://phistudio-rooms.cikynf.workers.dev");
+        let endpoint = directory::origin(url).unwrap_or_default();
         Self {
             endpoint,
             mine: Vec::new(),

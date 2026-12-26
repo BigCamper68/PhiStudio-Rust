@@ -21,7 +21,7 @@ Managed storage creates a new local project for each fresh join. The initial dow
 
 ### Configure a directory
 
-Leave **Projects → Multiplayer → Settings** empty for direct invitations. For short codes, all participants must enter the same trusted HTTPS origin, for example `https://phistudio-rooms.example.workers.dev`. The app stores the URL, room profiles, ownership keys and returning guest credentials in `room-library.json` in the private workspace. Keep this file private. Passwords and direct invitations stay out of it.
+New installations use `https://phistudio-rooms.cikynf.workers.dev` by default. All participants need the same directory for short codes. If you have an older room library with an empty URL, enter this address under **Projects → Multiplayer → Settings** and select **Save**. Clear the field and save to use direct invitations only. The app stores the URL, room profiles, ownership keys and returning guest credentials in `room-library.json` in the private workspace. Keep this file private. Passwords and direct invitations stay out of it.
 
 The optional service uses Cloudflare Workers and D1. It stores connection details for online rooms. Unprotected invitations include the host address and a live invitation secret. The client removes the private LAN candidate before publication. The directory does not relay traffic or store the chart or media. The code supplies the host address automatically. If Internet P2P requires a reverse probe, use **Connect to guest** as described below.
 

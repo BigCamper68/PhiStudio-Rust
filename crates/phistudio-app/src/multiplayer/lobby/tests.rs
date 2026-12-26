@@ -5,6 +5,19 @@ use crate::{
 };
 use phistudio_core::{ChartDocument, Language};
 
+#[test]
+fn new_libraries_use_the_bundled_directory_and_saved_choices_take_priority() {
+    let book = Book::default();
+    if option_env!("PHISTUDIO_ROOM_DIRECTORY").is_none() {
+        assert_eq!(book.endpoint, "https://phistudio-rooms.cikynf.workers.dev");
+    }
+    for endpoint in ["", "https://rooms.example.org"] {
+        let saved = serde_json::json!({"endpoint":endpoint,"mine":[],"visited":[]});
+        let restored: Book = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.endpoint, endpoint);
+    }
+}
+
 fn home() -> Workbench {
     let mut app = Workbench::new(ChartDocument::empty("Chart", 120.).unwrap(), None);
     app.options.multiplayer_name = "Player".into();
