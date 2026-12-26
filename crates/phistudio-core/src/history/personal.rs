@@ -163,7 +163,7 @@ impl Editor {
             let delta = patch::prepare_edits(
                 &self.document,
                 changes(self.document.as_json(), &value),
-                false,
+                patch::EditSource::Room,
             )
             .ok()?;
             (delta.is_some() || ids != self.keys).then(|| (delta.unwrap_or_default(), ids))

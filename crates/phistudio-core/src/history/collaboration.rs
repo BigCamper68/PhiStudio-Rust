@@ -3,7 +3,7 @@ mod operations;
 use super::identity::Keys;
 pub use super::identity::{KeyChange, Keys as RoomKeys};
 use super::{ChartDocument, ChartError, Delta, Editor};
-use crate::patch::{PatchDelta, prepare_edits};
+use crate::patch::{self, EditSource, PatchDelta, prepare_edits};
 pub use operations::{Objects, Operation};
 use phistudio_sdk::{MAX_PATCH_OPERATIONS, PatchOperation as Op};
 use serde_json::Value;
@@ -150,7 +150,7 @@ impl Snapshot {
     }
 
     pub fn prepare(&self, edits: Vec<Op>) -> Result<Option<Prepared>, ChartError> {
-        let Some(delta) = prepare_edits(&self.document, edits, false)? else {
+        let Some(delta) = prepare_edits(&self.document, edits, EditSource::Editor)? else {
             return Ok(None);
         };
         let mut doc = (*self.document).clone();
@@ -177,7 +177,24 @@ impl Snapshot {
         if !keys.apply(changes, true) {
             return Err(ChartError::Invalid("Stale multiplayer object".into()));
         }
-        let delta = prepare_edits(&self.document, edits, false)?;
+        if initial {
+            // Hosts send the complete editable RPE tree on join and reconnect.
+            // Import projections have already been restored on the host.
+            let mut ops = edits.into_iter();
+            let value = match ops.next() {
+                Some(Op::Replace { path, value }) if path.is_empty() && ops.next().is_none() => {
+                    value
+                }
+                _ => return Err(ChartError::Invalid("Expected a complete room chart".into())),
+            };
+            if serde_json::to_vec(&value)?.len() > ChartDocument::MAX_JSON_BYTES {
+                return Err(ChartError::Invalid("Chart JSON exceeds 256 MiB".into()));
+            }
+            let doc = ChartDocument::from_edit_value(value)?;
+            keys.validate(doc.as_json())?;
+            return Ok(self.switch_room_chart(&doc, keys));
+        }
+        let delta = prepare_edits(&self.document, edits, EditSource::Room)?;
         if delta.is_none() && keys == *self.keys {
             return Ok(None);
         }
@@ -192,6 +209,15 @@ impl Snapshot {
         }))
     }
 
+    fn switch_room_chart(&self, doc: &ChartDocument, keys: Keys) -> Option<Prepared> {
+        let delta = patch::between(&self.document, doc);
+        (delta.is_some() || keys != *self.keys).then(|| Prepared {
+            source: self.clone(),
+            delta: delta.unwrap_or_default(),
+            keys,
+        })
+    }
+
     /// Merge concurrent edits with IDs attached to temporary copies only.
     pub fn merge_room(
         &self,
@@ -203,7 +229,13 @@ impl Snapshot {
         if recovered.is_some() {
             local.validate(self.root())?;
         }
-        let (root, keys) = if let Some(base) = base {
+        let Some(base) = base else {
+            return Ok((
+                self.switch_room_chart(&remote.document, (*remote.keys).clone()),
+                false,
+            ));
+        };
+        let (root, keys) = {
             let value = merge(
                 &base.keys.tagged(base.root()),
                 &local.tagged(self.root()),
@@ -212,11 +244,16 @@ impl Snapshot {
             Keys::split(value).ok_or_else(|| {
                 ChartError::Invalid("Invalid multiplayer object identities".into())
             })?
-        } else {
-            (remote.root().clone(), (*remote.keys).clone())
         };
         let pending = root != *remote.root() || keys != *remote.keys;
-        let delta = prepare_edits(&self.document, changes(self.root(), &root), false)?;
+        if !pending {
+            return Ok((self.switch_room_chart(&remote.document, keys), false));
+        }
+        let delta = prepare_edits(
+            &self.document,
+            changes(self.root(), &root),
+            EditSource::Room,
+        )?;
         let edit = (delta.is_some() || keys != *self.keys).then(|| Prepared {
             source: self.clone(),
             delta: delta.unwrap_or_default(),
@@ -409,6 +446,55 @@ mod tests {
     use super::*;
     use crate::Command;
     use serde_json::json;
+
+    #[test]
+    fn room_snapshot_preserves_imported_events_but_new_edits_still_validate() {
+        let blank =
+            Editor::new(ChartDocument::empty("Chart", 120.).unwrap()).collaboration_snapshot();
+        let mut chart = blank.root().clone();
+        let path = "/judgeLineList/0/eventLayers/0/alphaEvents";
+        chart["judgeLineList"][0]["eventLayers"] = json!([{"alphaEvents":[
+            {"startTime":[0,0,1],"endTime":[1,0,1],"start":300,"end":300},
+            {"startTime":[1,0,1],"endTime":[2,0,1],"start":1,"end":2,"easingType":0},
+            {"startTime":[2,0,1],"endTime":[3,0,1],"start":1,"end":2}
+        ]}]);
+        let host =
+            Editor::new(ChartDocument::from_value(chart.clone()).unwrap()).collaboration_snapshot();
+        let full = |value| {
+            vec![Op::Replace {
+                path: String::new(),
+                value,
+            }]
+        };
+        let keys = host.key_changes(None);
+        assert!(blank.prepare_room(full(chart.clone()), &[], true).is_err());
+        let mut broken = chart.clone();
+        broken["judgeLineList"][0]["father"] = json!(0);
+        assert!(blank.prepare_room(full(broken), &keys, true).is_err());
+        let guest = blank
+            .prepare_room(full(chart.clone()), &keys, true)
+            .unwrap()
+            .unwrap()
+            .result();
+        assert_eq!(guest.root(), &chart);
+        let change = |field: &str, value| {
+            vec![Op::Replace {
+                path: format!("{path}/2/{field}"),
+                value,
+            }]
+        };
+        let edit = guest
+            .prepare_room(change("end", json!(5)), &[], false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            edit.result().root().pointer(&format!("{path}/2/end")),
+            Some(&json!(5))
+        );
+        for ops in [change("end", json!(300)), change("easingType", json!(0))] {
+            assert!(guest.prepare_room(ops, &[], false).is_err());
+        }
+    }
 
     #[test]
     fn exact_replay_is_atomic_remote_and_bound_to_one_revision_and_editor() {

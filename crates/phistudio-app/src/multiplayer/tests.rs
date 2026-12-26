@@ -49,7 +49,10 @@ pub(super) fn until(apps: &mut [&mut Workbench], condition: impl Fn(&[&mut Workb
 }
 
 pub(super) fn room() -> (Workbench, String) {
-    let mut host = editor("Host");
+    start_host(editor("Host"))
+}
+
+fn start_host(mut host: Workbench) -> (Workbench, String) {
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
     let wire::Invitation {
@@ -66,6 +69,44 @@ pub(super) fn join(name: &str, invite: &str) -> Workbench {
     app.multiplayer.invite = invite.into();
     app.start_multiplayer(false);
     app
+}
+
+#[test]
+fn imported_events_survive_join_from_projects_and_from_the_editor() {
+    use serde_json::json;
+    let mut host = editor("Host");
+    let mut raw = host.editor.document().as_json().clone();
+    raw["judgeLineList"][0]["eventLayers"] = json!([{
+        "alphaEvents": [{"startTime":[0,0,1],"endTime":[1,0,1],"start":-300,"end":300}],
+        "moveXEvents": [{"startTime":[0,0,1],"endTime":[1,0,1],"easingType":0}]
+    }]);
+    host.replace_document(ChartDocument::from_value(raw.clone()).unwrap(), None, None);
+    let (mut host, invite) = start_host(host);
+    let dst = tempfile::tempdir().unwrap();
+    let mut projects = editor("Projects");
+    projects.multiplayer.invite = invite.clone();
+    projects.workspace.root = Some(dst.path().into());
+    projects.show_projects = true;
+    projects.start_multiplayer(false);
+    let mut standalone = join("Standalone", &invite);
+    until(&mut [&mut host, &mut projects, &mut standalone], |apps| {
+        apps[1..].iter().all(|app| app.multiplayer.synced.is_some())
+    });
+    assert!(!projects.show_projects);
+    assert_eq!(
+        phistudio_core::load_chart(projects.file.as_ref().unwrap())
+            .unwrap()
+            .as_json(),
+        &raw
+    );
+    for app in [&projects, &standalone] {
+        assert_eq!(app.editor.document().as_json(), &raw);
+    }
+    standalone.execute(Command::RenameChart("Still connected".into()));
+    until(&mut [&mut host, &mut projects, &mut standalone], |apps| {
+        apps.iter()
+            .all(|app| app.editor.document().name() == "Still connected")
+    });
 }
 
 #[test]

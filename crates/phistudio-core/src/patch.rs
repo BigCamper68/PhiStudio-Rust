@@ -241,7 +241,11 @@ fn prepare_step(root: &Value, operation: PatchOperation) -> Result<Option<Step>,
     }))
 }
 
-fn validate_tracks(before: &ChartDocument, after: &ChartDocument) -> Result<(), ChartError> {
+fn validate_tracks(
+    before: &ChartDocument,
+    after: &ChartDocument,
+    source: EditSource,
+) -> Result<(), ChartError> {
     fn disjoint(mut intervals: Vec<(Beat, Beat)>) -> Result<(), ChartError> {
         intervals.sort_unstable();
         if intervals.windows(2).any(|pair| pair[0].1 > pair[1].0) {
@@ -290,9 +294,26 @@ fn validate_tracks(before: &ChartDocument, after: &ChartDocument) -> Result<(), 
                     }
                     let rows = after.event_values(line, layer, kind)?;
                     let mut extents = Vec::with_capacity(rows.len());
+                    let mut existing = None;
                     for row in rows {
                         let event = LineEvent::read(kind, row)?;
-                        event.validate(kind)?;
+                        if let Err(error) = event.validate(kind) {
+                            // A valid edit may shift an imported event to another index.
+                            // Only grandfather exact, unchanged rows on the same track.
+                            if source != EditSource::Room
+                                || !existing
+                                    .get_or_insert_with(|| {
+                                        old["eventLayers"][layer][kind.key()]
+                                            .as_array()
+                                            .into_iter()
+                                            .flatten()
+                                            .collect::<std::collections::HashSet<_>>()
+                                    })
+                                    .remove(row)
+                            {
+                                return Err(error);
+                            }
+                        }
                         extents.push((event.start_time, event.end_time));
                     }
                     disjoint(extents)?;
@@ -327,17 +348,24 @@ fn validate_tracks(before: &ChartDocument, after: &ChartDocument) -> Result<(), 
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EditSource {
+    Plugin,
+    Editor,
+    Room,
+}
+
 pub(crate) fn prepare(
     doc: &ChartDocument,
     operations: Vec<PatchOperation>,
 ) -> Result<Option<PatchDelta>, ChartError> {
-    prepare_edits(doc, operations, true)
+    prepare_edits(doc, operations, EditSource::Plugin)
 }
 
 pub(crate) fn prepare_edits(
     doc: &ChartDocument,
     operations: Vec<PatchOperation>,
-    derive_counts: bool,
+    source: EditSource,
 ) -> Result<Option<PatchDelta>, ChartError> {
     if operations.len() > MAX_PATCH_OPERATIONS {
         return Err(invalid("Transaction exceeds 40,000 operations"));
@@ -366,7 +394,9 @@ pub(crate) fn prepare_edits(
     }
     // Counts are derived for changed note arrays, but authored counts on untouched
     // imported lines and every missing/null container remain unchanged.
-    if derive_counts && let Some(lines) = root["judgeLineList"].as_array() {
+    if source == EditSource::Plugin
+        && let Some(lines) = root["judgeLineList"].as_array()
+    {
         let counts: Vec<_> = lines
             .iter()
             .enumerate()
@@ -400,7 +430,7 @@ pub(crate) fn prepare_edits(
         return Err(invalid("Chart JSON exceeds 256 MiB"));
     }
     let after = ChartDocument::from_edit_value(root)?;
-    validate_tracks(doc, &after)?;
+    validate_tracks(doc, &after, source)?;
     for key in ["name", "level", "composer", "charter", "offset"] {
         if doc.root["META"].get(key) == after.root["META"].get(key) {
             continue;
@@ -436,8 +466,8 @@ pub(crate) fn prepare_edits(
     Ok(Some(PatchDelta { steps, tempo }))
 }
 
-/// Both endpoints have already passed editor validation. This delta is used
-/// only to reconstruct a previous history boundary during personal navigation.
+/// Both endpoints have already passed document validation. Reconstruct the
+/// transition without treating imported values as newly authored fields.
 pub(crate) fn between(before: &ChartDocument, after: &ChartDocument) -> Option<PatchDelta> {
     if before.root == after.root {
         return None;

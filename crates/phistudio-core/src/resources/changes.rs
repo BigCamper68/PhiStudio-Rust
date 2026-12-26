@@ -241,7 +241,7 @@ fn link_patch(
             value: serde_json::Value::String(new.to_owned()),
         })
         .collect();
-    crate::patch::prepare_edits(doc, operations, false)
+    crate::patch::prepare_edits(doc, operations, crate::patch::EditSource::Editor)
 }
 
 /// Repair only known fields of the current chart. Never modify a manifest
