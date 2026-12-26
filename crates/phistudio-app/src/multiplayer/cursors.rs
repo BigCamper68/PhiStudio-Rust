@@ -329,21 +329,11 @@ impl Workbench {
                         p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
                     }
                 }
-                // The receiving editor may be scrolled or zoomed differently.
-                // Keep the entire ring visible without moving the preview.
-                if !clip.is_positive() || (!c.touch && !clip.contains(pos)) {
+                // Capture is bounded on the sender. A different viewport must
+                // never turn a distant beat into a touch on its own edge.
+                if !clip.is_positive() || !clip.contains(pos) {
                     continue;
                 }
-                let pos = if c.touch {
-                    let inset = clip.shrink(9.);
-                    if inset.is_positive() {
-                        inset.clamp(pos)
-                    } else {
-                        clip.clamp(pos)
-                    }
-                } else {
-                    pos
-                };
                 if c.touch {
                     p.circle_filled(pos, 8., color.linear_multiply(0.35));
                     p.circle_stroke(pos, 8., Stroke::new(2_f32, color));
@@ -493,25 +483,29 @@ mod tests {
         host.transport.playing = false;
         host.multiplayer.peers = vec![peer];
         let mut receiver = grid;
-        receiver.beat = finger.beat + 100.;
-        let output = ctx.run(
-            RawInput {
-                screen_rect: Some(area),
-                ..Default::default()
-            },
-            |ctx| {
-                egui::CentralPanel::default()
-                    .show(ctx, |ui| host.grid_cursors(ui, receiver, false));
-            },
-        );
-        let corner = receiver.rect.shrink(9.).left_bottom();
-        assert!(
-            output
-                .shapes
-                .iter()
-                .any(|s| matches!(&s.1, egui::Shape::Circle(c)
-            if c.radius == 8. && c.center.distance(corner) < 0.01))
-        );
+        for offset in [-100., 100., 0.] {
+            receiver.beat = finger.beat + offset;
+            let output = ctx.run(
+                RawInput {
+                    screen_rect: Some(area),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| host.grid_cursors(ui, receiver, false));
+                },
+            );
+            let ring = output.shapes.iter().find_map(|s| match &s.1 {
+                egui::Shape::Circle(c) if c.radius == 8. => Some(c.center),
+                _ => None,
+            });
+            if offset == 0. {
+                let expected = pos2(receiver.x(finger.x), receiver.y(finger.beat));
+                assert!(ring.unwrap().distance(expected) < 0.01);
+            } else {
+                assert!(ring.is_none());
+            }
+        }
     }
 
     #[test]
