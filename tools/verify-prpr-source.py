@@ -12,10 +12,17 @@ assert manifest["revision"] == "0afd16621dd66557841a8cffe6813afff63335ec"
 # Verify the documented delta and still compare against the actual upstream
 # bytes. Never replace the upstream digest with a patched-file digest.
 patches = {
+    "autoplay-fx-color.patch": ["prpr/src/judge.rs"],
     "noise-touch-filter.patch": ["prpr/src/judge.rs"],
     "zip-entry-names.patch": ["prpr/src/ext.rs", "prpr/src/fs.rs"],
     "speed-bezier.patch": ["prpr/src/parse/rpe.rs"],
 }
+# Autoplay shares one emission site for ordinary hits and Hold releases.
+manual, autoplay = (root / "prpr/src/judge.rs").read_text().split("fn auto_play_update(")
+perfect_hit = next(line.strip() for line in manual.splitlines()
+                   if "res.emit_at_origin(" in line and "fx_perfect()" in line)
+assert "note.fx_color" in perfect_hit and perfect_hit in autoplay, "Autoplay lost the per-note Perfect tint"
+
 upstream_bytes = {}
 with tempfile.TemporaryDirectory(prefix="phistudio-prpr-source-") as directory:
     restored = Path(directory)
@@ -23,7 +30,9 @@ with tempfile.TemporaryDirectory(prefix="phistudio-prpr-source-") as directory:
         for name in files:
             path = restored / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes((root / name).read_bytes())
+            # Several patches can touch the same upstream file.
+            if not path.exists():
+                path.write_bytes((root / name).read_bytes())
         subprocess.run(["git", "apply", "--reverse", str(root / "patches" / patch)],
                        cwd=restored, check=True)
         for name in files:

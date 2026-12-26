@@ -2,7 +2,7 @@
 
 `prpr`, `prpr-auto-offset`, `prpr-l10n` and the optional `prpr-avc` are copied
 from TeamFlos/phira commit `0afd16621dd66557841a8cffe6813afff63335ec`.
-The local [touch filter, ZIP and Speed Bézier patches](PHISTUDIO-PATCH.md) are verified against the
+The local [renderer patches](PHISTUDIO-PATCH.md) are verified against the
 original source. The outer workspace manifest includes the renderer members and
 uses zip 9 and lru 0.18 for archive and cache safety fixes.
 `UPSTREAM-Cargo.toml` retains the original. `UPSTREAM.json` records the SHA-256
