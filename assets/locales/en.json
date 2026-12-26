@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Concurrent edits. Using the room version discards all unconfirmed local edits.",
   "Copy room code": "Copy room code",
   "Room code or invitation": "Room code or invitation",
-  "Invalid chat batch": "Invalid chat batch"
+  "Invalid chat batch": "Invalid chat batch",
+  "Confirm guest deletions from (0 = off)": "Confirm guest deletions from (0 = off)",
+  "Messages per participant in 2 seconds": "Messages per participant in 2 seconds",
+  "Show editing previews": "Show editing previews",
+  "{0} requests deletion of {1} objects": "{0} requests deletion of {1} objects",
+  "Allow": "Allow",
+  "Reject": "Reject"
 }

@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "编辑冲突。使用房间版本将丢弃所有未确认的本地修改。",
   "Copy room code": "复制房间代码",
   "Room code or invitation": "房间代码或邀请",
-  "Invalid chat batch": "无效的消息"
+  "Invalid chat batch": "无效的消息",
+  "Confirm guest deletions from (0 = off)": "确认访客删除的数量阈值 (0 为关闭)",
+  "Messages per participant in 2 seconds": "每人每 2 秒消息数",
+  "Show editing previews": "显示编辑预览",
+  "{0} requests deletion of {1} objects": "{0} 请求删除 {1} 个对象",
+  "Allow": "允许",
+  "Reject": "拒绝"
 }

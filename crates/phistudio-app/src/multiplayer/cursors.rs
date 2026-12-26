@@ -16,11 +16,13 @@ pub(super) struct Cursor {
     beat: f64,
     touch: bool,
     alpha: f32,
+    preview: Option<[f64; 4]>,
 }
 
 impl Cursor {
     pub fn valid(self) -> bool {
-        self.line < 1_000_000
+        self.preview.is_none_or(|a| a.iter().all(|n| n.abs() < 1e8))
+            && self.line < 1_000_000
             && self.surface <= 6
             && self.x.abs() <= 1e7
             && self.beat.abs() <= 1e9
@@ -104,6 +106,7 @@ impl Workbench {
         }
         if touch && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
             let (time, mut last) = self.multiplayer.cursor?;
+            last.preview = None;
             last.alpha = (1.5 - time.elapsed().as_secs_f32()).clamp(0., 1.);
             return (last.alpha > 0.).then_some(last);
         }
@@ -127,7 +130,32 @@ impl Workbench {
         } else {
             f64::from((pos.x - rect.left()) / rect.width())
         };
+        let preview = if surface == 0 && self.options.presence.share_selection {
+            match &self.timeline.drag {
+                Some(Gesture::Create { start, end, x, .. }) => {
+                    Some([*x, start.as_f64(), *x, end.as_f64()])
+                }
+                Some(Gesture::Move { current, .. } | Gesture::Resize { current, .. }) => Some([
+                    current.x,
+                    current.start_time.as_f64(),
+                    current.x,
+                    current.end_time.as_f64(),
+                ]),
+                Some(Gesture::Box {
+                    origin, current, ..
+                }) => Some([
+                    pane.camera_x + pane.x_delta(origin.x - rect.center().x),
+                    pane.raw_beat(origin.y),
+                    x,
+                    pane.raw_beat(current.y),
+                ]),
+                _ => None,
+            }
+        } else {
+            None
+        };
         let cursor = Cursor {
+            preview,
             line,
             surface,
             x,
@@ -196,6 +224,18 @@ impl Workbench {
             let color = peer
                 .color()
                 .linear_multiply(c.alpha * f32::from(opt.cursor_opacity.min(100)) / 100.);
+            if opt.previews
+                && c.surface == 0
+                && let Some([x1, b1, x2, b2]) = c.preview
+            {
+                let mut r =
+                    Rect::from_two_pos(pos2(pane.x(x1), pane.y(b1)), pos2(pane.x(x2), pane.y(b2)));
+                if x1 == x2 {
+                    r = r.expand2(vec2(pane.note_width * 0.41, 6.));
+                }
+                p.rect_filled(r, 3., color.linear_multiply(0.25));
+                p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
+            }
             if c.touch {
                 p.circle_filled(pos, 8., color.linear_multiply(0.35));
                 p.circle_stroke(pos, 8., Stroke::new(2_f32, color));

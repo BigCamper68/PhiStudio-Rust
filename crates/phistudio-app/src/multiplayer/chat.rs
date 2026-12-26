@@ -33,6 +33,7 @@ pub(super) struct Message {
 
 #[derive(Default)]
 pub(super) struct Log {
+    pub limit: u8,
     entries: VecDeque<(Instant, Message)>,
     pub outgoing: VecDeque<Post>,
 }
@@ -70,7 +71,7 @@ impl Log {
             .take_while(|(t, _)| t.elapsed().as_secs() < 2)
             .filter(|(_, m)| m.sender == p.id)
             .count()
-            >= 5
+            >= usize::from(self.limit.clamp(1, 20))
         {
             return;
         }

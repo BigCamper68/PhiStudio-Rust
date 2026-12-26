@@ -37,6 +37,7 @@ pub(crate) struct State {
     pub(crate) checkpoint: Option<phistudio_core::collaboration::RoomCheckpoint>,
     resume: bool,
     error: Option<String>,
+    reviews: std::collections::VecDeque<(String, usize, std::sync::mpsc::Sender<bool>)>,
     conflict: Option<std::sync::mpsc::Sender<u64>>,
     deferred: Option<Event>,
     cached: Option<phistudio_core::collaboration::Snapshot>,
@@ -80,6 +81,7 @@ impl State {
         self.from_home = false;
         self.session = None;
         self.deferred = None;
+        self.reviews.clear();
         self.conflict = None;
         self.cached = None;
         self.lease = Default::default();
@@ -210,6 +212,7 @@ impl Workbench {
         };
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
         if session.host {
+            session.limits(&self.options.presence);
             self.multiplayer.peers = session.guests();
         }
         let Some(event) = self
@@ -221,6 +224,10 @@ impl Workbench {
             return;
         };
         match event {
+            Event::Review(name, count, reply) => {
+                self.multiplayer.reviews.push_back((name, count, reply));
+                self.multiplayer.open = true;
+            }
             Event::Published(result) => {
                 self.multiplayer.publishing = false;
                 self.multiplayer.error = result.err();
@@ -450,6 +457,19 @@ impl Workbench {
     }
 
     fn room_controls(&mut self, ui: &mut egui::Ui, host: bool) {
+        if let Some((name, count, _)) = self.multiplayer.reviews.front() {
+            ui.label(crate::i18n::format(
+                "{0} requests deletion of {1} objects",
+                &[name.clone(), count.to_string()],
+            ));
+            let [allow, reject] = rows::pair(ui, ("Allow", true), ("Reject", true));
+            if (allow.clicked() || reject.clicked())
+                && let Some((_, _, reply)) = self.multiplayer.reviews.pop_front()
+            {
+                let _ = reply.send(allow.clicked());
+            }
+            return;
+        }
         if self.multiplayer.conflict.is_some() {
             ui.label(tr(
                 "Concurrent edits. Using the room version discards all unconfirmed local edits.",

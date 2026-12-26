@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Conflicto de edición. La versión de la sala descarta todos los cambios locales sin confirmar.",
   "Copy room code": "Copiar código de sala",
   "Room code or invitation": "Código de sala o invitación",
-  "Invalid chat batch": "Mensajes no válidos"
+  "Invalid chat batch": "Mensajes no válidos",
+  "Confirm guest deletions from (0 = off)": "Confirmar borrados desde (0 = no)",
+  "Messages per participant in 2 seconds": "Mensajes por participante en 2 segundos",
+  "Show editing previews": "Mostrar vista previa de cambios",
+  "{0} requests deletion of {1} objects": "{0} solicita eliminar {1} objetos",
+  "Allow": "Permitir",
+  "Reject": "Rechazar"
 }

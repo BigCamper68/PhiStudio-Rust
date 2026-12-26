@@ -234,6 +234,10 @@ impl Snapshot {
 }
 
 impl Prepared {
+    pub fn removed_objects(&self) -> usize {
+        self.source.keys.removed(&self.keys)
+    }
+
     pub fn result(&self) -> Snapshot {
         let mut document = (*self.source.document).clone();
         self.delta.apply(&mut document, true);

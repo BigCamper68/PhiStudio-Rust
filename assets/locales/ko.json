@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "편집 충돌입니다. 방 버전을 사용하면 확인되지 않은 로컬 변경 사항이 모두 사라집니다.",
   "Copy room code": "방 코드 복사",
   "Room code or invitation": "방 코드 또는 초대",
-  "Invalid chat batch": "잘못된 메시지"
+  "Invalid chat batch": "잘못된 메시지",
+  "Confirm guest deletions from (0 = off)": "게스트 삭제 확인 기준 (0 = 끔)",
+  "Messages per participant in 2 seconds": "참가자별 2초당 메시지 수",
+  "Show editing previews": "편집 미리보기 표시",
+  "{0} requests deletion of {1} objects": "{0} 님이 오브젝트 {1}개 삭제 요청",
+  "Allow": "허용",
+  "Reject": "거부"
 }

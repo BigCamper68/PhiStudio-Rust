@@ -258,3 +258,34 @@ fn waiting_batch_is_atomic_and_older_undo_stays_available() {
     sync(&mut h, &mut g);
     assert_eq!(g.editor.document().note_count(), 0);
 }
+
+#[test]
+fn rejected_bulk_removal_can_return_to_room_without_disconnect() {
+    let (mut h, mut g) = pair();
+    h.options.presence.deletion_limit = 1;
+    h.execute(note(0.));
+    sync(&mut h, &mut g);
+    g.execute(Command::DeleteNote(ID));
+    until(&mut [&mut h, &mut g], |a| {
+        !a[0].multiplayer.reviews.is_empty()
+    });
+    assert_eq!(h.editor.document().note_count(), 1);
+    h.multiplayer
+        .reviews
+        .pop_front()
+        .unwrap()
+        .2
+        .send(false)
+        .unwrap();
+    until(&mut [&mut h, &mut g], |a| {
+        a[1].multiplayer.conflict.is_some()
+    });
+    g.multiplayer
+        .conflict
+        .take()
+        .unwrap()
+        .send(g.editor.revision())
+        .unwrap();
+    sync(&mut h, &mut g);
+    assert_eq!(g.editor.document().note_count(), 1);
+}

@@ -108,6 +108,9 @@ impl HudStyle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresenceOptions {
+    pub deletion_limit: u16,
+    pub chat_limit: u8,
+    pub previews: bool,
     pub cursor_opacity: u8,
     pub cursors: bool,
     pub touches: bool,
@@ -151,6 +154,9 @@ impl Default for PresenceOptions {
             share_cursor: true,
             share_selection: true,
             authorship: true,
+            deletion_limit: 100,
+            chat_limit: 5,
+            previews: true,
             lines: true,
             names: true,
             seek_bar: true,

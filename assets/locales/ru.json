@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Конфликт правок. При принятии версии комнаты все неподтверждённые локальные изменения будут потеряны.",
   "Copy room code": "Скопировать код комнаты",
   "Room code or invitation": "Код комнаты или приглашение",
-  "Invalid chat batch": "Ошибка данных чата"
+  "Invalid chat batch": "Ошибка данных чата",
+  "Confirm guest deletions from (0 = off)": "Подтверждать удаление гостем от указанного числа объектов (0 — выкл.)",
+  "Messages per participant in 2 seconds": "Сообщений на участника за 2 секунды",
+  "Show editing previews": "Показывать предпросмотр правок",
+  "{0} requests deletion of {1} objects": "{0} запрашивает удаление объектов ({1})",
+  "Allow": "Разрешить",
+  "Reject": "Отклонить"
 }

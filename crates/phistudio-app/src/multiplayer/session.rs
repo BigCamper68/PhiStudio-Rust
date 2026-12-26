@@ -76,6 +76,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    rejected: bool,
     credit: Option<(u64, super::credits::Credit)>,
     messages: Vec<super::chat::Message>,
     refresh: bool,
@@ -89,6 +90,7 @@ struct Response {
 }
 
 pub(super) enum Event {
+    Review(String, usize, mpsc::Sender<bool>),
     Published(Result<(), String>),
     Refreshed(Box<ProjectOptions>),
     Conflict(mpsc::Sender<u64>),
@@ -126,6 +128,7 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    limit: std::sync::atomic::AtomicU16,
     relay: bool,
     credits: super::credits::Credits,
     chat: Mutex<super::chat::Log>,
@@ -290,6 +293,12 @@ impl Session {
         });
     }
 
+    pub fn limits(&self, options: &phistudio_core::PresenceOptions) {
+        self.connections
+            .limit
+            .store(options.deletion_limit, Ordering::Relaxed);
+        self.chat().lock().unwrap().limit = options.chat_limit;
+    }
     pub fn credits(&self) -> &super::credits::Credits {
         &self.connections.credits
     }
@@ -539,6 +548,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         };
         if role.is_none() {
             wire.send(&Response {
+                rejected: false,
                 credit: None,
                 messages: vec![],
                 refresh: false,
@@ -557,6 +567,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
                 .proposal
                 .is_some_and(|id| bridge.connections.receipts.lock().unwrap().contains(&id));
         let mut accepted = false;
+        let mut rejected = false;
         if role == Some(Role::Editor)
             && current.is_none()
             && (!request.edits.is_empty() || !request.keys.is_empty())
@@ -565,7 +576,21 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             let mut next = objects.clone();
             let (patch, reset) = next.decode(request.edits)?;
             if let Some(edit) = base.prepare_room(patch, &request.keys, false)? {
-                current = bridge.apply(edit, request.peer.name, id)?;
+                let limit = usize::from(bridge.connections.limit.load(Ordering::Relaxed));
+                if limit > 0 && !request.keys.is_empty() {
+                    let count = edit.removed_objects();
+                    if count >= limit {
+                        let (reply, rx) = mpsc::channel();
+                        bridge
+                            .tx
+                            .send(Event::Review(request.peer.name.clone(), count, reply))
+                            .map_err(|_| anyhow!("Room closed"))?;
+                        rejected = !rx.recv()?;
+                    }
+                }
+                if !rejected {
+                    current = bridge.apply(edit, request.peer.name, id)?;
+                }
                 if let Some(applied) = &current {
                     if let Some(proposal) = request.proposal {
                         let mut receipts = bridge.connections.receipts.lock().unwrap();
@@ -629,6 +654,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             _ => None,
         };
         wire.send(&Response {
+            rejected,
             credit,
             messages,
             refresh,
@@ -869,7 +895,7 @@ impl Guest {
                 }
                 self.base = Some(snapshot.clone());
                 pending = false;
-            } else if !response.edits.is_empty() || !response.keys.is_empty() {
+            } else if response.rejected || !response.edits.is_empty() || !response.keys.is_empty() {
                 let (patch, reset) = objects.decode(response.edits)?;
                 // No local edits: apply the received operation directly. A
                 // racing gesture falls through to the three-way merge below.
@@ -928,15 +954,15 @@ impl Guest {
                                 self.recovered.as_ref(),
                             );
                             let (edit, has_pending) = match merged {
-                                Ok(result) => result,
-                                Err(error) if self.base.is_some() => {
+                                Ok(result) if !response.rejected => result,
+                                Ok(_) | Err(_) if self.base.is_some() => {
                                     // Never discard a gesture made after the decision.
                                     let (reply, rx) = mpsc::channel();
                                     bridge
                                         .tx
                                         .send(Event::Conflict(reply))
                                         .map_err(|_| anyhow!("Room closed"))?;
-                                    let revision = rx.recv().map_err(|_| error)?;
+                                    let revision = rx.recv()?;
                                     if revision != snapshot.revision() {
                                         snapshot = bridge
                                             .poll(None)?
@@ -946,6 +972,7 @@ impl Guest {
                                     }
                                     snapshot.merge_room(None, &remote, None)?
                                 }
+                                Ok(_) => anyhow::bail!("Invalid roster"),
                                 Err(error) => return Err(error.into()),
                             };
                             pending = has_pending;

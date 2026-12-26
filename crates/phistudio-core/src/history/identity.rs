@@ -68,6 +68,15 @@ fn line_tracks(i: usize, line: &Value, mut visit: impl FnMut(String, usize)) {
 }
 
 impl Keys {
+    pub(super) fn removed(&self, after: &Self) -> usize {
+        let remaining: HashSet<_> = after.0.values().flatten().copied().collect();
+        self.0
+            .values()
+            .flatten()
+            .filter(|key| !remaining.contains(*key))
+            .count()
+    }
+
     pub(super) fn objects<'a>(&'a self, root: &'a Value) -> impl Iterator<Item = (u64, &'a Value)> {
         self.0.iter().flat_map(move |(path, keys)| {
             let values = root

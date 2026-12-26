@@ -439,6 +439,11 @@ impl Workbench {
 
     fn settings_presence(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
+        ui.label(tr("Confirm guest deletions from (0 = off)"));
+        ui.add(egui::Slider::new(&mut p.deletion_limit, 0..=1000));
+        ui.label(tr("Messages per participant in 2 seconds"));
+        ui.add(egui::Slider::new(&mut p.chat_limit, 1..=20));
+        ui.checkbox(&mut p.previews, tr("Show editing previews"));
         ui.checkbox(&mut p.chat, tr("Chat"));
         ui.add_enabled_ui(p.chat, |ui| {
             ui.checkbox(&mut p.chat_overlay, tr("Chat overlay"));

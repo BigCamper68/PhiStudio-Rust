@@ -2851,5 +2851,11 @@
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "編輯衝突。使用房間版本會捨棄所有未確認的本機修改。",
   "Copy room code": "複製房間代碼",
   "Room code or invitation": "房間代碼或邀請",
-  "Invalid chat batch": "無效的訊息"
+  "Invalid chat batch": "無效的訊息",
+  "Confirm guest deletions from (0 = off)": "確認訪客刪除的數量門檻 (0 為關閉)",
+  "Messages per participant in 2 seconds": "每人每 2 秒訊息數",
+  "Show editing previews": "顯示編輯預覽",
+  "{0} requests deletion of {1} objects": "{0} 要求刪除 {1} 個物件",
+  "Allow": "允許",
+  "Reject": "拒絕"
 }
