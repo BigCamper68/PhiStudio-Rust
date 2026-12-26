@@ -1131,3 +1131,34 @@ fn full_screen_field_toolbar_only_covers_the_two_actions() {
         assert!(!app.noise_preview_press(bar.right_center() + vec2(10., 0.)));
     }
 }
+
+#[test]
+fn field_and_key_inspector_changes_reach_the_grid_only_after_apply() {
+    let mut app = app();
+    app.noise.format = Format::Next;
+    app.add_noise();
+    let ctx = egui::Context::default();
+    let paint = |app: &Workbench| {
+        let grid =
+            crate::grid_input::geometry(Rect::from_min_max(pos2(0., 80.), pos2(900., 700.)), app);
+        ctx.run(Default::default(), |ctx| {
+            grid::paint(app, &ctx.debug_painter(), grid)
+        })
+        .shapes
+    };
+    let before = paint(&app);
+    app.noise.draft.as_mut().unwrap().raw["Name"] = json!("Field name");
+    assert!(paint(&app) == before);
+    assert!(app.flush_noise_draft());
+    app.refresh_noise();
+    assert!(paint(&app) != before);
+
+    app.focus_noise(true, Track::MoveX);
+    app.add_noise();
+    let before = paint(&app);
+    app.noise.key_draft.as_mut().unwrap().raw["end"] = json!(777.);
+    assert!(paint(&app) == before);
+    assert!(app.flush_noise_draft());
+    app.refresh_noise();
+    assert!(paint(&app) != before);
+}

@@ -144,7 +144,7 @@ fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<G
             app.new_shader_effect(start, end, layout::at(app, grid, false, pos))
         }
     } else if let Some((name, index)) = &keyframe {
-        app.shaders.draft.as_ref()?.raw["vars"][name][*index].clone()
+        rows_for(app, Some(name)).get(*index)?.clone()
     } else {
         app.shaders.source["effects"][effect].clone()
     };

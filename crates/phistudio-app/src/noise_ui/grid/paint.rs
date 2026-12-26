@@ -189,18 +189,6 @@ fn paint_surface(app: &Workbench, painter: &egui::Painter, grid: Grid, view: Vie
         );
     }
     let mut values: Vec<_> = rows_in(app, view).iter().collect();
-    if view.keys && view.track == app.noise.track {
-        if let (Some(i), Some(d)) = (app.noise.key_selected, &app.noise.key_draft)
-            && let Some(raw) = values.get_mut(i)
-        {
-            *raw = &d.raw;
-        }
-    } else if !view.keys
-        && let (Some(i), Some(d)) = (app.noise.selected, &app.noise.draft)
-        && let Some(raw) = values.get_mut(i)
-    {
-        *raw = &d.raw;
-    }
     if active
         && let Some(Gesture::Noise(gesture)) = &app.timeline.drag
         && let NoiseGesture::Edit(d) = &**gesture

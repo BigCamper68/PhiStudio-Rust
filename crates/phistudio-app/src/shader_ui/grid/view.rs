@@ -1,4 +1,4 @@
-//! A borrowed timeline view overlays only staged edits, never copies whole tracks.
+//! Paint committed rows with live grid gestures. Inspector drafts stay in the form until Apply.
 use super::*;
 use std::borrow::Cow;
 
@@ -46,12 +46,6 @@ impl<'a> Rows<'a> {
                 {
                     return (index, Cow::Borrowed(&d.current));
                 }
-                if let Some(a) = &app.shaders.animation
-                    && name == Some(a.name.as_str())
-                    && index == a.index
-                {
-                    return (index, Cow::Borrowed(&a.raw));
-                }
                 (index, Cow::Borrowed(source))
             })
     }
@@ -62,11 +56,12 @@ mod tests {
     use super::*;
     use phistudio_core::ChartDocument;
     #[test]
-    fn ordinary_and_staged_rows_borrow_source_without_materializing_an_override() {
+    fn timeline_ignores_both_inspector_drafts_and_borrows_committed_rows() {
         let mut app = Workbench::new(ChartDocument::empty("Borrowed rows", 120.).unwrap(), None);
         let key = json!({"startTime":[0,0,1],"endTime":[1,0,1],"start":0.,"end":1.,"easingType":1,"custom":"retained"});
         let effect = json!({"start":[0,0,1],"end":[4,0,1],"shader":"chromatic","vars":{"power":[key.clone(),key]}});
         app.shaders.source = json!({"bpm":120.,"effects":[effect.clone()]});
+        app.shaders.selected = Some(0);
         app.shaders.draft = Some(EffectDraft {
             index: 0,
             raw: effect,
@@ -82,11 +77,12 @@ mod tests {
         app.shaders.animation =
             animation_draft(&app.shaders.draft.as_ref().unwrap().raw, "power", 1);
         app.shaders.animation.as_mut().unwrap().raw["end"] = json!(2.);
+        app.shaders.draft.as_mut().unwrap().raw["vars"]["power"][0]["end"] = json!(3.);
         let view = Rows::new(&app, Some("power"));
         let rows = view.iter().collect::<Vec<_>>();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].1["end"], 1.);
-        assert_eq!(rows[1].1["end"], 2.);
+        assert_eq!(rows[1].1["end"], 1.);
         assert!(rows.iter().all(|(_, row)| matches!(row, Cow::Borrowed(_))));
         assert_eq!(app.shaders.source, before);
         assert!(!app.editor.is_dirty());

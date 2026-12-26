@@ -24,9 +24,8 @@ pub(super) fn interval_rect(grid: Grid, col: Rect, [start, end]: [Beat; 2]) -> R
 pub(super) fn rows_for<'a>(app: &'a Workbench, name: Option<&str>) -> &'a [Value] {
     if let Some(name) = name {
         app.shaders
-            .draft
-            .as_ref()
-            .and_then(|d| d.raw["vars"][name].as_array())
+            .selected
+            .and_then(|i| app.shaders.source["effects"][i]["vars"][name].as_array())
             .filter(|rows| rows.first().is_some_and(Value::is_object))
             .map(Vec::as_slice)
             .unwrap_or_default()
