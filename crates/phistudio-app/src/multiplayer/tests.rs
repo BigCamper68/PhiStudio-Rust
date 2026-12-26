@@ -619,7 +619,14 @@ fn relay_joins_without_opening_a_listener() {
     host.multiplayer.settings.relay = "127.0.0.1:7401".into();
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
-    let mut guest = join("Guest", &host.multiplayer.invite);
+    let code = host
+        .multiplayer
+        .host_offer
+        .as_ref()
+        .unwrap()
+        .code()
+        .unwrap();
+    let mut guest = join("Guest", &code);
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some()
     });

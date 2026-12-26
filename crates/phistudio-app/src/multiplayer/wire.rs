@@ -37,9 +37,41 @@ pub(super) struct Invitation {
     pub lan: Option<SocketAddr>,
 }
 
+impl Invitation {
+    /// Self-contained IPv4 code. Keep all 128 bits of the invitation secret.
+    pub fn code(&self) -> Option<String> {
+        let SocketAddr::V4(address) = self.address else {
+            return None;
+        };
+        if self.certificate.is_some() {
+            return None;
+        }
+        let mut bytes = address.ip().octets().to_vec();
+        bytes.extend_from_slice(&address.port().to_be_bytes());
+        bytes.extend_from_slice(&self.key);
+        Some(format!(
+            "{}{}",
+            if self.relay { "R5" } else { "D5" },
+            URL_SAFE_NO_PAD.encode(bytes)
+        ))
+    }
+}
+
 pub(super) fn parse(text: &str) -> Result<Invitation> {
     fn decode(text: &str) -> Option<Invitation> {
         let text = text.trim();
+        if text.len() == 32 && (text.starts_with("D5") || text.starts_with("R5")) {
+            let bytes: [u8; 22] = URL_SAFE_NO_PAD.decode(&text[2..]).ok()?.try_into().ok()?;
+            let ip = std::net::Ipv4Addr::new(bytes[0], bytes[1], bytes[2], bytes[3]);
+            let port = u16::from_be_bytes([bytes[4], bytes[5]]);
+            return (port != 0).then_some(Invitation {
+                address: SocketAddr::new(ip.into(), port),
+                key: bytes[6..].try_into().ok()?,
+                relay: text.starts_with("R5"),
+                certificate: None,
+                lan: None,
+            });
+        }
         let relay = text.starts_with("relay:");
         let mut parts = text.strip_prefix("relay:").unwrap_or(text).split('~');
         let (address, code) = parts.next()?.split_once('#')?;
@@ -215,5 +247,22 @@ fn handshake_waits_for_peer_on_inherited_nonblocking_socket() {
         let mut wire = Wire::open(Channel::Tcp(guest), &[1; 16], false).unwrap();
         wire.send(&42u32).unwrap();
         worker.join().unwrap();
+    }
+}
+
+#[test]
+fn room_codes_retain_full_secret_and_route() {
+    for prefix in ["", "relay:"] {
+        let text = format!(
+            "{prefix}{}",
+            invite("192.168.1.2:7401".parse().unwrap(), &[42; 16])
+        );
+        let code = parse(&text).unwrap().code().unwrap();
+        assert_eq!(code.len(), 32);
+        let parsed = parse(&code).unwrap();
+        assert_eq!(parsed.key, [42; 16]);
+        assert_eq!(parsed.relay, !prefix.is_empty());
+        assert_eq!(parsed.address.to_string(), "192.168.1.2:7401");
+        assert!(parse(&code[1..]).is_err());
     }
 }

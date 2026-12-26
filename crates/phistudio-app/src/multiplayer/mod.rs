@@ -534,6 +534,15 @@ impl Workbench {
                 } else {
                     ui.label(&self.multiplayer.invite);
                 }
+                if let Some(code) = self
+                    .multiplayer
+                    .host_offer
+                    .as_ref()
+                    .and_then(wire::Invitation::code)
+                    && rows::row(ui, "Copy room code").clicked()
+                {
+                    ui.output_mut(|o| o.copied_text = code);
+                }
                 if rows::row(ui, "Copy invitation").clicked() {
                     ui.output_mut(|o| o.copied_text = self.multiplayer.invite.clone());
                 }
@@ -754,7 +763,7 @@ impl Workbench {
             }
             ui.separator();
         }
-        ui.label(tr("Invitation"));
+        ui.label(tr("Room code or invitation"));
         #[cfg(target_os = "android")]
         if rows::row(ui, "Paste").clicked() {
             match crate::android::room_invitation() {
