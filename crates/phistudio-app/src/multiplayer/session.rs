@@ -126,6 +126,7 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    relay: bool,
     credits: super::credits::Credits,
     chat: Mutex<super::chat::Log>,
     published: Mutex<Option<Arc<Bundle>>>,
@@ -222,6 +223,7 @@ impl Session {
             .transpose()?;
         let (tx, rx) = mpsc::channel();
         let connections = Arc::new(Connections {
+            relay: !settings.relay.trim().is_empty(),
             credits: super::credits::Credits::new(join.is_none()),
             ..Default::default()
         });
@@ -500,7 +502,11 @@ fn internet_host(bridge: &Bridge, key: [u8; 16], port: u16, bundle: Arc<Bundle>)
 
 fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bundle) -> Result<()> {
     let remote = socket.remote()?;
-    let route = Route::from_peer(remote, matches!(socket, Channel::Quic { .. }));
+    let route = if bridge.connections.relay {
+        Route::Relay
+    } else {
+        Route::from_peer(remote, matches!(socket, Channel::Quic { .. }))
+    };
     let mut wire = Wire::open(socket, &key, true)?;
     let token = wire.receive()?;
     let admission = bridge.connections.access.lock().unwrap().admit(id, token);
@@ -788,7 +794,7 @@ impl Guest {
             root,
             &bridge.tx,
             &mut self.approved,
-            self.base.is_some(),
+            self.assets.as_deref(),
         )?;
         let mut local: Option<Snapshot> = None;
         let mut objects = Objects::default();
@@ -979,11 +985,13 @@ impl Guest {
                 synced: (!pending).then_some(snapshot.revision()),
             });
             if response.refresh {
-                let update = media::receive(wire, root, &bridge.tx, &mut self.approved, false)?;
-                if let (Some(root), Some(assets)) = (root, self.assets.as_deref()) {
-                    update.refresh(root, assets)?;
-                    let _ = bridge.tx.send(Event::Refreshed(Box::new(update.options)));
-                }
+                let _ = media::receive(
+                    wire,
+                    root,
+                    &bridge.tx,
+                    &mut self.approved,
+                    self.assets.as_deref(),
+                )?;
             }
             local = Some(snapshot);
             thread::sleep(POLL);

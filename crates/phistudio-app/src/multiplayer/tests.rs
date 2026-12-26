@@ -351,6 +351,9 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     let mut checkpoints = crate::persistence::Checkpoints::new(Some(dst.path().into()));
     checkpoints.flush(&guest, false).unwrap();
     drop(guest);
+    fs::write(src.path().join("bg.png"), b"offline update").unwrap();
+    host.publish_resources();
+    until(&mut [&mut host], |a| !a[0].multiplayer.publishing);
     host.execute(Command::RenameChart("Later".into()));
     let mut recovered = Workbench::new(
         phistudio_core::load_chart(&file).unwrap(),
@@ -362,8 +365,23 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     recovered.multiplayer.resume = true;
     recovered.start_multiplayer(false);
     until(&mut [&mut host, &mut recovered], |a| {
+        a[1].multiplayer.offer.is_some()
+    });
+    recovered
+        .multiplayer
+        .offer
+        .take()
+        .unwrap()
+        .2
+        .send(())
+        .unwrap();
+    until(&mut [&mut host, &mut recovered], |a| {
         a[1].multiplayer.synced.is_some()
     });
+    assert_eq!(
+        fs::read(file.parent().unwrap().join("assets/bg.png")).unwrap(),
+        b"offline update"
+    );
     assert_eq!(recovered.file.as_ref(), Some(&file));
     assert_eq!(recovered.editor.document().name(), "Later");
 }

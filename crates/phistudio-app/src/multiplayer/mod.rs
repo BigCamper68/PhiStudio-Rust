@@ -478,7 +478,7 @@ impl Workbench {
             ui.label(format!("{:.2} MiB", *size as f64 / 1048576.));
             if rows::row(
                 ui,
-                if self.multiplayer.revision.is_some() {
+                if self.multiplayer.revision.is_some() || self.multiplayer.resuming {
                     "Update and replace shared resources"
                 } else {
                     "Download a new project"
