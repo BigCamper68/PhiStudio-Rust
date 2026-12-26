@@ -8,6 +8,15 @@ impl Workbench {
     }
 
     pub(crate) fn workspace_request(&mut self, job: WorkspaceJob) {
+        if matches!(
+            job,
+            WorkspaceJob::ImportResources(_) | WorkspaceJob::ImportResource { .. }
+        ) && !self.multiplayer.may_upload()
+        {
+            self.line_tools.importing = false;
+            self.error = Some(crate::i18n::tr("Resource uploads are disabled"));
+            return;
+        }
         self.transport.playing = false;
         self.files.request = Some(FileRequest::Workspace(job));
     }
@@ -144,6 +153,9 @@ impl Workbench {
                 let imported = undo.as_ref().map(|u| u.name().to_owned());
                 if changed {
                     self.workspace.renamed_state = None;
+                    if let Some(change) = &undo {
+                        self.multiplayer.imported(change);
+                    }
                     self.workspace.resource_undo = undo.map(Arc::new);
                     self.asset_revision = self.asset_revision.wrapping_add(1);
                     self.sync_plugin_project();

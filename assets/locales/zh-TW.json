@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "訊息超過 16 MiB",
   "Room closed": "房間已關閉",
   "Waiting for the host to confirm changes\u2026": "等待房主確認變更…",
-  "Download a new project": "下載為新專案",
   "Reconnecting…": "重新連線中…",
   "Resume room": "恢復連線",
   "Connection settings": "連線設定",
@@ -2842,10 +2841,7 @@
   "Last edited by": "最後編輯者",
   "TCP relay": "TCP 中繼",
   "TCP relay (IP:port, optional)": "TCP 中繼 (IP:連接埠，選用)",
-  "Resources published": "資源已發佈",
   "Resources updated": "資源已更新",
-  "Publish referenced resources": "發佈引用的資源",
-  "Update and replace shared resources": "更新並取代共用資源",
   "Use room version": "使用房間版本",
   "Keep local edits and leave": "保留本機修改並離開",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "編輯衝突。使用房間版本會捨棄所有未確認的本機修改。",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "顯示編輯預覽",
   "{0} requests deletion of {1} objects": "{0} 要求刪除 {1} 個物件",
   "Allow": "允許",
-  "Reject": "拒絕"
+  "Reject": "拒絕",
+  "Allow resource uploads": "允許上傳資源",
+  "Resource uploads are disabled": "已停用資源上傳"
 }

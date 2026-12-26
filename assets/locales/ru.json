@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "Сообщение превышает лимит в 16 МиБ",
   "Room closed": "Комната закрыта",
   "Waiting for the host to confirm changes\u2026": "Ждём подтверждения правок от хоста…",
-  "Download a new project": "Скачать как новый проект",
   "Reconnecting…": "Переподключение…",
   "Resume room": "Вернуться в комнату",
   "Connection settings": "Настройки подключения",
@@ -2842,10 +2841,7 @@
   "Last edited by": "Изменил",
   "TCP relay": "TCP-ретранслятор",
   "TCP relay (IP:port, optional)": "TCP-ретранслятор (IP:порт, необязательно)",
-  "Resources published": "Ресурсы опубликованы",
   "Resources updated": "Ресурсы обновлены",
-  "Publish referenced resources": "Отправить используемые ресурсы",
-  "Update and replace shared resources": "Обновить и заменить общие ресурсы",
   "Use room version": "Принять версию комнаты",
   "Keep local edits and leave": "Оставить свои правки и выйти",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Конфликт правок. При принятии версии комнаты все неподтверждённые локальные изменения будут потеряны.",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "Показывать предпросмотр правок",
   "{0} requests deletion of {1} objects": "{0} запрашивает удаление объектов ({1})",
   "Allow": "Разрешить",
-  "Reject": "Отклонить"
+  "Reject": "Отклонить",
+  "Allow resource uploads": "Разрешить отправку ресурсов",
+  "Resource uploads are disabled": "Отправка ресурсов запрещена"
 }

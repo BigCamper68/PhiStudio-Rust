@@ -221,6 +221,9 @@ impl Workbench {
         if let Some(error) = &self.error {
             ui.colored_label(theme::flick(), tr(error));
         }
+        if !self.multiplayer.may_upload() {
+            ui.small(tr("Resource uploads are disabled"));
+        }
         if entries.is_empty() && self.workspace.loading {
             ui.spinner();
         } else if state.visible.is_empty() {
@@ -311,7 +314,7 @@ impl Workbench {
         let mut actions = |ui: &mut Ui, state: &mut Browser| {
             if ui
                 .add_enabled(
-                    !self.workspace.loading,
+                    !self.workspace.loading && self.multiplayer.may_upload(),
                     egui::Button::new(RichText::new(tr("Import…")).color(theme::accent())),
                 )
                 .clicked()

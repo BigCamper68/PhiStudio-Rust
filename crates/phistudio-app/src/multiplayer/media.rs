@@ -10,12 +10,6 @@ use std::{
 
 pub(super) fn serve(wire: &mut Wire, bundle: &Bundle) -> Result<()> {
     wire.send(&bundle.manifest)?;
-    let preview = bundle
-        .cover_path()
-        .and_then(|path| phistudio_prpr::load_project_cover(&path).ok())
-        .map(|cover| cover.rgba)
-        .unwrap_or_default();
-    wire.send_bytes(preview)?;
     let offsets: Vec<u64> = wire.receive()?;
     if offsets.is_empty() {
         return Ok(());
@@ -42,37 +36,21 @@ pub(super) fn serve(wire: &mut Wire, bundle: &Bundle) -> Result<()> {
 pub(super) fn receive(
     wire: &mut Wire,
     root: Option<&Path>,
-    tx: &mpsc::Sender<Event>,
-    approved: &mut Option<ring::digest::Digest>,
+    tx: Option<&mpsc::Sender<Event>>,
     installed: Option<&Path>,
 ) -> Result<Manifest> {
     let manifest: Manifest = wire.receive()?;
     let total = manifest.total()?;
-    let preview = wire.receive_bytes(168 * 104 * 4 + 16)?;
+
     let Some(root) = root else {
         wire.send(&Vec::<u64>::new())?;
         return Ok(manifest);
     };
-    let fingerprint = ring::digest::digest(&ring::digest::SHA256, &serde_json::to_vec(&manifest)?);
     if let Some(assets) = installed
         && manifest.matches_installed(assets)?
-        && approved
-            .as_ref()
-            .is_none_or(|old| old.as_ref() == fingerprint.as_ref())
     {
         wire.send(&Vec::<u64>::new())?;
-        *approved = Some(fingerprint);
         return Ok(manifest);
-    }
-    if approved
-        .as_ref()
-        .is_none_or(|old| old.as_ref() != fingerprint.as_ref())
-    {
-        let (reply, rx) = mpsc::channel();
-        tx.send(Event::Offer(manifest.title.clone(), total, preview, reply))
-            .map_err(|_| anyhow!("Room closed"))?;
-        rx.recv()?;
-        *approved = Some(fingerprint);
     }
     let mut offsets = Vec::new();
     for file in &manifest.files {
@@ -106,8 +84,10 @@ pub(super) fn receive(
             out.write_all(&bytes)?;
             done += bytes.len() as u64;
             left -= bytes.len() as u64;
-            tx.send(Event::Progress(done, total))
-                .map_err(|_| anyhow!("Room closed"))?;
+            if let Some(tx) = tx {
+                tx.send(Event::Progress(done, total))
+                    .map_err(|_| anyhow!("Room closed"))?;
+            }
         }
         out.flush()?;
         if !file.verified(&path)? {
@@ -117,7 +97,9 @@ pub(super) fn receive(
     }
     if let Some(assets) = installed {
         manifest.refresh(root, assets)?;
-        let _ = tx.send(Event::Refreshed(Box::new(manifest.options.clone())));
+        if let Some(tx) = tx {
+            let _ = tx.send(Event::Refreshed);
+        }
     }
     Ok(manifest)
 }

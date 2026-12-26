@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "メッセージが 16 MiB を超えています",
   "Room closed": "ルームが閉じられました",
   "Waiting for the host to confirm changes\u2026": "ホストの変更確認を待っています…",
-  "Download a new project": "新規プロジェクトとしてダウンロード",
   "Reconnecting…": "再接続中…",
   "Resume room": "ルームに再参加",
   "Connection settings": "接続設定",
@@ -2842,10 +2841,7 @@
   "Last edited by": "最終編集者",
   "TCP relay": "TCP リレー",
   "TCP relay (IP:port, optional)": "TCP リレー (IP:ポート、任意)",
-  "Resources published": "素材を公開しました",
   "Resources updated": "素材を更新しました",
-  "Publish referenced resources": "使用中の素材を公開",
-  "Update and replace shared resources": "共有素材を更新して置換",
   "Use room version": "ルームの版を使用",
   "Keep local edits and leave": "ローカルの変更を残して退出",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "編集の競合です。ルームの版を使うと、未確認のローカル変更はすべて失われます。",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "編集のプレビューを表示",
   "{0} requests deletion of {1} objects": "{0} が {1} 個の削除を要求しています",
   "Allow": "許可",
-  "Reject": "拒否"
+  "Reject": "拒否",
+  "Allow resource uploads": "リソースのアップロードを許可",
+  "Resource uploads are disabled": "リソースのアップロードは無効です"
 }

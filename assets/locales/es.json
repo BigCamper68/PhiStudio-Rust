@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "El mensaje supera los 16 MiB",
   "Room closed": "Sala cerrada",
   "Waiting for the host to confirm changes\u2026": "Esperando la confirmación del anfitrión…",
-  "Download a new project": "Descargar como proyecto nuevo",
   "Reconnecting…": "Reconectando…",
   "Resume room": "Reanudar sala",
   "Connection settings": "Ajustes de conexión",
@@ -2842,10 +2841,7 @@
   "Last edited by": "Última edición de",
   "TCP relay": "Relé TCP",
   "TCP relay (IP:port, optional)": "Relé TCP (IP:puerto, opcional)",
-  "Resources published": "Recursos publicados",
   "Resources updated": "Recursos actualizados",
-  "Publish referenced resources": "Publicar recursos usados",
-  "Update and replace shared resources": "Actualizar y reemplazar recursos",
   "Use room version": "Usar versión de la sala",
   "Keep local edits and leave": "Conservar cambios locales y salir",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Conflicto de edición. La versión de la sala descarta todos los cambios locales sin confirmar.",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "Mostrar vista previa de cambios",
   "{0} requests deletion of {1} objects": "{0} solicita eliminar {1} objetos",
   "Allow": "Permitir",
-  "Reject": "Rechazar"
+  "Reject": "Rechazar",
+  "Allow resource uploads": "Permitir subir recursos",
+  "Resource uploads are disabled": "La subida de recursos está desactivada"
 }

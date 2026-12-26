@@ -320,7 +320,7 @@ impl Workbench {
                         .allocate_ui(vec2(width, 36.), |ui| {
                             rows::pair(
                                 ui,
-                                ("Replace from file…", ready),
+                                ("Replace from file…", ready && self.multiplayer.may_upload()),
                                 ("Delete", ready && file.unreferenced()),
                             )
                         })

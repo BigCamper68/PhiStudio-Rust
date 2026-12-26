@@ -25,8 +25,6 @@ pub(crate) struct State {
     answer: String,
     route: Option<Route>,
     host_offer: Option<wire::Invitation>,
-    offer: Option<(String, u64, std::sync::mpsc::Sender<()>)>,
-    cover: Option<egui::TextureHandle>,
     progress: Option<(u64, u64)>,
     retries: u32,
     invite: String,
@@ -45,7 +43,7 @@ pub(crate) struct State {
     policy: Policy,
     removing: Option<u64>,
     presence: presence::Presence,
-    publishing: bool,
+    reload_resources: bool,
     pub(crate) chat: chat::Chat,
     touches: Vec<cursors::Cursor>,
     cursor: Option<(std::time::Instant, cursors::Cursor)>,
@@ -67,16 +65,23 @@ impl State {
         }
     }
 
+    pub(crate) fn may_upload(&self) -> bool {
+        self.session.as_ref().is_none_or(Session::may_upload)
+    }
+    pub(crate) fn imported(&self, undo: &phistudio_core::resources::ResourceUndo) {
+        if let Some(room) = &self.session {
+            room.queue_imports(undo.imported_names().map(str::to_owned));
+        }
+    }
+
     pub(crate) fn active(&self) -> bool {
         self.session.is_some()
     }
     pub(crate) fn stop(&mut self) {
-        self.publishing = false;
+        self.reload_resources = false;
         self.answer.clear();
         self.route = None;
         self.host_offer = None;
-        self.offer = None;
-        self.cover = None;
         self.progress = None;
         self.retries = 0;
         self.from_home = false;
@@ -206,6 +211,16 @@ impl Workbench {
             self.multiplayer.stop();
             self.multiplayer.open = false;
         }
+        if self.multiplayer.reload_resources
+            && !self.files.busy
+            && !self.workspace.loading
+            && self.files.request.is_none()
+        {
+            self.multiplayer.reload_resources = false;
+            if self.workspace.view == Some(crate::workspace_ui::View::Resources) {
+                self.workspace_request(crate::workspace_ui::WorkspaceJob::Resources);
+            }
+        }
         if self.multiplayer.active() {
             if ctx.input(|i| {
                 i.pointer.any_down()
@@ -238,32 +253,17 @@ impl Workbench {
                 self.multiplayer.reviews.push_back((name, count, reply));
                 self.multiplayer.open = true;
             }
-            Event::Published(result) => {
-                self.multiplayer.publishing = false;
-                self.multiplayer.error = result.err();
-                if self.multiplayer.error.is_none() {
-                    self.status = tr("Resources published");
-                }
-            }
-            Event::Refreshed(options) => {
-                self.project_options = *options;
+            Event::Refreshed => {
+                self.line_tools.invalidate_thumbnails();
+                self.project_covers = None;
+                self.multiplayer.reload_resources = true;
                 self.asset_revision = self.asset_revision.wrapping_add(1);
+                self.sync_plugin_project();
                 self.multiplayer.progress = None;
                 self.status = tr("Resources updated");
             }
             Event::Conflict(reply) => {
                 self.multiplayer.conflict = Some(reply);
-                self.multiplayer.open = true;
-            }
-            Event::Offer(name, size, preview, reply) => {
-                if preview.len() == 168 * 104 * 4 {
-                    self.multiplayer.cover = Some(ctx.load_texture(
-                        "room-preview",
-                        egui::ColorImage::from_rgba_unmultiplied([168, 104], &preview),
-                        egui::TextureOptions::LINEAR,
-                    ));
-                }
-                self.multiplayer.offer = Some((name, size, reply));
                 self.multiplayer.open = true;
             }
             Event::Answer(address) => {
@@ -428,7 +428,7 @@ impl Workbench {
                     });
             });
         open &= self.multiplayer.open;
-        if !open && (self.multiplayer.offer.is_some() || self.multiplayer.from_home) {
+        if !open && self.multiplayer.from_home {
             self.multiplayer.stop();
         }
         self.multiplayer.open = open;
@@ -500,26 +500,7 @@ impl Workbench {
                 &[tr(route.label())],
             ));
         }
-        if let Some((title, size, _)) = &self.multiplayer.offer {
-            if let Some(texture) = &self.multiplayer.cover {
-                ui.image(texture.id(), egui::vec2(168., 104.));
-            }
-            ui.strong(title);
-            ui.label(format!("{:.2} MiB", *size as f64 / 1048576.));
-            if rows::row(
-                ui,
-                if self.multiplayer.revision.is_some() || self.multiplayer.resuming {
-                    "Update and replace shared resources"
-                } else {
-                    "Download a new project"
-                },
-            )
-            .clicked()
-                && let Some((_, _, reply)) = self.multiplayer.offer.take()
-            {
-                let _ = reply.send(());
-            }
-        } else if let Some((done, total)) = self.multiplayer.progress {
+        if let Some((done, total)) = self.multiplayer.progress {
             ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).show_percentage());
         } else if self.multiplayer.retries > 0 {
             ui.label(format!(
@@ -538,15 +519,6 @@ impl Workbench {
                 tr(if host { "Hosting" } else { "Connected" })
             ));
             if host {
-                if rows::enabled_row(
-                    ui,
-                    "Publish referenced resources",
-                    !self.multiplayer.publishing,
-                )
-                .clicked()
-                {
-                    self.publish_resources();
-                }
                 ui.label(tr("Only share the invitation with trusted editors."));
                 if self.multiplayer.settings.p2p {
                     // A partial invitation without its certificate cannot be pasted.
@@ -711,6 +683,15 @@ impl Workbench {
         let Some(room) = &self.multiplayer.session else {
             return;
         };
+        if peer.role == Role::Editor && self.asset_root().is_some() {
+            let mut allow = room.upload_enabled(peer.id);
+            if ui
+                .checkbox(&mut allow, tr("Allow resource uploads"))
+                .changed()
+            {
+                room.set_upload(peer.id, allow);
+            }
+        }
         if self.multiplayer.removing == Some(peer.id) {
             ui.label(tr("Removing a guest also locks the room."));
             let [remove, cancel] = rows::pair(ui, ("Remove guest", true), ("Cancel", true));
@@ -736,20 +717,6 @@ impl Workbench {
             if remove.clicked() {
                 self.multiplayer.removing = Some(peer.id);
             }
-        }
-    }
-
-    fn publish_resources(&mut self) {
-        let snapshot = self.shared_snapshot();
-        if let Some(room) = &self.multiplayer.session
-            && room.host
-        {
-            self.multiplayer.publishing = true;
-            room.publish(
-                snapshot,
-                self.project_options.clone(),
-                self.asset_root().map(ToOwned::to_owned),
-            );
         }
     }
 

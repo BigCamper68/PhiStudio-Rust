@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "Multiplayer message exceeds 16 MiB",
   "Room closed": "Room closed",
   "Waiting for the host to confirm changes\u2026": "Waiting for the host to confirm changes…",
-  "Download a new project": "Download a new project",
   "Reconnecting…": "Reconnecting…",
   "Resume room": "Resume room",
   "Connection settings": "Connection settings",
@@ -2842,10 +2841,7 @@
   "Last edited by": "Last edited by",
   "TCP relay": "TCP relay",
   "TCP relay (IP:port, optional)": "TCP relay (IP:port, optional)",
-  "Resources published": "Resources published",
   "Resources updated": "Resources updated",
-  "Publish referenced resources": "Publish referenced resources",
-  "Update and replace shared resources": "Update and replace shared resources",
   "Use room version": "Use room version",
   "Keep local edits and leave": "Keep local edits and leave",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "Concurrent edits. Using the room version discards all unconfirmed local edits.",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "Show editing previews",
   "{0} requests deletion of {1} objects": "{0} requests deletion of {1} objects",
   "Allow": "Allow",
-  "Reject": "Reject"
+  "Reject": "Reject",
+  "Allow resource uploads": "Allow resource uploads",
+  "Resource uploads are disabled": "Resource uploads are disabled"
 }

@@ -2522,7 +2522,6 @@
   "Multiplayer message exceeds 16 MiB": "메시지가 16 MiB를 초과합니다",
   "Room closed": "방이 닫혔습니다",
   "Waiting for the host to confirm changes\u2026": "호스트의 변경 확인을 기다리는 중…",
-  "Download a new project": "새 프로젝트로 다운로드",
   "Reconnecting…": "다시 연결 중…",
   "Resume room": "방에 다시 참가",
   "Connection settings": "연결 설정",
@@ -2842,10 +2841,7 @@
   "Last edited by": "마지막 편집자",
   "TCP relay": "TCP 릴레이",
   "TCP relay (IP:port, optional)": "TCP 릴레이 (IP:포트, 선택)",
-  "Resources published": "리소스 게시 완료",
   "Resources updated": "리소스 업데이트 완료",
-  "Publish referenced resources": "사용 중인 리소스 게시",
-  "Update and replace shared resources": "공유 리소스 업데이트 및 교체",
   "Use room version": "방 버전 사용",
   "Keep local edits and leave": "내 변경 사항을 유지하고 나가기",
   "Concurrent edits. Using the room version discards all unconfirmed local edits.": "편집 충돌입니다. 방 버전을 사용하면 확인되지 않은 로컬 변경 사항이 모두 사라집니다.",
@@ -2857,5 +2853,7 @@
   "Show editing previews": "편집 미리보기 표시",
   "{0} requests deletion of {1} objects": "{0} 님이 오브젝트 {1}개 삭제 요청",
   "Allow": "허용",
-  "Reject": "거부"
+  "Reject": "거부",
+  "Allow resource uploads": "리소스 업로드 허용",
+  "Resource uploads are disabled": "리소스 업로드가 비활성화되어 있습니다"
 }

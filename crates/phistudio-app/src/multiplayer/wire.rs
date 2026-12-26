@@ -14,7 +14,7 @@ use std::{
 };
 
 const MAX_FRAME: usize = 16 * 1024 * 1024;
-const MAGIC: &[u8; 4] = b"PSM5";
+const MAGIC: &[u8; 4] = b"PSM6";
 const AUTH: &str = "Invalid invitation or damaged message";
 
 pub(super) fn secret() -> Result<[u8; 16]> {

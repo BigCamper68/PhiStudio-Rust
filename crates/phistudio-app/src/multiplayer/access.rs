@@ -34,6 +34,7 @@ pub(super) struct Access {
 }
 
 struct Member {
+    upload: bool,
     token: [u8; 16],
     connection: u64,
     slot: u8,
@@ -83,6 +84,7 @@ impl Access {
         self.members.insert(
             connection,
             Member {
+                upload: false,
                 token,
                 connection,
                 slot,
@@ -113,6 +115,24 @@ impl Access {
             .values()
             .find(|m| m.connection == connection)?
             .role
+    }
+
+    pub fn can_upload(&self, connection: u64) -> bool {
+        self.members
+            .values()
+            .any(|m| m.connection == connection && m.role == Some(Role::Editor) && m.upload)
+    }
+
+    pub fn upload_enabled(&self, id: u64) -> bool {
+        self.members.get(&id).is_some_and(|m| m.upload)
+    }
+
+    pub fn set_upload(&mut self, id: u64, enabled: bool) {
+        if let Some(m) = self.members.get_mut(&id)
+            && m.role == Some(Role::Editor)
+        {
+            m.upload = enabled;
+        }
     }
 
     pub fn update(&mut self, connection: u64, mut peer: Peer) -> Option<Role> {
@@ -152,6 +172,9 @@ impl Access {
             return;
         };
         m.role = role;
+        if role != Some(Role::Editor) {
+            m.upload = false;
+        }
         if let Some(role) = role {
             if let Some(p) = &mut m.peer {
                 p.role = role;
@@ -165,5 +188,30 @@ impl Access {
             self.policy.locked = true;
             self.policy.viewers = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upload_grant_follows_the_member_and_is_cleared_on_demotion() {
+        let mut access = Access::default();
+        access.admit(1, [1; 16]);
+        access.admit(2, [2; 16]);
+        assert!(!access.can_upload(1));
+        access.set_upload(1, true);
+        assert!(access.can_upload(1));
+        assert!(!access.can_upload(2));
+        access.disconnect(1);
+        access.admit(3, [1; 16]);
+        assert!(!access.can_upload(1));
+        assert!(access.can_upload(3));
+        access.change(1, Some(Role::Viewer));
+        access.set_upload(1, true);
+        assert!(!access.can_upload(3));
+        access.change(1, Some(Role::Editor));
+        assert!(!access.can_upload(3));
     }
 }

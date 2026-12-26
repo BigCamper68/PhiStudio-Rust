@@ -69,6 +69,7 @@ impl Peer {
 
 #[derive(Serialize, Deserialize)]
 struct Request {
+    upload: bool,
     post: Option<super::chat::Post>,
     seen: u64,
     proposal: Option<[u8; 16]>,
@@ -79,6 +80,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    may_upload: bool,
     rejected: bool,
     credit: Option<(u64, super::credits::Credit)>,
     messages: Vec<super::chat::Message>,
@@ -94,11 +96,9 @@ struct Response {
 
 pub(super) enum Event {
     Review(String, usize, mpsc::Sender<bool>),
-    Published(Result<(), String>),
-    Refreshed(Box<ProjectOptions>),
+    Refreshed,
     Conflict(mpsc::Sender<u64>),
     Ready(String),
-    Offer(String, u64, Vec<u8>, mpsc::Sender<()>),
     Progress(u64, u64),
     Install {
         download: Download,
@@ -136,6 +136,9 @@ struct Connections {
     credits: super::credits::Credits,
     chat: Mutex<super::chat::Log>,
     published: Mutex<Option<Arc<Bundle>>>,
+    imports: Mutex<std::collections::BTreeSet<String>>,
+    host_assets: Option<PathBuf>,
+    may_upload: AtomicBool,
     #[cfg(test)]
     drop_ack: AtomicBool,
     receipts: Mutex<std::collections::VecDeque<[u8; 16]>>,
@@ -177,6 +180,54 @@ impl Bridge {
         Ok(rx.recv()?)
     }
 
+    // Serialize publications across peer workers. The UI only queues actual import names.
+    fn inventory(&self, initial: &Bundle) -> Result<Arc<Bundle>> {
+        let mut current = self.connections.published.lock().unwrap();
+        let pending = std::mem::take(&mut *self.connections.imports.lock().unwrap());
+        if !pending.is_empty() {
+            let assets = self
+                .connections
+                .host_assets
+                .as_deref()
+                .ok_or_else(|| anyhow!("Invalid multiplayer resource"))?;
+            let delta = Bundle::imports(assets, pending)?;
+            *current = Some(Arc::new(
+                current.as_deref().unwrap_or(initial).merged(&delta)?,
+            ));
+        }
+        Ok(current
+            .get_or_insert_with(|| Arc::new(initial.clone()))
+            .clone())
+    }
+
+    fn upload(&self, id: u64, wire: &mut Wire, initial: &Bundle) -> Result<()> {
+        let allowed = self.connections.host_assets.is_some()
+            && self.connections.access.lock().unwrap().can_upload(id);
+        wire.send(&allowed)?;
+        ensure!(allowed, "Resource uploads are disabled");
+        let cache = tempfile::tempdir()?;
+        let manifest = media::receive(wire, Some(cache.path()), None, None)?;
+        let assets = self
+            .connections
+            .host_assets
+            .as_deref()
+            .ok_or_else(|| anyhow!("Invalid multiplayer resource"))?;
+        let mut inventory = self.connections.published.lock().unwrap();
+        let staged = inventory.as_deref().unwrap_or(initial).prepare_upload(
+            &manifest,
+            cache.path(),
+            assets,
+        )?;
+        let access = self.connections.access.lock().unwrap();
+        ensure!(
+            !self.connections.stopped.load(Ordering::Acquire) && access.can_upload(id),
+            "Resource uploads are disabled"
+        );
+        *inventory = Some(Arc::new(staged.publish()?));
+        let _ = self.tx.send(Event::Refreshed);
+        Ok(())
+    }
+
     fn register(&self, id: u64, socket: &TcpStream) -> Result<()> {
         let mut sockets = self.connections.sockets.lock().unwrap();
         ensure!(
@@ -189,7 +240,6 @@ impl Bridge {
 }
 
 pub(super) struct Session {
-    tx: mpsc::Sender<Event>,
     connections: Arc<Connections>,
     pub rx: mpsc::Receiver<Event>,
     pub host: bool,
@@ -229,12 +279,13 @@ impl Session {
             .transpose()?;
         let (tx, rx) = mpsc::channel();
         let connections = Arc::new(Connections {
+            host_assets: assets.clone(),
             relay: !settings.relay.trim().is_empty(),
             credits: super::credits::Credits::new(join.is_none()),
             ..Default::default()
         });
         let bridge = Bridge {
-            tx: tx.clone(),
+            tx,
             connections: connections.clone(),
         };
         thread::Builder::new()
@@ -278,24 +329,28 @@ impl Session {
                 }
             })?;
         Ok(Self {
-            tx,
             connections,
             rx,
             host: join.is_none(),
         })
     }
 
-    pub fn publish(&self, snapshot: Snapshot, options: ProjectOptions, assets: Option<PathBuf>) {
-        let connections = self.connections.clone();
-        let tx = self.tx.clone();
-        thread::spawn(move || {
-            let result = Bundle::capture(snapshot.document(), options, assets.as_deref())
-                .map(|bundle| *connections.published.lock().unwrap() = Some(Arc::new(bundle)))
-                .map_err(|e| e.to_string());
-            let _ = tx.send(Event::Published(result));
-        });
+    pub fn queue_imports(&self, names: impl IntoIterator<Item = String>) {
+        self.connections.imports.lock().unwrap().extend(names);
     }
-
+    pub fn may_upload(&self) -> bool {
+        self.host || self.connections.may_upload.load(Ordering::Acquire)
+    }
+    pub fn upload_enabled(&self, id: u64) -> bool {
+        self.connections.access.lock().unwrap().upload_enabled(id)
+    }
+    pub fn set_upload(&self, id: u64, enabled: bool) {
+        self.connections
+            .access
+            .lock()
+            .unwrap()
+            .set_upload(id, enabled);
+    }
     pub fn limits(&self, options: &phistudio_core::PresenceOptions) {
         self.connections
             .limit
@@ -527,14 +582,18 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         return Ok(());
     }
     bridge.connections.probe.lock().unwrap().confirm(remote);
-    let mut sent = bridge.connections.published.lock().unwrap().clone();
-    media::serve(&mut wire, sent.as_deref().unwrap_or(bundle))?;
+    let mut sent = bridge.inventory(bundle)?;
+    media::serve(&mut wire, &sent)?;
     let mut last: Option<Snapshot> = None;
     let mut objects = Objects::default();
     loop {
         let mut request: Request = wire.receive()?;
         request.peer.route = Some(route);
         request.peer.validate()?;
+        if request.upload {
+            bridge.upload(id, &mut wire, bundle)?;
+        }
+        let initial_download = last.is_none();
         let (host, mut current) = bridge.poll(last.as_ref())?;
         let mut peers = vec![host];
         let role = {
@@ -551,6 +610,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         };
         if role.is_none() {
             wire.send(&Response {
+                may_upload: false,
                 rejected: false,
                 credit: None,
                 messages: vec![],
@@ -643,10 +703,10 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             return Ok(());
         }
         let role = bridge.connections.access.lock().unwrap().permission(id);
-        let next = bridge.connections.published.lock().unwrap().clone();
-        let refresh = next
-            .as_ref()
-            .is_some_and(|new| sent.as_ref().is_none_or(|old| !Arc::ptr_eq(old, new)));
+        let next = bridge.inventory(bundle)?;
+        let refresh = role.is_some() && !Arc::ptr_eq(&sent, &next);
+        let may_upload = bridge.connections.host_assets.is_some()
+            && bridge.connections.access.lock().unwrap().can_upload(id);
         let messages = bridge.connections.chat.lock().unwrap().since(request.seen);
         let credit = match request.peer.selection.as_slice() {
             [key] => bridge
@@ -657,6 +717,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             _ => None,
         };
         wire.send(&Response {
+            may_upload,
             rejected,
             credit,
             messages,
@@ -669,9 +730,15 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
             keys,
             revision,
         })?;
-        if refresh && let Some(bundle) = next {
-            media::serve(&mut wire, &bundle)?;
-            sent = Some(bundle);
+        if refresh {
+            // The first reply can race an import before the guest has
+            // installed its project. It still needs a complete inventory.
+            if initial_download {
+                media::serve(&mut wire, &next)?;
+            } else {
+                media::serve(&mut wire, &next.changes_since(&sent))?;
+            }
+            sent = next;
         }
         thread::sleep(Duration::from_millis(10));
     }
@@ -684,7 +751,8 @@ struct Guest {
     base: Option<Snapshot>,
     recovered: Option<phistudio_core::collaboration::RoomKeys>,
     inflight: Option<([u8; 16], Snapshot)>,
-    approved: Option<ring::digest::Digest>,
+    admitted: bool,
+    upload: Option<Bundle>,
     retries: u32,
 }
 
@@ -779,7 +847,7 @@ fn guest(
             || error.is::<quinn::ReadExactError>()
             || error.is::<quinn::WriteError>()
             || error.is::<tokio::time::error::Elapsed>();
-        if state.approved.is_none() && state.base.is_none() {
+        if !state.admitted && state.base.is_none() {
             if cert.is_some()
                 && (error.is::<tokio::time::error::Elapsed>()
                     || matches!(
@@ -818,13 +886,8 @@ impl Guest {
         starting_revision: u64,
         root: Option<&std::path::Path>,
     ) -> Result<()> {
-        let manifest = media::receive(
-            wire,
-            root,
-            &bridge.tx,
-            &mut self.approved,
-            self.assets.as_deref(),
-        )?;
+        self.admitted = true;
+        let mut manifest = media::receive(wire, root, Some(&bridge.tx), self.assets.as_deref())?;
         let mut local: Option<Snapshot> = None;
         let mut objects = Objects::default();
         let mut first = true;
@@ -852,7 +915,18 @@ impl Guest {
                 let mut log = bridge.connections.chat.lock().unwrap();
                 (log.outgoing.pop_front(), log.last())
             };
+            if !first && self.upload.is_none() {
+                let names = std::mem::take(&mut *bridge.connections.imports.lock().unwrap());
+                if !names.is_empty() {
+                    let assets = self
+                        .assets
+                        .as_deref()
+                        .ok_or_else(|| anyhow!("Invalid multiplayer resource"))?;
+                    self.upload = Some(Bundle::imports(assets, names)?);
+                }
+            }
             let request = Request {
+                upload: !first && self.upload.is_some(),
                 post,
                 seen,
                 peer,
@@ -861,7 +935,24 @@ impl Guest {
                 proposal: self.inflight.as_ref().map(|p| p.0),
             };
             wire.send(&request)?;
+            if request.upload
+                && let Some(delta) = &self.upload
+            {
+                ensure!(wire.receive::<bool>()?, "Resource uploads are disabled");
+                media::serve(wire, delta)?;
+            }
             let response: Response = wire.receive()?;
+            if request.upload {
+                self.upload = None;
+            }
+            bridge.connections.may_upload.store(
+                response.may_upload && self.assets.is_some(),
+                Ordering::Release,
+            );
+            // Install files before publishing a chart revision that may reference them.
+            if response.refresh {
+                manifest = media::receive(wire, root, Some(&bridge.tx), self.assets.as_deref())?;
+            }
             let role = response
                 .role
                 .ok_or_else(|| anyhow!("The host removed you from the room."))?;
@@ -1014,15 +1105,6 @@ impl Guest {
                 revision: response.revision,
                 synced: (!pending).then_some(snapshot.revision()),
             });
-            if response.refresh {
-                let _ = media::receive(
-                    wire,
-                    root,
-                    &bridge.tx,
-                    &mut self.approved,
-                    self.assets.as_deref(),
-                )?;
-            }
             local = Some(snapshot);
             thread::sleep(POLL);
         }
