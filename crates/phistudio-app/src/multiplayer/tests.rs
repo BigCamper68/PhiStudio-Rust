@@ -895,3 +895,55 @@ fn participants_keeps_the_standard_sidebar_row_after_preview() {
         );
     }
 }
+
+#[test]
+fn live_creation_previews_respect_sharing_and_cancel_without_chart_edits() {
+    use crate::{
+        event_grid::EventGesture,
+        grid_input::{Gesture, geometry},
+    };
+    use phistudio_core::{Beat, EventType, LineEvent, NoteKind};
+    let (mut host, invite) = room();
+    let mut guest = join("Guest", &invite);
+    until(&mut [&mut host, &mut guest], |apps| {
+        apps[1].multiplayer.synced.is_some()
+    });
+    let before = [host.editor.revision(), guest.editor.revision()];
+    let grid = geometry(
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 480.)),
+        &host,
+    );
+    host.timeline.drag = Some(Gesture::Event(EventGesture::Create {
+        line: 0,
+        kind: EventType::Speed,
+        grid: grid.events(),
+        event: LineEvent {
+            start_time: Beat::ZERO,
+            end_time: Beat::ONE,
+            ..Default::default()
+        },
+    }));
+    guest.timeline.drag = Some(Gesture::Create {
+        grid,
+        kind: NoteKind::Hold,
+        x: 175.,
+        start: Beat::ZERO,
+        end: Beat::ONE,
+        above: None,
+    });
+    until(&mut [&mut host, &mut guest], |apps| {
+        apps[0].multiplayer.peers.iter().any(|peer|matches!(&peer.draft,Some(draft::Draft::Note{note,..}) if note.kind==NoteKind::Hold && note.x==175.))
+        && apps[1].multiplayer.peers.iter().any(|peer|matches!(&peer.draft,Some(draft::Draft::Event{kind:EventType::Speed,..})))
+    });
+    guest.options.presence.share_selection = false;
+    host.timeline.cancel_gesture();
+    until(&mut [&mut host, &mut guest], |apps| {
+        apps.iter().all(|app| {
+            app.multiplayer
+                .peers
+                .first()
+                .is_some_and(|p| p.draft.is_none())
+        })
+    });
+    assert_eq!(before, [host.editor.revision(), guest.editor.revision()]);
+}

@@ -405,11 +405,15 @@ fn paired_surfaces_route_creation_to_each_visible_animation_column() {
             assert!(g.event_rect.contains(col.center()));
             let a = pos2(col.center().x, g.y(2.));
             let b = pos2(col.center().x, g.y(3.));
-            input(
-                &mut app,
-                &[button(a, true), Event::PointerMoved(b), button(b, false)],
-                false,
-            );
+            input(&mut app, &[button(a, true), Event::PointerMoved(b)], false);
+            let Some(crate::grid_input::Gesture::Noise(draft)) = &app.timeline.drag else {
+                panic!("missing noise draft")
+            };
+            let preview = draft.creation(&app).unwrap();
+            assert_eq!(preview.parent, Some(0));
+            assert_eq!(preview.lane, index as f64);
+            assert_eq!(preview.range, [g.beat(a.y), g.beat(b.y)]);
+            input(&mut app, &[button(b, false)], false);
             assert!(app.noise.animation);
             assert_eq!(app.noise.track, *track);
             let fields = noise::fields(app.editor.document()).unwrap();
