@@ -1,12 +1,12 @@
 # Multiplayer
 
-Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM5 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
+Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM6 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
 
 ## Start and join
 
 1. Open a project, choose **File → Multiplayer**, enter a player name and select **Create room**. To change the network mode first, expand **Connection settings**.
-2. Use **Copy invitation** and share the complete text privately. Admitted participants receive the chart and its referenced media. Editors can also change embedded data and shader sources. Player names are self-reported.
-3. Guests choose **Join room** next to **Plugins** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Review the title, available cover preview and total media size before accepting **Download a new project**.
+2. Use **Copy invitation** and share the complete text privately. Admitted participants receive the chart, referenced media and project imports. Editors can also change embedded data and shader sources. Player names are self-reported.
+3. Guests choose **Join room** next to **Plugins** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Joining automatically downloads the project into managed storage. Only join rooms you trust.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.
 
 Managed storage creates a new local project for each fresh join. The initial download is saved there. Use Save for subsequent edits. A standalone desktop editor without workspace storage keeps the original chart-only flow with local assets. Use a copy of the project in that mode.
@@ -22,7 +22,7 @@ Managed storage creates a new local project for each fresh join. The initial dow
 
 Open **Windows → Participants** or use **Participants** on the sidebar home page. The panel supports docking, following, jumping to peers, muting chat, hiding timeline markers and host moderation. The Multiplayer button opens connection and room controls.
 
-The speech bubble at the top left of the grid opens the last 100 room messages. The passive overlay leaves grid gestures available outside the button. **Ping** attaches your line and playback position to a message, even with no text. **Go to ping** jumps to that position. The host limits messages per participant over two seconds (five by default). Messages stay in memory and new participants can see recent history. In Settings → Multiplayer, adjust chat visibility, playback behavior, duration, message count and opacity.
+The speech bubble at the top left of the grid opens the last 100 room messages. The open chat leaves the editor interactive outside its window. Scroll up to read older messages. New messages follow the bottom only when you are already there. **Ping** attaches your line and playback position to a message, even with no text. **Go to ping** jumps to that position. The host limits messages per participant over two seconds (five by default). Messages stay in memory and new participants can see recent history. In Settings → Multiplayer, adjust chat visibility, playback behavior, duration, message count and opacity.
 
 The host can require approval for proposals removing many tracked objects. The default threshold is 100. Set it to zero to disable the check. Rejection lets the guest take the room version or leave with their edits. This check covers removed identities in one proposal. It cannot prevent every destructive edit.
 
@@ -34,7 +34,7 @@ The note and event grids show each participant at their current beat on the matc
 
 Use **Go to participant** in the room window for a single jump, **Follow** for continuous navigation or **Show on timeline** to control one person's visibility. Manual navigation, local playback, stopping follow and the participant leaving all end following.
 
-Mouse pointers use arrows. Active touches use rings and fade after release. Pinching cancels the pointer. The note grid uses chart X and beat, other grids use relative pane width and grid beat. The cursor and selection settings include separate send and display switches. Peers can see up to 512 selected notes, events and Storyboard objects by stable ID. A note move, Hold draft or box selection can appear as a translucent preview. These indicators do not lock objects.
+Mouse pointers use arrows. Single touches use rings that fade after release. During a pinch, each active finger on the grid gets a separate ring, up to 16 per participant. The note grid uses chart X and beat, other grids use relative pane width and grid beat. The cursor and selection settings include separate send and display switches. Peers can see up to 512 selected notes, events and Storyboard objects by stable ID. A note move, Hold draft or box selection can appear as a translucent preview. The visible part of a box or Hold stays on the grid when the pointer leaves it. These indicators do not lock objects.
 
 Select a single tracked note, event or Storyboard object to see available creator and last-editor information in Properties. Times show elapsed seconds. The host records changes observed since room creation. Earlier creators are unknown. Guests receive attribution for their shared selection, so turning off selection sharing also hides attribution on that guest. Names are self-reported. Credits are session data and do not enter exported charts.
 
@@ -65,7 +65,13 @@ The invitation exchange provides signaling. There is no TURN fallback. UDP block
 
 ## Files and editing
 
-The host snapshots media references at room creation. The inventory includes supported audio, images, fonts and shader files referenced by the document or project options. Assets are copied into a private staging directory. For later additions or replacements, the host chooses **Publish referenced resources** in File → Multiplayer. Review chart references first, including those changed by guests. Guests with managed storage confirm **Update and replace shared resources**. Confirming can overwrite same-name files. Verified cached content is reused. Files no longer referenced stay on disk. A returning guest can receive missed updates. Standalone guests manage files locally. The transfer is host-to-guest only. Each guest downloads independently before entering the editing loop. Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
+At room creation the host shares referenced audio, images, fonts and shaders along with media previously imported into `phistudio-media/`. Importing or replacing a file in **Project Resources** automatically sends it to the room, even before a line uses it. The line texture picker also shares new imports. No publish or download confirmation is required.
+
+The host can enable **Allow resource uploads** separately for each editor in **Participants**. The permission starts off and switching that editor to view only clears it. Receiving files requires no upload permission. The host checks permission before transfer and again before installing the files. A guest can add imported media and replace shared media. The host rejects replacements that would overwrite unrelated or locally modified files.
+
+Managed guests install updates before applying edits that use them. A returning guest can receive missed updates. Standalone guests without workspace storage manage files locally. Changes made outside PhiStudio and local file deletions do not propagate automatically.
+
+Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
 
 The host orders proposals. Each connection uses short-lived indices to send native note, event and BPM edits. Complex transactions, new containers and history navigation use validated JSON patches. Alongside these edits, the room synchronizes stable IDs for notes, line events, storyboard events and BPM changes. Even when a deletion and insertion produce identical JSON between polls, the identity change still travels to every participant. The IDs remain outside exported charts. The chart is still cloned on revision changes for validation and recovery. Guests wait 40 ms between exchanges. Latency also depends on network round trips and UI processing. Gestures and modal workflows can delay incoming edits.
 

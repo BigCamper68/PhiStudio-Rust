@@ -312,13 +312,6 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     guest.show_projects = true;
     guest.start_multiplayer(false);
     until(&mut [&mut host, &mut guest], |a| {
-        a[1].multiplayer.offer.is_some()
-    });
-    let (title, size, reply) = guest.multiplayer.offer.take().unwrap();
-    assert_eq!(title, "Media");
-    assert_eq!(size, music.len() as u64 + 5);
-    reply.send(()).unwrap();
-    until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some()
     });
     assert!(!guest.show_projects);
@@ -339,11 +332,11 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     );
 
     fs::write(src.path().join("bg.png"), b"new cover").unwrap();
-    host.publish_resources();
-    until(&mut [&mut host, &mut guest], |a| {
-        a[1].multiplayer.offer.is_some()
-    });
-    guest.multiplayer.offer.take().unwrap().2.send(()).unwrap();
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .queue_imports(["bg.png".into()]);
     until(&mut [&mut host, &mut guest], |a| {
         fs::read(a[1].asset_root().unwrap().join("bg.png")).unwrap() == b"new cover"
     });
@@ -352,8 +345,11 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     checkpoints.flush(&guest, false).unwrap();
     drop(guest);
     fs::write(src.path().join("bg.png"), b"offline update").unwrap();
-    host.publish_resources();
-    until(&mut [&mut host], |a| !a[0].multiplayer.publishing);
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .queue_imports(["bg.png".into()]);
     host.execute(Command::RenameChart("Later".into()));
     let mut recovered = Workbench::new(
         phistudio_core::load_chart(&file).unwrap(),
@@ -364,17 +360,6 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     recovered.multiplayer.invite = wire::invite(addr, &key);
     recovered.multiplayer.resume = true;
     recovered.start_multiplayer(false);
-    until(&mut [&mut host, &mut recovered], |a| {
-        a[1].multiplayer.offer.is_some()
-    });
-    recovered
-        .multiplayer
-        .offer
-        .take()
-        .unwrap()
-        .2
-        .send(())
-        .unwrap();
     until(&mut [&mut host, &mut recovered], |a| {
         a[1].multiplayer.synced.is_some()
     });
@@ -690,4 +675,182 @@ fn shared_selection_resolves_creator_after_guest_edit() {
     until(&mut [&mut host, &mut guest], |a| {
         a[0].multiplayer.peers[0].selection.is_empty()
     });
+}
+
+#[test]
+fn resource_imports_reach_the_room_before_line_edits_and_require_individual_grants() {
+    use crate::{files::FileManager, media::MediaFile, workspace_ui::WorkspaceJob};
+    use std::fs;
+    let src = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let png = include_bytes!("../../../../assets/skins/phigros/click.png");
+    let source = src.path().join("texture.png");
+    fs::write(&source, png).unwrap();
+    let import = |app: &mut Workbench, name: &str| {
+        let mut files = FileManager::new(app.workspace.root.clone());
+        let player = app.options.multiplayer_name.clone();
+        files.update(app);
+        app.options.multiplayer_name = player;
+        app.workspace_request(WorkspaceJob::ImportResources(vec![MediaFile::new(
+            source.clone(),
+            name.into(),
+            false,
+        )]));
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while app.files.busy || app.files.request.is_some() {
+            files.update(app);
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.error.is_none(), "{:?}", app.error);
+        app.workspace
+            .resource_undo
+            .as_ref()
+            .unwrap()
+            .name()
+            .to_owned()
+    };
+    let mut host = editor("Host");
+    let doc = host.editor.document().clone();
+    let loc = phistudio_core::create_project(src.path(), &doc).unwrap();
+    host.replace_document(doc, Some(loc.chart), loc.assets);
+    host.workspace.root = Some(src.path().into());
+    host.start_multiplayer(true);
+    until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
+    let wire::Invitation {
+        address: mut addr,
+        key,
+        ..
+    } = wire::parse(&host.multiplayer.invite).unwrap();
+    addr.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    let managed = |name, path: &std::path::Path| {
+        let mut guest = editor(name);
+        guest.workspace.root = Some(path.into());
+        guest.multiplayer.invite = wire::invite(addr, &key);
+        guest.start_multiplayer(false);
+        guest
+    };
+    let mut a = managed("A", dst.path());
+    let mut b = managed("B", other.path());
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        apps.iter().all(|app| app.multiplayer.peers.len() == 2)
+    });
+    b.workspace.view = Some(crate::workspace_ui::View::Resources);
+    let shared = import(&mut host, "host.png");
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        apps.iter()
+            .all(|app| app.asset_root().unwrap().join(&shared).is_file())
+            && apps[2].files.request.is_some()
+    });
+    let mut browser = FileManager::new(b.workspace.root.clone());
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while b.files.request.is_some() || b.workspace.loading {
+        browser.update(&mut b);
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    b.options.multiplayer_name = "B".into();
+    assert!(
+        b.workspace
+            .resources
+            .iter()
+            .any(|entry| entry.name == shared)
+    );
+    b.workspace.view = None;
+    assert!(!a.multiplayer.may_upload() && !b.multiplayer.may_upload());
+    let id = host
+        .multiplayer
+        .peers
+        .iter()
+        .find(|peer| peer.name == "A")
+        .unwrap()
+        .id;
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .set_upload(id, true);
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        apps[1].multiplayer.may_upload()
+    });
+    assert!(!b.multiplayer.may_upload());
+    let texture = import(&mut a, "guest.png");
+    let mut properties = a.editor.document().line_properties(0).unwrap();
+    properties.texture = texture.clone();
+    a.execute(Command::EditLine {
+        index: 0,
+        properties,
+    });
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        apps.iter().all(|app| {
+            if app.editor.document().line_properties(0).unwrap().texture != texture {
+                return false;
+            }
+            assert_eq!(
+                fs::read(app.asset_root().unwrap().join(&texture)).unwrap(),
+                png
+            );
+            true
+        })
+    });
+    host.multiplayer
+        .session
+        .as_ref()
+        .unwrap()
+        .set_upload(id, false);
+    until(&mut [&mut host, &mut a, &mut b], |apps| {
+        !apps[1].multiplayer.may_upload()
+    });
+    a.workspace_request(WorkspaceJob::ImportResources(vec![MediaFile::new(
+        source,
+        "blocked.png".into(),
+        false,
+    )]));
+    assert!(a.error.is_some() && a.files.request.is_none());
+}
+
+#[test]
+fn participants_keeps_the_standard_sidebar_row_after_preview() {
+    let (mut host, _) = room();
+    host.multiplayer.open = false;
+    host.options.language = phistudio_core::Language::English;
+    let ctx = Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    ctx.set_style(crate::theme::style());
+    for w in [400., 800., 1200.] {
+        let draw = |app: &mut Workbench| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(w, 950.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, false),
+            )
+        };
+        draw(&mut host);
+        draw(&mut host);
+        let output = draw(&mut host);
+        let row = |label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.1 {
+                    egui::Shape::Text(t) if t.galley.job.text == label => Some(s.0),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing {label}"))
+        };
+        let participants = row("Participants");
+        let line = row("Line properties");
+        assert!(participants.top() >= host.preview.rect.bottom());
+        assert!(participants.bottom() < line.top());
+        assert!(
+            (participants.size() - line.size()).length() < 0.1,
+            "{participants:?} {line:?}"
+        );
+    }
 }
