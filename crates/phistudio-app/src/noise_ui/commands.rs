@@ -231,13 +231,21 @@ impl Workbench {
         {
             ids.insert(i);
         }
+        let track = self.noise.animation.then_some(self.noise.track);
+        self.delete_noise_rows(ids.into_iter().map(|index| (track, index)).collect());
+    }
+
+    pub(super) fn delete_noise_rows(&mut self, ids: BTreeSet<(Option<Track>, usize)>) {
+        if ids.is_empty() {
+            return;
+        }
         let field = self.noise.selected;
-        let track = self.noise.track;
+        // Descending source indices keep subsequent removals valid within each track.
         let actions = ids
             .into_iter()
             .rev()
-            .filter_map(|index| {
-                if self.noise.animation {
+            .filter_map(|(track, index)| {
+                if let Some(track) = track {
                     Some(Action::Key {
                         field: field?,
                         track,

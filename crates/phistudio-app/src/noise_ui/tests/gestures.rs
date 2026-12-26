@@ -465,3 +465,80 @@ fn moving_adjacent_native_segments_shifts_shared_endpoints_only_once() {
     assert!(app.editor.undo());
     assert_eq!(app.editor.document().as_json(), &source);
 }
+
+#[test]
+fn noise_eraser_sweeps_all_animation_tracks_in_one_undo_step() {
+    for format in [Format::Native, Format::Next] {
+        let mut app = app();
+        app.noise.format = format;
+        app.add_noise();
+        let grid = geometry(&app);
+        let tracks = Track::all(format);
+        app.set_tool(Tool::Event);
+        for (index, track) in tracks.iter().enumerate() {
+            let view = layout::View {
+                keys: true,
+                track: *track,
+            };
+            let x = layout::column(&app, grid.events(), view, index as f64)
+                .center()
+                .x;
+            let a = pos2(x, grid.y(1.));
+            let b = pos2(x, grid.y(2.));
+            input(&mut app, &[button(a, true), button(b, false)], false);
+        }
+        let original = app.editor.document().as_json().clone();
+        let count = app.editor.history_rows().len();
+        app.set_tool(Tool::Erase);
+        let a = pos2(grid.event_rect.left() + 1., grid.y(1.5));
+        let b = pos2(grid.event_rect.right() - 1., a.y);
+        input(&mut app, &[button(a, true), Event::PointerMoved(b)], false);
+        input(&mut app, &[], true);
+        assert_eq!(app.editor.document().as_json(), &original);
+        input(&mut app, &[button(a, true)], false);
+        input(&mut app, &[Event::PointerMoved(b)], false);
+        input(&mut app, &[button(b, false)], false);
+        assert_eq!(app.editor.history_rows().len(), count + 1);
+        for track in tracks {
+            let field = &noise::fields(app.editor.document()).unwrap()[0];
+            assert_eq!(
+                noise::keys(field, *track).unwrap().len(),
+                usize::from(track.native(format)),
+                "{format:?} {track:?}"
+            );
+        }
+        app.history_step(false);
+        assert_eq!(app.editor.document().as_json(), &original);
+    }
+}
+
+#[test]
+fn noise_eraser_skips_empty_strokes_and_sweeps_fields() {
+    let mut app = app();
+    for _ in 0..3 {
+        app.add_noise();
+    }
+    let grid = geometry(&app);
+    let original = app.editor.document().as_json().clone();
+    app.set_tool(Tool::Erase);
+    let blank = pos2(grid.rect.left() + 1., grid.y(2.));
+    input(
+        &mut app,
+        &[button(blank, true), button(blank, false)],
+        false,
+    );
+    assert_eq!(app.noise.rows.len(), 3);
+    let end = pos2(grid.rect.right() - 1., blank.y);
+    input(
+        &mut app,
+        &[
+            button(blank, true),
+            Event::PointerMoved(end),
+            button(end, false),
+        ],
+        false,
+    );
+    assert!(app.noise.rows.is_empty());
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+}

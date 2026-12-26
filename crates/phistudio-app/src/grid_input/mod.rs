@@ -2,8 +2,8 @@
 //! UI pointer deltas are not a gesture origin. A swipe in a placement tool pans;
 //! only a tap places a simple note. This follows Java PhiStudio's router.
 mod geometry;
-pub(crate) use geometry::note_width_scale;
 pub use geometry::{Grid, geometry};
+pub(crate) use geometry::{note_width_scale, visible_segment};
 mod routing;
 pub use routing::handle;
 

@@ -215,10 +215,9 @@ fn paint_surface(app: &Workbench, painter: &egui::Painter, grid: Grid, view: Vie
     }
     let spans = spans(app, &values, view);
     for (i, raw) in values.iter().enumerate() {
-        if active
-            && let Some(Gesture::Noise(g)) = &app.timeline.drag
+        if let Some(Gesture::Noise(g)) = &app.timeline.drag
             && let NoiseGesture::Erase { ids, .. } = &**g
-            && ids.contains(&i)
+            && ids.contains(&(view.keys.then_some(view.track), i))
         {
             continue;
         }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    grid_input::Gesture,
+    grid_input::{Gesture, visible_segment},
     theme::{accent, drag, flick, hold, tap},
     timeline::{NoteBatch, draw_texture_at, gesture_note},
 };
@@ -451,26 +451,4 @@ fn line(painter: &Painter, plane: Plane, points: [Pos2; 2], major: bool) {
             Color32::from_white_alpha(if major { 68 } else { 31 }),
         ),
     );
-}
-
-fn visible_segment([start, end]: [Pos2; 2], clip: Rect) -> Option<[Pos2; 2]> {
-    let delta = end - start;
-    let mut first = 0_f32;
-    let mut last = 1_f32;
-    for (origin, direction, min, max) in [
-        (start.x, delta.x, clip.left(), clip.right()),
-        (start.y, delta.y, clip.top(), clip.bottom()),
-    ] {
-        if direction.abs() < 1e-5 {
-            if origin < min || origin > max {
-                return None;
-            }
-        } else {
-            let a = (min - origin) / direction;
-            let b = (max - origin) / direction;
-            first = first.max(a.min(b));
-            last = last.min(a.max(b));
-        }
-    }
-    (first <= last).then(|| [start + delta * first, start + delta * last])
 }

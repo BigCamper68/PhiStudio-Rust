@@ -34,7 +34,7 @@ pub(crate) enum NoiseGesture {
         horizontal: Option<bool>,
     },
     Erase {
-        ids: BTreeSet<usize>,
+        ids: BTreeSet<(Option<Track>, usize)>,
         grid: Grid,
         last: Pos2,
     },
@@ -183,6 +183,42 @@ pub(crate) fn hits(app: &Workbench, grid: Grid, pos: Pos2) -> Vec<usize> {
         })
         .collect()
 }
+// A single stroke may cross several animation tracks. Identify rows by
+// track and source index, and clip the actual stroke rather than sampling taps.
+fn erase_sweep(
+    app: &Workbench,
+    grid: Grid,
+    stroke: [Pos2; 2],
+    ids: &mut BTreeSet<(Option<Track>, usize)>,
+) {
+    let bounds = Rect::from_two_pos(stroke[0], stroke[1]);
+    let keys = app.noise.animation;
+    let tracks = if keys {
+        Track::all(app.noise_format())
+    } else {
+        std::slice::from_ref(&app.noise.track)
+    };
+    for (column, &track) in tracks.iter().enumerate() {
+        let view = View { keys, track };
+        if keys && !layout::column(app, grid, view, column as f64).intersects(bounds) {
+            continue;
+        }
+        let values: Vec<_> = rows_in(app, view).iter().collect();
+        let ranges = spans(app, &values, view);
+        for (i, raw) in values.iter().enumerate() {
+            let Some(span) = &ranges[i] else { continue };
+            let rect = rect_span(app, grid, raw, i, view, span.range);
+            let target = rect.expand2(vec2(0., 7.)).intersect(grid.rect);
+            if target.is_positive()
+                && bounds.intersects(target)
+                && crate::grid_input::visible_segment(stroke, target).is_some()
+            {
+                ids.insert((keys.then_some(track), i));
+            }
+        }
+    }
+}
+
 pub(crate) fn begin_dual(
     app: &mut Workbench,
     grid: Grid,
@@ -202,6 +238,15 @@ pub(crate) fn begin_dual(
 }
 pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<Gesture> {
     app.refresh_noise();
+    if app.timeline.tool == Tool::Erase {
+        let mut ids = BTreeSet::new();
+        erase_sweep(app, grid, [pos, pos], &mut ids);
+        return Some(Gesture::Noise(Box::new(NoiseGesture::Erase {
+            ids,
+            grid,
+            last: pos,
+        })));
+    }
     let ids = hits(app, grid, pos);
     let found = ids
         .iter()
@@ -209,13 +254,6 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         .copied()
         .find(|i| app.noise.selection.contains(i))
         .or_else(|| ids.last().copied());
-    if app.timeline.tool == Tool::Erase {
-        return Some(Gesture::Noise(Box::new(NoiseGesture::Erase {
-            ids: ids.into_iter().collect(),
-            grid,
-            last: pos,
-        })));
-    }
     if app.timeline.tool == Tool::BoxSelect
         && !found.is_some_and(|i| app.noise.selection.contains(&i))
     {
@@ -518,13 +556,8 @@ pub(crate) fn update(app: &mut Workbench, gesture: &mut NoiseGesture, pos: Pos2)
             }
         }
         NoiseGesture::Erase { ids, grid, last } => {
-            let count = ((pos.distance(*last) / 8.).ceil() as usize).clamp(1, 256);
-            for i in 1..=count {
-                ids.extend(hits(
-                    app,
-                    *grid,
-                    *last + (pos - *last) * (i as f32 / count as f32),
-                ));
+            if *last != pos {
+                erase_sweep(app, *grid, [*last, pos], ids);
             }
             *last = pos;
         }
@@ -656,8 +689,7 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
             }
         }
         NoiseGesture::Erase { ids, .. } => {
-            app.noise.selection = ids;
-            app.delete_noise();
+            app.delete_noise_rows(ids);
         }
         NoiseGesture::Box {
             origin,

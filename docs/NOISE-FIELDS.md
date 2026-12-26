@@ -37,7 +37,8 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   gestures restore the current drag without discarding earlier staged edits.
   In the inspector, use **Apply field** or **Apply keyframe** to commit
   changes in one Undo step. Leaving properties or changing the selection
-  discards unapplied changes. Playback, saving and export use committed values.
+  discards unapplied changes. Timeline labels and curves, playback, saving and
+  export use committed values.
 - The right grid exposes native Move/Scale/Rotate point keys, or Next
   Activation/Move X/Move Y/Scale X/Scale Y/Rotate interval tracks, plus Color.
   With the placement tool active, drawing in a column creates that track's key.
@@ -55,8 +56,10 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   shift both real endpoints, with shared points shifted only once for groups.
   Short blocks keep their middle available for moving. Resize previews and
   cancellation use the same reversible gesture path.
-  Selection, box selection, clipboard and erasing act on the focused field or
-  animation column. Native keys have separate outgoing X/Y easing and scale/rotation anchors.
+  Selection, box selection and clipboard actions use the focused field or
+  animation column. **Erase** follows the stroke across fields or across
+  animation columns of the selected field. One Undo restores the whole stroke.
+  Native keys have separate outgoing X/Y easing and scale/rotation anchors.
   Next intervals include 29 easings, easing windows, Bezier, instant values,
   anchors, transform references/steps and link-group metadata. **Pick anchor**
   and **Pick position** open the shared Preview grid with a labeled coordinate

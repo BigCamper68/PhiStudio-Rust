@@ -114,3 +114,25 @@ pub fn geometry(area: Rect, app: &Workbench) -> Grid {
         placement: None,
     }
 }
+
+pub(crate) fn visible_segment([start, end]: [Pos2; 2], clip: Rect) -> Option<[Pos2; 2]> {
+    let delta = end - start;
+    let mut first = 0_f32;
+    let mut last = 1_f32;
+    for (origin, direction, min, max) in [
+        (start.x, delta.x, clip.left(), clip.right()),
+        (start.y, delta.y, clip.top(), clip.bottom()),
+    ] {
+        if direction.abs() < 1e-5 {
+            if origin < min || origin > max {
+                return None;
+            }
+        } else {
+            let a = (min - origin) / direction;
+            let b = (max - origin) / direction;
+            first = first.max(a.min(b));
+            last = last.min(a.max(b));
+        }
+    }
+    (first <= last).then(|| [start + delta * first, start + delta * last])
+}
