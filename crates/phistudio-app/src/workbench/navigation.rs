@@ -53,8 +53,7 @@ impl Workbench {
             || self.workflow_modal_open_without_curve()
     }
     fn workflow_modal_open_without_curve(&self) -> bool {
-        self.multiplayer.chat.open
-            || self.multiplayer.open
+        self.multiplayer.open
             || self.plugins.permissions_open()
             || self.plugin_provider_modal()
             || self.plugin_file_hook_modal()

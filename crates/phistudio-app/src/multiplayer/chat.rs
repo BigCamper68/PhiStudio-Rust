@@ -90,6 +90,7 @@ impl Log {
 pub(crate) struct Chat {
     pub open: bool,
     draft: String,
+    bottom: Option<(egui::Id, f32)>,
     read: u64,
     pub muted: BTreeSet<u64>,
 }
@@ -209,33 +210,49 @@ impl Workbench {
             .open(&mut open)
             .default_width(320.)
             .show(ctx, |ui| {
+                let previous = chat.read;
                 let messages = {
                     let log = room.chat().lock().unwrap();
                     chat.read = log.last();
                     log.entries.clone()
                 };
-                egui::ScrollArea::vertical()
-                    .stick_to_bottom(true)
-                    .max_height((ctx.screen_rect().height() * 0.45).min(360.))
-                    .touch_show(ui, |ui| {
-                        for (_, m) in messages {
-                            if chat.muted.contains(&m.sender) {
-                                continue;
-                            }
-                            let [r, g, b] = m.color;
-                            ui.colored_label(egui::Color32::from_rgb(r, g, b), m.label());
-                            if let Some((line, beat)) = m.post.pin
-                                && rows::enabled_row(
-                                    ui,
-                                    "Go to ping",
-                                    line < self.editor.document().line_count(),
-                                )
-                                .clicked()
-                            {
-                                visit = Some((line, beat));
-                            }
+                // TouchScroll changes the stored offset directly. egui's sticky
+                // flag would snap that offset back to the bottom on every frame.
+                let follow = chat.bottom.is_none_or(|(id, max)| {
+                    previous != chat.read
+                        && egui::scroll_area::State::load(ctx, id)
+                            .is_none_or(|s| s.offset.y >= max - 1.)
+                });
+                let mut area = egui::ScrollArea::vertical()
+                    .id_source("room-history")
+                    .max_height((ctx.screen_rect().height() * 0.45).min(360.));
+                if follow {
+                    area = area.vertical_scroll_offset(1e6);
+                }
+                let history = area.touch_show_y(ui, |ui| {
+                    ui.style_mut().wrap = Some(true);
+                    for (_, m) in messages {
+                        if chat.muted.contains(&m.sender) {
+                            continue;
                         }
-                    });
+                        let [r, g, b] = m.color;
+                        ui.colored_label(egui::Color32::from_rgb(r, g, b), m.label());
+                        if let Some((line, beat)) = m.post.pin
+                            && rows::enabled_row(
+                                ui,
+                                "Go to ping",
+                                line < self.editor.document().line_count(),
+                            )
+                            .clicked()
+                        {
+                            visit = Some((line, beat));
+                        }
+                    }
+                });
+                chat.bottom = Some((
+                    history.id,
+                    (history.content_size.y - history.inner_rect.height()).max(0.),
+                ));
                 let input = ui
                     .add(egui::TextEdit::singleline(&mut chat.draft).desired_width(f32::INFINITY));
                 let [send, ping] =
