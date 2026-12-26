@@ -183,6 +183,13 @@ pub struct GridInput {
     pub(crate) panel_navigation: bool,
 }
 impl GridInput {
+    pub(crate) fn pinch_points(&self) -> impl Iterator<Item = Pos2> + '_ {
+        self.touches
+            .values()
+            .copied()
+            .filter(|_| self.pinch.is_some())
+            .take(16)
+    }
     /// Keep playback intent while the transport is temporarily paused.
     pub fn is_scrubbing(&self) -> bool {
         self.pointer_active || self.pinch.is_some()

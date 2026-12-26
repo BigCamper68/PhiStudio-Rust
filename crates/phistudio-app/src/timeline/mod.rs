@@ -343,8 +343,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     {
         let p = painter.with_clip_rect(viewport);
         let rect = Rect::from_two_pos(*origin, *current);
-        p.rect_filled(rect, 0., accent().gamma_multiply(0.12));
-        p.rect_stroke(rect, 0., Stroke::new(1_f32, accent()));
+        selection_box(&p, rect, accent());
     }
     if let Some(Gesture::Erase { last, .. }) = &app.timeline.drag {
         painter
@@ -398,6 +397,11 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 }
 
 /// Shared controls for the shader and noise timeline cameras.
+pub(crate) fn selection_box(p: &egui::Painter, rect: Rect, color: Color32) {
+    p.rect_filled(rect, 0., color.gamma_multiply(0.12));
+    p.rect_stroke(rect, 0., Stroke::new(1_f32, color));
+}
+
 pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, width: f32) -> bool {
     let mut x = *offset + 1.;
     let changed = match id.rsplit('.').next() {

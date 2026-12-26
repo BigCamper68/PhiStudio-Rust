@@ -153,14 +153,15 @@ pub(super) fn paint(
                 continue;
             }
             let visual = gesture_note(app, id, note);
-            app.peer_outline(&clipped, grid.note_rect(&visual), || {
-                app.editor.note_key(id)
-            });
-            draw_note(
+            let selected =
+                app.selected == Some(id) || app.tools.selection.notes.binary_search(&id).is_ok();
+            notes::draw_with_outline(
                 &mut batch,
                 &grid,
                 &visual,
-                app.selected == Some(id) || app.tools.selection.notes.binary_search(&id).is_ok(),
+                selected
+                    .then(accent)
+                    .or_else(|| app.peer_color(|| app.editor.note_key(id))),
                 false,
                 skin,
             );

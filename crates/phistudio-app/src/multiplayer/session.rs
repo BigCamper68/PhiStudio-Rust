@@ -32,6 +32,7 @@ const LIMIT: usize = 5;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Peer {
+    pub touches: Vec<super::cursors::Cursor>,
     pub cursor: Option<super::cursors::Cursor>,
     pub selection: Vec<u64>,
     pub id: u64,
@@ -49,7 +50,9 @@ pub(super) struct Peer {
 impl Peer {
     fn validate(&self) -> Result<()> {
         ensure!(
-            self.cursor.is_none_or(|c| c.valid())
+            self.touches.len() <= 16
+                && self.touches.iter().all(|c| c.valid())
+                && self.cursor.is_none_or(|c| c.valid())
                 && self.selection.len() <= 512
                 && self.selection.is_sorted()
                 && !self.name.trim().is_empty()

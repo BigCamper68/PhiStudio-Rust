@@ -145,6 +145,17 @@ pub(crate) fn draw_note(
     ghost: bool,
     skin: Option<&phistudio_prpr::SkinStyle>,
 ) {
+    draw_with_outline(batch, grid, note, selected.then(accent), ghost, skin)
+}
+
+pub(super) fn draw_with_outline(
+    batch: &mut NoteBatch<'_>,
+    grid: &Grid,
+    note: &Note,
+    outline: Option<Color32>,
+    ghost: bool,
+    skin: Option<&phistudio_prpr::SkinStyle>,
+) {
     let rect = paint_bounds(grid, note, skin);
     if !rect.intersects(grid.rect) {
         return;
@@ -221,19 +232,19 @@ pub(crate) fn draw_note(
             NoteKind::Tap => Rect::from_center_size(pos2(x, y), vec2(38. * width_scale, 9.)),
         }
     };
-    if !selected && note.is_fake == 0 && note.above == 1 {
+    if outline.is_none() && note.is_fake == 0 && note.above == 1 {
         return;
     }
     batch.flush();
     let painter = batch.painter;
-    if selected {
-        painter.rect_stroke(visual_rect.expand(1.5), 1., Stroke::new(1_f32, accent()));
+    if let Some(color) = outline {
+        painter.rect_stroke(visual_rect.expand(1.5), 1., Stroke::new(1_f32, color));
         if note.kind == NoteKind::Hold {
             for y in [
                 grid.y(note.start_time.as_f64()),
                 grid.y(note.end_time.as_f64()),
             ] {
-                painter.circle_filled(pos2(x, y), 3.5, accent());
+                painter.circle_filled(pos2(x, y), 3.5, color);
                 painter.circle_stroke(pos2(x, y), 3.5, Stroke::new(1_f32, base()));
             }
         }

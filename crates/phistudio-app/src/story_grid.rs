@@ -359,7 +359,13 @@ pub fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                 event.end_time = event.end_time.checked_add(delta).unwrap_or(event.end_time);
             }
             block(&p, grid, kind, &event, selected.contains(&id), range);
-            app.peer_outline(&p, rect(grid, kind, &event), || app.editor.story_key(id));
+            if let Some(color) = app.peer_color(|| app.editor.story_key(id)) {
+                let r = rect(grid, kind, &event);
+                p.rect_stroke(r, 0., Stroke::new(1.5_f32, color));
+                for y in [r.top(), r.bottom()] {
+                    p.circle_filled(pos2(r.center().x, y), 3., color);
+                }
+            }
         }
         if let Some(event) = created {
             block(&p, grid, kind, event, true, range);

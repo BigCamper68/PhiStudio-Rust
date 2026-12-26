@@ -4,7 +4,7 @@ use crate::{
     advanced_ui::RightMode,
     grid_input::{Gesture, Grid, Intent},
 };
-use egui::{Painter, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Rect, Stroke, Ui, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
@@ -17,6 +17,7 @@ pub(super) struct Cursor {
     touch: bool,
     alpha: f32,
     preview: Option<[f64; 4]>,
+    selection_box: bool,
 }
 
 impl Cursor {
@@ -64,25 +65,24 @@ impl Workbench {
         keys
     }
 
-    pub(crate) fn peer_outline(&self, p: &Painter, r: Rect, key: impl FnOnce() -> Option<u64>) {
+    pub(crate) fn peer_color(&self, key: impl FnOnce() -> Option<u64>) -> Option<egui::Color32> {
         let opt = &self.options.presence;
         if !opt.selections
             || !opt.enabled
             || self.multiplayer.peers.is_empty()
             || (opt.hide_playing && self.transport.playing)
         {
-            return;
+            return None;
         }
-        let Some(key) = key() else { return };
-        let mut pad = 2.;
-        for peer in &self.multiplayer.peers {
-            if !self.multiplayer.presence.hidden.contains(&peer.id)
-                && peer.selection.binary_search(&key).is_ok()
-            {
-                p.rect_stroke(r.expand(pad), 3., Stroke::new(1.5_f32, peer.color()));
-                pad += 2.;
-            }
-        }
+        let key = key()?;
+        self.multiplayer
+            .peers
+            .iter()
+            .find(|peer| {
+                !self.multiplayer.presence.hidden.contains(&peer.id)
+                    && peer.selection.binary_search(&key).is_ok()
+            })
+            .map(super::Peer::color)
     }
 
     fn surface(&self, right: bool) -> u8 {
@@ -129,19 +129,51 @@ impl Workbench {
             last.alpha = (1.5 - time.elapsed().as_secs_f32()).clamp(0., 1.);
             return (last.alpha > 0.).then_some(last);
         }
-        let pos = pos?;
-        if self.chat_button(grid).contains(pos) || ui.ctx().layer_id_at(pos) != Some(ui.layer_id())
-        {
-            return None;
-        }
-        let right = grid.event_rect.contains(pos);
-        if !right && !grid.rect.contains(pos) {
-            return None;
-        }
-        let (line, pane) = self
-            .line_panels(grid, right)
-            .into_iter()
-            .find(|(_, g)| if right { g.event_rect } else { g.rect }.contains(pos))?;
+        self.point_cursor(ui, grid, pos?, touch, true)
+    }
+
+    fn point_cursor(
+        &self,
+        ui: &Ui,
+        grid: Grid,
+        pos: egui::Pos2,
+        touch: bool,
+        gesture: bool,
+    ) -> Option<Cursor> {
+        // Keep the initiating pane while dragging beyond its clip rectangle.
+        let frozen = if gesture {
+            match &self.timeline.drag {
+                Some(Gesture::Box { origin, grid, .. }) => {
+                    Some((*grid, grid.event_rect.contains(*origin)))
+                }
+                Some(
+                    Gesture::Create { grid, .. }
+                    | Gesture::Resize { grid, .. }
+                    | Gesture::Move { grid, .. },
+                ) => Some((*grid, false)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let (line, pane, right) = if let Some((pane, right)) = frozen {
+            (self.line, pane, right)
+        } else {
+            if self.chat_button(grid).contains(pos)
+                || ui.ctx().layer_id_at(pos) != Some(ui.layer_id())
+            {
+                return None;
+            }
+            let right = grid.event_rect.contains(pos);
+            if !right && !grid.rect.contains(pos) {
+                return None;
+            }
+            let (line, pane) = self
+                .line_panels(grid, right)
+                .into_iter()
+                .find(|(_, g)| if right { g.event_rect } else { g.rect }.contains(pos))?;
+            (line, pane, right)
+        };
         let surface = self.surface(right);
         let rect = if right { pane.event_rect } else { pane.rect };
         let x = if surface == 0 {
@@ -149,7 +181,7 @@ impl Workbench {
         } else {
             f64::from((pos.x - rect.left()) / rect.width())
         };
-        let preview = if surface == 0 && self.options.presence.share_selection {
+        let preview = if gesture && self.options.presence.share_selection {
             match &self.timeline.drag {
                 Some(Gesture::Create { start, end, x, .. }) => {
                     Some([*x, start.as_f64(), *x, end.as_f64()])
@@ -163,7 +195,11 @@ impl Workbench {
                 Some(Gesture::Box {
                     origin, current, ..
                 }) => Some([
-                    pane.camera_x + pane.x_delta(origin.x - rect.center().x),
+                    if right {
+                        f64::from((origin.x - rect.left()) / rect.width())
+                    } else {
+                        pane.camera_x + pane.x_delta(origin.x - rect.center().x)
+                    },
                     pane.raw_beat(origin.y),
                     x,
                     pane.raw_beat(current.y),
@@ -174,6 +210,7 @@ impl Workbench {
             None
         };
         let cursor = Cursor {
+            selection_box: matches!(self.timeline.drag, Some(Gesture::Box { .. })),
             preview,
             line,
             surface,
@@ -189,8 +226,20 @@ impl Workbench {
         if !self.multiplayer.active() {
             return;
         }
+        self.multiplayer.touches = if !self.modal_open()
+            && self.options.presence.share_cursor
+            && !self.transport.playing
+        {
+            self.timeline
+                .input
+                .pinch_points()
+                .filter_map(|pos| self.point_cursor(ui, grid, pos, true, false))
+                .collect()
+        } else {
+            vec![]
+        };
         let held = ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
-        let next = if canceled {
+        let next = if canceled || !self.multiplayer.touches.is_empty() {
             None
         } else {
             self.capture_cursor(ui, grid)
@@ -211,75 +260,89 @@ impl Workbench {
             return;
         }
         for peer in &self.multiplayer.peers {
-            let Some(c) = self.multiplayer.presence.cursor(peer) else {
-                continue;
-            };
-            if self.multiplayer.presence.hidden.contains(&peer.id)
-                || !(if c.touch { opt.touches } else { opt.cursors })
-            {
-                continue;
-            }
-            let right = matches!(c.surface, 1 | 2 | 4 | 6);
-            if c.surface != self.surface(right) {
-                continue;
-            }
-            let Some((_, pane)) = self
-                .line_panels(grid, right)
+            for (index, c) in self
+                .multiplayer
+                .presence
+                .cursor(peer)
                 .into_iter()
-                .find(|(l, _)| *l == c.line || self.advanced.right_mode.dedicated())
-            else {
-                continue;
-            };
-            let rect = if right { pane.event_rect } else { pane.rect };
-            let clip = rect.intersect(if right { grid.event_rect } else { grid.rect });
-            let x = if c.surface == 0 {
-                pane.x(c.x)
-            } else {
-                rect.left() + c.x as f32 * rect.width()
-            };
-            let pos = pos2(x, pane.y(c.beat));
-            if !clip.contains(pos) {
-                continue;
-            }
-            let p = ui.painter_at(clip);
-            let color = peer
-                .color()
-                .linear_multiply(c.alpha * f32::from(opt.cursor_opacity.min(100)) / 100.);
-            if opt.previews
-                && c.surface == 0
-                && let Some([x1, b1, x2, b2]) = c.preview
+                .chain(peer.touches.iter().copied())
+                .enumerate()
             {
-                let mut r =
-                    Rect::from_two_pos(pos2(pane.x(x1), pane.y(b1)), pos2(pane.x(x2), pane.y(b2)));
-                if x1 == x2 {
-                    r = r.expand2(vec2(pane.note_width * 0.41, 6.));
+                if self.multiplayer.presence.hidden.contains(&peer.id)
+                    || !(if c.touch { opt.touches } else { opt.cursors })
+                {
+                    continue;
                 }
-                p.rect_filled(r, 3., color.linear_multiply(0.25));
-                p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
-            }
-            if c.touch {
-                p.circle_filled(pos, 8., color.linear_multiply(0.35));
-                p.circle_stroke(pos, 8., Stroke::new(2_f32, color));
-            } else {
-                p.add(egui::Shape::convex_polygon(
-                    vec![
-                        pos,
-                        pos + vec2(4., 15.),
-                        pos + vec2(8., 9.),
-                        pos + vec2(15., 7.),
-                    ],
-                    color,
-                    Stroke::NONE,
-                ));
-            }
-            if opt.names {
-                p.text(
-                    pos + vec2(12., 10.),
-                    egui::Align2::LEFT_TOP,
-                    &peer.name,
-                    egui::FontId::proportional(12.),
-                    color,
-                );
+                let right = matches!(c.surface, 1 | 2 | 4 | 6);
+                if c.surface != self.surface(right) {
+                    continue;
+                }
+                let Some((_, pane)) = self
+                    .line_panels(grid, right)
+                    .into_iter()
+                    .find(|(l, _)| *l == c.line || self.advanced.right_mode.dedicated())
+                else {
+                    continue;
+                };
+                let rect = if right { pane.event_rect } else { pane.rect };
+                let clip = rect.intersect(if right { grid.event_rect } else { grid.rect });
+                let x = if c.surface == 0 {
+                    pane.x(c.x)
+                } else {
+                    rect.left() + c.x as f32 * rect.width()
+                };
+                let pos = pos2(x, pane.y(c.beat));
+                let p = ui.painter_at(clip);
+                let color = peer
+                    .color()
+                    .linear_multiply(c.alpha * f32::from(opt.cursor_opacity.min(100)) / 100.);
+                if opt.previews
+                    && let Some([x1, b1, x2, b2]) = c.preview
+                {
+                    let map = |x: f64| {
+                        if c.surface == 0 {
+                            pane.x(x)
+                        } else {
+                            rect.left() + x as f32 * rect.width()
+                        }
+                    };
+                    let r =
+                        Rect::from_two_pos(pos2(map(x1), pane.y(b1)), pos2(map(x2), pane.y(b2)));
+                    if c.selection_box {
+                        crate::timeline::selection_box(&ui.painter_at(grid.full_rect()), r, color);
+                    } else if c.surface == 0 {
+                        let r = r.expand2(vec2(pane.note_width * 0.41, 6.));
+                        p.rect_filled(r, 3., color.linear_multiply(0.25));
+                        p.rect_stroke(r, 3., Stroke::new(1.5_f32, color));
+                    }
+                }
+                if !clip.contains(pos) {
+                    continue;
+                }
+                if c.touch {
+                    p.circle_filled(pos, 8., color.linear_multiply(0.35));
+                    p.circle_stroke(pos, 8., Stroke::new(2_f32, color));
+                } else {
+                    p.add(egui::Shape::convex_polygon(
+                        vec![
+                            pos,
+                            pos + vec2(4., 15.),
+                            pos + vec2(8., 9.),
+                            pos + vec2(15., 7.),
+                        ],
+                        color,
+                        Stroke::NONE,
+                    ));
+                }
+                if opt.names && index == 0 {
+                    p.text(
+                        pos + vec2(12., 10.),
+                        egui::Align2::LEFT_TOP,
+                        &peer.name,
+                        egui::FontId::proportional(12.),
+                        color,
+                    );
+                }
             }
         }
     }

@@ -47,6 +47,7 @@ pub(crate) struct State {
     presence: presence::Presence,
     publishing: bool,
     pub(crate) chat: chat::Chat,
+    touches: Vec<cursors::Cursor>,
     cursor: Option<(std::time::Instant, cursors::Cursor)>,
     activity: u64,
     resuming: bool,
@@ -89,6 +90,7 @@ impl State {
         self.removing = None;
         self.presence = Default::default();
         self.resuming = false;
+        self.touches.clear();
         self.cursor = None;
         self.chat = Default::default();
         self.peers.clear();
@@ -103,6 +105,14 @@ impl State {
 impl Workbench {
     fn peer(&self) -> Peer {
         Peer {
+            touches: if self.options.presence.share_cursor
+                && !self.modal_open()
+                && !self.transport.playing
+            {
+                self.multiplayer.touches.clone()
+            } else {
+                vec![]
+            },
             cursor: self
                 .multiplayer
                 .cursor

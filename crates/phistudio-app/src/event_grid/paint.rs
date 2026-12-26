@@ -110,7 +110,7 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             pos2(col.left(), grid.y(visual.start_time.as_f64())),
             pos2(col.right(), grid.y(visual.end_time.as_f64())),
         );
-        app.peer_outline(&clipped, r, || app.editor.event_key(*id));
+
         draw(
             &clipped,
             grid,
@@ -120,6 +120,13 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
                 || app.tools.selection.events.binary_search(id).is_ok(),
             false,
         );
+        if let Some(color) = app.peer_color(|| app.editor.event_key(*id)) {
+            let p = clipped.with_clip_rect(col.intersect(clipped.clip_rect()));
+            p.rect_stroke(r, 2., Stroke::new(1.8_f32, color));
+            for y in [r.top(), r.bottom()] {
+                p.circle_filled(pos2(r.center().x, y), 4.5, color);
+            }
+        }
     }
     if let Some(Gesture::Event(EventGesture::Create {
         line, kind, event, ..
