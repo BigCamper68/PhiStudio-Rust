@@ -77,6 +77,43 @@ fn heading(p: &egui::Painter, grid: Grid, col: Rect, label: &str, first: bool, k
             if keys { accent() } else { muted() },
         );
 }
+fn channels(value: &Value) -> &[Value] {
+    value
+        .as_array()
+        .map_or_else(|| std::slice::from_ref(value), Vec::as_slice)
+}
+
+// Use one scale for the entire parameter, including off-screen keys. Equal
+// endpoints then have the same x coordinate even when the slope reverses.
+fn track_range(rows: &[Value]) -> Option<[f64; 2]> {
+    let mut values = rows
+        .iter()
+        .flat_map(|row| [&row["start"], &row["end"]])
+        .flat_map(channels)
+        .filter_map(Value::as_f64);
+    let first = values.next()?;
+    Some(values.fold([first, first], |[min, max], v| [min.min(v), max.max(v)]))
+}
+
+fn paint_key_curves(p: &egui::Painter, rect: Rect, raw: &Value, range: Option<[f64; 2]>) {
+    let mut event = StoryEvent::new(StoryKind::ScaleX, Beat::ZERO, Beat::ONE);
+    (event.easing_type, [event.easing_left, event.easing_right]) =
+        crate::authoring_ui::key_easing_settings(raw);
+    event.custom_easing = raw
+        .get(phistudio_core::custom_easing::CURVE_KEY)
+        .and_then(|v| Box::deserialize(v).ok());
+    let colors = [accent(), hold(), flick(), crate::theme::tap()];
+    for ((start, end), tint) in channels(&raw["start"])
+        .iter()
+        .zip(channels(&raw["end"]))
+        .zip(colors)
+    {
+        event.start = start.clone();
+        event.end = end.clone();
+        crate::story_grid::paint_curve(p, rect, &event, tint, range);
+    }
+}
+
 fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>) {
     let keys = name.is_some();
     let fixed = if let Some(name) = name {
@@ -89,6 +126,7 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
     } else {
         None
     };
+    let range = name.and_then(|name| track_range(rows_for(app, Some(name))));
     for (index, row) in view::Rows::new(app, name).iter() {
         let raw = row.as_ref();
         if let Some(Gesture::Shader(d)) = &app.timeline.drag
@@ -122,13 +160,7 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
             };
         crate::story_grid::paint_block_shape(p, grid.rect, r, selected, accent(), |p| {
             if keys {
-                let mut event = StoryEvent::new(StoryKind::ScaleX, Beat::ZERO, Beat::ONE);
-                event.start = raw["start"].clone();
-                event.end = raw["end"].clone();
-                event.easing_type = raw["easingType"].as_i64().unwrap_or(1) as i32;
-                event.easing_left = raw["easingLeft"].as_f64().unwrap_or(0.);
-                event.easing_right = raw["easingRight"].as_f64().unwrap_or(1.);
-                crate::story_grid::paint_curve(p, r, &event, accent(), None);
+                paint_key_curves(p, r, raw, range);
             }
         });
         let q = p.with_clip_rect(r.intersect(grid.rect));

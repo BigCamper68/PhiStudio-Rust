@@ -217,7 +217,9 @@ fn independent_horizontal_cameras_and_effect_jump_do_not_change_the_document() {
     app.refresh_shaders();
     let original = app.editor.document().as_json().clone();
     let grid = canvas(&app);
-    surface::pan(&mut app, grid, true, 152.);
+    let width = surface::width(&app, grid.events(), true);
+    assert_eq!(width, 64.);
+    surface::pan(&mut app, grid, true, 2. * f64::from(width));
     assert_eq!(app.shaders.offsets[0], 0.);
     assert!((app.shaders.offsets[1] - 2.).abs() < 0.001);
     surface::pan(&mut app, grid, false, -104.);
@@ -360,4 +362,45 @@ fn additive_taps_toggle_effects_and_clear_the_last_selection() {
     tap(&mut app, 0);
     assert!(app.shaders.selected.is_none());
     assert!(app.shaders.selection.is_empty());
+}
+
+#[test]
+fn neighboring_shader_curves_use_the_same_scale_until_apply() {
+    let mut app = app();
+    app.add_shader();
+    app.shaders.draft.as_mut().unwrap().raw["vars"]["power"] = json!([
+        {"startTime":[0,0,1],"endTime":[1,0,1],"start":0.4,"end":0.3,"easingType":1},
+        {"startTime":[1,0,1],"endTime":[2,0,1],"start":0.3,"end":0.4,"easingType":2},
+        {"startTime":[2,0,1],"endTime":[3,0,1],"start":0.4,"end":0.4,"easingType":1}
+    ]);
+    assert!(app.apply_shader_draft());
+    app.refresh_shaders();
+    app.shader_navigate(ShaderPage::Animation, Some("power".into()));
+    let ctx = egui::Context::default();
+    let curves = |app: &Workbench| {
+        let out = ctx.run(Default::default(), |ctx| {
+            grid::paint(app, &ctx.debug_painter(), canvas(app))
+        });
+        out.shapes
+            .into_iter()
+            .filter_map(|s| match s.1 {
+                egui::Shape::Path(path) if path.points.len() > 2 => Some(path.points),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = curves(&app);
+    assert_eq!(before.len(), 3);
+    assert!(before[0][0].x > before[0].last().unwrap().x);
+    for pair in before.windows(2) {
+        assert!(pair[0].last().unwrap().distance(pair[1][0]) < 0.001);
+    }
+    assert!(before[2].iter().all(|p| p.x == before[2][0].x));
+    app.shaders.animation = animation_draft(&app.shaders.draft.as_ref().unwrap().raw, "power", 1);
+    app.shaders.animation.as_mut().unwrap().raw["start"] = json!(0.35);
+    assert_eq!(curves(&app), before);
+    assert!(app.apply_shader_draft());
+    app.refresh_shaders();
+    let after = curves(&app);
+    assert!(after[1][0].x > after[0].last().unwrap().x);
 }

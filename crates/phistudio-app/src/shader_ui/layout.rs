@@ -26,7 +26,7 @@ pub(super) fn restore_position(raw: &mut Value, original: &Value) {
 }
 pub(super) fn width(app: &Workbench, grid: Grid, keys: bool) -> f32 {
     if keys {
-        (grid.rect.width() / app.shaders.parameters.len().max(1) as f32).max(76.)
+        (grid.rect.width() / app.shaders.parameters.len().max(1) as f32).max(64.)
     } else {
         EFFECT_WIDTH
     }
