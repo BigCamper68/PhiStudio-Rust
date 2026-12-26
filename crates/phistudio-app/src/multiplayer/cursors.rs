@@ -20,6 +20,19 @@ pub(super) struct Cursor {
 }
 
 impl Cursor {
+    pub fn approach(mut self, previous: Option<Self>, dt: f32) -> Self {
+        if let Some(last) = previous
+            && last.surface == self.surface
+            && last.line == self.line
+            && last.touch == self.touch
+            && (last.beat - self.beat).abs() < 10.
+        {
+            let weight = (-f64::from(dt) * 32.).exp();
+            self.x += (last.x - self.x) * weight;
+            self.beat += (last.beat - self.beat) * weight;
+        }
+        self
+    }
     pub fn valid(self) -> bool {
         self.preview.is_none_or(|a| a.iter().all(|n| n.abs() < 1e8))
             && self.line < 1_000_000
@@ -89,7 +102,13 @@ impl Workbench {
         let (pos, touch, multi) = ui.input(|i| {
             (
                 i.pointer.interact_pos(),
-                i.any_touches() || cfg!(any(target_os = "android", target_os = "ios")),
+                i.any_touches()
+                    || i.events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::Touch { .. }))
+                    || (i.pointer.interact_pos().is_none()
+                        && self.multiplayer.cursor.is_some_and(|(_, c)| c.touch))
+                    || cfg!(any(target_os = "android", target_os = "ios")),
                 i.multi_touch().is_some(),
             )
         });
@@ -192,7 +211,9 @@ impl Workbench {
             return;
         }
         for peer in &self.multiplayer.peers {
-            let Some(c) = peer.cursor else { continue };
+            let Some(c) = self.multiplayer.presence.cursor(peer) else {
+                continue;
+            };
             if self.multiplayer.presence.hidden.contains(&peer.id)
                 || !(if c.touch { opt.touches } else { opt.cursors })
             {
@@ -261,5 +282,48 @@ impl Workbench {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{grid_input::geometry, touch::TouchRouter};
+    use egui::{Context, Event, RawInput, TouchPhase};
+    #[test]
+    fn touch_and_mouse_share_chart_coordinates_and_pinch_cancels() {
+        let (mut host, _) = super::super::tests::room();
+        host.multiplayer.open = false;
+        let ctx = Context::default();
+        let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
+        let grid = geometry(area, &host);
+        let point = grid.rect.center();
+        let mut frame = |events: Vec<Event>, cancel| {
+            let _ = ctx.run(
+                RawInput {
+                    screen_rect: Some(area),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        host.grid_cursors(ui, grid, cancel);
+                        host.chat_overlay(ui, grid);
+                    });
+                },
+            );
+            host.peer().cursor
+        };
+        frame(vec![], false);
+        let mouse = frame(vec![Event::PointerMoved(point)], false).unwrap();
+        assert!(!mouse.touch);
+        assert!((mouse.beat - grid.raw_beat(point.y)).abs() < 0.001);
+        let mut router = TouchRouter::default();
+        let (start, cancel) = router.event(TouchPhase::Start, 1, point);
+        let finger = frame(start, cancel).unwrap();
+        assert!(finger.touch);
+        assert_eq!(finger.x, mouse.x);
+        let (pinch, cancel) = router.event(TouchPhase::Start, 2, point + vec2(50., 0.));
+        assert!(frame(pinch, cancel).is_none());
     }
 }

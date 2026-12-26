@@ -345,7 +345,6 @@ const REGIONS: &[(&str, &[&str])] = &[
             "*before-tools",
             "tools",
             "*after-tools",
-            "participants",
             "add",
         ],
     ),
@@ -372,6 +371,7 @@ const REGIONS: &[(&str, &[&str])] = &[
         "editor.windows",
         &[
             "sidebar",
+            "participants",
             "preview",
             "properties",
             "multi-line",

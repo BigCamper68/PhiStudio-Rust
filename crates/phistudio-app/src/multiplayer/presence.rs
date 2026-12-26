@@ -14,7 +14,15 @@ pub(super) struct Presence {
     follow: Option<(u64, Position)>,
 }
 
+impl Presence {
+    pub fn cursor(&self, p: &Peer) -> Option<super::cursors::Cursor> {
+        self.motion
+            .get(&p.id)
+            .map_or(p.cursor, |motion| motion.cursor)
+    }
+}
 struct Motion {
+    cursor: Option<super::cursors::Cursor>,
     line: usize,
     activity: u64,
     last_active: f64,
@@ -64,6 +72,7 @@ impl Workbench {
             .retain(|id, _| peers.iter().any(|p| p.id == *id));
         for p in peers {
             let m = state.motion.entry(p.id).or_insert(Motion {
+                cursor: None,
                 line: p.line,
                 activity: p.activity,
                 last_active: now,
@@ -71,6 +80,11 @@ impl Workbench {
                 shown: p.beat,
                 fade: 1.,
             });
+            m.cursor = if options.smooth {
+                p.cursor.map(|c| c.approach(m.cursor, dt))
+            } else {
+                p.cursor
+            };
             if p.activity != m.activity || p.line != m.line || p.beat != m.target || p.playing {
                 m.last_active = now;
             }

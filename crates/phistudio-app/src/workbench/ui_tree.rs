@@ -325,15 +325,6 @@ impl Workbench {
                     self.toggle_panel(Panel::Edit);
                 }
             }
-            "participants" => {
-                if self.multiplayer.active()
-                    && face
-                        .draw(ui, self.participants_label(), true, false)
-                        .clicked()
-                {
-                    self.toggle_panel(Panel::Participants);
-                }
-            }
             "tools" if noise => self.noise_toolbar(ui, face, title),
             "tools" if shaders => self.shader_toolbar(ui, face, title),
             "tools" => {

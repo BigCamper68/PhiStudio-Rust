@@ -333,6 +333,20 @@ impl Workbench {
     ) {
         let label = |default: &str| crate::i18n::tr(title.unwrap_or(default));
         let close = match key {
+            "participants" if self.multiplayer.active() => {
+                let hit = face
+                    .select(
+                        ui,
+                        self.participants_label(),
+                        true,
+                        self.windows.dock.current() == Some(Panel::Participants),
+                    )
+                    .clicked();
+                if hit {
+                    self.toggle_panel(Panel::Participants);
+                }
+                hit
+            }
             "devtools" => {
                 let open = face.draw(ui, label("DevTools"), true, false).clicked();
                 if open {
