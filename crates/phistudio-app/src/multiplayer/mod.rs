@@ -34,6 +34,7 @@ pub(crate) struct State {
     pub(crate) checkpoint: Option<phistudio_core::collaboration::RoomCheckpoint>,
     resume: bool,
     error: Option<String>,
+    conflict: Option<std::sync::mpsc::Sender<u64>>,
     deferred: Option<Event>,
     cached: Option<phistudio_core::collaboration::Snapshot>,
     lease: std::sync::Arc<()>,
@@ -72,6 +73,7 @@ impl State {
         self.from_home = false;
         self.session = None;
         self.deferred = None;
+        self.conflict = None;
         self.cached = None;
         self.lease = Default::default();
         self.policy = Default::default();
@@ -182,6 +184,10 @@ impl Workbench {
             return;
         };
         match event {
+            Event::Conflict(reply) => {
+                self.multiplayer.conflict = Some(reply);
+                self.multiplayer.open = true;
+            }
             Event::Offer(name, size, preview, reply) => {
                 if preview.len() == 168 * 104 * 4 {
                     self.multiplayer.cover = Some(ctx.load_texture(
@@ -361,6 +367,20 @@ impl Workbench {
     }
 
     fn room_controls(&mut self, ui: &mut egui::Ui, host: bool) {
+        if self.multiplayer.conflict.is_some() {
+            ui.label(tr(
+                "Concurrent edits. Using the room version discards all unconfirmed local edits.",
+            ));
+            if rows::row(ui, "Use room version").clicked()
+                && let Some(reply) = self.multiplayer.conflict.take()
+            {
+                let _ = reply.send(self.editor.revision());
+            }
+            if rows::row(ui, "Keep local edits and leave").clicked() {
+                self.multiplayer.stop();
+            }
+            return;
+        }
         if let Some(route) = self.multiplayer.route {
             ui.label(crate::i18n::format(
                 "Connection via {0}",

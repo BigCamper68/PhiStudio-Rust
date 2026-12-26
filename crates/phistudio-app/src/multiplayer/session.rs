@@ -79,6 +79,7 @@ struct Response {
 }
 
 pub(super) enum Event {
+    Conflict(mpsc::Sender<u64>),
     Ready(String),
     Offer(String, u64, Vec<u8>, mpsc::Sender<()>),
     Progress(u64, u64),
@@ -768,11 +769,32 @@ impl Guest {
                                     || snapshot.revision() == starting_revision,
                                 "Chart changed while joining"
                             );
-                            let (edit, has_pending) = snapshot.merge_room(
+                            let merged = snapshot.merge_room(
                                 self.base.as_ref(),
                                 &remote,
                                 self.recovered.as_ref(),
-                            )?;
+                            );
+                            let (edit, has_pending) = match merged {
+                                Ok(result) => result,
+                                Err(error) if self.base.is_some() => {
+                                    // Never discard a gesture made after the decision.
+                                    let (reply, rx) = mpsc::channel();
+                                    bridge
+                                        .tx
+                                        .send(Event::Conflict(reply))
+                                        .map_err(|_| anyhow!("Room closed"))?;
+                                    let revision = rx.recv().map_err(|_| error)?;
+                                    if revision != snapshot.revision() {
+                                        snapshot = bridge
+                                            .poll(None)?
+                                            .1
+                                            .ok_or_else(|| anyhow!("Missing local chart"))?;
+                                        continue;
+                                    }
+                                    snapshot.merge_room(None, &remote, None)?
+                                }
+                                Err(error) => return Err(error.into()),
+                            };
                             pending = has_pending;
                             let Some(edit) = edit else {
                                 break;
