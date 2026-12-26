@@ -72,13 +72,17 @@ pub(crate) fn show(
     }
     let input = Rect::from_min_max(pos2(frame.left(), grid.rect.top()), area.max);
     if !app.modal_open() {
+        let chat = app.chat_button(grid);
         grid_input::handle(
             app,
             &events,
             grid,
             input,
             |pos| {
-                !resizing && !response.dragged() && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+                !chat.contains(pos)
+                    && !resizing
+                    && !response.dragged()
+                    && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
             },
             canceled,
         );
@@ -121,6 +125,7 @@ pub(crate) fn show(
     }
     app.paint_peer_lines(&q, grid);
     paint(app, &p, grid);
+    app.chat_overlay(ui, grid);
     p.rect_filled(
         splitter,
         0.,

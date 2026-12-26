@@ -26,7 +26,7 @@ fn player_name_survives_restart_without_joining_a_room() {
     }
 }
 
-fn until(apps: &mut [&mut Workbench], condition: impl Fn(&[&mut Workbench]) -> bool) {
+pub(super) fn until(apps: &mut [&mut Workbench], condition: impl Fn(&[&mut Workbench]) -> bool) {
     let ctx = Context::default();
     let deadline = Instant::now() + Duration::from_secs(8);
     while !condition(apps) {
@@ -48,7 +48,7 @@ fn until(apps: &mut [&mut Workbench], condition: impl Fn(&[&mut Workbench]) -> b
     }
 }
 
-fn room() -> (Workbench, String) {
+pub(super) fn room() -> (Workbench, String) {
     let mut host = editor("Host");
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
@@ -61,7 +61,7 @@ fn room() -> (Workbench, String) {
     (host, wire::invite(addr, &key))
 }
 
-fn join(name: &str, invite: &str) -> Workbench {
+pub(super) fn join(name: &str, invite: &str) -> Workbench {
     let mut app = editor(name);
     app.multiplayer.invite = invite.into();
     app.start_multiplayer(false);

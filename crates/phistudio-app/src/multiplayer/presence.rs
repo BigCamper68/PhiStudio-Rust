@@ -114,7 +114,7 @@ impl Workbench {
         self.multiplayer.presence.follow = Some((id, self.position()));
     }
 
-    fn visit(&mut self, line: usize, beat: f64) {
+    pub(super) fn visit(&mut self, line: usize, beat: f64) {
         self.transport.playing = false;
         self.transport.beat = beat.max(0.);
         if self.line != line {

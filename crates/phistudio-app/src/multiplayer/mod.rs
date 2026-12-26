@@ -1,4 +1,5 @@
 mod access;
+mod chat;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_udp;
 mod media;
@@ -42,6 +43,7 @@ pub(crate) struct State {
     removing: Option<u64>,
     presence: presence::Presence,
     publishing: bool,
+    pub(crate) chat: chat::Chat,
     activity: u64,
     resuming: bool,
 }
@@ -82,6 +84,7 @@ impl State {
         self.removing = None;
         self.presence = Default::default();
         self.resuming = false;
+        self.chat = Default::default();
         self.peers.clear();
         self.revision = None;
         self.synced = None;
@@ -352,6 +355,7 @@ impl Workbench {
     }
 
     pub(crate) fn multiplayer_window(&mut self, ctx: &Context) {
+        self.chat_window(ctx);
         if !self.multiplayer.open {
             return;
         }
@@ -379,6 +383,38 @@ impl Workbench {
             self.multiplayer.stop();
         }
         self.multiplayer.open = open;
+    }
+
+    pub(crate) fn participants_panel(&mut self, ui: &mut egui::Ui) {
+        if let Some(session) = &self.multiplayer.session {
+            let host = session.host;
+            ui.strong(self.participants_label());
+            if rows::row(ui, "Multiplayer").clicked() {
+                self.multiplayer.open = true;
+            }
+            let me = self.peer();
+            ui.label(format!("{} · {}", me.name, tr(me.role.label())));
+            for peer in self.multiplayer.peers.clone() {
+                ui.push_id(peer.id, |ui| self.participant_controls(ui, &peer, host));
+            }
+        } else {
+            ui.label(tr("Room closed"));
+        }
+    }
+
+    pub(crate) fn participants_label(&self) -> String {
+        let dot = if self.multiplayer.retries > 0 {
+            "!"
+        } else if self.multiplayer.revision.is_none() {
+            "..."
+        } else {
+            "●"
+        };
+        format!(
+            "{dot} {} {}",
+            tr("Participants"),
+            self.multiplayer.peers.len() + 1
+        )
     }
 
     fn room_controls(&mut self, ui: &mut egui::Ui, host: bool) {
@@ -583,6 +619,15 @@ impl Workbench {
             peer.beat
         ));
         self.peer_navigation(ui, peer);
+        let muted = &mut self.multiplayer.chat.muted;
+        let mut mute = muted.contains(&peer.id);
+        if ui.checkbox(&mut mute, tr("Mute chat")).changed() {
+            if mute {
+                muted.insert(peer.id);
+            } else {
+                muted.remove(&peer.id);
+            }
+        }
         if !host {
             return;
         }

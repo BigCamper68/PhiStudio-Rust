@@ -240,13 +240,15 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     let events = ui.input(|i| i.events.clone());
     let input_area = Rect::from_min_max(pos2(area.left(), grid.rect.top()), area.max);
     if !app.modal_open() {
+        let chat = app.chat_button(grid);
         grid_input::handle(
             app,
             &events,
             grid,
             input_area,
             |pos| {
-                !resizing_sidebar
+                !chat.contains(pos)
+                    && !resizing_sidebar
                     && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
                     && (pos.x <= grid.rect.right() || pos.x >= grid.event_rect.left())
             },
@@ -323,6 +325,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         }
     }
     app.line = original_line;
+    app.chat_overlay(ui, grid);
 
     let line = app.line;
     if let Some((_, panel)) = app

@@ -11,6 +11,7 @@ impl Workbench {
         face: super::ui_tree::Face,
     ) {
         let (page, label) = match key {
+            "participants" if self.multiplayer.active() => (Panel::Participants, "Participants"),
             "properties" if !self.windows.floating_properties => {
                 (Panel::Properties, self.panel_title(Panel::Properties))
             }

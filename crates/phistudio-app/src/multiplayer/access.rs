@@ -128,6 +128,14 @@ impl Access {
         Some(role)
     }
 
+    pub fn sender(&self, connection: u64) -> Option<&Peer> {
+        self.members
+            .values()
+            .find(|m| m.connection == connection)?
+            .peer
+            .as_ref()
+    }
+
     pub fn peers(&self, except: u64) -> Vec<Peer> {
         self.members
             .values()

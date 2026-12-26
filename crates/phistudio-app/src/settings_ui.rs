@@ -439,6 +439,17 @@ impl Workbench {
 
     fn settings_presence(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
+        ui.checkbox(&mut p.chat, tr("Chat"));
+        ui.add_enabled_ui(p.chat, |ui| {
+            ui.checkbox(&mut p.chat_overlay, tr("Chat overlay"));
+            ui.checkbox(&mut p.chat_hide_playing, tr("Hide chat during playback"));
+            ui.label(tr("Visible messages"));
+            ui.add(egui::Slider::new(&mut p.chat_rows, 1..=6));
+            ui.label(tr("Message duration"));
+            ui.add(egui::Slider::new(&mut p.chat_seconds, 1..=30));
+            ui.label(tr("Chat opacity"));
+            ui.add(egui::Slider::new(&mut p.chat_opacity, 0..=100).suffix("%"));
+        });
         ui.strong(tr("Presence"));
         ui.checkbox(&mut p.enabled, tr("Show participants"));
         ui.add_enabled_ui(p.enabled, |ui| {

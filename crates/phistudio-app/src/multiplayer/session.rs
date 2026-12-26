@@ -61,6 +61,8 @@ impl Peer {
 
 #[derive(Serialize, Deserialize)]
 struct Request {
+    post: Option<super::chat::Post>,
+    seen: u64,
     proposal: Option<[u8; 16]>,
     peer: Peer,
     edits: Vec<Operation>,
@@ -69,6 +71,7 @@ struct Request {
 
 #[derive(Serialize, Deserialize)]
 struct Response {
+    messages: Vec<super::chat::Message>,
     refresh: bool,
     role: Option<Role>,
     peers: Vec<Peer>,
@@ -117,6 +120,7 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    chat: Mutex<super::chat::Log>,
     published: Mutex<Option<Arc<Bundle>>>,
     #[cfg(test)]
     drop_ack: AtomicBool,
@@ -272,6 +276,10 @@ impl Session {
                 .map_err(|e| e.to_string());
             let _ = tx.send(Event::Published(result));
         });
+    }
+
+    pub fn chat(&self) -> &Mutex<super::chat::Log> {
+        &self.connections.chat
     }
 
     pub fn guests(&self) -> Vec<Peer> {
@@ -501,11 +509,18 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         let role = {
             let mut access = bridge.connections.access.lock().unwrap();
             let role = access.update(id, request.peer.clone());
+            if role.is_some()
+                && let Some(post) = request.post
+                && let Some(peer) = access.sender(id)
+            {
+                bridge.connections.chat.lock().unwrap().submit(peer, post);
+            }
             peers.extend(access.peers(id));
             role
         };
         if role.is_none() {
             wire.send(&Response {
+                messages: vec![],
                 refresh: false,
                 role,
                 peers: vec![],
@@ -584,7 +599,9 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
         let refresh = next
             .as_ref()
             .is_some_and(|new| sent.as_ref().is_none_or(|old| !Arc::ptr_eq(old, new)));
+        let messages = bridge.connections.chat.lock().unwrap().since(request.seen);
         wire.send(&Response {
+            messages,
             refresh,
             role,
             peers,
@@ -773,7 +790,13 @@ impl Guest {
             if pending {
                 self.inflight = Some((wire::secret()?, snapshot.clone()));
             }
+            let (post, seen) = {
+                let mut log = bridge.connections.chat.lock().unwrap();
+                (log.outgoing.pop_front(), log.last())
+            };
             let request = Request {
+                post,
+                seen,
                 peer,
                 edits,
                 keys,
@@ -793,6 +816,10 @@ impl Guest {
                 !response.peers.is_empty() && response.peers.len() <= LIMIT,
                 "Invalid roster"
             );
+            ensure!(response.messages.len() <= 16, "Invalid chat batch");
+            for message in response.messages {
+                bridge.connections.chat.lock().unwrap().append(message);
+            }
             for p in &response.peers {
                 p.validate()?;
             }

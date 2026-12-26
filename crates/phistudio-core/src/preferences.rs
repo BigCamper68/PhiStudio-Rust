@@ -108,6 +108,13 @@ impl HudStyle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresenceOptions {
+    pub chat: bool,
+    pub chat_overlay: bool,
+    pub chat_hide_playing: bool,
+    pub chat_rows: u8,
+    pub chat_seconds: u8,
+    pub chat_opacity: u8,
+
     pub enabled: bool,
     pub lines: bool,
     pub names: bool,
@@ -123,6 +130,12 @@ impl Default for PresenceOptions {
     fn default() -> Self {
         Self {
             enabled: true,
+            chat: true,
+            chat_overlay: true,
+            chat_hide_playing: true,
+            chat_rows: 3,
+            chat_seconds: 6,
+            chat_opacity: 45,
             lines: true,
             names: true,
             seek_bar: true,
