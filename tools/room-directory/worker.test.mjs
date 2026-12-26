@@ -67,3 +67,13 @@ test("validation and rate limits", async () => {
   env.LIMIT = { limit: async () => ({ success: false }) };
   assert.equal((await request("open")).status, 429);
 });
+
+test("search includes descriptions and Unicode case folding after reopening", async () => {
+  const { request, rooms } = setup();
+  await request("open", { ...listing, description: "ÉTAPE" });
+  assert.equal((await rooms("étape")).length, 1);
+  await request("open", { ...listing, title: "Next", lease: "x".repeat(22) });
+  assert.deepEqual(await rooms("étape"), []);
+  assert.equal((await rooms("next")).length, 1);
+  assert.equal((await request("open", { ...listing, title: "\u0080" })).status, 400);
+});

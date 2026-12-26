@@ -6,7 +6,7 @@ const json = (body, status = 200) =>
 const fail = status => json({ error: status }, status);
 const token = s => typeof s === "string" && /^[A-Za-z0-9_-]{22}$/.test(s);
 const field = (s, length) =>
-  typeof s === "string" && s.length <= length && !/[\x00-\x1f\x7f]/.test(s);
+  typeof s === "string" && s.length <= length && !/[\p{Cc}\p{Cs}]/u.test(s);
 const summary = "code,title,description,host,players,capacity,viewers,locked,protected";
 const count = n => Number.isInteger(n) && n >= 1 && n <= 6;
 
@@ -26,9 +26,9 @@ async function handle(request, env) {
     if (!field(q, 80)) return fail(400);
     const { results } = await db.prepare(
       `SELECT ${summary} FROM rooms WHERE public=1 AND expires>?
-       AND instr(lower(title||' '||host||' '||code),lower(?))>0
+       AND instr(search_text,?)>0
        ORDER BY expires DESC, code LIMIT 100`
-    ).bind(time, q).all();
+    ).bind(time, q.toLowerCase()).all();
     return json(results);
   }
   const route = /^\/v1\/rooms\/([A-Z2-9]{10})\/(open|pulse|close|join)$/.exec(url.pathname);
@@ -63,17 +63,19 @@ async function handle(request, env) {
           !count(data.capacity) || data.capacity < 2 || data.players > data.capacity ||
           typeof data.public !== "boolean" || typeof data.protected !== "boolean" ||
           !field(data.invite, 4096) || !data.invite) return fail(400);
+      // D1's built-in lower() only handles ASCII.
+      const search = [data.title, data.host, data.description, code].join(" ").toLowerCase();
       result = await db.prepare(
         `INSERT INTO rooms(code,owner,lease,public,title,description,host,capacity,
-          players,viewers,locked,protected,invite,expires) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          players,viewers,locked,protected,invite,expires,search_text) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(code) DO UPDATE SET lease=excluded.lease,public=excluded.public,
           title=excluded.title,description=excluded.description,host=excluded.host,
           capacity=excluded.capacity,players=excluded.players,viewers=excluded.viewers,
           locked=excluded.locked,protected=excluded.protected,invite=excluded.invite,
-          expires=excluded.expires WHERE rooms.owner=excluded.owner`
+          expires=excluded.expires,search_text=excluded.search_text WHERE rooms.owner=excluded.owner`
       ).bind(code, owner, lease, +data.public, data.title, data.description, data.host,
         data.capacity, data.players, +data.viewers, +data.locked, +data.protected,
-        data.invite, time + ttl).run();
+        data.invite, time + ttl, search).run();
     } else {
       result = await db.prepare(
         `UPDATE rooms SET players=?,viewers=?,locked=?,expires=?
