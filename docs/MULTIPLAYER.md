@@ -1,22 +1,54 @@
 # Multiplayer
 
-Use the same PhiStudio build on all devices. One open editor hosts up to five guests. PhiStudio runs no central room service and requires no account. The PSM6 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
+Use the same PhiStudio build on all devices. One open editor hosts up to five guests. Direct invitations work without an account or directory. An optional HTTPS directory provides public discovery and short codes. The PSM6 protocol requires an updated application on every device. Older PhiStudio builds and RPE Next servers cannot join.
 
 ## Start and join
 
-1. Open a project, choose **File → Multiplayer**, enter a player name and select **Create room**. To change the network mode first, expand **Connection settings**.
-2. Use **Copy invitation** and share the complete text privately. Admitted participants receive the chart, referenced media and project imports. Editors can also change embedded data and shader sources. Player names are self-reported.
-3. Guests choose **Join room** next to **Plugins** on the Projects screen or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation and select **Join room**. Joining automatically downloads the project into managed storage. Only join rooms you trust.
+1. In **Projects → Multiplayer → Create room**, choose a project or create a chart. You can also open **File → Multiplayer** inside an existing chart. Enter your player name, set the room name and capacity (2–6 people including the host), and select **Create room**. To change the network mode first, expand **Connection settings**.
+2. For a private room, use **Copy invitation** and share the complete text privately. Admitted participants receive the chart, referenced media and project imports. Editors can also change embedded data and shader sources. Player names are self-reported.
+3. Guests choose **Projects → Multiplayer → Join room** or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation or code and select **Join room**. Joining automatically downloads the project into managed storage. Only join rooms you trust.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.
 
 Managed storage creates a new local project for each fresh join. The initial download is saved there. Use Save for subsequent edits. A standalone desktop editor without workspace storage keeps the original chart-only flow with local assets. Use a copy of the project in that mode.
 
+## Room browser
+
+- **My rooms** stores profiles for managed projects when **Save in My rooms** is checked. Opening a profile loads the local project and shows setup again. Confirm creation to go online. Forgetting the profile removes its local ownership key. The chart stays in Projects.
+- **Private** uses direct invitations. **Unlisted** provides a ten-character code. **Public room** also lists the room under **Public** and initially selects viewer access for new guests. Verify the access setting before publishing. Any user who can join can download a copy, including viewers.
+- **Public** shows up to 100 active listings. Search filters the current list. Refresh to query the directory. **Open rooms only** hides full and locked rooms. **Recent** and **Favorites** keep room details on the device. Joining a directory room by code gets the current invitation. For a private room, paste a new invitation after restarting.
+- A saved directory room keeps its code when reopened on the same installation. The host must stay online. The directory receives updates on membership and policy changes and a heartbeat every minute. A missing heartbeat expires the listing after 150 seconds. The directory retains the code, owner digest and room metadata while offline.
+- **Room password** encrypts the invitation on the host. Enter the password again when reopening the room. Choose a strong unique passphrase because anyone with the code can obtain the encrypted invitation. Metadata such as title and host name remains visible. A full decrypted invitation grants access without the password. Use a trusted directory and share sensitive projects only with trusted participants.
+
+### Configure a directory
+
+Leave **Projects → Multiplayer → Settings** empty for direct invitations. For short codes, all participants must enter the same trusted HTTPS origin, for example `https://phistudio-rooms.example.workers.dev`. The app stores the URL, room profiles, ownership keys and returning guest credentials in `room-library.json` in the private workspace. Keep this file private. Passwords and direct invitations stay out of it.
+
+The optional service uses Cloudflare Workers and D1. It stores connection details for online rooms. Unprotected invitations include the host address and a live invitation secret. The client removes the private LAN candidate before publication. The directory does not relay traffic or store the chart or media. The code supplies the host address automatically. If Internet P2P requires a reverse probe, use **Connect to guest** as described below.
+
+For a new deployment, run these commands from the repository root using a local Wrangler login.
+
+```sh
+cd tools/room-directory
+npx wrangler login
+npx wrangler d1 create phistudio-rooms
+cp wrangler.example.jsonc wrangler.jsonc
+```
+
+Replace `REPLACE_WITH_DATABASE_ID` in the ignored `wrangler.jsonc` with the returned database ID. Then initialize the database and deploy.
+
+```sh
+npx wrangler d1 execute phistudio-rooms --remote --file=schema.sql
+npx wrangler deploy
+```
+
+Use the published URL in the app. To prefill the URL for new installations, set the build environment variable `PHISTUDIO_ROOM_DIRECTORY` to the HTTPS origin when compiling PhiStudio. An existing local room library keeps its saved setting. No Cloudflare credentials belong in the client. This is an open directory with a per-IP request limit. Check [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) before sharing it widely. Each listing update writes to D1, and indexes also count toward writes.
+
 ## Room management
 
-- The host can select **New guests are viewers** before creating the room or while hosting. Guests start as editors by default. Viewers can navigate, play and save their own copy. Only editors and the host can submit chart edits.
+- The host can select **New guests are viewers** before creating the room or while hosting. Private rooms start with editor access by default. Viewers can navigate, play and save their own copy. Only editors and the host can submit chart edits.
 - In **File → Multiplayer**, the host can grant editing, switch a participant to view only, lock entry or remove a guest. Switching someone to view only also makes new arrivals viewers. Removing a guest requires confirmation and additionally locks entry. Reopening the room admits fresh identities under the selected default role. Use a new invitation to exclude previous invitation holders.
 - The host checks admission before transferring the manifest and media, and checks editing rights again when applying a queued proposal. If access changes while a guest has unconfirmed edits, the guest may leave synchronization with the unsent work kept locally.
-- Permissions use a private random credential for automatic retries. These retries can enter a locked room. Manual joins, including after an app restart, use fresh credentials. A lock keeps new participants out. It cannot revoke downloaded copies.
+- Permissions use a private random credential for automatic retries. These retries can enter a locked room. Direct manual joins use fresh credentials. For directory joins the guest keeps a separate credential per directory and code. Saved host profiles remember explicit roles, removals and upload grants by credential digest. Reinstalling or clearing local data can create a new identity. A lock keeps new participants out. It cannot revoke downloaded copies.
 
 ## Participants and chat
 
@@ -49,7 +81,7 @@ The room window shows the guest's connection route after admission. The host see
 
 ### Room codes and optional TCP relay
 
-For direct IPv4 or relayed IPv4 rooms, **Copy room code** gives a 32-character alternative to the invitation. Paste it in the same join field. The code encodes the endpoint and the entire 128-bit secret. Keep it private. QUIC invitations also need the host certificate and use the full invitation.
+For private rooms with direct IPv4 or relayed IPv4, **Copy room code** gives a 32-character alternative to the invitation. Paste it in the same join field. The code encodes the endpoint and the entire 128-bit secret. Keep it private. Private QUIC rooms use the full invitation including the host certificate.
 
 For networks that block incoming connections, run `python3 tools/room-relay.py --bind 0.0.0.0 --port 7401` on a reachable machine with Python 3.11 or newer. Restrict access and bandwidth with a firewall. The example relay defaults to loopback, pairs waiting sockets by a digest of the invitation secret and forwards encrypted room traffic. It sees IP addresses, the digest, traffic sizes and timing. It provides no accounts or public room directory.
 
@@ -92,6 +124,8 @@ A standalone guest can undo the project switch after leaving. Joining never make
 - After restarting, restore the recovery copy if offered or open the last matching local project. Enter the original invitation in **File → Multiplayer** and choose **Resume room**. This requires the same live host, file path and local chart fingerprint. If the host process exits, restore the project and create a new room. No invitation secret is persisted.
 
 ## Checks
+
+From the repository root, run `node tools/room-directory/worker.test.mjs` with Node 24 for the in-memory SQLite fixture. For the Rust client test, run `node tools/room-directory/local.mjs` in one terminal and `cargo test --locked -p phistudio-app --lib directory_round_trip -- --ignored` in another. The HTTP loopback origin is enabled only in tests.
 
 Run `cargo test --locked -p phistudio-core --lib history::` and `cargo test --locked -p phistudio-app --lib multiplayer`. The room tests use loopback without contacting a public server. To explicitly test external address discovery, run `cargo test --locked -p phistudio-app --lib public_binding -- --ignored`.
 
