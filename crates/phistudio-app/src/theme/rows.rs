@@ -142,8 +142,10 @@ pub(crate) fn caption_button(
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
         if ui.is_rect_visible(rect) {
             let style = ui.style().interact(&response);
+            // Only the content needs clipping to the button. The stroke straddles its edge.
+            ui.painter()
+                .rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
             let painter = ui.painter_at(rect);
-            painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
             let mut font = ui
                 .style()
                 .override_font_id
@@ -222,8 +224,9 @@ pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Respons
     let response = ui.add_enabled(enabled, |ui: &mut Ui| {
         let (rect, response) = ui.allocate_exact_size(vec2(width, 36.), egui::Sense::click());
         let style = ui.style().interact(&response);
+        ui.painter()
+            .rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
         let painter = ui.painter_at(rect);
-        painter.rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
         let color = match key {
             "Delete" => flick(),
             "Paste at cursor" => accent(),

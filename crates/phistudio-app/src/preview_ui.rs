@@ -259,9 +259,9 @@ impl Workbench {
         let aspect = self.preview_aspect();
         let width = ui.available_width().max(1.);
         let height = if fill_width {
-            // The scroll content can be taller than the viewport. Keep the whole
-            // stage visible at the top even with large UI scaling on short phones.
-            let room = ui.clip_rect().height()
+            // Size the stage to the scroll viewport, excluding the paint margin
+            // reserved for button outlines on short screens.
+            let room = ui.max_rect().height()
                 - SIDEBAR_PREVIEW_BUTTON_SIZE.y
                 - ui.spacing().item_spacing.y;
             (width / aspect).min(room.max(44.))

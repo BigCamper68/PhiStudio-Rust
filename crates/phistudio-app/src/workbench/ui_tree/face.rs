@@ -146,7 +146,7 @@ impl Face {
                         .tint
                         .unwrap_or_else(|| if active { accent() } else { v.text_color() });
                     if !matches!(self.kind, Text | MenuItem) || active || r.hovered() {
-                        painter.rect(
+                        ui.painter().rect(
                             rect,
                             if self.kind == Round {
                                 18.

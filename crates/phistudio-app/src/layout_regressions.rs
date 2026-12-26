@@ -145,6 +145,40 @@ fn docked_event_labels_remain_readable_in_all_languages_scales_and_widths() {
 }
 
 #[test]
+fn sidebar_buttons_have_room_to_paint_their_full_strokes() {
+    let size = vec2(900., 820.);
+    for (w, density) in [(190., 1.), (260., 1.25), (350., 2.75)] {
+        let mut app = Workbench::new(ChartDocument::empty("Sidebar borders", 120.).unwrap(), None);
+        let ctx = context();
+        ctx.set_pixels_per_point(density);
+        width(&ctx, size, w);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        for caption in ["▣", "↗", "♪", "+", "Line properties", "Line monitor", "BPM"] {
+            let rect = button(&output, caption);
+            let (clip, stroke) = output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.1 {
+                    Shape::Rect(r) if r.rect == rect && r.stroke.width > 0. => {
+                        Some((s.0, r.stroke.width))
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            // The stroke is centered on the edge, with half a pixel of antialiasing.
+            let painted = rect.expand(stroke * 0.5 + 0.5 / ctx.pixels_per_point());
+            assert!(
+                clip.contains_rect(painted),
+                "{caption} at {w}/{density}: {clip:?} clips {painted:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible() {
     for language in Language::ALL {
         let mut app = Workbench::new(ChartDocument::empty("Sidebar", 120.).unwrap(), None);

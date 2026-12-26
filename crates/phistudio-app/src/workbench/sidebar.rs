@@ -224,13 +224,19 @@ impl Workbench {
         ui: &mut egui::Ui,
         jump: Option<Action>,
     ) {
+        // Let button strokes and hover highlights extend into the sidebar padding.
+        let clip = ui
+            .max_rect()
+            .expand(ui.visuals().clip_rect_margin)
+            .intersect(ui.clip_rect());
+        ui.set_clip_rect(clip);
         // A tap on the embedded Preview switches the center panel during
         // layout. Repaint only the sidebar in the new mode, with stable IDs
         // so egui can route a tap on Exit even on the very next frame.
         let workspace = self.preview.in_workspace;
         self.sidebar_page(ctx, ui, jump);
         if workspace != self.preview.in_workspace {
-            ui.painter().rect_filled(ui.max_rect(), 0., panel());
+            ui.painter().rect_filled(clip, 0., panel());
             self.sidebar_page(ctx, ui, None);
         }
         ui.allocate_space(ui.available_size());
@@ -247,7 +253,6 @@ impl Workbench {
         ui.set_style(parent.style().clone());
         ui.set_enabled(parent.is_enabled());
         ui.style_mut().wrap = Some(true);
-        ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
         let in_workspace = self.preview.in_workspace;
         if in_workspace
             && ui
