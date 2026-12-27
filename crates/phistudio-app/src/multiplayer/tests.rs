@@ -17,11 +17,13 @@ fn player_name_survives_restart_without_joining_a_room() {
     store.update(&mut app);
     for name in [" Player One ", "Player Two", ""] {
         app.options.multiplayer_name = name.into();
+        app.options.presence.save_joined_projects = true;
         store.flush(&app).unwrap();
         app = editor("");
         store = preferences();
         store.update(&mut app);
         assert_eq!(app.options.multiplayer_name, name);
+        assert!(app.options.presence.save_joined_projects);
         assert_eq!(app.peer().name, name.trim());
     }
 }
@@ -159,7 +161,9 @@ fn three_editors_converge_on_concurrent_notes_and_undo_without_echo() {
     until(&mut [&mut a, &mut b], |apps| {
         apps.iter().all(|a| a.multiplayer.session.is_none())
     });
-    assert!(a.editor.is_dirty());
+    assert_eq!(a.editor.document().name(), "A");
+    assert_eq!(b.editor.document().name(), "B");
+    assert!(!a.editor.is_dirty() && !b.editor.is_dirty());
 }
 
 #[test]
@@ -236,7 +240,7 @@ fn joining_cannot_publish_the_previous_project_through_undo() {
     until(&mut [&mut host, &mut guest], |a| {
         a[1].editor.document().note_count() == 1
     });
-    guest.multiplayer.stop();
+    guest.leave_room();
     guest.start_multiplayer(true);
     assert!(!guest.editor.can_undo());
     guest.multiplayer.stop();
@@ -266,7 +270,7 @@ fn late_join_cannot_replace_changes_or_follow_a_project_switch() {
     until(&mut [&mut guest], |apps| {
         apps[0].multiplayer.session.is_none()
     });
-    assert_eq!(guest.editor.document().as_json()["META"]["name"], "Host");
+    assert_eq!(guest.editor.document().as_json()["META"]["name"], "Guest");
 }
 
 #[test]
@@ -296,6 +300,8 @@ fn lost_connection_rebases_offline_edits() {
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some()
     });
+    let chart = guest.file.clone().unwrap();
+    assert!(guest.multiplayer.temporary());
     guest.multiplayer.session.as_ref().unwrap().break_link();
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.retries > 0
@@ -310,6 +316,8 @@ fn lost_connection_rebases_offline_edits() {
             e.editor.document().name() == "Offline" && e.editor.document().note_count() == 1
         })
     });
+    assert_eq!(guest.file.as_ref(), Some(&chart));
+    assert!(chart.is_file());
 }
 
 #[test]
@@ -339,6 +347,7 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
         .find(|f| f.name == "song.ogg")
         .unwrap();
     fs::write(track.cache_path(dst.path()).unwrap(), &music[..BLOCK]).unwrap();
+    host.multiplayer.setup.profile.allow_copies = true;
     host.start_multiplayer(true);
     until(&mut [&mut host], |a| !a[0].multiplayer.invite.is_empty());
     let wire::Invitation {
@@ -350,6 +359,7 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     let mut guest = editor("Guest");
     guest.multiplayer.invite = wire::invite(addr, &key);
     guest.workspace.root = Some(dst.path().into());
+    guest.options.presence.save_joined_projects = true;
     guest.show_projects = true;
     guest.start_multiplayer(false);
     until(&mut [&mut host, &mut guest], |a| {
@@ -398,6 +408,7 @@ fn project_home_joins_into_separate_workspace_and_resumes_media() {
     );
     recovered.workspace.root = Some(dst.path().into());
     recovered.options.multiplayer_name = "Back".into();
+    recovered.options.presence.save_joined_projects = true;
     recovered.multiplayer.invite = wire::invite(addr, &key);
     recovered.multiplayer.resume = true;
     recovered.start_multiplayer(false);
@@ -525,7 +536,8 @@ fn viewers_receive_edits_and_retain_permissions_across_a_locked_reconnect() {
         !a[1].multiplayer.active() && a[0].multiplayer.peers.is_empty()
     });
     assert!(!guest.editor.read_only());
-    assert!(guest.editor.undo());
+    assert!(!guest.editor.undo());
+    assert_eq!(guest.editor.document().name(), "Host");
     let mut other = join("Host", &invite);
     until(&mut [&mut host, &mut other], |a| !a[1].multiplayer.active());
     assert_eq!(
@@ -537,8 +549,16 @@ fn viewers_receive_edits_and_retain_permissions_across_a_locked_reconnect() {
 
 #[test]
 fn host_rechecks_access_before_applying_a_deferred_edit() {
-    let (mut host, invite) = room();
-    let mut guest = join("Guest", &invite);
+    // An opted-in local copy keeps unconfirmed edits when write access is revoked.
+    let mut host = editor("Host");
+    host.multiplayer.setup.profile.allow_copies = true;
+    let (mut host, invite) = start_host(host);
+    let dst = tempfile::tempdir().unwrap();
+    let mut guest = editor("Guest");
+    guest.workspace.root = Some(dst.path().into());
+    guest.options.presence.save_joined_projects = true;
+    guest.multiplayer.invite = invite;
+    guest.start_multiplayer(false);
     until(&mut [&mut host, &mut guest], |a| {
         a[1].multiplayer.synced.is_some() && a[0].multiplayer.peers.len() == 1
     });
@@ -946,4 +966,131 @@ fn live_creation_previews_respect_sharing_and_cancel_without_chart_edits() {
         })
     });
     assert_eq!(before, [host.editor.revision(), guest.editor.revision()]);
+}
+
+#[test]
+fn copies_require_two_opt_ins_and_manual_copies_keep_resources() {
+    use crate::{
+        files::{FileManager, FileRequest},
+        workspace_ui::WorkspaceJob,
+    };
+    use std::fs;
+    for allow in [false, true] {
+        let mut host = editor("Shared");
+        assert!(!host.multiplayer.setup.profile.allow_copies);
+        host.multiplayer.setup.profile.allow_copies = allow;
+        let (mut host, invite) = start_host(host);
+        for save in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let library = || phistudio_core::list_projects(root.path()).unwrap().projects;
+            let mut guest = editor("Previous");
+            guest.workspace.root = Some(root.path().to_owned());
+            let mut files = FileManager::new(guest.workspace.root.clone());
+            files.update(&mut guest);
+            assert!(!guest.options.presence.save_joined_projects);
+            guest.options.presence.save_joined_projects = save;
+            guest.options.multiplayer_name = format!("Guest {save}");
+            guest.multiplayer.invite = invite.clone();
+            guest.show_projects = true;
+            guest.start_multiplayer(false);
+            until(&mut [&mut host, &mut guest], |a| {
+                a[1].multiplayer.synced.is_some()
+            });
+            files.update(&mut guest);
+            assert_eq!(guest.multiplayer.copies_allowed(), allow);
+            assert_eq!(guest.multiplayer.temporary(), !(allow && save));
+            assert_eq!(library().len(), usize::from(allow && save));
+            let chart = guest.file.clone().unwrap();
+            if allow && save {
+                guest.leave_room();
+                assert!(chart.is_file());
+                assert_eq!(guest.editor.document().name(), "Shared");
+                continue;
+            }
+            assert!(chart.starts_with(root.path().join("phistudio-room-sessions")));
+            assert!(guest.multiplayer.checkpoint.is_none());
+            assert!(guest.current_workspace().is_none());
+            assert!(!root.path().join("room-cache").exists());
+            storage::cleanup(root.path()).unwrap();
+            assert!(chart.exists());
+            let assets = guest.asset_root().unwrap().to_owned();
+            fs::write(assets.join("extra.png"), b"guest media").unwrap();
+            guest.execute(Command::RenameChart("Guest edits".into()));
+            let mut checkpoints = crate::persistence::Checkpoints::new(Some(root.path().into()));
+            checkpoints.update(&mut guest);
+            checkpoints.flush(&guest, false).unwrap();
+            assert!(
+                phistudio_core::load_recovery(root.path())
+                    .unwrap()
+                    .is_none()
+            );
+            guest.save_action();
+            if allow {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while guest.files.busy || guest.files.request.is_some() {
+                    files.update(&mut guest);
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(guest.error.is_none(), "{:?}", guest.error);
+                assert_eq!(guest.file.as_ref(), Some(&chart));
+                assert!(guest.multiplayer.temporary());
+                let projects = library();
+                assert_eq!(projects.len(), 1);
+                let copy =
+                    phistudio_core::open_project(root.path(), &projects[0].workspace).unwrap();
+                assert_eq!(
+                    fs::read(copy.assets.join("extra.png")).unwrap(),
+                    b"guest media"
+                );
+                assert_eq!(
+                    phistudio_core::load_chart(&copy.charts[0].path)
+                        .unwrap()
+                        .name(),
+                    "Guest edits"
+                );
+            } else {
+                assert!(guest.files.request.is_none());
+                let forbidden = root.path().join("forbidden.json");
+                guest.save(forbidden.clone());
+                assert!(!forbidden.exists());
+                for request in [
+                    FileRequest::SaveWorkspace,
+                    FileRequest::ExportCurrent,
+                    FileRequest::Workspace(WorkspaceJob::ExportResource("extra.png".into())),
+                ] {
+                    guest.error = None;
+                    guest.files.request = Some(request);
+                    files.update(&mut guest);
+                    assert_eq!(guest.error.as_deref(), Some("Local copies are disabled"));
+                    assert!(!guest.files.busy);
+                }
+                assert!(library().is_empty());
+            }
+            guest.leave_room();
+            assert!(guest.show_projects && !guest.multiplayer.active());
+            assert_eq!(guest.editor.document().name(), "Previous");
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while chart.exists() {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(library().len(), usize::from(allow));
+        }
+    }
+}
+
+#[test]
+fn cleanup_only_reclaims_abandoned_guest_sessions() {
+    let root = tempfile::tempdir().unwrap();
+    let live = storage::Temporary::new(Some(root.path()), false).unwrap();
+    let parent = live.path().parent().unwrap();
+    let abandoned = parent.join("guest-abandoned");
+    std::fs::create_dir(&abandoned).unwrap();
+    std::fs::write(abandoned.join("active"), b"").unwrap();
+    let unrelated = parent.join("notes");
+    std::fs::create_dir(&unrelated).unwrap();
+    storage::cleanup(root.path()).unwrap();
+    assert!(!abandoned.exists());
+    assert!(live.path().exists() && unrelated.exists());
 }

@@ -268,6 +268,10 @@ impl Category {
                     ],
                 },
                 Group {
+                    draw: Workbench::settings_room_copies,
+                    labels: &["Save joined projects locally"],
+                },
+                Group {
                     draw: Workbench::settings_host,
                     labels: &[
                         "Host controls",
@@ -606,6 +610,16 @@ impl Workbench {
                 egui::Slider::new(&mut p.chat_opacity, 0..=100).suffix("%"),
             );
         });
+    }
+
+    fn settings_room_copies(&mut self, ui: &mut egui::Ui) {
+        ui.checkbox(
+            &mut self.options.presence.save_joined_projects,
+            tr("Save joined projects locally"),
+        );
+        ui.small(tr(
+            "Add a copy to Projects when joining, if the host allows it.",
+        ));
     }
 
     fn settings_host(&mut self, ui: &mut egui::Ui) {

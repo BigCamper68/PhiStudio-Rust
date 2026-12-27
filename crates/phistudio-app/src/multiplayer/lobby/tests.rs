@@ -85,6 +85,7 @@ fn private_room_reopens_from_local_library_without_storing_an_invitation() {
     app.lobby.requested = Some((None, None));
     app.open_created_project(location);
     assert!(app.multiplayer.open && !app.show_projects && !app.lobby.open);
+    app.multiplayer.setup.profile.allow_copies = true;
     app.start_multiplayer(true);
     until(&mut [&mut app], |a| !a[0].lobby.book.mine.is_empty());
     let owner = app.lobby.book.mine[0].owner.clone();
@@ -102,6 +103,7 @@ fn private_room_reopens_from_local_library_without_storing_an_invitation() {
     reopened.open_room_browser();
     until(&mut [&mut reopened], |a| !a[0].lobby.busy());
     assert_eq!(reopened.lobby.book.mine[0].owner, owner);
+    assert!(reopened.lobby.book.mine[0].allow_copies);
     assert!(!reopened.multiplayer.active());
 }
 

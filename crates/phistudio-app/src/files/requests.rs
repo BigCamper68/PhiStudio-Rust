@@ -2,6 +2,36 @@ use super::*;
 
 impl FileManager {
     pub(super) fn request(&mut self, app: &mut Workbench, request: FileRequest) {
+        use crate::workspace_ui::WorkspaceJob;
+        // Enforce the room policy here as well as in menus and keyboard shortcuts.
+        let mut operation = &request;
+        while let FileRequest::AfterHook { request, .. } = operation {
+            operation = request;
+        }
+        let restricted = !app.multiplayer.copies_allowed()
+            && matches!(
+                operation,
+                FileRequest::SaveWorkspace
+                    | FileRequest::ExportCurrent
+                    | FileRequest::ExportProject(_)
+                    | FileRequest::ProviderSnapshot(_)
+                    | FileRequest::Workspace(WorkspaceJob::ExportResource(_))
+            );
+        let history = app.multiplayer.temporary()
+            && matches!(
+                operation,
+                FileRequest::Workspace(
+                    WorkspaceJob::Repository { .. } | WorkspaceJob::Duplicate { .. }
+                ) | FileRequest::ImportRepository(_)
+            );
+        if restricted || history {
+            if matches!(operation, FileRequest::ProviderSnapshot(_)) {
+                app.cancel_plugin_provider_ui();
+            }
+            app.workspace.loading = false;
+            app.error = Some(crate::i18n::tr("Local copies are disabled"));
+            return;
+        }
         let request = match request {
             FileRequest::AfterHook { request, approval } => {
                 if !approval.current(app) {
@@ -122,7 +152,21 @@ impl FileManager {
                 }
             }
             FileRequest::Workspace(job) => {
-                let Some(root) = self.root.clone() else {
+                // Patterns belong to the user library even in a temporary room.
+                let temporary = match &job {
+                    WorkspaceJob::Patterns
+                    | WorkspaceJob::SavePattern { .. }
+                    | WorkspaceJob::Favorite { .. }
+                    | WorkspaceJob::DeletePattern(_)
+                    | WorkspaceJob::InsertPattern { .. }
+                    | WorkspaceJob::Rename { .. } => None,
+                    _ => app.multiplayer.temporary.clone(),
+                };
+                let Some(root) = temporary
+                    .as_ref()
+                    .map(|t| t.path().to_owned())
+                    .or_else(|| self.root.clone())
+                else {
                     app.error = Some("Open the private project library first".into());
                     app.workspace.loading = false;
                     return;
@@ -156,6 +200,7 @@ impl FileManager {
                     });
                     app.workspace.loading = true;
                     std::thread::spawn(move || {
+                        let _lease = temporary;
                         let _ = sender.send(
                             context
                                 .run(job)
@@ -171,6 +216,7 @@ impl FileManager {
                 app.status = "Working…".into();
                 let version = app.plugin_version();
                 std::thread::spawn(move || {
+                    let _lease = temporary;
                     let result = context.run(job).map(|(session, result)| match result {
                         crate::workspace_ui::WorkspaceResult::RepositoryExport(package) => {
                             WorkerResult::Exported {
@@ -331,6 +377,18 @@ impl FileManager {
                 if let Err(error) = self.edit_time.flush(app) {
                     app.error = Some(error);
                 }
+                let copy = app.multiplayer.temporary.clone().zip(app.file.clone()).map(
+                    |(storage, chart)| {
+                        (
+                            storage,
+                            phistudio_core::ProjectLocation {
+                                chart,
+                                assets: app.asset_root().map(ToOwned::to_owned),
+                            },
+                            app.project_options.clone(),
+                        )
+                    },
+                );
                 let snapshot = matches!(request, FileRequest::SaveWorkspace)
                     .then(|| app.editor.document_snapshot());
                 let previous_delete = matches!(request, FileRequest::TrashProject { .. })
@@ -395,13 +453,29 @@ impl FileManager {
                                 .map(|_| WorkerResult::Restored(library_after_change(&root)))
                         }
                         FileRequest::SaveWorkspace => {
-                            phistudio_core::create_project(&root, &snapshot.unwrap()).map(
-                                |location| WorkerResult::Saved {
-                                    location,
-                                    session,
-                                    revision,
-                                },
-                            )
+                            let snapshot = snapshot.unwrap();
+                            if let Some((storage, location, options)) = copy {
+                                let workspace = location.chart.parent().unwrap_or(storage.path());
+                                let name = snapshot.name().trim();
+                                phistudio_core::versions::duplicate_to(
+                                    storage.path(),
+                                    &root,
+                                    workspace,
+                                    if name.is_empty() { "Untitled" } else { name },
+                                    &snapshot,
+                                    &location,
+                                    &options,
+                                )
+                                .map(|_| WorkerResult::RoomCopy(session, revision))
+                            } else {
+                                phistudio_core::create_project(&root, &snapshot).map(|location| {
+                                    WorkerResult::Saved {
+                                        location,
+                                        session,
+                                        revision,
+                                    }
+                                })
+                            }
                         }
                         _ => unreachable!(),
                     }
@@ -416,6 +490,7 @@ impl FileManager {
                 let chart = app.file.clone();
                 let assets = app.asset_root().map(ToOwned::to_owned);
                 let root = self.root.clone();
+                let temporary = app.multiplayer.temporary.clone();
                 let current = match &request {
                     FileRequest::ExportProject(workspace) => {
                         chart.as_ref().is_some_and(|p| p.starts_with(workspace))
@@ -429,6 +504,7 @@ impl FileManager {
                 app.timeline.input.cancel();
                 app.status = "Preparing project export…".into();
                 std::thread::spawn(move || {
+                    let _lease = temporary;
                     let result = (|| {
                         if current {
                             return phistudio_core::prepare_project_export(

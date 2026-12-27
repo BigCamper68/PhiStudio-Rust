@@ -13,7 +13,7 @@ use crate::{
     ChartDocument, ChartError, ImportedProject, ProjectLocation, ProjectOptions, library, package,
     storage,
 };
-pub use restore::{delete, duplicate, restore};
+pub use restore::{delete, duplicate, duplicate_to, restore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},

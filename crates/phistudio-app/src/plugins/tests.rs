@@ -584,3 +584,17 @@ fn preview_cancel_apply_and_stale_results_keep_one_undo_boundary() {
     app.apply_plugin_effect(effect);
     assert!(app.plugins.staged.is_none());
 }
+
+#[test]
+fn room_policy_limits_plugin_chart_snapshots_to_permitted_sessions() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(ChartDocument::empty("Shared", 120.).unwrap(), None);
+    for allowed in [true, false] {
+        app.multiplayer.temporary = Some(Arc::new(
+            crate::multiplayer::storage::Temporary::new(Some(root.path()), allowed).unwrap(),
+        ));
+        assert_eq!(app.plugin_context(true).chart.is_some(), allowed);
+    }
+    app.multiplayer.temporary = None;
+    assert!(app.plugin_context(true).chart.is_some());
+}

@@ -41,6 +41,7 @@ fn member_key(token: &[u8; 16]) -> String {
 
 #[derive(Default)]
 pub(super) struct RoomAccess {
+    pub allow_copies: bool,
     pub policy: Policy,
     pub capacity: u8,
     pub grants: Grants,
@@ -67,6 +68,7 @@ struct Member {
 
 #[derive(Serialize, Deserialize)]
 pub(super) enum Admission {
+    Joined { allow_copies: bool },
     Allowed,
     Locked,
     Removed,

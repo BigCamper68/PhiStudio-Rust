@@ -35,7 +35,8 @@ impl Workbench {
             return;
         }
         let root = self.asset_root().map(std::path::Path::to_owned);
-        let can_import = self.current_workspace().is_some() && self.multiplayer.may_upload();
+        let can_import = (self.multiplayer.temporary() || self.current_workspace().is_some())
+            && self.multiplayer.may_upload();
         self.line_tools
             .sync(ctx, self.session, self.asset_revision, root);
         let mut open = true;

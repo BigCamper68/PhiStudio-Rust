@@ -6,15 +6,27 @@ Use the same PhiStudio build on all devices. One open editor hosts up to five gu
 
 1. Open **Projects → Multiplayer**. Use the search at the top to filter rooms. Select **Create room** to choose a project or create a chart. The project picker has its own search for chart names and source filenames. Selecting the current project keeps unsaved edits. You can also open **File → Multiplayer** inside an existing chart. Enter your player name, set the room name and capacity (2–6 people including the host), and select **Create room**. To change the network mode first, expand **Connection settings**.
 2. For a private room, use **Copy invitation** and share the complete text privately. Admitted participants receive the chart, referenced media and project imports. Editors can also change embedded data and shader sources. Player names are self-reported.
-3. Guests choose **Projects → Multiplayer → Join room** or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation or code and select **Join room**. Joining automatically downloads the project into managed storage. Only join rooms you trust.
+3. Guests choose **Projects → Multiplayer → Join room** or **File → Multiplayer** in the editor. Save any local work, enter a name, paste the invitation or code and select **Join room**. Joining downloads the chart and its resources for the session. Only join rooms you trust.
 4. Close the window to edit. Reopen it for participant names, lines, beats, confirmation status and host revision. Wait for the host to confirm changes before leaving. Returning to Projects or replacing the document disconnects the editor.
 
-Managed storage creates a new local project for each fresh join. The initial download is saved there. Use Save for subsequent edits. A standalone desktop editor without workspace storage keeps the original chart-only flow with local assets. Use a copy of the project in that mode.
+## Local copies
+
+Both switches start off. The host sets **Allow guests to save local copies** in **Create room**. Saved room profiles remember this choice. Guests can enable **Settings → Multiplayer → Save joined projects locally** before joining. The choice applies to the next join. The room window shows the current mode.
+
+| Host allows copies | Guest saves on join | Result |
+| --- | --- | --- |
+| Off | Either | Temporary session. Saving a copy and exporting the project or its resources are disabled. |
+| On | Off | Temporary session. **File → Save a copy** creates an independent snapshot in Projects with the current edits and resources. The guest stays in the room. |
+| On | On | Each fresh join adds the initial download to Projects. Use **Save** for subsequent edits. |
+
+Temporary sessions use an isolated directory for the chart, assets and transfer cache. They have no entry in Projects, automatic versions or recovery checkpoints. Reconnecting keeps the same directory. Leaving closes the temporary chart and returns to Projects or the previous chart. The app removes the directory when the session and its transfers finish. Startup cleanup removes abandoned sessions after a crash. Standalone editors without a project library always use temporary sessions and offer a project export when copies are allowed.
+
+These limits apply to the built-in client. A guest needs the chart and resources to edit or view them. A modified client could retain them. Share sensitive projects only with trusted participants. Disabling copies does not delete copies saved earlier.
 
 ## Room browser
 
 - **My rooms** stores profiles for managed projects when **Save in My rooms** is checked. Opening a profile loads the local project and shows setup again. Confirm creation to go online. Forgetting the profile removes its local ownership key. The chart stays in Projects.
-- **Private** uses direct invitations. **Unlisted** provides a ten-character code. **Public room** also lists the room under **Public** and initially selects viewer access for new guests. Verify the access setting before publishing. Any user who can join can download a copy, including viewers.
+- **Private** uses direct invitations. **Unlisted** provides a ten-character code. **Public room** also lists the room under **Public** and initially selects viewer access for new guests. Verify the access setting before publishing. The same local copy policy applies to editors and viewers.
 - **Public** shows up to 100 active listings. Search filters the current list. Refresh to query the directory. **Open rooms only** hides full and locked rooms. **Recent** and **Favorites** keep room details on the device. Joining a directory room by code gets the current invitation. For a private room, paste a new invitation after restarting.
 - A saved directory room keeps its code when reopened on the same installation. The host must stay online. The directory receives updates on membership and policy changes and a heartbeat every minute. A missing heartbeat expires the listing after 150 seconds. The directory retains the code, owner digest and room metadata while offline.
 - **Room password** encrypts the invitation on the host. Enter the password again when reopening the room. Choose a strong unique passphrase because anyone with the code can obtain the encrypted invitation. Metadata such as title and host name remains visible. A full decrypted invitation grants access without the password. Use a trusted directory and share sensitive projects only with trusted participants.
@@ -45,9 +57,9 @@ Use the published URL in the app. To prefill the URL for new installations, set 
 
 ## Room management
 
-- The host can select **New guests are viewers** before creating the room or while hosting. Private rooms start with editor access by default. Viewers can navigate, play and save their own copy. Only editors and the host can submit chart edits.
+- The host can select **New guests are viewers** before creating the room or while hosting. Private rooms start with editor access by default. Viewers can navigate and play. Only editors and the host can submit chart edits.
 - In **File → Multiplayer**, the host can grant editing, switch a participant to view only, lock entry or remove a guest. Switching someone to view only also makes new arrivals viewers. Removing a guest requires confirmation and additionally locks entry. Reopening the room admits fresh identities under the selected default role. Use a new invitation to exclude previous invitation holders.
-- The host checks admission before transferring the manifest and media, and checks editing rights again when applying a queued proposal. If access changes while a guest has unconfirmed edits, the guest may leave synchronization with the unsent work kept locally.
+- The host checks admission before transferring the manifest and media, and checks editing rights again when applying a queued proposal. If access changes while a guest has unconfirmed edits, synchronization may end. Temporary sessions discard unsaved changes on exit.
 - Permissions use a private random credential for automatic retries. These retries can enter a locked room. Direct manual joins use fresh credentials. For directory joins the guest keeps a separate credential per directory and code. Saved host profiles remember explicit roles, removals and upload grants by credential digest. Reinstalling or clearing local data can create a new identity. A lock keeps new participants out. It cannot revoke downloaded copies.
 
 ## Participants and chat
@@ -56,7 +68,7 @@ Open **Windows → Participants** or use **Participants** on the sidebar home pa
 
 The speech bubble at the top left of the grid opens the last 100 room messages. Its badge counts unread messages from unmuted participants. The open chat leaves the editor interactive outside its window. Scroll up to read older messages. New messages follow the bottom only when you are already there. **Ping** attaches your line and playback position to a message, even with no text. **Go to ping** jumps to that position. The host limits messages per participant over two seconds (five by default). Messages stay in memory and new participants can see recent history. Under **Settings → Multiplayer → Chat**, turn off **Chat overlay** to hide incoming messages on the grid while keeping the chat button. Set the message rate and guest deletion limits under **Host controls**.
 
-The host can require approval for proposals removing many tracked objects. The default threshold is 100. Set it to zero to disable the check. Rejection lets the guest take the room version or leave with their edits. This check covers removed identities in one proposal. It cannot prevent every destructive edit.
+The host can require approval for proposals removing many tracked objects. The default threshold is 100. Set it to zero to disable the check. Rejection lets the guest take the room version or leave the session. This check covers removed identities in one proposal. It cannot prevent every destructive edit.
 
 ## Mobile presence
 
@@ -101,7 +113,7 @@ At room creation the host shares referenced audio, images, fonts and shaders alo
 
 The host can enable **Allow resource uploads** separately for each editor in **Participants**. The permission starts off and switching that editor to view only clears it. Receiving files requires no upload permission. The host checks permission before transfer and again before installing the files. A guest can add imported media and replace shared media. The host rejects replacements that would overwrite unrelated or locally modified files.
 
-Managed guests install updates before applying edits that use them. A returning guest can receive missed updates. Standalone guests without workspace storage manage files locally. Changes made outside PhiStudio and local file deletions do not propagate automatically.
+Guests install updates before applying edits that use them. A returning guest can receive missed updates. Changes made outside PhiStudio and local file deletions do not propagate automatically.
 
 Media uses binary blocks of up to 1 MiB, resumable offsets and a SHA-256 cache. The receiver verifies each staged file before exposing the new project. Limits are 128 MiB per file, 512 MiB total and 1,024 entries. The initial chart and each editing message must fit a 16 MiB encrypted frame.
 
@@ -115,13 +127,13 @@ Only local actions appear in the editor history. Incoming edits keep the redo br
 
 If an object is missing or replay would overwrite a conflicting edit, the whole action stays in history as **Waiting for changes**. The tap leaves the chart unchanged. Another tap can reach an earlier action. When the original is restored, the author can retry Undo. Redo follows the same conflict rules. A new local edit still replaces the redo branch. Viewers retain their history while editing is disabled.
 
-A standalone guest can undo the project switch after leaving. Joining never makes the previous chart available through shared Undo. Recovery after a process restart restores the chart without its in-memory undo stack. When a merge conflicts, **Use room version** discards all unconfirmed guest changes and continues in the room. **Keep local edits and leave** disconnects with the local chart intact. Save or export that copy before rejoining. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
+Joining keeps the previous chart out of the room’s Undo history. Recovery after a process restart restores the chart without its in-memory undo stack. When a merge conflicts, **Use room version** discards all unconfirmed guest changes and continues in the room. In a persistent project, **Keep local edits and leave** disconnects with the local chart intact. In a temporary session, leaving discards unsaved edits. Playback and version history remain local. Incoming edits leave playback running and do not trigger editor sound pack cues.
 
 ## Recovery
 
 - After an interrupted connection the guest retries four times. It merges outstanding changes against the last shared chart. The host retains receipts for the last 2,048 accepted proposals to handle lost acknowledgements.
-- With workspace storage, the editor schedules dirty recovery checkpoints at two-second intervals during collaboration. Recovery does not overwrite the saved chart. The most recent guest checkpoint also stores the common chart, the corresponding room and local object IDs, a local fingerprint and a hash of the invitation secret.
-- After restarting, restore the recovery copy if offered or open the last matching local project. Enter the original invitation in **File → Multiplayer** and choose **Resume room**. This requires the same live host, file path and local chart fingerprint. If the host process exits, restore the project and create a new room. No invitation secret is persisted.
+- For hosts with workspace storage and guests with persistent projects, the editor schedules dirty recovery checkpoints at two-second intervals during collaboration. Recovery does not overwrite the saved chart. The most recent guest checkpoint also stores the common chart, the corresponding room and local object IDs, a local fingerprint and a hash of the invitation secret.
+- After restarting, restore the recovery copy if offered or open the last matching local project. Enter the original invitation in **File → Multiplayer** and choose **Resume room**. This requires both local copy switches to be enabled and the same live host, file path and local chart fingerprint. If the host process exits, restore the project and create a new room. No invitation secret is persisted.
 
 ## Checks
 

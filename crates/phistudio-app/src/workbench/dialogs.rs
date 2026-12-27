@@ -189,7 +189,17 @@ impl Workbench {
                     ui.label(crate::i18n::tr(
                         "Save this chart before opening another file.",
                     ));
-                    if crate::theme::rows::row(ui, "Save current chart").clicked() {
+                    if crate::theme::rows::enabled_row(
+                        ui,
+                        if self.multiplayer.temporary() {
+                            "Save a copy"
+                        } else {
+                            "Save current chart"
+                        },
+                        self.multiplayer.copies_allowed(),
+                    )
+                    .clicked()
+                    {
                         self.save_action();
                     }
                     if crate::theme::rows::row(ui, "Discard and open").clicked() {
@@ -227,7 +237,17 @@ impl Workbench {
                 .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
                     ui.label(crate::i18n::tr("This chart has unsaved changes."));
-                    if crate::theme::rows::row(ui, "Save").clicked() {
+                    if crate::theme::rows::enabled_row(
+                        ui,
+                        if self.multiplayer.temporary() {
+                            "Save a copy"
+                        } else {
+                            "Save"
+                        },
+                        self.multiplayer.copies_allowed(),
+                    )
+                    .clicked()
+                    {
                         self.save_action();
                     }
                     if crate::theme::rows::row(ui, "Discard and quit").clicked() {

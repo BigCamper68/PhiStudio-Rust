@@ -194,7 +194,11 @@ impl Workbench {
             runtime.set_project(
                 self.plugin_version(),
                 self.asset_revision,
-                self.asset_root(),
+                if self.multiplayer.copies_allowed() {
+                    self.asset_root()
+                } else {
+                    None
+                },
             );
         }
     }
@@ -222,7 +226,8 @@ impl Workbench {
             line: self.line,
             beat: self.transport.beat,
             playing: self.transport.playing,
-            chart: document.then(|| self.editor.document().as_json().clone()),
+            chart: (document && self.multiplayer.copies_allowed())
+                .then(|| self.editor.document().as_json().clone()),
             selection: json!({"workspace":self.plugin_workspace(),"storyboard":self.story_selection(),
             "shader":self.shaders.selected,"shader_items":self.shaders.plugin_selection(),
             "noise_field":self.noise.selected,"noise_fields":self.noise.selection,"noise_key":self.noise.key_selected,
@@ -486,8 +491,11 @@ impl Workbench {
                 }
                 continue;
             }
-            let outcome =
-                runtime.document_service(&call, self.plugin_version(), self.editor.document());
+            let outcome = if self.multiplayer.copies_allowed() {
+                runtime.document_service(&call, self.plugin_version(), self.editor.document())
+            } else {
+                phistudio_sdk::ServiceOutcome::error("access_denied", "Local copies are disabled")
+            };
             self.reply_plugin_service(call, outcome);
         }
         let version = self.plugin_version();

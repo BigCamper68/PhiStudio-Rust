@@ -89,6 +89,16 @@ impl Workbench {
         file: Option<PathBuf>,
         assets: Option<PathBuf>,
     ) {
+        self.install_document(document, file, assets, Default::default());
+    }
+
+    pub(crate) fn install_document(
+        &mut self,
+        document: ChartDocument,
+        file: Option<PathBuf>,
+        assets: Option<PathBuf>,
+        multiplayer: crate::multiplayer::State,
+    ) {
         let mut workspace = std::mem::take(&mut self.workspace);
         self.note_creation.clear_project();
         let mut audio_guide = std::mem::take(&mut self.audio_guide);
@@ -123,6 +133,7 @@ impl Workbench {
         let video_media_root = self.video.media_root.take();
         let lobby = std::mem::take(&mut self.lobby);
         *self = Self::new(document, file);
+        self.multiplayer = multiplayer;
         self.lobby = lobby;
         self.video.media_root = video_media_root;
         self.plugins = plugins;
@@ -190,11 +201,19 @@ impl Workbench {
     }
 
     pub fn save(&mut self, path: PathBuf) {
+        if self.multiplayer.temporary() {
+            self.save_action();
+            return;
+        }
         if let Some(path) = self.plugin_before_save(path) {
             self.save_now(path);
         }
     }
     pub(crate) fn save_now(&mut self, path: PathBuf) {
+        if self.multiplayer.temporary() {
+            self.save_action();
+            return;
+        }
         let result = (|| {
             if let Some(root) = &self.workspace.root
                 && phistudio_core::vcs::save_working_copy(
@@ -225,7 +244,15 @@ impl Workbench {
         if self.files.busy {
             return;
         }
-        if let Some(path) = self.file.clone() {
+        if !self.multiplayer.copies_allowed() {
+            self.error = Some(crate::i18n::tr("Local copies are disabled"));
+        } else if self.multiplayer.temporary() {
+            self.files.request = Some(if self.workspace.root.is_some() {
+                crate::files::FileRequest::SaveWorkspace
+            } else {
+                crate::files::FileRequest::ExportCurrent
+            });
+        } else if let Some(path) = self.file.clone() {
             self.save(path);
         } else {
             self.files.request = Some(crate::files::FileRequest::SaveWorkspace);

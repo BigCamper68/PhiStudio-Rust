@@ -141,7 +141,7 @@ impl Workbench {
         if self.multiplayer.open {
             self.cancel_room_dialog();
             if self.show_projects {
-                self.multiplayer.stop();
+                self.leave_room();
             }
             self.multiplayer.open = false;
             return;

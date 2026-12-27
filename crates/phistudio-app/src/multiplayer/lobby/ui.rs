@@ -573,6 +573,7 @@ impl Workbench {
                 text.truncate(end);
             }
         }
+        ui.checkbox(&mut p.allow_copies, tr("Allow guests to save local copies"));
         if managed && p.owner.is_empty() {
             ui.checkbox(&mut setup.save, tr("Save in My rooms"));
         }

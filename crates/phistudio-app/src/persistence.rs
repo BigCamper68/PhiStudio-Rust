@@ -53,7 +53,8 @@ impl Checkpoints {
         }
     }
     pub fn update(&mut self, app: &mut Workbench) {
-        if app.files.recovery_loading || app.files.recovery.is_some() {
+        if app.multiplayer.temporary() || app.files.recovery_loading || app.files.recovery.is_some()
+        {
             return;
         }
         if let Some((_, receiver)) = &self.pending {
@@ -129,7 +130,9 @@ impl Checkpoints {
             // Complete the old operation first; then publish the latest state.
             let _ = receiver.recv();
         }
-        if (app.files.recovery_loading || app.files.recovery.is_some()) && !discard {
+        if app.multiplayer.temporary()
+            || ((app.files.recovery_loading || app.files.recovery.is_some()) && !discard)
+        {
             return Ok(());
         }
         let key = Key::new(app);

@@ -24,7 +24,7 @@ impl Workbench {
                     session: self.session,
                     revision: self.asset_revision,
                 },
-                has_assets: self.asset_root().is_some(),
+                has_assets: self.multiplayer.copies_allowed() && self.asset_root().is_some(),
                 chart_name: self
                     .file
                     .as_ref()

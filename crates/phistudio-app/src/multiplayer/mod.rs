@@ -12,6 +12,7 @@ mod network;
 mod presence;
 mod routes;
 mod session;
+pub(crate) use phistudio_core::room_assets::storage;
 mod wire;
 
 use self::access::{Policy, Role};
@@ -24,6 +25,8 @@ pub(crate) use lobby::Lobby;
 
 #[derive(Default)]
 pub(crate) struct State {
+    pub(crate) temporary: Option<std::sync::Arc<storage::Temporary>>,
+    previous: Option<Previous>,
     pub open: bool,
     setup: lobby::Setup,
     last_invite: String,
@@ -55,10 +58,24 @@ pub(crate) struct State {
     touches: Vec<cursors::Cursor>,
     cursor: Option<(std::time::Instant, cursors::Cursor)>,
     activity: u64,
-    resuming: bool,
+}
+
+struct Previous {
+    chart: std::sync::Arc<phistudio_core::ChartDocument>,
+    file: Option<std::path::PathBuf>,
+    assets: Option<std::path::PathBuf>,
+    home: bool,
 }
 
 impl State {
+    pub(crate) fn copies_allowed(&self) -> bool {
+        self.temporary.as_ref().is_none_or(|t| t.allow_copies)
+    }
+
+    pub(crate) fn temporary(&self) -> bool {
+        self.temporary.is_some()
+    }
+
     pub fn title(&self, name: String, viewer: bool) -> String {
         if self.session.is_some() {
             let count = self.peers.len() + 1;
@@ -103,7 +120,6 @@ impl State {
         self.policy = Default::default();
         self.removing = None;
         self.presence = Default::default();
-        self.resuming = false;
         self.touches.clear();
         self.cursor = None;
         self.chat = Default::default();
@@ -158,6 +174,22 @@ impl Workbench {
         }
     }
 
+    pub(crate) fn leave_room(&mut self) {
+        let previous = self.multiplayer.previous.take();
+        self.multiplayer.stop();
+        if let Some(previous) = previous {
+            let home = self.show_projects || previous.home;
+            self.replace_document(
+                std::sync::Arc::unwrap_or_clone(previous.chart),
+                previous.file,
+                previous.assets,
+            );
+            if home {
+                self.open_projects();
+            }
+        }
+    }
+
     fn start_multiplayer(&mut self, host: bool) {
         let resume = std::mem::take(&mut self.multiplayer.resume);
         if !host && !resume && self.editor.is_dirty() {
@@ -169,6 +201,7 @@ impl Workbench {
             join,
             self.multiplayer.settings.clone(),
             session::Project {
+                save_joined_projects: self.options.presence.save_joined_projects,
                 root: self.workspace.root.clone(),
                 assets: self.asset_root().map(ToOwned::to_owned),
                 options: self.project_options.clone(),
@@ -177,7 +210,6 @@ impl Workbench {
             self.multiplayer.setup.access(self.multiplayer.policy),
         ) {
             Ok(session) => {
-                self.multiplayer.resuming = resume;
                 if host {
                     self.editor.host_access(&self.multiplayer.lease);
                     session.set_policy(self.multiplayer.policy);
@@ -220,7 +252,7 @@ impl Workbench {
         let _language = crate::i18n::Scope::enter(self.options.language);
         self.poll_lobby(ctx);
         if self.multiplayer.active() && self.show_projects != self.multiplayer.from_home {
-            self.multiplayer.stop();
+            self.leave_room();
             self.multiplayer.open = false;
         }
         if self.multiplayer.reload_resources
@@ -299,6 +331,7 @@ impl Workbench {
             }
             Event::Progress(done, total) => self.multiplayer.progress = Some((done, total)),
             Event::Install {
+                temporary,
                 snapshot,
                 download,
                 expected,
@@ -310,16 +343,25 @@ impl Workbench {
                     && !self.close_requested
                 {
                     let mut state = std::mem::take(&mut self.multiplayer);
+                    state.temporary = temporary;
+                    if state.temporary() {
+                        state.previous = Some(Previous {
+                            chart: self.editor.document_snapshot(),
+                            file: self.file.clone(),
+                            assets: self.asset_root().map(ToOwned::to_owned),
+                            home: state.from_home,
+                        });
+                    }
                     state.from_home = false;
                     state.cached = None;
                     let location = download.publish();
-                    self.replace_document(
+                    self.install_document(
                         snapshot.document().clone(),
                         Some(location.chart),
                         location.assets,
+                        state,
                     );
                     self.editor.install_room_keys(&snapshot);
-                    self.multiplayer = state;
                     self.editor.guest_access(&self.multiplayer.lease, true);
                     self.show_projects = false;
                     let _ = reply.send(self.shared_snapshot());
@@ -332,7 +374,7 @@ impl Workbench {
                 if let Err(error) = self.publish_host() {
                     let setup = std::mem::take(&mut self.multiplayer.setup);
                     let policy = self.multiplayer.policy;
-                    self.multiplayer.stop();
+                    self.leave_room();
                     self.multiplayer.setup = setup;
                     self.multiplayer.policy = policy;
                     self.multiplayer.error = Some(error.to_string());
@@ -340,7 +382,7 @@ impl Workbench {
                 }
             }
             Event::Failed(message) => {
-                self.multiplayer.stop();
+                self.leave_room();
                 self.multiplayer.error = Some(message.clone());
                 self.error = Some(message);
                 self.multiplayer.open = true;
@@ -354,7 +396,8 @@ impl Workbench {
             } => {
                 self.editor
                     .guest_access(&self.multiplayer.lease, role == Role::Viewer);
-                self.multiplayer.checkpoint = Some(*checkpoint);
+                self.multiplayer.checkpoint =
+                    (!self.multiplayer.temporary()).then_some(*checkpoint);
                 self.multiplayer.retries = 0;
                 self.multiplayer.progress = None;
                 self.multiplayer.synced = synced;
@@ -390,10 +433,6 @@ impl Workbench {
                     let _ = reply.send(None);
                     return;
                 }
-                let initial = !session.host
-                    && self.multiplayer.revision.is_none()
-                    && !self.multiplayer.resuming
-                    && self.workspace.root.is_none();
                 let label = if session.host {
                     format!("{} · {author}", tr("Multiplayer"))
                 } else {
@@ -404,16 +443,8 @@ impl Workbench {
                     .transport
                     .playing
                     .then(|| self.editor.document().tempo().seconds_at(beat));
-                let accepted = if initial {
-                    self.editor.join_chart(*edit)
-                } else {
-                    self.editor.accept_peer_edit(*edit)
-                };
-                if accepted {
-                    if initial {
-                        self.transport.playing = false;
-                        self.editor.guest_access(&self.multiplayer.lease, true);
-                    } else if let Some(seconds) = seconds {
+                if self.editor.accept_peer_edit(*edit) {
+                    if let Some(seconds) = seconds {
                         // Keep the audio position even if a peer changed the tempo map.
                         let tempo = self.editor.document().tempo();
                         if tempo.seconds_at(beat) != seconds {
@@ -467,7 +498,7 @@ impl Workbench {
             });
         open &= self.multiplayer.open;
         if !open && self.multiplayer.from_home {
-            self.multiplayer.stop();
+            self.leave_room();
         }
         if !open {
             self.cancel_room_dialog();
@@ -530,8 +561,13 @@ impl Workbench {
             {
                 let _ = reply.send(self.editor.revision());
             }
-            if rows::row(ui, "Keep local edits and leave").clicked() {
-                self.multiplayer.stop();
+            let leave = if self.multiplayer.temporary() {
+                "Leave room"
+            } else {
+                "Keep local edits and leave"
+            };
+            if rows::row(ui, leave).clicked() {
+                self.leave_room();
             }
             return;
         }
@@ -559,6 +595,16 @@ impl Workbench {
                 "{} · r{revision}",
                 tr(if host { "Hosting" } else { "Connected" })
             ));
+            if !host {
+                ui.label(tr(if self.multiplayer.temporary() {
+                    "Temporary session"
+                } else {
+                    "Local copy enabled"
+                }));
+                if !self.multiplayer.copies_allowed() {
+                    ui.small(tr("Local copies are disabled"));
+                }
+            }
             if host {
                 if let Some(listing) = &self.multiplayer.setup.listing {
                     if listing.online {
@@ -642,7 +688,7 @@ impl Workbench {
             }
         }
         if rows::row(ui, if host { "Close room" } else { "Leave room" }).clicked() {
-            self.multiplayer.stop();
+            self.leave_room();
         }
     }
 
@@ -859,11 +905,9 @@ impl Workbench {
                     .desired_width(f32::INFINITY),
             );
         }
-        ui.label(tr(if self.workspace.root.is_some() {
-            "Save first. Joining creates a new local project."
-        } else {
-            "Save first. Joining loads the host’s chart into this project as unsaved changes."
-        }));
+        ui.label(tr(
+            "Save first. Automatic copies require your setting and the host’s permission.",
+        ));
         if self.multiplayer.invite.contains('~') {
             ui.label(tr("Internet P2P · Cloudflare STUN"));
         }
@@ -871,6 +915,7 @@ impl Workbench {
             && !short
             && self.file.is_some()
             && self.workspace.root.is_some()
+            && self.options.presence.save_joined_projects
             && rows::enabled_row(
                 ui,
                 "Resume room",

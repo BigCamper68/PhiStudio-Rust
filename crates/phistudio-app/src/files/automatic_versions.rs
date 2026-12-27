@@ -40,7 +40,7 @@ impl AutomaticVersions {
                 }
             }
         }
-        if !app.options.automatic_versions {
+        if app.multiplayer.temporary() || !app.options.automatic_versions {
             self.timer = None;
             self.previous = None;
             return;

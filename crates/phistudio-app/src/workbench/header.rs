@@ -218,10 +218,11 @@ impl Workbench {
             }
             "save" => {
                 let dirty = self.editor.is_dirty();
+                let enabled = !self.files.busy && self.multiplayer.copies_allowed();
                 let save = if face.original() && title.is_none() && ui.max_rect().width() < 720. {
-                    Action::Save.button(ui, Vec2::new(36., 32.), dirty, !self.files.busy)
+                    Action::Save.button(ui, Vec2::new(36., 32.), dirty, enabled)
                 } else {
-                    face.draw(ui, tr(title.unwrap_or("Save")), !self.files.busy, dirty)
+                    face.draw(ui, tr(title.unwrap_or("Save")), enabled, dirty)
                 };
                 if dirty {
                     ui.painter().circle_filled(
@@ -286,12 +287,14 @@ impl Workbench {
             "properties" => "Chart properties…",
             "playtest" => "Playtest…",
             "video" => "Export MP4…",
+            "save" if self.multiplayer.temporary() => "Save a copy",
             "save" => "Save",
             _ => return,
         };
         let enabled = match key {
             "projects" => self.managed_storage,
-            "resources" => self.current_workspace().is_some(),
+            "save" | "export" => self.multiplayer.copies_allowed(),
+            "resources" => self.multiplayer.temporary() || self.current_workspace().is_some(),
             _ => true,
         };
         if !face

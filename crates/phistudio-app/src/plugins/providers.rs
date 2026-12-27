@@ -118,7 +118,15 @@ impl Workbench {
         });
     }
     pub(super) fn plugin_provider_available(&self, provider: &Provider) -> bool {
-        !self.modal_open_except_projects()
+        (self.multiplayer.copies_allowed()
+            || !matches!(
+                provider,
+                Provider::Format {
+                    operation: FormatOperation::Encode,
+                    ..
+                }
+            ))
+            && !self.modal_open_except_projects()
             && !self.plugins.busy()
             && self.files.request.is_none()
             && (!self.show_projects

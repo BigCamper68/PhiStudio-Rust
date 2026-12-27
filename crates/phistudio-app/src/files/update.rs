@@ -40,6 +40,7 @@ impl FileManager {
             self.checkpoints.update(app);
         }
         if !app.files.busy
+            && !app.multiplayer.temporary()
             && let (Some(root), Some(path)) = (&self.root, &app.file)
             && !app.editor.is_dirty()
         {
@@ -245,6 +246,14 @@ impl FileManager {
                             app.library = Some(library);
                             app.status = "Projects loaded".into();
                             app.error = None;
+                        }
+                        Ok(WorkerResult::RoomCopy(session, revision)) => {
+                            if app.session == session {
+                                if app.editor.revision() == revision {
+                                    app.editor.mark_saved();
+                                }
+                                app.status = crate::i18n::tr("Copy saved in Projects");
+                            }
                         }
                         Ok(WorkerResult::Saved {
                             location,

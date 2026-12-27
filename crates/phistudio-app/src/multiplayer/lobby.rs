@@ -41,6 +41,8 @@ impl Record {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Profile {
+    #[serde(default)]
+    pub(super) allow_copies: bool,
     record: Record,
     owner: String,
     project: PathBuf,
@@ -126,7 +128,7 @@ pub(crate) struct Lobby {
 
 #[derive(Default)]
 pub(super) struct Setup {
-    profile: Profile,
+    pub(super) profile: Profile,
     save: bool,
     password: String,
     pub join_password: String,
@@ -143,6 +145,7 @@ impl Setup {
 
     pub fn access(&self, policy: super::Policy) -> RoomAccess {
         RoomAccess {
+            allow_copies: self.profile.allow_copies,
             policy,
             grants: self.profile.grants.clone(),
             capacity: self.profile.record.info.capacity,

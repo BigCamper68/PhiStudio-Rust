@@ -13,6 +13,7 @@ fn clear_directory(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn workspace(root: &Path) -> anyhow::Result<()> {
+    crate::multiplayer::storage::cleanup(root)?;
     let trash = phistudio_core::clean_project_trash(root);
     let audio = clear_directory(&root.join("audio-analysis-cache"));
     let exports = old_exports(&root.join("export-cache"));

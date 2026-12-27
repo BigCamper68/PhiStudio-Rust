@@ -108,6 +108,7 @@ impl HudStyle {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresenceOptions {
+    pub save_joined_projects: bool,
     pub deletion_limit: u16,
     pub chat_limit: u8,
     pub previews: bool,
@@ -140,6 +141,7 @@ pub struct PresenceOptions {
 impl Default for PresenceOptions {
     fn default() -> Self {
         Self {
+            save_joined_projects: false,
             enabled: true,
             chat: true,
             chat_overlay: true,

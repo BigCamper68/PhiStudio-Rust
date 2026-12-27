@@ -1,4 +1,6 @@
 //! Immutable file inventory for a room. Never serve paths supplied by a peer.
+pub mod storage;
+
 use crate::{ChartDocument, ChartError, ProjectLocation, ProjectOptions, package, resources};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

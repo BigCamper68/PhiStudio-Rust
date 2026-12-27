@@ -104,6 +104,7 @@ pub(super) enum Event {
     Ready(String),
     Progress(u64, u64),
     Install {
+        temporary: Option<Arc<super::storage::Temporary>>,
         download: Download,
         snapshot: Box<Snapshot>,
         expected: u64,
@@ -134,6 +135,8 @@ pub(super) enum Event {
 
 #[derive(Default)]
 struct Connections {
+    allow_copies: bool,
+    save_joined_projects: bool,
     limit: std::sync::atomic::AtomicU16,
     relay: bool,
     credits: super::credits::Credits,
@@ -209,7 +212,7 @@ impl Bridge {
         wire.send(&allowed)?;
         ensure!(allowed, "Resource uploads are disabled");
         let cache = tempfile::tempdir()?;
-        let manifest = media::receive(wire, Some(cache.path()), None, None)?;
+        let manifest = media::receive(wire, cache.path(), None, None)?;
         let assets = self
             .connections
             .host_assets
@@ -243,6 +246,7 @@ impl Bridge {
 }
 
 pub(super) struct Project {
+    pub save_joined_projects: bool,
     pub root: Option<PathBuf>,
     pub assets: Option<PathBuf>,
     pub options: ProjectOptions,
@@ -283,6 +287,7 @@ impl Session {
     ) -> Result<Self> {
         peer.validate()?;
         let Project {
+            save_joined_projects,
             root,
             assets,
             options,
@@ -294,6 +299,8 @@ impl Session {
         let (tx, rx) = mpsc::channel();
         let guest_token = access.guest_token;
         let connections = Arc::new(Connections {
+            allow_copies: access.allow_copies,
+            save_joined_projects,
             access: Mutex::new(Access::new(access)),
             host_assets: assets.clone(),
             relay: !settings.relay.trim().is_empty(),
@@ -598,10 +605,14 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
     let mut wire = Wire::open(socket, &key, true)?;
     let token = wire.receive()?;
     let admission = bridge.connections.access.lock().unwrap().admit(id, token);
-    wire.send(&admission)?;
     if !matches!(admission, Admission::Allowed) {
+        wire.send(&admission)?;
         return Ok(());
     }
+    // Older clients must not publish a restricted room before learning its policy.
+    wire.send(&Admission::Joined {
+        allow_copies: bridge.connections.allow_copies,
+    })?;
     bridge.connections.probe.lock().unwrap().confirm(remote);
     let mut sent = bridge.inventory(bundle)?;
     media::serve(&mut wire, &sent)?;
@@ -767,6 +778,7 @@ fn serve(bridge: &Bridge, id: u64, socket: Channel, key: [u8; 16], bundle: &Bund
 
 #[derive(Default)]
 struct Guest {
+    temporary: Option<Arc<super::storage::Temporary>>,
     assets: Option<PathBuf>,
     room: [u8; 32],
     base: Option<Snapshot>,
@@ -855,13 +867,42 @@ fn guest(
             };
             let mut wire = Wire::open(channel, &key, false)?;
             wire.send(&token)?;
-            match wire.receive::<Admission>()? {
+            let allow_copies = match wire.receive::<Admission>()? {
                 Admission::Locked => anyhow::bail!("The room is locked."),
                 Admission::Removed => anyhow::bail!("The host removed you from the room."),
-                Admission::Allowed => {}
+                Admission::Allowed => false,
+                Admission::Joined { allow_copies } => allow_copies,
+            };
+            if !state.admitted {
+                let persistent =
+                    allow_copies && bridge.connections.save_joined_projects && root.is_some();
+                ensure!(
+                    state.recovered.is_none() || persistent,
+                    "Local copies are disabled"
+                );
+                if !persistent {
+                    state.temporary = Some(Arc::new(super::storage::Temporary::new(
+                        root.as_deref(),
+                        allow_copies,
+                    )?));
+                }
+            } else {
+                ensure!(
+                    state.temporary.as_ref().is_none_or(|t| t.allow_copies) == allow_copies,
+                    "Room permissions changed"
+                );
             }
+            let storage = state.temporary.as_ref().map(|t| t.path().to_owned());
             let _ = bridge.tx.send(Event::Connected(route));
-            state.run(bridge, &mut wire, starting_revision, root.as_deref())
+            state.run(
+                bridge,
+                &mut wire,
+                starting_revision,
+                storage
+                    .as_deref()
+                    .or(root.as_deref())
+                    .ok_or_else(|| anyhow!("Missing room storage"))?,
+            )
         })();
         let Err(error) = result else { return Ok(()) };
         if bridge.connections.stopped.load(Ordering::Acquire) {
@@ -909,7 +950,7 @@ impl Guest {
         bridge: &Bridge,
         wire: &mut Wire,
         starting_revision: u64,
-        root: Option<&std::path::Path>,
+        root: &std::path::Path,
     ) -> Result<()> {
         self.admitted = true;
         let mut manifest = media::receive(wire, root, Some(&bridge.tx), self.assets.as_deref())?;
@@ -984,7 +1025,7 @@ impl Guest {
             ensure!(role != Role::Host, "Invalid roster");
             ensure!(
                 role != Role::Viewer || !pending || response.accepted,
-                "Editing permission changed. Local changes kept offline."
+                "Editing permission changed."
             );
             ensure!(
                 !response.peers.is_empty() && response.peers.len() <= LIMIT,
@@ -1041,9 +1082,7 @@ impl Guest {
                     if reset {
                         objects.reset(&remote)
                     }
-                    if self.base.is_none()
-                        && let Some(root) = root
-                    {
+                    if self.base.is_none() {
                         ensure!(
                             snapshot.revision() == starting_revision,
                             "Chart changed while joining"
@@ -1052,6 +1091,7 @@ impl Guest {
                         let (reply, rx) = mpsc::channel();
                         self.assets = Some(download.assets_path());
                         let _ = bridge.tx.send(Event::Install {
+                            temporary: self.temporary.clone(),
                             download,
                             snapshot: Box::new(remote.clone()),
                             expected: starting_revision,

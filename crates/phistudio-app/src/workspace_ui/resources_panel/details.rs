@@ -72,7 +72,7 @@ impl Workbench {
         if rows::enabled_row(ui, "Rename", editable).clicked() {
             return Page::Rename(file.name.rsplit('/').next().unwrap_or(&file.name).into());
         }
-        if rows::row(ui, "Export…").clicked() {
+        if rows::enabled_row(ui, "Export…", self.multiplayer.copies_allowed()).clicked() {
             self.workspace_request(WorkspaceJob::ExportResource(file.name.clone()));
         }
         Page::Actions

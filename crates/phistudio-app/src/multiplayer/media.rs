@@ -35,17 +35,13 @@ pub(super) fn serve(wire: &mut Wire, bundle: &Bundle) -> Result<()> {
 
 pub(super) fn receive(
     wire: &mut Wire,
-    root: Option<&Path>,
+    root: &Path,
     tx: Option<&mpsc::Sender<Event>>,
     installed: Option<&Path>,
 ) -> Result<Manifest> {
     let manifest: Manifest = wire.receive()?;
     let total = manifest.total()?;
 
-    let Some(root) = root else {
-        wire.send(&Vec::<u64>::new())?;
-        return Ok(manifest);
-    };
     if let Some(assets) = installed
         && manifest.matches_installed(assets)?
     {

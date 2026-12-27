@@ -58,10 +58,23 @@ pub fn duplicate(
     location: &ProjectLocation,
     options: &ProjectOptions,
 ) -> Result<ImportedProject, ChartError> {
+    duplicate_to(root, root, workspace, name, doc, location, options)
+}
+
+/// Copy the current chart and its full resource inventory between private libraries.
+pub fn duplicate_to(
+    source: &Path,
+    root: &Path,
+    workspace: &Path,
+    name: &str,
+    doc: &ChartDocument,
+    location: &ProjectLocation,
+    options: &ProjectOptions,
+) -> Result<ImportedProject, ChartError> {
     if name.trim().is_empty() || name.len() > 512 {
         return Err(invalid("Use a project name of 1–512 bytes"));
     }
-    let workspace = library::checked_workspace(root, workspace)?;
+    let workspace = library::checked_workspace(source, workspace)?;
     let base = package::active_root(&workspace, location)?;
     let stage = tempfile::Builder::new()
         .prefix("project-")

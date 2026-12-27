@@ -199,6 +199,7 @@ enum WorkerResult {
         recovery: Option<phistudio_core::RecoverySnapshot>,
         error: Option<String>,
     },
+    RoomCopy(u64, u64),
     Saved {
         location: phistudio_core::ProjectLocation,
         session: u64,
@@ -244,6 +245,11 @@ struct Pending {
 
 impl FileManager {
     pub fn new(root: Option<PathBuf>) -> Self {
+        if root.is_none() {
+            std::thread::spawn(|| {
+                let _ = crate::multiplayer::storage::cleanup(&std::env::temp_dir());
+            });
+        }
         let skins_loading = root.clone().map(|root| {
             let (tx, rx) = mpsc::channel();
             std::thread::spawn(move || {
