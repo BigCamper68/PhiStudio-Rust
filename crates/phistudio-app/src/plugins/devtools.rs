@@ -487,8 +487,8 @@ impl Workbench {
                     },
                 ])
                 .default_size([
-                    350.,
-                    (ctx.viewport_rect().height() - 112.).clamp(170., 520.),
+                    362.,
+                    (ctx.viewport_rect().height() - 84.).clamp(170., 580.),
                 ])
                 .resize(|r| {
                     r.max_size([

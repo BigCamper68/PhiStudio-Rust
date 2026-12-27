@@ -105,7 +105,11 @@ impl Workbench {
         let narrow = ui.available_width() < 440.;
         self.ui_region(ui, "editor.menus", |app, ui, id| match id {
             "editor.menus.file" => {
-                ui.menu_button(app.ui_section_title(id, "File"), |ui| {
+                use egui::containers::menu::{MenuButton, MenuConfig};
+                let config = MenuConfig::new()
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                let menu = MenuButton::new(app.ui_section_title(id, "File")).config(config);
+                menu.ui(ui, |ui| {
                     if dismiss {
                         ui.close();
                         return;

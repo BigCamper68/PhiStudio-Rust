@@ -70,7 +70,6 @@ impl ShaderState {
         self.page as u8
     }
 
-
     pub(crate) fn selection_len(&self) -> usize {
         self.selection.len()
     }

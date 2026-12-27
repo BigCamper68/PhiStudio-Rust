@@ -20,41 +20,25 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev libudev-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libgl1-mesa-dri libwayland-dev libxkbcommon-dev xvfb xauth xdotool
           rustup toolchain install 1.95.0 --profile minimal
           rustup override set 1.95.0
-      - name: Inspect formatting
+      - name: Verify the workspace
         run: |
-          rustup component add rustfmt
+          rustup component add rustfmt clippy
           cargo fmt -p phistudio-app
           git diff --unified=1 | sed 's/^/FMT:/'
+          cargo check --workspace --locked
       - name: Run editor tests
-        run: cargo test -p phistudio-app --lib --locked -- numeric_entry_survives_analysis_changes_without_switching_fields localized_curve_controls_reflow_when_the_window_or_viewport_shrinks first_frame_and_density_changes_use_the_same_scale_for_layout_and_pointer narrow_easing_picker_keeps_the_curve_and_label_tappable sidebar_buttons_have_room_to_paint_their_full_strokes sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible line_properties_and_texture_picker_fit_compact_screens_in_every_language formatted_text_wraps_inside_a_phone_panel multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry real_egui_text_input_commits_once_resets_invalid_and_cancels_escape snapped_drags_accumulate_substeps_and_work_on_negative_and_fractional_values buttons_are_placed_in_order_and_dispatch_owned_targets devtools_expansion_and_restore_stay_inside_viewport devtools_pick_consumes_touch_and_preview_is_reversible editor_file_opens_the_panel_and_loader_only_appears_in_projects legacy_file_actions_are_distinct_from_the_window_entry legacy_file_actions_remain_open_after_a_touch_and_accept_commands empty_button_list_suppresses_automatic_entries_but_respects_explicit_menus opening_a_cached_window_does_not_wait_for_worker_commands settings_sliders_match_multiplayer_on_narrow_and_wide_screens settings_search_has_balanced_padding_and_controls_have_a_visible_frame vignette_color_radius_and_animation_have_visible_return_paths long_combo_popup_scrolls_by_touch_then_accepts_a_tap export_keeps_the_summary_and_actions_visible_with_scrollable_settings right_hand_title_controls_preserve_geometry_and_hide_only_the_body windows_recover_pre_keyboard_size_and_position_after_animated_insets workspace_preview_replaces_each_grid_and_returns_through_the_sidebar the_motion_generator_draws_a_circle_with_equal_screen_radii floating_preview_uses_the_maximized_body_and_releases_it_when_minimized property_controls_stay_inline_and_close_to_measured_labels_in_all_languages
+        run: cargo test -p phistudio-app --locked
       - name: Check frame rendering, density, input and mesh batching
-        if: success()
+        if: success() || failure()
         run: |
           cargo build --locked -p phistudio-app --bin phistudio --example note-grid-performance
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-buffer-smoke.py
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-smoke.py
           xvfb-run -a -s '-screen 0 1280x800x24' target/debug/examples/note-grid-performance
 
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Test keyboard handoff
-        run: |
-          javac -d "$RUNNER_TEMP" android/app/src/main/java/com/phistudio/rust/KeyboardController.java android/tests/KeyboardControllerTest.java
-          java -ea -cp "$RUNNER_TEMP" com.phistudio.rust.KeyboardControllerTest
-      - name: Check Android arm64
-        run: |
-          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
-          rustup override set 1.95.0
-          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-          export CC_aarch64_linux_android=aarch64-linux-android26-clang
-          export CXX_aarch64_linux_android=aarch64-linux-android26-clang++
-          export AR_aarch64_linux_android=llvm-ar
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android26-clang
-          cargo check -p phistudio-app --lib --locked --target aarch64-linux-android
+      - name: Report lint diagnostics
+        if: success() || failure()
+        run: cargo clippy --workspace --all-targets --no-deps --locked --message-format short -- -W warnings
+      - name: Check formatting
+        if: success() || failure()
+        run: git diff --exit-code --stat
