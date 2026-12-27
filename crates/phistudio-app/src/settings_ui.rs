@@ -1188,7 +1188,7 @@ mod tests {
         );
         assert!(search.width() > window.width() - 24.);
         let hint_color = out.shapes.iter().find_map(|s| match &s.shape {
-            Shape::Text(t) if t.galley.job.text == "Search settings…" => t.override_text_color,
+            Shape::Text(t) if t.galley.job.text == "Search settings…" => t.override_text_color.or_else(|| t.galley.job.sections.first().map(|s| s.format.color)),
             _ => None,
         });
         assert_eq!(

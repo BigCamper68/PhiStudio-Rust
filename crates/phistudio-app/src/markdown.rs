@@ -235,6 +235,7 @@ impl Document {
                     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                     for span in &block.spans {
                         span.show(ui, block, size);
+                        #[cfg(test)] eprintln!("span {} {:?} {:?}",span.text,ui.min_rect(),ui.max_rect());
                     }
                 });
             });
