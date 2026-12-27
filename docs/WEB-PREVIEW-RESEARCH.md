@@ -176,3 +176,51 @@ surface under resize and focus changes. On Linux this Wry path requires GTK
 initialization and event pumping and supports X11 only. Wry recommends a GTK
 container for native Wayland. Android and iOS need separate integration paths.
 Keep the existing editor and SDK during these tests.
+
+## Android device probe
+
+The [Android host](../tools/web-preview/android/Benchmark.java) is a standalone
+landscape app for ARM64, Android 10 or later. Package `com.phistudio.webprobe`
+can coexist with the editor. It has no network or storage permissions. It
+runs the bundled demo with audio levels at zero. No user project is opened.
+
+The [native example](../crates/phistudio-prpr/examples/web_preview_android.rs)
+uses the pinned Miniquad SurfaceView bridge and draws the 1280 × 720 prpr
+texture fitted to the display. The WebView is a transparent sibling above
+that SurfaceView. A Java status label stays visible in every mode.
+
+1. Native Preview, before creating any WebView.
+2. Static HTML inspector.
+3. Inspector with native clock updates requested every 33 ms.
+4. Same clock with a synthetic canvas timeline. The timeline is a workload
+   fixture and has no editing or input logic.
+
+Each mode warms up for five seconds and records for 60 seconds. Keep the
+app in the foreground for about 4 min 20 s. Interrupting the test cancels
+the run. Close and reopen to restart. For comparable measurements, keep
+refresh and power settings unchanged and let the phone cool between runs.
+
+The app saves `PhiStudio-Probe-<timestamp>.json` in Downloads using MediaStore.
+Tap the result to open the system share sheet. If saving fails, tap to copy
+JSON. Reports include device model, OS and WebView versions, surface size,
+end-of-phase display rate, Android thermal status, frame statistics, JS tick
+counts and end-of-phase app PSS. PSS excludes separate renderer processes.
+Intervals cover consecutive native frames including buffer swap. JS ticks
+count script executions, not presented web frames. Neither measure establishes
+input latency. The 16.67 ms threshold is a fixed reference even at 120 Hz.
+The order is fixed, so thermal throttling can influence later phases.
+
+### Build a local test APK
+
+On Linux x86-64 install a JDK (tested with 21), zip, Rust with
+`aarch64-linux-android`, SDK platform 35, build tools 35.0.0 and NDK r27c.
+Set `ANDROID_HOME` and `ANDROID_NDK_HOME`, then run from the repository root.
+
+```sh
+tools/web-preview/android/build.sh
+```
+
+The script uses a local test key under the ignored
+`artifacts/checks/android-probe/` directory. Only distribute
+`PhiStudio-Web-Probe-arm64.apk`. Never use the probe key for releases.
+The host shares QuadNative.java and bundled license notices with the editor.

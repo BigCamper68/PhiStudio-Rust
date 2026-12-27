@@ -27,3 +27,7 @@ serde_yaml = "0.9.34"
 pollster.workspace = true
 tempfile.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[[example]]
+name = "web_preview_android"
+crate-type = ["cdylib"]
