@@ -15,6 +15,7 @@ body {
     Arial,
     sans-serif;
   user-select: none;
+  -webkit-text-size-adjust: 100%;
   font-variant-numeric: tabular-nums;
 }
 main {
@@ -614,17 +615,20 @@ p {
   .scale.channels {
     font-size: 10px;
   }
-  .strip button {
-    flex-direction: column;
-    font-size: 10px;
-    gap: 2px;
-    min-width: 43px;
+  footer {
+    padding: 0 6px;
+  }
+  .strip button,
+  .right button {
+    font-size: 11.5px;
+    gap: 4px;
+    padding: 0 4px;
   }
   .strip button img {
-    margin: 4px auto;
+    width: 16px;
   }
-  .strip button svg:last-child:not(:only-child) {
-    display: none;
+  .right .line {
+    padding: 0 4px;
   }
   header {
     gap: 2px;
@@ -650,7 +654,72 @@ p {
     padding-left: 0;
     justify-content: flex-end;
   }
-  .strip button.active::after {
-    bottom: 1px;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.track input {
+  accent-color: var(--hi);
+  margin: 0;
+}
+.head .mode {
+  flex: none;
+}
+.head button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 740px) {
+  .strip button svg:last-child {
+    display: none;
+  }
+  .strip button {
+    font-size: 11px;
+    padding: 0 3px;
+    gap: 3px;
+  }
+  .strip button img {
+    width: 14px;
+  }
+  .strip button svg {
+    width: 14px;
+  }
+  footer {
+    padding: 0 3px;
+  }
+  .right button {
+    padding: 0 4px;
+  }
+  .right .line {
+    padding: 0 2px;
+    gap: 2px;
+  }
+  .right i {
+    display: none;
+  }
+  .head select {
+    padding: 0 2px;
+  }
+  .strip i {
+    margin: 0 2px;
+  }
+  .head {
+    padding: 0 4px;
+  }
+}
+
+@media (max-width: 680px) {
+  .strip button {
+    gap: 2px;
+  }
+  .strip button img {
+    width: 12px;
+  }
+  .strip {
+    gap: 0;
   }
 }

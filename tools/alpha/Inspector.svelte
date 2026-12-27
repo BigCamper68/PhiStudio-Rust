@@ -136,7 +136,10 @@
           ></label
         >
       {:else if box.length}
-        <p>{box.length} notes selected. Delete removes the group in one step.</p>
+        <p>
+          {box.length}
+          {box.length === 1 ? 'note' : 'notes'} selected. Use Tools to mirror or Delete to remove in one step.
+        </p>
       {:else}
         <p>
           {tool === 'Select'
@@ -148,10 +151,10 @@
                 : tool === 'Event'
                   ? 'Drag upward in an event channel. Intervals on the same track cannot overlap.'
                   : tool === 'Hold'
-                    ? 'Drag upward in the note grid to draw a hold.'
+                    ? 'Drag up or down to draw a hold. Select to resize either end.'
                     : 'Tap the note grid to place a ' + tool + '.'}
         </p>
-        <p>Drag the beat ruler to scroll with any note tool.</p>
+        <p>Drag the ruler to scroll in time. Drag empty note space sideways to pan X.</p>
       {/if}
       {#if event || note || box.length}
         <div class="pair">

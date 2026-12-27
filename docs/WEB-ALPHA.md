@@ -1,4 +1,4 @@
-# PhiStudio 2.0 Alpha 2
+# PhiStudio 2.0 Alpha 3
 
 An isolated Android experiment on the [WebView research branch](WEB-PREVIEW-RESEARCH.md).
 The APK uses package `com.phistudio.alpha`, a local test signature and its own
@@ -11,15 +11,21 @@ System WebView. The main app, its projects and the plugin SDK are unchanged.
    event selected. Try changing **Start value** and pressing **Undo**. The two
    vertical timelines share the playhead. Time increases upwards.
 2. Drag the beat ruler to scroll with any tool. In **Select**, tap empty grid
-   space to seek or drag it to scroll. **Grid** controls snap, zoom and locked X.
-3. Pick **Tap**, **Flick** or **Drag** to place notes. Drag upwards with **Hold**
-   to set the length. In **Select**, move a note in beat and X, drag the top
-   of a hold or edit its fields. Use **Box** to select a group of notes and
-   **Delete** to remove them in one undo step.
+   space to seek or drag vertically to scroll. Drag empty note space sideways
+   to pan the camera. Tap **X** to recenter it. **Lock X** locks horizontal
+   navigation while allowing note edits. **Grid** controls snap, zoom and camera.
+3. Pick **Tap**, **Flick** or **Drag** to place notes. Draw a **Hold** in either
+   direction. In **Select**, drag the lower handle to change its start, the
+   upper handle to change its end or the middle to move the whole note.
+   **Add** toggles additive note selection. Tap notes to include or exclude
+   them, or use **Box** to extend the group. **Tools** can place notes at the
+   playhead, select all notes on the line or mirror the selection across X = 0.
+   Mirror and group deletion each take one undo step.
 4. Choose **Event** and drag upwards in a free part of a track. Switch back
    to **Select** to move an interval or drag its ends. The inspector edits
    beats, values, endpoint linking and preset easing. The core rejects overlaps
-   on the same track. Try a new layer if the track is full.
+   on the same track. Try a new layer if the track is full. The eye opens
+   **Visible tracks**. Hidden channels stay in the document and preview.
 5. The line selector changes the active judge line. **Multi-line** overlays
    notes from other lines for reference. **Windows** toggles panels and theme.
    Swipe the bottom toolbar horizontally if a tool is offscreen. **Preview**
@@ -45,7 +51,7 @@ key can require uninstalling an earlier build.
   assets, plugins and multiplayer are outside this build.
   A chart can be editable even if the native preview cannot render it.
 - Timeline time follows the chart tempo map. It displays the selected line,
-  with X displayed across the standard range of −675 to 675. The transport is
+  with X initially displayed across the standard range of −675 to 675. The transport is
   silent and uses chart time. The UI is English and the theme is session-local.
 - The [Svelte 5 interface](../tools/alpha/App.svelte) is compiled into a local
   HTML asset. The WebView has no network or file access. Only the Android host
@@ -70,12 +76,13 @@ tools/alpha/android/build.sh
 ```
 
 The script checks and bundles the UI, builds the native example, signs and
-verifies `artifacts/checks/alpha/PhiStudio-Alpha-2-arm64.apk`. Its local debug
+verifies `artifacts/checks/alpha/PhiStudio-Alpha-3-arm64.apk`. Its local debug
 keystore stays in that ignored directory. Do not use this key for production.
 
 The Linux integration check needs Chromium, Python Playwright, Xvfb, xauth
-and Mesa. It captures the actual initial workspace at three logical screen
-sizes and writes a 2670 × 1200 screenshot to `artifacts/checks/alpha/Alpha-2.png`.
+and Mesa. It captures the actual initial workspace at five logical screen
+sizes and writes `Alpha-3.png` and `Alpha-3-compact.png` to `artifacts/checks/alpha/`.
+Checks include a delayed Rust reply, overlapping notes and touch cancellation.
 It runs the compiled UI against the Rust protocol over stdio,
 simulates the platform picker and transport, then replays the editing sequence
 through prpr in a virtual display. It does not exercise Android JNI, storage

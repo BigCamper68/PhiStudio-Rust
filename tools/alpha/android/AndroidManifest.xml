@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.phistudio.alpha" android:versionCode="2" android:versionName="2.0-alpha.2">
+    package="com.phistudio.alpha" android:versionCode="3" android:versionName="2.0-alpha.3">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
     <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
     <application android:enableOnBackInvokedCallback="false" android:allowBackup="false" android:extractNativeLibs="true"

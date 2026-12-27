@@ -44,7 +44,9 @@
     box = $state<number[]>([]),
     speed = $state(1);
   let lock = $state(false),
-    x = $state(0),
+    camera = $state(0),
+    additive = $state(false),
+    visible = $state(channels.map((_, i) => i)),
     overlay = $state(false),
     sidebar = $state(true),
     events = $state(true),
@@ -59,6 +61,15 @@
   let length = $derived(doc ? seconds(doc, limit) : 10);
   let tempo = $derived(doc ? segment(doc, beat, 0)[2] : 150);
   let busy = $derived(!!pending);
+  let progress = $state(false);
+  $effect(() => {
+    if (!busy) {
+      progress = false;
+      return;
+    }
+    const id = window.setTimeout(() => (progress = true), 250);
+    return () => clearTimeout(id);
+  });
 
   // Shared geometry and handlers keep both timelines in sync.
   let panels = $derived({
@@ -74,7 +85,10 @@
     busy,
     tool,
     lock,
-    x,
+    camera,
+    pan,
+    visible,
+    additive,
     overlay,
     select,
     seek,
@@ -115,6 +129,16 @@
     box = ids;
     if (ids.length) sidebar = true;
   }
+  function pan(value: number) {
+    camera = Math.max(-9325, Math.min(9325, Math.round(value)));
+  }
+  function toggleChannel(id: number) {
+    if (visible.includes(id)) {
+      if (visible.length === 1) return;
+      if (channel === id) select(null);
+      visible = visible.filter((n) => n !== id);
+    } else visible = [...visible, id].sort((a, b) => a - b);
+  }
   function open(name: string) {
     pause();
     modal = name;
@@ -122,7 +146,8 @@
   function choose(name: string) {
     modal = '';
     tool = name;
-    select(null);
+    if (!additive || !['Select', 'Box'].includes(name)) select(null);
+    if (!['Select', 'Box'].includes(name)) additive = false;
     pause();
     if (name === 'Event') events = true;
   }
@@ -175,6 +200,10 @@
     doc = data as State;
     if (opens.includes(action.op) || action.op === 'state') {
       switchLine(0);
+      camera = 0;
+      additive = false;
+      overlay = false;
+      visible = channels.map((_, i) => i);
       tool = 'Select';
       modal = '';
       large = false;
@@ -189,6 +218,8 @@
         select(doc.lines[0].notes.length ? { channel: -1, id: 0 } : null);
         move(action.op === 'demo' ? 0.3 : 0);
       }
+    } else if (action.op === 'mirror') {
+      group(action.indices as number[]);
     } else if (action.op === 'save' || action.op === 'export') {
       modal = '';
       notify(action.op === 'save' ? 'Copy saved in File' : 'RPE JSON exported to Downloads');
@@ -201,7 +232,13 @@
             : null
       );
       const target = event ?? pick;
-      if (target && (target.beat < beat - 0.15 * zoom || target.beat > beat + 0.81 * zoom)) seek(target.beat);
+      if (pick && !action.gesture && Math.abs(pick.x - camera) > 675) pan(pick.x);
+      if (
+        target &&
+        !action.gesture &&
+        (target.beat < beat - 0.155 * zoom || target.beat > beat + 0.845 * zoom)
+      )
+        seek(target.beat);
       else move(sec);
     }
   }
@@ -336,33 +373,39 @@
       >
         <section>
           <div class="head">
-            <button class="mode" onclick={() => open('Grid')}>Notes</button><i></i>
-            <button onclick={() => open('Position')}>X {x}<Icon name="down" /></button>
+            <span class="mode">Notes</span><i></i>
+            <button
+              aria-label="Reset horizontal camera"
+              title="Reset horizontal camera"
+              disabled={!camera}
+              onclick={() => pan(0)}>X {camera}</button
+            >
             <button
               class={{ active: lock }}
               aria-label="X lock"
+              title="Lock horizontal scrolling"
               aria-pressed={lock}
-              onclick={() => (lock = !lock)}><Icon name="lock" /><span class="wide">X lock</span></button
+              onclick={() => (lock = !lock)}
+              ><Icon name="lock" /><span class="wide">{lock ? 'X locked' : 'Lock X'}</span></button
             >
             <button onclick={() => open('Grid')}><Icon name="grid" />1/{grid}</button>
             <div class="fill"></div>
             <button
               aria-label="Multi-line"
+              disabled={doc.lines.length < 2}
               aria-pressed={overlay}
               class={{ active: overlay }}
-              onclick={() => {
-                if (doc!.lines.length === 1) notify('Only one line in this chart');
-                else overlay = !overlay;
-              }}><Icon name="stack" /><span class="wide">Multi-line</span></button
+              onclick={() => (overlay = !overlay)}
+              ><Icon name="stack" /><span class="wide">Multi-line</span></button
             >
           </div>
-          <div class="scale"><span>−675</span><span>0</span><span>675</span></div>
+          <div class="scale"><span>{camera - 675}</span><span>{camera}</span><span>{camera + 675}</span></div>
           <div class="curtain"><Timeline {...panels} /></div>
         </section>
         {#if events}
           <section>
             <div class="head">
-              <button class="mode" onclick={() => open('Events')}>Events<Icon name="down" /></button><i></i>
+              <span class="mode">Events</span><i></i>
               <select
                 aria-label="Event layer"
                 value={layer}
@@ -376,13 +419,15 @@
                 {#each [0, 1, 2, 3] as n}<option value={n}>Layer {n}</option>{/each}
               </select>
               <div class="fill"></div>
-              <button aria-label="Hide events" onclick={toggleEvents}><Icon name="eye" /></button>
-              <button class="wide" aria-label="Event actions" onclick={() => open('Events')}
-                ><Icon name="more" /></button
+              <button
+                aria-label="Visible tracks"
+                title="Visible tracks"
+                class={{ active: visible.length < channels.length }}
+                onclick={() => open('Visible tracks')}><Icon name="eye" /></button
               >
             </div>
             <div class="scale channels">
-              {#each channels as name, i}<span style:color={light ? '' : hues[i]}>{name}</span>{/each}
+              {#each visible as i}<span style:color={light ? '' : hues[i]}>{channels[i]}</span>{/each}
             </div>
             <div class="curtain"><Timeline {...panels} events /></div>
           </section>
@@ -429,9 +474,24 @@
             </button>
           {/each}
           <i></i>
-          {#each ['Grid', 'Edit', 'Tools', 'Add'] as name}
+          {#each ['Grid', 'Edit', 'Tools'] as name}
             <button onclick={() => open(name)}>{name}<Icon name="down" /></button>
           {/each}
+          <button
+            aria-label="Add"
+            title="Add or remove notes from selection"
+            aria-pressed={additive}
+            class={{ active: additive }}
+            onclick={() => {
+              pause();
+              additive = !additive;
+              if (additive) {
+                tool = 'Select';
+                if (event) select(null);
+                notify('Tap notes to add or remove them from selection');
+              }
+            }}>Add</button
+          >
         </div>
         <div class="fill"></div>
         <div class="right">
@@ -453,12 +513,14 @@
           </label>
           <button
             aria-label="Properties"
+            title="Expand properties"
+            aria-pressed={large && sidebar}
             onclick={() => {
+              large = !sidebar || !large;
               sidebar = true;
-              large = !large;
             }}><Icon name="options" /></button
           >
-          <button aria-label="Toggle sidebar" onclick={() => (sidebar = !sidebar)}
+          <button aria-label="Toggle sidebar" aria-pressed={sidebar} onclick={() => (sidebar = !sidebar)}
             ><Icon name="panel" /></button
           >
         </div>
@@ -552,7 +614,7 @@
                 }}>{expanded ? 'Editor' : 'Full preview'}</button
               >
             </div>
-          {:else if modal === 'Grid' || modal === 'Position'}
+          {:else if modal === 'Grid'}
             <label class="field"
               >Snap<select aria-label="Snap" bind:value={grid}
                 >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32] as d}<option value={d}>1/{d}</option
@@ -560,17 +622,19 @@
               ></label
             >
             <label class="field"
-              >Locked X<input
+              >Camera X<input
                 type="number"
-                value={x}
-                min="-675"
-                max="675"
+                value={camera}
+                min="-9325"
+                max="9325"
                 step="1"
                 onchange={(e) => {
-                  x = Math.max(-675, Math.min(675, e.currentTarget.valueAsNumber || 0));
-                  lock = true;
+                  pan(e.currentTarget.valueAsNumber || 0);
+                  e.currentTarget.value = String(camera);
                 }}
               /></label
+            >
+            <label class="track"><input type="checkbox" bind:checked={lock} />Lock horizontal scrolling</label
             >
             <div class="pair">
               <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button>
@@ -607,37 +671,55 @@
                 }}>Delete</button
               >
             </div>
-          {:else if modal === 'Add'}
-            <p>Place a note at the playhead at X {x}.</p>
+          {:else if modal === 'Tools'}
+            <div class="pair">
+              <button
+                disabled={!notes.length}
+                onclick={() => {
+                  modal = '';
+                  tool = 'Select';
+                  group(notes.map((n) => n.id));
+                }}>Select all notes</button
+              >
+              <button
+                disabled={(!pick && !box.length) || busy}
+                onclick={() => {
+                  modal = '';
+                  commit({ op: 'mirror', indices: pick ? [pick.id] : box });
+                }}>Mirror X</button
+              >
+            </div>
+            <h3>Place at playhead</h3>
+            <p>Beat {fmt(beat)} · X {camera}</p>
             <div class="pair">
               {#each kinds as k, i}
                 <button
                   onclick={() => {
                     modal = '';
-                    commit({ op: 'add', beat, kind: i + 1, x });
+                    commit({ op: 'add', beat, kind: i + 1, x: camera });
                   }}>Add {k}</button
                 >
               {/each}
             </div>
-          {:else if modal === 'Events'}
-            <p>
-              Choose Event and drag upward in a free interval. Drag the ends of a selected interval to resize
-              it.
-            </p>
+          {:else if modal === 'Visible tracks'}
             <div class="pair">
-              <button onclick={() => choose('Event')}>Draw event</button>
+              {#each channels as name, i}
+                <label class="track"
+                  ><input
+                    type="checkbox"
+                    checked={visible.includes(i)}
+                    disabled={visible.length === 1 && visible[0] === i}
+                    onchange={() => toggleChannel(i)}
+                  />{name}</label
+                >
+              {/each}
               <button
-                onclick={() => {
-                  toggleEvents();
-                  modal = '';
-                }}>Hide tracks</button
+                disabled={visible.length === channels.length}
+                onclick={() => (visible = channels.map((_, i) => i))}>Show all</button
               >
             </div>
-          {:else}
-            <p>
-              Drag the ruler to scrub. Tap a note tool and draw on the grid. Drag the top of a hold to change
-              its length.
-            </p>
+            <p>Use Windows to hide the whole event grid.</p>
+          {:else if modal === 'Transport'}
             <div class="row">
               <button onclick={() => move(0)}><Icon name="start" />Start</button>
               <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}
@@ -659,6 +741,9 @@
                   events = true;
                   sidebar = true;
                   lock = false;
+                  camera = 0;
+                  visible = channels.map((_, i) => i);
+                  additive = false;
                   overlay = false;
                 }}>Reset view</button
               >
@@ -681,5 +766,5 @@
       </div>
     {/if}
   {:else}<div class="loading">Opening PhiStudio…</div>{/if}
-  {#if toast || busy}<div class="toast">{busy ? 'Working…' : toast}</div>{/if}
+  {#if toast || progress}<div class="toast">{progress ? 'Working…' : toast}</div>{/if}
 </main>

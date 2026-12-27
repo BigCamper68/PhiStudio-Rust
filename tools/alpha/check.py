@@ -68,14 +68,57 @@ def test(page, root, host):
         page.mouse.up()
         ready()
 
-    for w, h in [(640, 320), (890, 400), (1068, 480)]:
+    cdp = page.context.new_cdp_session(page)
+
+    def touch_drag(x, y, dy, cancel=False):
+        # Pace the movements as a drag and stop before lifting to avoid a fling.
+        for i in range(7):
+            cdp.send('Input.dispatchTouchEvent', dict(type='touchMove' if i else 'touchStart',
+                     touchPoints=[dict(x=x, y=y + dy*i/6)]))
+            page.wait_for_timeout(32)
+        page.wait_for_timeout(100)
+        cdp.send('Input.dispatchTouchEvent', dict(type='touchCancel' if cancel else 'touchEnd',
+                                                 touchPoints=[]))
+        ready()
+
+    for w, h in [(640, 320), (760, 342), (810, 364), (890, 400), (1068, 480)]:
         page.set_viewport_size(dict(width=w, height=h))
         page.wait_for_function('() => [...document.querySelectorAll("canvas")].every(e=>Math.abs(e.width-e.clientWidth*devicePixelRatio)<1)')
         page.screenshot(path=OUT / f'layout-{w}.png', scale='css')
+        assert page.evaluate("""() => [...document.querySelectorAll('.strip button')].every(
+          b=>getComputedStyle(b).flexDirection==='row' && b.scrollHeight<=b.clientHeight)""")
+        assert page.locator('.strip').evaluate('el=>el.scrollWidth<=el.clientWidth'), w
+        if w == 760:
+            page.screenshot(path=OUT / 'Alpha-3-compact.png')
         if w == 1068:
-            page.screenshot(path=OUT / 'Alpha-2.png')
+            page.screenshot(path=OUT / 'Alpha-3.png')
         assert page.evaluate('''() => ['header','footer','main','aside'].every(
             sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
+    # Inspect actual canvas text, including a beat near the playhead and a clipped interval.
+    page.evaluate('''() => {
+        for(const canvas of document.querySelectorAll('canvas')){
+          const g=canvas.getContext('2d'), draw=g.fillText.bind(g);
+          g.fillText=(text,x,y,...args)=>{(canvas.labels??=[]).push([text,y]);draw(text,x,y,...args)};
+        }
+    }''')
+    page.get_by_label('Seek', exact=True).fill('18.3')
+    page.wait_for_function('() => [...document.querySelectorAll("canvas")].every(c=>c.labels?.length)')
+    labels = page.get_by_label('Note timeline').evaluate('c=>c.labels')
+    assert all(any(value==str(n) for value,_ in labels) for n in range(42,50)), labels
+    height = page.get_by_label('Note timeline').bounding_box()['height']
+    assert all(10<=y<=height for _,y in labels)
+    captions=page.get_by_label('Event timeline').evaluate('c=>c.labels')
+    assert all(9<=y<=height for _,y in captions)
+    assert any(v=='115' for v,y in captions) and any(v=='-160' for v,y in captions)
+    page.get_by_label('Seek', exact=True).fill('18')
+    tap('Visible tracks')
+    page.get_by_label('Move Y', exact=True).uncheck()
+    tap('Close menu')
+    assert page.locator('.channels span').all_text_contents() == ['Move X','Rotate','Alpha','Speed']
+    tap('Visible tracks')
+    tap('Show all')
+    tap('Close menu')
+    assert page.locator('.channels span').count()==5
     field('Start value', -222)
     assert move_x()['start'] == -222
     tap('Undo')
@@ -131,17 +174,77 @@ def test(page, root, host):
     tap('Select')
     box = page.get_by_label('Note timeline').bounding_box()
     x = box['x'] + 39 + (box['width']-48)*(.5-300/1350)
-    drag(x,y-unit*.25,50,-unit)
+    # Hold the Rust reply until the pending frame has painted. A drop must not flash its old position.
+    page.evaluate("() => {window.sendNow=Phi.post;Phi.post=msg=>window.deferred=msg}")
+    canvas = page.get_by_label('Note timeline')
+    page.mouse.move(x, y-unit*.25)
+    page.mouse.down()
+    page.mouse.move(x+50, y-unit*1.25, steps=6)
+    before_drop = canvas.evaluate('c=>c.toDataURL()')
+    page.mouse.up()
+    page.wait_for_function('() => !!window.deferred')
+    assert before_drop == canvas.evaluate('c=>c.toDataURL()')
+    page.evaluate('() => {Phi.post=window.sendNow;return Phi.post(window.deferred)}')
+    ready()
+    assert before_drop == canvas.evaluate('c=>c.toDataURL()')
     first = states[-1]['lines'][0]['notes'][0]
     assert first['beat'] == 2 and first['x'] > -300
     tap('Undo')
     assert states[-1]['lines'][0]['notes'][0]['beat'] == 1
+    drag(box['x']+box['width']-50, y-unit*5, -55, 0)
+    reset = page.get_by_label('Reset horizontal camera')
+    assert reset.is_enabled()
+    tap('Reset horizontal camera')
+    tap('X lock')
+    drag(box['x']+box['width']-50, y-unit*5, -55, 0)
+    assert reset.is_disabled()
+    tap('X lock')
     tap('Hold')
-    drag(x,y-unit*1.25,0,-unit*2)
+    touch_drag(x, y-unit*3.25, unit*2)
     hold = states[-1]['lines'][0]['notes'][-1]
     assert hold['kind'] == 2 and hold['end'] == 4, hold
+    tap('Select')
+    assert page.get_by_role('button',name='Select',exact=True).get_attribute('aria-pressed') == 'true'
+    hx = box['x']+39+(box['width']-48)*(.5+hold['x']/1350)
+    def ends():
+        note=states[-1]['lines'][0]['notes'][-1]
+        return note['beat'], note['end']
+    rev = states[-1]['revision']
+    touch_drag(hx,y-unit*1.25,unit*.5,cancel=True)
+    assert states[-1]['revision']==rev
+    touch_drag(hx,y-unit*1.25,unit*.5)
+    assert ends()==(1.5,4),ends()
+    tap('Undo')
+    assert ends()==(2,4)
+    touch_drag(hx,y-unit*3.25,-unit*.5)
+    assert ends()==(2,4.5),ends()
+    touch_drag(hx,y-unit*2.5,-unit*.5)
+    assert ends()==(2.5,5),ends()
+    tap('Undo')
+    tap('Undo')
+    page.touchscreen.tap(hx,y-unit*2.25)
     field('Length', 3)
     assert states[-1]['lines'][0]['notes'][-1]['end'] == 5
+    tap('Add')
+    page.touchscreen.tap(x,y-unit*.25)
+    assert '2 notes selected' in page.locator('aside').inner_text()
+    page.touchscreen.tap(x,y-unit*.25)
+    assert '1 note selected' in page.locator('aside').inner_text()
+    tap('Add')
+    tap('Tools')
+    tap('Mirror X')
+    assert states[-1]['lines'][0]['notes'][-1]['x']==-hold['x']
+    tap('Undo')
+    assert states[-1]['lines'][0]['notes'][-1]['x']==hold['x']
+    tap('Tools')
+    tap('Select all notes')
+    assert '5 notes selected' in page.locator('aside').inner_text()
+    original = [n['x'] for n in states[-1]['lines'][0]['notes']]
+    tap('Tools')
+    tap('Mirror X')
+    assert [n['x'] for n in states[-1]['lines'][0]['notes']] == [-v for v in original]
+    tap('Undo')
+    assert [n['x'] for n in states[-1]['lines'][0]['notes']] == original
     tap('Box')
     drag(box['x']+42, y-4, box['width']-60, -unit*4)
     tap('Delete')
@@ -158,7 +261,7 @@ def test(page, root, host):
     page.get_by_label('Chart title').fill('Test α')
     page.get_by_label('BPM', exact=True).fill('120')
     tap('Create')
-    tap('Add')
+    tap('Tools')
     tap('Add Flick')
     assert states[-1]['lines'][0]['notes'][0]['kind'] == 3
     tap('Save copy')
@@ -183,7 +286,7 @@ def test(page, root, host):
     page.touchscreen.tap(center, y - .5*unit)
     field('End value', 72)
     page.get_by_label('Judge line').select_option(index=1)
-    tap('Add')
+    tap('Tools')
     tap('Add Tap')
     tap('File')
     tap('Export JSON')

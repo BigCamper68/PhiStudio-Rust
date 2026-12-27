@@ -25,6 +25,10 @@ enum Action {
     Dense,
     Meridian,
     Event(events::Change),
+    Mirror {
+        line: usize,
+        indices: Vec<usize>,
+    },
     Erase {
         line: usize,
         indices: Vec<usize>,
@@ -57,6 +61,7 @@ enum Action {
         x: Option<f64>,
         kind: Option<NoteKind>,
         above: Option<u8>,
+        anchor_end: Option<bool>,
         length: Option<f64>,
     },
     Delete {
@@ -173,6 +178,20 @@ impl Session {
             }
             Action::Meridian => self.replace(meridian::chart()?)?,
             Action::Event(change) => event = change.apply(&mut self.editor)?,
+            Action::Mirror { line, mut indices } => {
+                indices.sort_unstable();
+                indices.dedup();
+                let mut commands = Vec::with_capacity(indices.len());
+                for index in indices {
+                    let mut note = self.editor.document().note(line, index)?;
+                    note.x = -note.x;
+                    commands.push(Command::UpdateNote {
+                        id: NoteId { line, index },
+                        note,
+                    });
+                }
+                self.editor.execute_batch("Mirror notes", commands)?;
+            }
             Action::Erase { line, mut indices } => {
                 indices.sort_unstable();
                 indices.dedup();
@@ -243,6 +262,7 @@ impl Session {
                 x,
                 kind,
                 above,
+                anchor_end,
                 length,
             } => {
                 let mut note = self.editor.document().note(line, index)?;
@@ -253,7 +273,16 @@ impl Session {
                     ensure!(matches!(side, 1 | 2), "Invalid side");
                     note.above = side;
                 }
-                if beat.is_some() || kind.is_some() || length.is_some() {
+                if anchor_end == Some(true) {
+                    // Preserve the original rational endpoint even when the snap grid changes.
+                    ensure!(
+                        note.kind == NoteKind::Hold && length.is_none() && kind.is_none(),
+                        "Expected a hold"
+                    );
+                    let start = snapped(beat.context("Missing start beat")?, grid.unwrap_or(192))?;
+                    ensure!(start < note.end_time, "Hold must have a positive length");
+                    note.start_time = start;
+                } else if beat.is_some() || kind.is_some() || length.is_some() {
                     let duration = if let Some(len) = length {
                         let value = snapped(len, grid.unwrap_or(192))?;
                         ensure!(value > Beat::ZERO, "Hold must have a positive length");

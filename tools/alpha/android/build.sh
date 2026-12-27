@@ -44,7 +44,7 @@ if [[ ! -e "$key" ]]; then
     keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass android -keypass android \
       -alias alpha -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=PhiStudio Local Alpha"
 fi
-apk="$out/PhiStudio-Alpha-2-arm64.apk"
+apk="$out/PhiStudio-Alpha-3-arm64.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$apk" "$stage/aligned.apk"
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/zipalign" -c -P 16 4 "$apk"
