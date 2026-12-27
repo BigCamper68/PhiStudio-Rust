@@ -74,4 +74,97 @@ and independent editor scaling need separate validation.
    Validate Android and iOS separately for touch, IME, lifecycle and GPU surfaces.
 
 No native timing or platform support claim follows from the browser test.
-The research environment lacked Cargo, WebKitGTK and a hardware GPU device.
+The initial browser-only environment lacked Cargo, WebKitGTK and a hardware GPU device.
+
+## Native experiment, Linux X11
+
+The [native example](../crates/phistudio-prpr/examples/web-preview.rs) runs
+the original prpr Preview on the bundled four-note demo. Macroquad draws the
+1280 × 720 texture directly to a 960 × 540 window. A separate transparent
+[Qt WebEngine window](../tools/web-preview/overlay.py) runs the existing HTML
+probe at the same origin. X11 composes the two windows. Only JSON messages
+cross the process boundary during playback. No video frames go through JS.
+
+This isolates one composition strategy on Linux. Qt and Python are test tools.
+The pinned Miniquad backend keeps its Windows HWND private, and this experiment
+does not exercise Wry, native child windows, a desktop window manager, Wayland
+or mobile. Never use the console message bridge for untrusted plugin content.
+
+### Reproduce
+
+Use the repository's Linux build prerequisites plus Xvfb, xauth, xcompmgr,
+xdotool, Mesa software GL and Python with Pillow, psutil and PyQt6-WebEngine.
+The runner creates a private X display for screenshots and synthetic clicks.
+Run from the repo root with the default Cargo target directory.
+
+```sh
+CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p phistudio-prpr --example web-preview
+LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 tools/web-preview/native.py --seconds 60
+```
+
+The [runner](../tools/web-preview/native.py) writes paused PNGs and results.json
+to `artifacts/checks/web-preview/`. Use `--seconds 2` for a smoke test. All three modes
+loop the first 2.5 seconds of the same chart on Rust wall time. The live web run
+also sends clock ticks at up to 30 Hz and checks that JS processes them.
+The runner takes screenshots before timing and samples process-tree memory
+once during the two-second warmup. RSS counts shared pages repeatedly.
+PSS apportions them among processes. Both omit the supervisor, Xvfb and
+xcompmgr. Frame intervals span consecutive Macroquad loop iterations.
+They measure application throughput, not monitor presentation or dropped
+display frames. Audio drift cannot be measured with this silent chart.
+
+### Findings
+
+- In the pinned Macroquad fork, `set_default_camera()` leaves the previous
+  viewport in place. The first run put the judge line at y=180 instead of 270
+  and cropped the image. Resetting the viewport before the final quad fixed
+  alignment. A center pixel check now guards against this regression.
+- The harness compares a paused frame before and after mapping the web layer.
+  It detects the blue tap in the original pixels, clicks through the DOM,
+  forwards normalized coordinates and requires native `pick_note` to return
+  line 0, index 0 ten times. It rejects a stale layout generation.
+- Rust serializes SDK `Effect::Panel` with Button and Label. A click returns
+  a typed `UiEvent`, Rust counts the demo line's four notes and the DOM confirms
+  the new label. The fixture models Note Statistics without loading Wasm.
+- The click timer includes xdotool startup, the browser, Python forwarding,
+  native picking and waiting for the next frame before acknowledgement.
+  It cannot measure physical input-to-photon latency.
+
+### Linux measurements
+
+One run per mode, two CPU cores of quota, software GL, Xvfb, xcompmgr,
+Rust 1.95 dev profile, PyQt6-WebEngine 6.140.1. Use `--mode native`,
+`--mode live` or `--mode static` to repeat one path. A single-mode run writes
+its own JSON file. The two web modes differ only in clock updates during timing.
+The native baseline excludes the rest of the editor and egui.
+
+| Mode | Frames/s | p50 ms | p95 ms | p99 ms | >16.67 ms | RSS MiB | PSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 162.24 | 5.78 | 8.87 | 11.73 | 39/9735 | 201.0 | 178.2 |
+| Static | 148.11 | 6.08 | 10.79 | 18.27 | 116/8887 | 773.4 | 515.0 |
+| Live | 121.89 | 7.57 | 13.03 | 16.94 | 79/7314 | 769.9 | 513.9 |
+
+The live run forwarded 1,667 clock messages including warmup. The median
+click round trip was 20.37 ms, with a 66.73 ms first click. Only pixels
+inside the panel bounds (8, 8) to (210, 80) changed in the paused comparison.
+The X11 log included a BadWindow warning. The compositor stayed alive and
+the pixel and click checks passed. There was no physical audio device.
+
+In this setup the web process tree added about 336 MiB PSS. Updating a
+single label coincided with lower mean throughput than the static layer,
+but the static run had more long frames. Repeat runs in alternating order
+on target GPUs before attributing the difference to DOM updates. Keep the
+clock in Rust and benchmark selective updates before porting the timeline.
+
+### Single-window follow-up
+
+[Wry build_as_child](https://docs.rs/wry/latest/wry/struct.WebViewBuilder.html#method.build_as_child)
+requires a parent implementing `HasWindowHandle`. At Miniquad revision
+`138679c`, the [Windows HWND](https://github.com/Mivik/prpr-miniquad/blob/138679cab57d84637bbada4d7eef54da34c2871a/src/native/windows.rs#L52)
+and [X11 window](https://github.com/Mivik/prpr-miniquad/blob/138679cab57d84637bbada4d7eef54da34c2871a/src/native/linux_x11.rs#L77)
+are private. Test a lifetime-bound handle adapter in an isolated fork before
+changing the editor. On Windows check WebView2 composition against the GL
+surface under resize and focus changes. On Linux this Wry path requires GTK
+initialization and event pumping and supports X11 only. Wry recommends a GTK
+container for native Wayland. Android and iOS need separate integration paths.
+Keep the existing editor and SDK during these tests.
