@@ -8,23 +8,6 @@ struct Source {
     animations: [Animation; 2],
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hud_is_settled_before_gameplay_and_stays_hidden_after_exit() {
-        let motion = HudMotion::new().unwrap();
-        assert_eq!(motion.enter(0.).unwrap().scale_y, 1.1875);
-        assert!(motion.enter(0.3).unwrap().scale_y > 1.);
-        assert_eq!(motion.enter(0.7).unwrap(), HudPose::default());
-        assert_eq!(motion.exit(0.19).unwrap(), HudPose::default());
-        assert!(motion.exit(0.5).unwrap().scale_y > 1.);
-        assert!(motion.exit(0.87).unwrap().hidden);
-        assert!(motion.exit(3.6).unwrap().hidden);
-    }
-}
-
 #[derive(Deserialize)]
 struct Animation {
     metadata: ClipMetadata,
@@ -109,5 +92,22 @@ impl HudPose {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hud_is_settled_before_gameplay_and_stays_hidden_after_exit() {
+        let motion = HudMotion::new().unwrap();
+        assert_eq!(motion.enter(0.).unwrap().scale_y, 1.1875);
+        assert!(motion.enter(0.3).unwrap().scale_y > 1.);
+        assert_eq!(motion.enter(0.7).unwrap(), HudPose::default());
+        assert_eq!(motion.exit(0.19).unwrap(), HudPose::default());
+        assert!(motion.exit(0.5).unwrap().scale_y > 1.);
+        assert!(motion.exit(0.87).unwrap().hidden);
+        assert!(motion.exit(3.6).unwrap().hidden);
     }
 }
