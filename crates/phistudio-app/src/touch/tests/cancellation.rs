@@ -61,6 +61,5 @@ fn canceling_touch_cannot_click_an_egui_button() {
     run(router
         .event(TouchPhase::Start, 2, pos + egui::vec2(30., 0.))
         .0);
-    drop(run);
     assert!(!clicked);
 }

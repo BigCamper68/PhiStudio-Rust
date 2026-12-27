@@ -212,7 +212,7 @@ impl Workbench {
                         && let Some(origin) = &info.origin
                     {
                         self.open_plugin_provider(origin, provider);
-                        ui.close();
+                        ui.close_kind(egui::UiKind::Menu);
                     }
                 }
                 Contribution::Format {
@@ -250,7 +250,7 @@ impl Workbench {
                                 && let Some(origin) = &info.origin
                             {
                                 self.open_plugin_provider(origin, provider);
-                                ui.close();
+                                ui.close_kind(egui::UiKind::Menu);
                             }
                         }
                     });
@@ -264,7 +264,7 @@ impl Workbench {
                         && let Some(origin) = &info.origin
                     {
                         self.select_plugin_tool(origin, Some(tool));
-                        ui.close();
+                        ui.close_kind(egui::UiKind::Menu);
                     }
                 }
                 Contribution::Command {
@@ -282,7 +282,7 @@ impl Workbench {
                             .clicked()
                         {
                             self.plugin_command(id, command, Value::Null);
-                            ui.close();
+                            ui.close_kind(egui::UiKind::Menu);
                         }
                         if let Some(shortcut) = shortcut {
                             ui.small(shortcut);

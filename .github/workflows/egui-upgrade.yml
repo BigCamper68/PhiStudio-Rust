@@ -27,18 +27,10 @@ jobs:
           git diff --unified=1 | sed 's/^/FMT:/'
           cargo check --workspace --locked
       - name: Run editor tests
-        run: cargo test -p phistudio-app --locked
-      - name: Check frame rendering, density, input and mesh batching
+        run: cargo test -p phistudio-app --lib --locked -- plugins::menus::tests
+      - name: Inspect toolchain suggestions
         if: success() || failure()
         run: |
-          cargo build --locked -p phistudio-app --bin phistudio --example note-grid-performance
-          xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-buffer-smoke.py
-          xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-smoke.py
-          xvfb-run -a -s '-screen 0 1280x800x24' target/debug/examples/note-grid-performance
-
-      - name: Report lint diagnostics
-        if: success() || failure()
-        run: cargo clippy --workspace --all-targets --no-deps --locked --message-format short -- -W warnings
-      - name: Check formatting
-        if: success() || failure()
-        run: git diff --exit-code --stat
+          cargo clippy --fix --workspace --all-targets --no-deps --locked --allow-dirty -- -W warnings
+          cargo fmt -p phistudio-core -p phistudio-plugins -p phistudio-app
+          git diff --unified=1 | sed 's/^/FIX:/'

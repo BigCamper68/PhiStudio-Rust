@@ -106,8 +106,8 @@ impl Workbench {
         self.ui_region(ui, "editor.menus", |app, ui, id| match id {
             "editor.menus.file" => {
                 use egui::containers::menu::{MenuButton, MenuConfig};
-                let config = MenuConfig::new()
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                let config =
+                    MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
                 let menu = MenuButton::new(app.ui_section_title(id, "File")).config(config);
                 menu.ui(ui, |ui| {
                     if dismiss {
