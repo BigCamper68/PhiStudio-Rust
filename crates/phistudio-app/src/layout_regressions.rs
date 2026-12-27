@@ -716,7 +716,7 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
                     .fixed_pos(pos2(260., 20.))
                     .show(ctx, |ui| {
                         let popup = ui
-                            .make_persistent_id(egui::Id::unique("ease"))
+                            .make_persistent_id("ease")
                             .with("popup");
                         egui::Popup::open_id(ui.ctx(), popup);
                         egui::ComboBox::from_id_salt("ease")

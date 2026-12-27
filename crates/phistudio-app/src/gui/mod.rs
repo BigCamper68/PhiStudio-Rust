@@ -313,5 +313,22 @@ pub(crate) fn run_headless(
     });
     let mut output = ctx.run_pass(input, paint);
     output.textures_delta.clear();
+    #[cfg(test)]
+    {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or_default();
+        let pass = ctx.cumulative_pass_nr();
+        if (name.ends_with("legacy_file_actions_are_distinct_from_the_window_entry")
+            || name.ends_with("long_combo_popup_scrolls_by_touch_then_accepts_a_tap")
+            || name.ends_with("workspace_preview_replaces_each_grid_and_returns_through_the_sidebar")
+            || name.ends_with("right_hand_title_controls_preserve_geometry_and_hide_only_the_body"))
+            && pass < 15 {
+            let texts: Vec<_> = output.shapes.iter().filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.job.text.as_str()),
+                _ => None,
+            }).collect();
+            eprintln!("frame {pass} popup={} at {:?} {:?}", egui::Popup::is_any_open(&ctx), ctx.input(|i| i.pointer.interact_pos()),texts);
+        }
+    }
     output
 }

@@ -167,7 +167,7 @@ impl Workbench {
             })
             .show(ctx, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                if !(!blocked && apply.is_none()) {
+                if blocked || apply.is_some() {
                     ui.disable()
                 };
                 if id.is_none() {

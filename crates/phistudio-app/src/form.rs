@@ -135,5 +135,7 @@ pub(crate) fn text_field<'a>(ui: &Ui, value: &'a mut String) -> egui::TextEdit<'
         ui.spacing().button_padding.x,
         (ui.spacing().interact_size.y - line).max(0.) * 0.5,
     );
-    egui::TextEdit::singleline(value).margin(margin)
+    egui::TextEdit::singleline(value)
+        .background_color(ui.visuals().extreme_bg_color)
+        .margin(margin)
 }

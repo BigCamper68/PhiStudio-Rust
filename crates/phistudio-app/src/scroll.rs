@@ -128,7 +128,12 @@ fn show_area<R>(
     }) {
         area = area.scroll_offset(position.offset);
     }
-    let output = area.show(ui, content);
+    let parent_clip = ui.clip_rect();
+    let output = area.show(ui, |ui| {
+        // Leave room for strokes that straddle the scroll viewport edge.
+        ui.set_clip_rect(ui.clip_rect().expand(2.).intersect(parent_clip));
+        content(ui)
+    });
     ui.data_mut(|d| d.insert_temp(slot, output.id));
     output
 }

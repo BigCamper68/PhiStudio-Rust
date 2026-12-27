@@ -85,7 +85,8 @@ mod density_tests {
                 }
                 ctx.run_ui(input.take(), |root| {
                     assert_eq!(ctx.pixels_per_point(), scale);
-                    assert_eq!(ctx.viewport_rect().size(), size);
+                    // egui rounds the viewport to sub-point layout coordinates.
+                    assert!((ctx.viewport_rect().size() - size).length() * scale < 0.1);
                     egui::CentralPanel::default_margins().show(root, |ui| {
                         clicked |= ui
                             .put(

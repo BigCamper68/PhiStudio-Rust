@@ -333,7 +333,7 @@ impl Workbench {
         }
         if !ctx.egui_wants_keyboard_input()
             && self.windows.header_menu == state::HeaderMenu::Closed
-            && !egui::Popup::is_any_open(&ctx)
+            && !egui::Popup::is_any_open(ctx)
             && !self.modal_open()
             && !self.speed_curve.open
         {

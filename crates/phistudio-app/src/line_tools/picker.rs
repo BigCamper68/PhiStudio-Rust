@@ -57,7 +57,7 @@ impl Workbench {
                     .max_size(maximum)
             })
             .show(ctx, |ui| {
-                if !(!self.files.busy && self.files.media.is_none()) {
+                if self.files.busy || self.files.media.is_some() {
                     ui.disable()
                 };
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);

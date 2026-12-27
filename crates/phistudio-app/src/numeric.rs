@@ -131,6 +131,7 @@ impl Widget for Value<'_> {
             // The native widget still owns focus, text editing and IME. Its
             // two-axis drag is replaced below with a horizontal-only gesture.
             .speed(if editing { self.speed } else { 0. })
+            .update_while_editing(false)
             .range(self.range.clone())
             .prefix(&self.prefix)
             .max_decimals(decimals)
@@ -151,8 +152,18 @@ impl Widget for Value<'_> {
                 Some(value.unwrap_or(0.))
             })
             .ui(ui);
-        if response.dragged()
-            && response.drag_delta().x != 0.
+        // A slow horizontal drag can stay below egui's click threshold.
+        if response.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) {
+            ui.data_mut(|d| d.remove::<DragState>(state_id));
+        }
+        let dx = if response.dragged() {
+            response.drag_delta().x
+        } else if response.is_pointer_button_down_on() && !ui.input(|i| i.pointer.any_pressed()) {
+            ui.input(|i| i.pointer.delta().x)
+        } else {
+            0.
+        };
+        if dx != 0.
             && options.enabled
             && ui.is_enabled()
             && !editing
@@ -160,11 +171,11 @@ impl Widget for Value<'_> {
             let mut state = ui
                 .data_mut(|d| d.get_temp::<DragState>(state_id))
                 .unwrap_or(DragState { raw: before });
-            if response.drag_started() {
+            if response.drag_started() && !options.snap {
                 state.raw = before;
             }
             let slow = ui.input(|i| if i.modifiers.shift_only() { 0.1 } else { 1. });
-            state.raw = (state.raw + response.drag_delta().x as f64 * speed * slow)
+            state.raw = (state.raw + dx as f64 * speed * slow)
                 .clamp(*self.range.start(), *self.range.end());
             let mut value = state.raw;
             if options.snap {

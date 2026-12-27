@@ -205,7 +205,7 @@ fn right_hand_title_controls_preserve_geometry_and_hide_only_the_body() {
                 },
             );
             // egui measures new window layers invisibly for the first frame.
-            if bounds.width() == 0. {
+            if bounds.width() == 0. || output.shapes.is_empty() {
                 return (bounds, body);
             }
             let caption = output

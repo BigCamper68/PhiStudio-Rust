@@ -27,7 +27,7 @@ impl Workbench {
         let width = (screen.width() - 24.).clamp(1., 820.);
         let content_height = (screen.height() - 58.).max(1.);
         let compact_footer = width < 500.;
-        let chrome = if compact_footer { 144. } else { 110. };
+        let chrome = if compact_footer { 154. } else { 120. };
         let error_height = if self.video.error.is_some() { 69. } else { 0. };
         let body_height = (screen.height() - chrome - error_height).max(28.);
         crate::i18n::window("Export MP4")

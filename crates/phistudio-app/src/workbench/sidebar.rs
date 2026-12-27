@@ -92,6 +92,7 @@ impl Workbench {
                 .clamp(*limits.start(), *limits.end());
             ctx.root_ui(|root| {
                 egui::Panel::right("context")
+                    .show_separator_line(false)
                     .default_size(width)
                     .size_range(limits)
                     .resizable(true)
@@ -229,7 +230,7 @@ impl Workbench {
         jump: Option<Action>,
     ) {
         // Let button strokes and hover highlights extend into the sidebar padding.
-        let clip = ui.max_rect().intersect(ui.clip_rect());
+        let clip = ui.max_rect().expand(2.).intersect(ui.clip_rect());
         ui.set_clip_rect(clip);
         // A tap on the embedded Preview switches the center panel during
         // layout. Repaint only the sidebar in the new mode, with stable IDs
@@ -246,7 +247,7 @@ impl Workbench {
     fn sidebar_page(&mut self, ctx: &egui::Context, parent: &mut egui::Ui, jump: Option<Action>) {
         let ui = &mut parent.new_child(
             egui::UiBuilder::new()
-                .id_salt(("sidebar", self.preview.in_workspace))
+                .scope_id(parent.scope_id().with(("sidebar", self.preview.in_workspace)))
                 .max_rect(parent.max_rect()),
         );
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);

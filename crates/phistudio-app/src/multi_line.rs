@@ -375,7 +375,7 @@ impl Workbench {
         let mut open = true;
         let max_size = egui::vec2(
             (ctx.viewport_rect().width() - 24.).max(180.),
-            (ctx.viewport_rect().height() - 80.).max(100.),
+            (ctx.viewport_rect().height() - 24.).max(100.),
         );
         crate::i18n::window("Multiple lines")
             .open(&mut open)

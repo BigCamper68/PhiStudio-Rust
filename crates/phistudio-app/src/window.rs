@@ -10,7 +10,6 @@ struct Geometry {
     viewport: Rect,
     scale: f32,
     outer: Rect,
-    content: Vec2,
 }
 
 #[derive(Clone, Default)]
@@ -41,7 +40,7 @@ impl<'a> Window<'a> {
     pub(crate) fn new(title: impl Into<egui::WidgetText>, id: Id) -> Self {
         let title = title.into();
         Self {
-            inner: egui::Window::new(title.clone()).id(id),
+            inner: egui::Window::new(title.clone()).id(id).fade_in(false).fade_out(false),
             id,
             open: None,
             anchored: false,
@@ -143,17 +142,13 @@ impl<'a> Window<'a> {
             self.inner = self.inner.resizable(false);
         }
         if expanded {
-            // egui resolves anchors against the space left by editor panels.
-            // Use the viewport origin even on the first frame after rotation,
-            // when the area still reports its previous size.
+            // Window sizing includes margins and the custom title bar in egui 0.38.
             let inset = Vec2::splat(3.);
-            let offset = inset;
-            let size = (viewport.size() - 2. * inset - margin.sum() - Vec2::Y * reserve)
-                .max(egui::vec2(120., 52.));
+            let size = viewport.size() - 2. * inset;
             self.inner = self
                 .inner
                 .id(expand_id)
-                .anchor(egui::Align2::LEFT_TOP, offset)
+                .anchor(egui::Align2::LEFT_TOP, inset)
                 .constrain_to(viewport)
                 .fixed_size(size);
             self.anchored = true;
@@ -184,14 +179,14 @@ impl<'a> Window<'a> {
                 // Rotation, a different display or UI scale is a new layout.
                 memory.before_keyboard = None;
             } else if viewport.height() >= saved.viewport.height() - 0.01 {
-                self.inner = self.inner.resize(|resize| resize.fixed_size(saved.content));
+                self.inner = self.inner.resize(|resize| resize.fixed_size(saved.outer.size()));
                 if !self.anchored {
                     self.inner = self.inner.current_pos(saved.outer.min);
                 }
                 memory.before_keyboard = None;
             }
         }
-        let mut size = None;
+        let mut body_visible = false;
         let mut open = self.open.as_deref().copied().unwrap_or(true);
         let window = if self.open.is_some() {
             self.inner.open(&mut open)
@@ -202,7 +197,7 @@ impl<'a> Window<'a> {
         let response = window
             .show(ctx, |ui| {
                 let Some(header) = &header else {
-                    size = Some(ui.max_rect().size());
+                    body_visible = true;
                     return Some(content(ui, false));
                 };
                 let visible = ui.is_visible();
@@ -211,11 +206,11 @@ impl<'a> Window<'a> {
                 ui.set_min_width(min_width.min(viewport.width() - margin.sum().x));
                 let result = if minimized {
                     if let Some(last) = memory.last {
-                        ui.set_min_width(last.outer.width().min(viewport.width()) - margin.sum().x);
+                        ui.set_min_width(last.outer.width().min(viewport.width()) - margin.sum().x - 2. * style.visuals.window_stroke.width);
                     }
                     None
                 } else {
-                    size = Some(ui.max_rect().size());
+                    body_visible = true;
                     if expanded {
                         ui.set_min_size(ui.max_rect().size());
                     }
@@ -277,12 +272,11 @@ impl<'a> Window<'a> {
             }
             *flag = open;
         }
-        if let (Some(response), Some(content)) = (&response, size) {
+        if let (Some(response), true) = (&response, body_visible) {
             memory.last = Some(Geometry {
                 viewport,
                 scale,
                 outer: response.response.rect,
-                content,
             });
         }
         ctx.data_mut(|data| data.insert_temp(key, memory));

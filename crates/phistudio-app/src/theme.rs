@@ -113,6 +113,9 @@ pub fn style() -> Style {
     style.spacing.item_spacing = Vec2::new(5., 5.);
     style.spacing.button_padding = Vec2::new(7., 5.);
     style.spacing.interact_size = Vec2::new(32., 32.);
+    style.spacing.slider_rail_height = 16.;
+    // A one-point frame stroke is included in the window's outer size.
+    style.spacing.window_margin = egui::Margin::same(5);
     style.spacing.scroll = egui::style::ScrollStyle::solid();
     style.spacing.scroll.bar_width = 6.;
     style.spacing.scroll.bar_inner_margin = 3.;
