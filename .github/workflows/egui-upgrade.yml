@@ -34,3 +34,27 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-buffer-smoke.py
           xvfb-run -a -s '-screen 0 1280x800x24' python3 tools/ui-smoke.py
           xvfb-run -a -s '-screen 0 1280x800x24' target/debug/examples/note-grid-performance
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test keyboard handoff
+        run: |
+          javac -d "$RUNNER_TEMP" android/app/src/main/java/com/phistudio/rust/KeyboardController.java android/tests/KeyboardControllerTest.java
+          java -ea -cp "$RUNNER_TEMP" com.phistudio.rust.KeyboardControllerTest
+      - name: Check Android arm64
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+          rustup override set 1.95.0
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          export CC_aarch64_linux_android=aarch64-linux-android26-clang
+          export CXX_aarch64_linux_android=aarch64-linux-android26-clang++
+          export AR_aarch64_linux_android=llvm-ar
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android26-clang
+          cargo check -p phistudio-app --lib --locked --target aarch64-linux-android

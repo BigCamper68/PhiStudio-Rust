@@ -247,7 +247,11 @@ impl Workbench {
     fn sidebar_page(&mut self, ctx: &egui::Context, parent: &mut egui::Ui, jump: Option<Action>) {
         let ui = &mut parent.new_child(
             egui::UiBuilder::new()
-                .scope_id(parent.scope_id().with(("sidebar", self.preview.in_workspace)))
+                .scope_id(
+                    parent
+                        .scope_id()
+                        .with(("sidebar", self.preview.in_workspace)),
+                )
                 .max_rect(parent.max_rect()),
         );
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);

@@ -163,11 +163,7 @@ impl Widget for Value<'_> {
         } else {
             0.
         };
-        if dx != 0.
-            && options.enabled
-            && ui.is_enabled()
-            && !editing
-        {
+        if dx != 0. && options.enabled && ui.is_enabled() && !editing {
             let mut state = ui
                 .data_mut(|d| d.get_temp::<DragState>(state_id))
                 .unwrap_or(DragState { raw: before });

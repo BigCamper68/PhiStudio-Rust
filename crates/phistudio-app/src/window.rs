@@ -40,7 +40,10 @@ impl<'a> Window<'a> {
     pub(crate) fn new(title: impl Into<egui::WidgetText>, id: Id) -> Self {
         let title = title.into();
         Self {
-            inner: egui::Window::new(title.clone()).id(id).fade_in(false).fade_out(false),
+            inner: egui::Window::new(title.clone())
+                .id(id)
+                .fade_in(false)
+                .fade_out(false),
             id,
             open: None,
             anchored: false,
@@ -179,7 +182,9 @@ impl<'a> Window<'a> {
                 // Rotation, a different display or UI scale is a new layout.
                 memory.before_keyboard = None;
             } else if viewport.height() >= saved.viewport.height() - 0.01 {
-                self.inner = self.inner.resize(|resize| resize.fixed_size(saved.outer.size()));
+                self.inner = self
+                    .inner
+                    .resize(|resize| resize.fixed_size(saved.outer.size()));
                 if !self.anchored {
                     self.inner = self.inner.current_pos(saved.outer.min);
                 }
@@ -206,7 +211,11 @@ impl<'a> Window<'a> {
                 ui.set_min_width(min_width.min(viewport.width() - margin.sum().x));
                 let result = if minimized {
                     if let Some(last) = memory.last {
-                        ui.set_min_width(last.outer.width().min(viewport.width()) - margin.sum().x - 2. * style.visuals.window_stroke.width);
+                        ui.set_min_width(
+                            last.outer.width().min(viewport.width())
+                                - margin.sum().x
+                                - 2. * style.visuals.window_stroke.width,
+                        );
                     }
                     None
                 } else {

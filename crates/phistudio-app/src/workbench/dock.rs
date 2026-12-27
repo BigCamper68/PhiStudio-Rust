@@ -143,7 +143,15 @@ impl Workbench {
         (
             page,
             self.panel_title(page),
-            (page == Panel::Tools).then_some(self.tools.page as u8),
+            match page {
+                Panel::Tools => Some(self.tools.page as u8),
+                Panel::Properties
+                    if self.advanced.right_mode == crate::advanced_ui::RightMode::Shaders =>
+                {
+                    Some(self.shaders.page_key())
+                }
+                _ => None,
+            },
         )
     }
 
@@ -481,7 +489,7 @@ impl Workbench {
         let screen = ctx.viewport_rect();
         let max = egui::vec2(
             (screen.width() - 32.).max(140.),
-            (screen.height() - 88.).max(80.),
+            (screen.height() - 16.).max(80.),
         );
         let (id, width): (&str, f32) = match page {
             Panel::Properties => ("floating-properties", 280.),

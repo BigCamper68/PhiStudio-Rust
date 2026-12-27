@@ -394,7 +394,9 @@ mod tests {
         }
         let ctx = Context::default();
         let draw = |app: &mut Workbench| {
-            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.chat_window(ctx));
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+                app.chat_window(ctx)
+            });
         };
         draw(&mut host);
         draw(&mut host);

@@ -231,11 +231,14 @@ impl Document {
                 if !block.marker.is_empty() {
                     ui.label(RichText::new(&block.marker).color(crate::theme::accent()));
                 }
+                // Reserve one glyph for monospace text that breaks inside a long word.
+                if block.spans.iter().any(|span| span.style.code) {
+                    ui.set_max_width((ui.available_width() - size).max(1.));
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
                     for span in &block.spans {
                         span.show(ui, block, size);
-                        #[cfg(test)] eprintln!("span {} {:?} {:?}",span.text,ui.min_rect(),ui.max_rect());
                     }
                 });
             });

@@ -1,8 +1,8 @@
 //! Ordered texture batches for egui meshes. Native PNGs retain straight alpha;
 //! font/color atlas samples retain premultiplied alpha in the same draw.
 use egui::{
-    epaint::{ClippedPrimitive, Primitive},
     Color32, PaintCallback, Pos2, Rect, TextureId,
+    epaint::{ClippedPrimitive, Primitive},
 };
 
 pub const TEXTURE_SLOTS: usize = 4;
@@ -114,7 +114,7 @@ pub fn prepare(primitives: Vec<ClippedPrimitive>) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{pos2, Mesh};
+    use egui::{Mesh, pos2};
     fn quad(texture: TextureId, x: f32, clip: Rect) -> ClippedPrimitive {
         let mut mesh = Mesh::with_texture(texture);
         mesh.add_rect_with_uv(
@@ -201,10 +201,12 @@ mod tests {
         for item in output {
             let Item::Mesh(batch) = item else { panic!() };
             assert!(batch.vertices.len() <= MAX_VERTICES);
-            assert!(batch
-                .indices
-                .iter()
-                .all(|&i| usize::from(i) < batch.vertices.len()));
+            assert!(
+                batch
+                    .indices
+                    .iter()
+                    .all(|&i| usize::from(i) < batch.vertices.len())
+            );
             vertices += batch.vertices.len();
             indices += batch.indices.len();
         }

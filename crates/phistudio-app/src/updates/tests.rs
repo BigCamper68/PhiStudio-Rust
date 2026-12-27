@@ -186,11 +186,15 @@ fn release_notes_wait_for_recovery_and_offline_close_does_not_acknowledge() {
     app.updates.notes.requested = true;
     app.files.busy = true;
     let ctx = egui::Context::default();
-    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+        app.release_notes_window(ctx)
+    });
     assert!(!app.release_notes_open());
     assert!(app.updates.notes.requested);
     app.files.busy = false;
-    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+        app.release_notes_window(ctx)
+    });
     assert!(app.release_notes_open());
     app.back();
     assert_eq!(app.options.release_notes_seen, None);

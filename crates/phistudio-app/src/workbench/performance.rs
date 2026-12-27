@@ -23,17 +23,21 @@ fn shader_grid_performance() {
     app.refresh_shaders();
     let ctx = egui::Context::default();
     let draw = || {
-        black_box(crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
-            let grid = crate::grid_input::geometry(
-                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 900.)),
-                &app,
-            );
-            crate::shader_ui::grid::paint(
-                &app,
-                &ctx.layer_painter(egui::LayerId::background()),
-                grid,
-            );
-        }));
+        black_box(crate::gui::run_headless(
+            ctx.clone(),
+            Default::default(),
+            |ctx| {
+                let grid = crate::grid_input::geometry(
+                    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 900.)),
+                    &app,
+                );
+                crate::shader_ui::grid::paint(
+                    &app,
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    grid,
+                );
+            },
+        ));
     };
     draw();
     let start = Instant::now();

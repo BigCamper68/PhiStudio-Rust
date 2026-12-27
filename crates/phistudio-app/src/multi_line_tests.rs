@@ -305,7 +305,8 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                     });
                 }
                 for _ in 0..6 {
-                    let _ = crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
+                    let _ =
+                        crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
                 }
                 let out = crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
                 let rect =

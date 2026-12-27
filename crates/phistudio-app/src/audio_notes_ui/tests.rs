@@ -255,8 +255,17 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
             ctx.set_global_style(crate::theme::style());
             let mut measured = 0.;
             for _ in 0..3 {
-                let _=crate::gui::run_headless(ctx.clone(), egui::RawInput {screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(800.,1600.))),..Default::default()},|ctx|{
-                    ctx.root_ui(|root| egui::CentralPanel::default_margins().show(root,|ui|{
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(800., 1600.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        ctx.root_ui(|root| egui::CentralPanel::default_margins().show(root,|ui|{
                         ui.allocate_ui_with_layout(egui::vec2(width,1500.),egui::Layout::top_down(egui::Align::Min),|ui|{
                             ui.set_max_width(width);ui.style_mut().wrap_mode=Some(egui::TextWrapMode::Wrap);
                             for label in ["Attack selection","Density and timing","Note types and properties","Horizontal placement","Existing notes and overlaps"] {
@@ -265,7 +274,8 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
                             app.audio_note_controls(ui);measured=ui.min_rect().width();
                         });
                     }));
-                });
+                    },
+                );
             }
             assert!(
                 measured <= width + 1.,

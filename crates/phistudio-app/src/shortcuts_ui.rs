@@ -234,23 +234,23 @@ mod tests {
             let mut texts = Vec::new();
             for _ in 0..3 {
                 texts = crate::gui::run_headless(
-                        ctx.clone(),
-                        egui::RawInput {
-                            screen_rect: Some(egui::Rect::from_min_size(
-                                egui::Pos2::ZERO,
-                                egui::vec2(1194., 834.),
-                            )),
-                            ..Default::default()
-                        },
-                        |ctx| app.ui(ctx, false),
-                    )
-                    .shapes
-                    .into_iter()
-                    .filter_map(|shape| match shape.shape {
-                        egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
-                        _ => None,
-                    })
-                    .collect();
+                    ctx.clone(),
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1194., 834.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| app.ui(ctx, false),
+                )
+                .shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
+                    _ => None,
+                })
+                .collect();
             }
             assert!(texts.contains(&expected), "Missing conflict: {expected}");
             assert_eq!(app.advanced.shortcut_error, Some(("Ctrl+S".into(), "Save")));

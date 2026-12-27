@@ -201,8 +201,9 @@ mod tests {
                             "{id}: {:?}",
                             app.error
                         );
-                        let _ =
-                            crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.plugin_edit_preview(ctx));
+                        let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+                            app.plugin_edit_preview(ctx)
+                        });
                     }
                     let preview = app.plugins.staged.take().unwrap();
                     app.confirm_preview(preview);

@@ -601,7 +601,9 @@ fn remote_edits_do_not_pause_playback_or_trigger_editor_sounds() {
         let deadline = Instant::now() + Duration::from_secs(8);
         while receiver.editor.revision() == revision {
             sender.poll_multiplayer(&other);
-            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| receiver.sound_ui(ctx, false));
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+                receiver.sound_ui(ctx, false)
+            });
             assert!(receiver.transport.playing);
             assert!(receiver.sounds.take_cues().is_empty());
             assert!(Instant::now() < deadline);

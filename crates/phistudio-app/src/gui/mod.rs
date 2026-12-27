@@ -318,12 +318,30 @@ pub(crate) fn run_headless(
         let thread = std::thread::current();
         let name = thread.name().unwrap_or_default();
         let pass = ctx.cumulative_pass_nr();
-        if (name.ends_with("legacy_file_actions_are_distinct_from_the_window_entry") || name.ends_with("narrow_easing_picker_keeps_the_curve_and_label_tappable") || name.ends_with("vignette_color_radius_and_animation_have_visible_return_paths") || name.contains("line_properties_and_texture_picker") || name.contains("right_hand_title_controls")) && pass < 60 {
-            let texts: Vec<_> = output.shapes.iter().filter_map(|s| match &s.shape {
-                egui::Shape::Text(t) => Some(format!("{} {:?}/{:?}",t.galley.job.text,t.pos,s.clip_rect)),
-                _ => None,
-            }).collect();
-            eprintln!("frame {pass} popup={} at {:?} {:?}", egui::Popup::is_any_open(&ctx), ctx.input(|i| i.pointer.interact_pos()),texts);
+        if (name.ends_with("legacy_file_actions_are_distinct_from_the_window_entry")
+            || name.ends_with("narrow_easing_picker_keeps_the_curve_and_label_tappable")
+            || name.ends_with("vignette_color_radius_and_animation_have_visible_return_paths")
+            || name.contains("line_properties_and_texture_picker")
+            || name.contains("legacy_file_actions_remain_open"))
+            && pass < 83
+        {
+            let texts: Vec<_> = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some(format!(
+                        "{} {:?}/{:?}",
+                        t.galley.job.text, t.pos, s.clip_rect
+                    )),
+                    _ => None,
+                })
+                .collect();
+            eprintln!(
+                "frame {pass} popup={} at {:?} {:?}",
+                egui::Popup::is_any_open(&ctx),
+                ctx.input(|i| i.pointer.interact_pos()),
+                texts
+            );
         }
     }
     output

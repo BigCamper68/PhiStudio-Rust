@@ -114,7 +114,9 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
     );
     let mut app = app();
     app.sounds.emit(Event::Place);
-    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.sound_ui(ctx, true));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
+        app.sound_ui(ctx, true)
+    });
     assert_eq!(dominant(&mut app), None);
 }
 #[test]

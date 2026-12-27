@@ -309,7 +309,8 @@ mod tests {
                     events,
                     ..Default::default()
                 };
-                let _ = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| app.ui(ctx, false));
+                let _ =
+                    crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| app.ui(ctx, false));
                 let mut events = vec![];
                 let mut pointer_canceled = false;
                 for id in 1..=fingers {
@@ -327,7 +328,9 @@ mod tests {
                     pointer_canceled,
                     "This is the editor's second-finger pointer cancellation"
                 );
-                let _ = crate::gui::run_headless(ctx.clone(), raw(events), |ctx| app.ui(ctx, pointer_canceled));
+                let _ = crate::gui::run_headless(ctx.clone(), raw(events), |ctx| {
+                    app.ui(ctx, pointer_canceled)
+                });
                 assert!(
                     app.transport.playing,
                     "A {fingers}-finger chord paused Playtest"

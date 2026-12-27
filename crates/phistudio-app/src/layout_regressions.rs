@@ -715,10 +715,6 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
                 egui::Area::new(egui::Id::unique("picker"))
                     .fixed_pos(pos2(260., 20.))
                     .show(ctx, |ui| {
-                        let popup = ui
-                            .make_persistent_id("ease")
-                            .with("popup");
-                        egui::Popup::open_id(ui.ctx(), popup);
                         egui::ComboBox::from_id_salt("ease")
                             .width(120.)
                             .selected_text("Linear")
@@ -730,6 +726,25 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
         )
     };
     for _ in 0..5 {
+        frame(vec![]);
+    }
+    let output = frame(vec![]);
+    let (_, button) = texts(&output)
+        .find(|(_, t)| t.galley.job.text == "Linear")
+        .unwrap();
+    let pos = button.pos + button.galley.size() * 0.5;
+    for pressed in [true, false] {
+        frame(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+    }
+    for _ in 0..3 {
         frame(vec![]);
     }
     let output = frame(vec![]);

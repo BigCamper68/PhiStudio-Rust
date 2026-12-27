@@ -66,6 +66,11 @@ pub(crate) struct ShaderState {
     selection_clipboard: Vec<(Option<String>, Value)>,
 }
 impl ShaderState {
+    pub(crate) fn page_key(&self) -> u8 {
+        self.page as u8
+    }
+
+
     pub(crate) fn selection_len(&self) -> usize {
         self.selection.len()
     }

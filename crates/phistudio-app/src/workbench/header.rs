@@ -111,9 +111,9 @@ impl Workbench {
                         return;
                     }
                     app.windows.header_menu = state::HeaderMenu::Open;
+                    ui.set_max_height((ctx.viewport_rect().height() - 60.).max(60.));
                     egui::ScrollArea::vertical()
                         .id_salt("file-menu-scroll")
-                        .max_height((ctx.viewport_rect().height() - 60.).max(60.))
                         .touch_show(ui, |ui| {
                             app.ui_region(ui, "editor.file", |app, ui, id| match id {
                                 "editor.file.first-divider" | "editor.file.save-divider" => {
@@ -137,9 +137,9 @@ impl Workbench {
                     if compact {
                         ui.set_min_width((ctx.viewport_rect().width() - 24.).min(260.));
                     }
+                    ui.set_max_height((ctx.viewport_rect().height() - 60.).max(60.));
                     egui::ScrollArea::vertical()
                         .id_salt("windows-menu-scroll")
-                        .max_height((ctx.viewport_rect().height() - 60.).max(60.))
                         .touch_show(ui, |ui| {
                             app.ui_region(ui, "editor.windows", |app, ui, id| match id {
                                 "editor.windows.plugins" => {
