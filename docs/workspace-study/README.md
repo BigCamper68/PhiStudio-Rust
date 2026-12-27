@@ -1,0 +1,55 @@
+# PhiStudio workspace study
+
+[Download the offline study](https://raw.githubusercontent.com/BigCamper68/PhiStudio-Rust/design/workspace-study/docs/workspace-study/PhiStudio-Study.zip) · [Single HTML source](index.html)
+
+Extract the ZIP and open `index.html` in a browser in landscape. The upper-right
+menu switches between three presets. Use **Layout** and **Theme** independently
+to test all nine combinations without changing the note selection or history.
+The concept selector occupies test space and is not a proposed permanent toolbar.
+
+This is a standalone interaction study. It never reads real charts. Notes are
+temporary. Reloading resets everything. The waveform, event curves and schematic
+preview are illustrative. The sketch has no audio, native prpr, project I/O,
+event editing or plugin runtime.
+
+## A · Split / Graphite
+
+![Split layout with a graphite palette](graphite.png)
+
+Notes, events and selection properties share the screen. The warm cursor continues
+across both grids. The tradeoff is less horizontal room for notes.
+Try matching the start of the selected hold with the X event at beat 43.5.
+
+## B · Focus / Ultraviolet
+
+![Note-focused layout with an indigo palette](ultraviolet.png)
+
+Tools move to the left thumb and a small preview sits above the inspector.
+The wider grid gives more room to place notes. Event tracks are hidden.
+Try choosing Hold and dragging upward, then use Select to adjust the endpoint.
+
+## C · Tracks / Porcelain
+
+![Two grids without a sidebar in a light palette](porcelain.png)
+
+Both grids get more width when the right panel is closed. This favors reading
+adjacent curves. The lower-right panel button restores the inspector.
+Try switching the theme to Graphite while keeping these proportions.
+
+## What to compare
+
+Drag the ruler to scrub, drag a selected note to move it, undo, redo, then
+open Preview and return. Which layout requires the fewest reach changes?
+Check if note types remain distinct on both light and dark surfaces.
+The captures use 890 × 400 CSS pixels at 2×, matching the aspect ratio of the
+2670 × 1200 device report. Actual WebView density, insets and reach vary.
+Mock controls have not been verified for physical touch target size.
+
+## References
+
+- [PhiStudio Rust 1.35 workspace](https://github.com/BigCamper68/PhiStudio-Rust-Guide/blob/d349a1917a2422fe7d34fcf1e2c83dd0c269ae3d/images/editor-workspace.jpg) and [VUI-1](../EDITOR-UI.md) for shared vertical time, the context sidebar and stable action groups.
+- [Re:PhiEdit Next](https://github.com/kclg-YSJ/rpe-next/blob/main/screenshots/editor-inkline.png) for synchronized note and event columns, the inspector and the restrained active color.
+- [Logic Pro on iPad](https://www.apple.com/logic-pro/) for a compact transport with colored editing content.
+- [djay on iOS](https://www.algoriddim.com/djay-ios) for alternative workspaces organized around a task.
+- [FabFilter Pro-Q 4](https://www.fabfilter.com/products/pro-q-4-equalizer-plug-in) for colored curve handles and lower-contrast fills.
+- [Android accessibility](https://developer.android.com/guide/topics/ui/accessibility/apps) for the 48 dp touch target recommendation when testing the eventual build.
