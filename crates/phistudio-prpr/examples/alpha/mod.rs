@@ -1,5 +1,7 @@
 //! Single-document host for the experimental web editor. All I/O runs on the
 //! command worker. The renderer only receives immutable document snapshots.
+mod events;
+mod meridian;
 use anyhow::{Context, Result, ensure};
 use phistudio_core::{
     Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, load_chart, save_chart,
@@ -21,6 +23,12 @@ enum Action {
     State,
     Demo,
     Dense,
+    Meridian,
+    Event(events::Change),
+    Erase {
+        line: usize,
+        indices: Vec<usize>,
+    },
     Blank {
         title: String,
         bpm: f64,
@@ -38,6 +46,7 @@ enum Action {
         beat: f64,
         x: f64,
         kind: NoteKind,
+        length: Option<f64>,
         grid: i32,
     },
     Edit {
@@ -89,7 +98,7 @@ impl Session {
         std::fs::create_dir_all(root)?;
         Ok(Self {
             root: root.into(),
-            editor: Editor::new(demo()?),
+            editor: Editor::new(meridian::chart()?),
             revision: 0,
         })
     }
@@ -99,6 +108,7 @@ impl Session {
             (1..=128).contains(&chart.line_count()) && chart.note_count() <= 20000,
             "Alpha supports 1–128 lines and up to 20,000 notes"
         );
+        events::check(&chart)?;
         self.editor = Editor::new(chart);
         self.revision += 1;
         Ok(())
@@ -149,6 +159,7 @@ impl Session {
             "The chart changed. Refresh before editing."
         );
         let mut selected = None;
+        let mut event = None;
         let old = self.editor.revision();
         let previous = self.revision;
         match msg.action {
@@ -159,6 +170,18 @@ impl Session {
                     "Check the name and BPM"
                 );
                 self.replace(ChartDocument::empty(title.trim(), bpm)?)?;
+            }
+            Action::Meridian => self.replace(meridian::chart()?)?,
+            Action::Event(change) => event = change.apply(&mut self.editor)?,
+            Action::Erase { line, mut indices } => {
+                indices.sort_unstable();
+                indices.dedup();
+                let commands = indices
+                    .into_iter()
+                    .rev()
+                    .map(|index| Command::DeleteNote(NoteId { line, index }))
+                    .collect();
+                self.editor.execute_batch("Erase notes", commands)?;
             }
             Action::Demo => self.replace(demo()?)?,
             Action::Dense => self.replace(super::web_probe::dense_chart()?.0)?,
@@ -184,6 +207,7 @@ impl Session {
                 beat,
                 x,
                 kind,
+                length,
                 grid,
             } => {
                 ensure!(
@@ -192,7 +216,7 @@ impl Session {
                 );
                 let start_time = snapped(beat, grid)?;
                 let end_time = if kind == NoteKind::Hold {
-                    start_time.checked_add(Beat::ONE)?
+                    start_time.checked_add(snapped(length.unwrap_or(1.), grid)?)?
                 } else {
                     start_time
                 };
@@ -261,10 +285,10 @@ impl Session {
         if self.revision == previous && old != self.editor.revision() {
             self.revision += 1;
         }
-        self.state(selected)
+        self.state(selected, event)
     }
 
-    fn state(&self, selected: Option<usize>) -> Result<Value> {
+    fn state(&self, selected: Option<usize>, event: Option<(usize, usize)>) -> Result<Value> {
         let doc = self.editor.document();
         let tempo: Vec<_> = doc
             .tempo()
@@ -286,12 +310,12 @@ impl Session {
                 })
                 .collect();
             let name = &doc.as_json()["judgeLineList"][line]["Name"];
-            lines.push(json!({"name": name, "notes": notes}));
+            lines.push(json!({"name": name, "notes": notes, "layers":events::layers(doc,line)?}));
         }
         Ok(json!({
             "title": doc.name(), "tempo": tempo, "lines": lines, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),
-            "redo": self.editor.can_redo(), "selected": selected,
+            "redo": self.editor.can_redo(), "selected": selected,"event":event,
             "library": self.library().context("Read projects")?
         }))
     }

@@ -18,7 +18,7 @@ import quad_native.QuadNative;
 public final class Studio extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("phi_alpha"); }
     private static native String command(String root, String json);
-    private static native void transport(int ms, boolean play);
+    private static native void transport(int ms, boolean play, float rate);
     private static native void layout(float x, float y, float width, float height);
     private static native int clock();
 
@@ -47,6 +47,14 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         settings.setAllowContentAccess(false);
         settings.setDomStorageEnabled(false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
+                if ("https://alpha.invalid/studio.ttf".equals(r.getUrl().toString())) {
+                    try {
+                        return new WebResourceResponse("font/ttf", null, getAssets().open("fonts/phira.ttf"));
+                    } catch (IOException ignored) { /* CSS falls back to the device font. */ }
+                }
+                return null;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
                 return true;
             }
@@ -98,7 +106,8 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
 
     private final class Bridge {
         @JavascriptInterface public void post(String message) {
-            if (message.length() > 4096) { error("Command too long"); return; }
+            // A box selection can contain 20,000 comma-separated note indices.
+            if (message.length() > 128 * 1024) { error("Command too long"); return; }
             try {
                 String op = new JSONObject(message).getString("op");
                 if ("import".equals(op)) {
@@ -123,10 +132,10 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             layout(x,y,w,h);
         }
 
-        @JavascriptInterface public void move(int ms, boolean play) {
+        @JavascriptInterface public void move(int ms, boolean play, float rate) {
             runOnUiThread(() -> {
                 if (resumed) {
-                    transport(ms, play);
+                    transport(ms, play, rate);
                     if (play) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
@@ -231,7 +240,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         resumed = false;
         timer.removeCallbacksAndMessages(null);
         int ms = clock();
-        transport(Math.max(ms,0), false);
+        transport(Math.max(ms,0), false, 1f);
         script("window.suspendPlayback?.()");
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         QuadNative.activityOnPause();

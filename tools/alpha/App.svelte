@@ -1,250 +1,685 @@
 <script lang="ts">
- import {onMount} from 'svelte';
- import Icon from './Icon.svelte';
- import Timeline from './Timeline.svelte';
- import {colors,kinds,seconds,position,timecode,segment,endBeat,type State,type Action,type Note} from './model';
- let doc=$state.raw<State>();
- let line=$state(0), selected=$state<number|null>(null), grid=$state(4), zoom=$state(8);
- let expanded=$state(false);
- let light=$state(false),playing=$state(false),sec=$state(0),lastSync=0;
- let modal=$state(false),pending=$state<Action|null>(null),discard=$state<Action|null>(null);
- let toast=$state(''),previewError=$state(false),title=$state('Untitled'),bpm=$state(150);
- let viewport=$state<HTMLElement>();
- let last=0, timer=0, waitingUntil=0;
- let notes=$derived(doc?.lines[line]?.notes??[]);
- let pick=$derived(selected===null?undefined:notes[selected]);
- let beat=$derived(doc?position(doc,sec):0);
- let limit=$derived(doc?endBeat(doc):16);
- let length=$derived(doc?seconds(doc,limit):10);
- let tempo=$derived(doc?segment(doc,beat,0)[2]:150);
- let busy=$derived(!!pending);
- let addKind=$state(1);
- const opens=['blank','demo','dense','import','open'];
- function notify(message:string){
-   toast=message; clearTimeout(timer);
-   timer=window.setTimeout(()=>toast='',3600);
- }
- function move(time:number,play=false){
-   sec=Math.max(0,Math.min(length,time));
-   last=sec;lastSync=performance.now();waitingUntil=lastSync+60;
-   playing=play;window.Phi.move(Math.round(sec*1000),playing);
- }
- function pause(){if(playing)move(sec);}
- function seek(b:number){if(doc)move(seconds(doc,Math.max(0,b)));}
- function play(){move(sec>=length-.001?0:sec,!playing);}
- function select(id:number|null){selected=id;if(id!==null)addKind=notes[id].kind;}
- function send(action:Action,force=false){
-   if(busy)return;
-   pause();
-   if(!force && doc?.dirty && (opens.includes(action.op)||action.op==='close')){
-     discard=action;return;
-   }
-   discard=null;
-   if(action.op==='close'){window.Phi.close();return;}
-   pending=action;
-   window.Phi.post(JSON.stringify({...action,revision:doc?.revision??0}));
- }
- function edit(id:number,patch:Partial<Note> & {length?:number}){
-   send({op:'edit',line,index:id,grid,...patch});
- }
- function receive(raw:string){
-   const action=pending;
-   pending=null;
-   const data=JSON.parse(raw);
-   if(data.error){
-     notify(data.error);
-     if(!doc)clearTimeout(timer);
-     return;
-   }
-   if(!action)return;
-   doc=data as State;
-   if(opens.includes(action.op)||action.op==='state'){
-     line=0;selected=doc.lines[0].notes.length?0:null;
-     addKind=doc.lines[0].notes[0]?.kind??1;
-     modal=false;
-     move(action.op==='demo'||(action.op==='state'&&doc.title==='PhiStudio demo') ? 0.3 : 0);
-   } else if(action.op==='save'||action.op==='export'){
-      notify(action.op==='save'?'Copy saved in Projects':'RPE JSON exported to Downloads');
-   } else {
-      select(doc.selected);
-      if(action.op==='add'||action.op==='edit'){
-        const n=doc.selected===null?undefined:doc.lines[line].notes[doc.selected];
-        if(n&&(n.beat<beat-.3*zoom||n.beat>beat+.65*zoom))seek(n.beat);
-        else move(sec);
-      }else move(sec);
-   }
- }
- function back(){
-   if(discard)discard=null;
-   else if(modal)modal=false;
-   else if(expanded)expanded=false;
-   else send({op:'close'});
- }
- function shortcuts(e:KeyboardEvent){
-   if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;
-   if(e.key==='Escape'){back();return;}
-   if(modal||discard||busy||!doc)return;
-   if(e.code==='Space'){e.preventDefault();play();}
-   if(expanded)return;
-   if(e.key==='Delete'&&pick)send({op:'delete',line,index:pick.id});
-   if(e.ctrlKey||e.metaKey){
-     const op=e.key==='s'?'save':e.key==='z'?(e.shiftKey?'redo':'undo'):null;
-     if(op){e.preventDefault();send({op});}
-   }
- }
- function bounds(){
-   if(!viewport)return;
-   const b=viewport.getBoundingClientRect();
-   window.Phi.viewport(b.x/innerWidth,b.y/innerHeight,b.width/innerWidth,b.height/innerHeight);
- }
- $effect(()=>{
-   if(!viewport)return;
-   const ro=new ResizeObserver(bounds);
-   ro.observe(viewport);
-   return ()=>ro.disconnect();
- });
- onMount(()=>{
-   window.receive=receive;
-   window.back=back;
-   window.suspendPlayback=()=>{playing=false;};
-   window.clockTick=(ms)=>{
-     previewError=ms===-2;
-     if(previewError)playing=false;
-     if(ms<0||!playing||performance.now()<waitingUntil)return;
-     last=ms/1000;lastSync=performance.now();
-   };
-   let frame:number;
-   function animate(now:number){
-     if(playing){
-       sec=last+Math.min(.15,Math.max(0,(now-lastSync)/1000));
-       if(sec>=length)move(length);
-     }
-     frame=requestAnimationFrame(animate);
-   }
-   send({op:'state'});
-   frame=requestAnimationFrame(animate);
-   return ()=>cancelAnimationFrame(frame);
- });
+  import { onMount } from 'svelte';
+  import Icon from './Icon.svelte';
+  import Timeline from './Timeline.svelte';
+  import Inspector from './Inspector.svelte';
+  import {
+    hues,
+    channels,
+    fmt,
+    type Selection,
+    kinds,
+    seconds,
+    position,
+    timecode,
+    segment,
+    endBeat,
+    type State,
+    type Action,
+  } from './model';
+  let doc = $state.raw<State>();
+  let line = $state(0),
+    selection = $state<Selection>(null),
+    grid = $state(4),
+    zoom = $state(7.82);
+  let expanded = $state(false);
+  let light = $state(false),
+    playing = $state(false),
+    sec = $state(0),
+    lastSync = 0;
+  let modal = $state(''),
+    pending = $state<Action | null>(null),
+    discard = $state<Action | null>(null);
+  let toast = $state(''),
+    previewError = $state(false),
+    title = $state('Untitled'),
+    bpm = $state(150);
+  let viewport = $state<HTMLElement>();
+  let last = 0,
+    timer = 0,
+    waitingUntil = 0;
+  let notes = $derived(doc?.lines[line]?.notes ?? []);
+  let layer = $state(0),
+    tool = $state('Select'),
+    box = $state<number[]>([]),
+    speed = $state(1);
+  let lock = $state(false),
+    x = $state(0),
+    overlay = $state(false),
+    sidebar = $state(true),
+    events = $state(true),
+    large = $state(false);
+  let tracks = $derived(doc?.lines[line]?.layers[layer] ?? []);
+  let channel = $derived(selection?.channel ?? -1);
+  let pick = $derived(selection && channel < 0 ? notes[selection.id] : undefined);
+  let event = $derived(selection && channel >= 0 ? tracks[channel]?.[selection.id] : undefined);
+  let lineName = $derived('L' + (line + 1) + ' · ' + (doc?.lines[line]?.name || 'Line ' + (line + 1)));
+  let beat = $derived(doc ? position(doc, sec) : 0);
+  let limit = $derived(doc ? endBeat(doc) : 16);
+  let length = $derived(doc ? seconds(doc, limit) : 10);
+  let tempo = $derived(doc ? segment(doc, beat, 0)[2] : 150);
+  let busy = $derived(!!pending);
+
+  // Shared geometry and handlers keep both timelines in sync.
+  let panels = $derived({
+    doc: doc!,
+    line,
+    tracks,
+    beat,
+    selection,
+    box,
+    grid,
+    zoom,
+    light,
+    busy,
+    tool,
+    lock,
+    x,
+    overlay,
+    select,
+    seek,
+    pause,
+    commit,
+    group,
+  });
+  const opens = ['blank', 'meridian', 'demo', 'dense', 'import', 'open'];
+  function notify(message: string) {
+    toast = message;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => (toast = ''), 3600);
+  }
+  function move(time: number, play = false) {
+    sec = Math.max(0, Math.min(length, time));
+    last = sec;
+    lastSync = performance.now();
+    waitingUntil = lastSync + 60;
+    playing = play;
+    window.Phi.move(Math.round(sec * 1000), playing, speed);
+  }
+  function pause() {
+    if (playing) move(sec);
+  }
+  function seek(b: number) {
+    if (doc) move(seconds(doc, Math.max(0, b)));
+  }
+  function play() {
+    move(sec >= length - 0.001 ? 0 : sec, !playing);
+  }
+
+  function select(s: Selection) {
+    selection = s;
+    box = [];
+  }
+  function group(ids: number[]) {
+    selection = null;
+    box = ids;
+    if (ids.length) sidebar = true;
+  }
+  function open(name: string) {
+    pause();
+    modal = name;
+  }
+  function choose(name: string) {
+    modal = '';
+    tool = name;
+    select(null);
+    pause();
+    if (name === 'Event') events = true;
+  }
+  function commit(action: Action) {
+    send({ ...action, line, layer, grid });
+  }
+  function switchLine(n: number) {
+    pause();
+    line = n;
+    layer = 0;
+    select(null);
+  }
+  function toggleEvents() {
+    events = !events;
+    if (!events) {
+      if (event) select(null);
+      if (tool === 'Event') tool = 'Select';
+    }
+  }
+  function remove() {
+    if (event) commit({ op: 'event', channel, index: event.id, remove: true });
+    else if (pick) commit({ op: 'delete', index: pick.id });
+    else if (box.length) commit({ op: 'erase', indices: box });
+  }
+  function send(action: Action, force = false) {
+    if (busy) return;
+    pause();
+    if (!force && doc?.dirty && (opens.includes(action.op) || action.op === 'close')) {
+      discard = action;
+      return;
+    }
+    discard = null;
+    if (action.op === 'close') {
+      window.Phi.close();
+      return;
+    }
+    pending = action;
+    window.Phi.post(JSON.stringify({ ...action, revision: doc?.revision ?? 0 }));
+  }
+  function receive(raw: string) {
+    const action = pending;
+    pending = null;
+    const data = JSON.parse(raw);
+    if (data.error) {
+      notify(data.error);
+      if (!doc) clearTimeout(timer);
+      return;
+    }
+    if (!action) return;
+    doc = data as State;
+    if (opens.includes(action.op) || action.op === 'state') {
+      switchLine(0);
+      tool = 'Select';
+      modal = '';
+      large = false;
+      expanded = false;
+      events = true;
+      sidebar = true;
+      const sample = action.op === 'meridian' || (action.op === 'state' && doc.revision === 0);
+      if (sample) {
+        select({ channel: 0, id: 2 });
+        move(18);
+      } else {
+        select(doc.lines[0].notes.length ? { channel: -1, id: 0 } : null);
+        move(action.op === 'demo' ? 0.3 : 0);
+      }
+    } else if (action.op === 'save' || action.op === 'export') {
+      modal = '';
+      notify(action.op === 'save' ? 'Copy saved in File' : 'RPE JSON exported to Downloads');
+    } else {
+      select(
+        doc.event
+          ? { channel: doc.event[0], id: doc.event[1] }
+          : doc.selected !== null
+            ? { channel: -1, id: doc.selected }
+            : null
+      );
+      const target = event ?? pick;
+      if (target && (target.beat < beat - 0.15 * zoom || target.beat > beat + 0.81 * zoom)) seek(target.beat);
+      else move(sec);
+    }
+  }
+  function back() {
+    if (busy) return;
+    if (discard) discard = null;
+    else if (modal) modal = '';
+    else if (expanded) expanded = false;
+    else if (large) large = false;
+    else send({ op: 'close' });
+  }
+  function shortcuts(e: KeyboardEvent) {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.key === 'Escape') {
+      back();
+      return;
+    }
+    if (modal || discard || busy || !doc) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      play();
+    }
+    if (expanded) return;
+    if (e.key === 'Delete') remove();
+    if (e.ctrlKey || e.metaKey) {
+      const op = e.key === 's' ? 'save' : e.key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : null;
+      if (op) {
+        e.preventDefault();
+        send({ op });
+      }
+    }
+  }
+  function bounds() {
+    if (!viewport) {
+      window.Phi.viewport(0, 0, 0, 0);
+      return;
+    }
+    const b = viewport.getBoundingClientRect();
+    window.Phi.viewport(b.x / innerWidth, b.y / innerHeight, b.width / innerWidth, b.height / innerHeight);
+  }
+  $effect(() => {
+    if (!viewport) return;
+    const ro = new ResizeObserver(bounds);
+    ro.observe(viewport);
+    return () => {
+      ro.disconnect();
+      window.Phi.viewport(0, 0, 0, 0);
+    };
+  });
+  onMount(() => {
+    window.receive = receive;
+    window.back = back;
+    window.suspendPlayback = () => {
+      playing = false;
+    };
+    window.clockTick = (ms) => {
+      previewError = ms === -2;
+      if (previewError) playing = false;
+      if (ms < 0 || !playing || performance.now() < waitingUntil) return;
+      last = ms / 1000;
+      lastSync = performance.now();
+    };
+    let frame: number;
+    function animate(now: number) {
+      if (playing) {
+        sec = last + speed * Math.min(0.15, Math.max(0, (now - lastSync) / 1000));
+        if (sec >= length) move(length);
+      }
+      frame = requestAnimationFrame(animate);
+    }
+    send({ op: 'state' });
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  });
 </script>
 
-<svelte:window onkeydown={shortcuts} onresize={bounds}/>
-<main class={{light,expanded}}>
-{#if doc}
-<header inert={!!(modal||discard)}>
- <button class="brand" aria-label="Projects" onclick={()=>{pause();modal=true}}>
-  <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--a)"/><path d="M17 5 14 27 M12 9C3 13 7 24 16 22S30 8 17 10" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></svg>
-  <span>PhiStudio</span>
- </button>
- <i></i>
- <button class="project" onclick={()=>{pause();modal=true}}><Icon name="folder"/><b>{doc.title||'Untitled'}</b>{#if doc.dirty}<em title="Unsaved edits"></em>{/if}</button>
- <div class="grow"></div>
- <button aria-label="Undo" disabled={!doc.undo||busy} onclick={()=>send({op:'undo'})}><Icon name="undo"/></button>
- <button aria-label="Redo" disabled={!doc.redo||busy} onclick={()=>send({op:'redo'})}><Icon name="redo"/></button>
- <i></i>
- <button aria-label="Switch theme" onclick={()=>light=!light}><Icon name="theme"/></button>
- <button aria-label="Export JSON" disabled={busy} onclick={()=>send({op:'export'})}><Icon name="export"/><span class="wide">Export</span></button>
- <button class="primary" disabled={busy} onclick={()=>send({op:'save'})}><Icon name="save"/> Save copy</button>
-</header>
-<section class="workspace" inert={!!(modal||discard)}>
- <div class="stage">
-  <div class="viewport" bind:this={viewport}>
-   <button class="expand" aria-label={expanded?'Restore editor':'Expand preview'} onclick={()=>expanded=!expanded}>
-    <Icon name={expanded?'restore':'expand'}/>
-   </button>
-   {#if previewError}<span class="error">Preview unavailable for this chart</span>{/if}
-  </div>
-  <div class="transport">
-   <time>{timecode(sec)}</time>
-   <div class="grow"></div>
-   <button aria-label="Return to start" onclick={()=>move(0)}><Icon name="start"/></button>
-   <button aria-label="Previous step" onclick={()=>seek(beat-1/grid)}><Icon name="left"/></button>
-   <button class="primary play" disabled={previewError} aria-label={playing?'Pause':'Play'} onclick={play}><Icon name={playing?'pause':'play'}/></button>
-   <button aria-label="Next step" onclick={()=>seek(beat+1/grid)}><Icon name="right"/></button>
-   <div class="grow"></div>
-   <small>{Number(tempo.toFixed(2))} BPM</small>
-  </div>
- </div>
- <aside>
-  <div class="row heading"><strong>{pick?'Note inspector':'Placement'}</strong>
-   <div class="grow"></div>{#if pick}<button class="compact" aria-label="Deselect" onclick={()=>select(null)}><Icon name="close"/></button>{/if}
-  </div>
-  <div class="details">
-   <div class="types">
-    {#each kinds as name,i}
-     <button class={{chosen:(pick?.kind??addKind)===i+1}} style:--kind={colors[i]}
-       onclick={()=>{if(pick)edit(pick.id,{kind:i+1});else addKind=i+1;}}>{name}</button>
-    {/each}
-   </div>
-   {#if pick}
-    {const n=$derived(pick)}
-    {#snippet adjust(label:string,value:number,delta:number,apply:(v:number)=>void)}
-    <div class="row control"><span>{label}</span>
-     <button aria-label={'Decrease '+label} onclick={()=>apply(value-delta)}><Icon name="minus"/></button>
-     <b>{Number(value.toFixed(3))}</b>
-     <button aria-label={'Increase '+label} onclick={()=>apply(value+delta)}><Icon name="add"/></button>
+<svelte:window onkeydown={shortcuts} onresize={bounds} />
+<main class={{ light, expanded }} aria-busy={busy}>
+  {#if doc}
+    <header inert={!!(modal || discard)}>
+      <button onclick={() => open('File')}>File</button><button onclick={() => open('Windows')}
+        >Windows</button
+      >
+      <i></i>
+      <select
+        aria-label="Playback speed"
+        value={speed}
+        onchange={(e) => {
+          speed = Number(e.currentTarget.value);
+          move(sec, playing);
+        }}
+      >
+        {#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2] as n}<option value={n}>{n}×</option>{/each}
+      </select>
+      <button class="play" aria-label={playing ? 'Pause' : 'Play'} disabled={previewError} onclick={play}
+        ><Icon name={playing ? 'pause' : 'play'} /></button
+      >
+      <button aria-label="Save copy" disabled={busy} onclick={() => send({ op: 'save' })}
+        ><Icon name="save" /><span class="wide">Save</span></button
+      >
+      <button aria-label="Undo" disabled={!doc.undo || busy} onclick={() => send({ op: 'undo' })}
+        ><Icon name="undo" /></button
+      >
+      <button aria-label="Redo" disabled={!doc.redo || busy} onclick={() => send({ op: 'redo' })}
+        ><Icon name="redo" /></button
+      >
+      <i></i>
+      <div class="title">{doc.title || 'Untitled'}{doc.dirty ? ' *' : ''}</div>
+      <div class="fill"></div>
+      <button class="wide" aria-label="Transport controls" onclick={() => open('Transport')}
+        >Transport<Icon name="down" /></button
+      >
+      <input
+        aria-label="Seek"
+        type="range"
+        min="0"
+        max={length}
+        step="0.001"
+        value={sec}
+        oninput={(e) => move(e.currentTarget.valueAsNumber)}
+      />
+      <small class="wide">{timecode(length).slice(0, 5)}</small>
+    </header>
+    {#if expanded}
+      <div class="viewport" bind:this={viewport}>
+        {#if previewError}<span class="error">Preview unavailable for this chart</span>{/if}
+      </div>
+    {:else}
+      <div
+        class={['workspace', { simple: !events, hiddenPanel: !sidebar, large: large && sidebar }]}
+        inert={!!(modal || discard)}
+      >
+        <section>
+          <div class="head">
+            <button class="mode" onclick={() => open('Grid')}>Notes</button><i></i>
+            <button onclick={() => open('Position')}>X {x}<Icon name="down" /></button>
+            <button
+              class={{ active: lock }}
+              aria-label="X lock"
+              aria-pressed={lock}
+              onclick={() => (lock = !lock)}><Icon name="lock" /><span class="wide">X lock</span></button
+            >
+            <button onclick={() => open('Grid')}><Icon name="grid" />1/{grid}</button>
+            <div class="fill"></div>
+            <button
+              aria-label="Multi-line"
+              aria-pressed={overlay}
+              class={{ active: overlay }}
+              onclick={() => {
+                if (doc!.lines.length === 1) notify('Only one line in this chart');
+                else overlay = !overlay;
+              }}><Icon name="stack" /><span class="wide">Multi-line</span></button
+            >
+          </div>
+          <div class="scale"><span>−675</span><span>0</span><span>675</span></div>
+          <div class="curtain"><Timeline {...panels} /></div>
+        </section>
+        {#if events}
+          <section>
+            <div class="head">
+              <button class="mode" onclick={() => open('Events')}>Events<Icon name="down" /></button><i></i>
+              <select
+                aria-label="Event layer"
+                value={layer}
+                disabled={busy}
+                onchange={(e) => {
+                  pause();
+                  select(null);
+                  layer = Number(e.currentTarget.value);
+                }}
+              >
+                {#each [0, 1, 2, 3] as n}<option value={n}>Layer {n}</option>{/each}
+              </select>
+              <div class="fill"></div>
+              <button aria-label="Hide events" onclick={toggleEvents}><Icon name="eye" /></button>
+              <button class="wide" aria-label="Event actions" onclick={() => open('Events')}
+                ><Icon name="more" /></button
+              >
+            </div>
+            <div class="scale channels">
+              {#each channels as name, i}<span style:color={light ? '' : hues[i]}>{name}</span>{/each}
+            </div>
+            <div class="curtain"><Timeline {...panels} events /></div>
+          </section>
+        {/if}
+        {#if sidebar}
+          <Inspector
+            note={pick}
+            {event}
+            {channel}
+            {lineName}
+            {tool}
+            {box}
+            {grid}
+            {busy}
+            {commit}
+            {large}
+            {remove}
+            hide={() => (sidebar = false)}
+            focus={() => (large = !large)}
+            clear={() => select(null)}
+          />
+        {/if}
+      </div>
+    {/if}
+    <footer inert={!!(modal || discard)}>
+      {#if expanded}
+        <button aria-label="Return to start" onclick={() => move(0)}><Icon name="start" /></button>
+        <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}><Icon name="left" /></button>
+        <button aria-label="Next step" onclick={() => seek(beat + 1 / grid)}><Icon name="right" /></button>
+        <div class="fill"></div>
+        <button onclick={() => (expanded = false)}><Icon name="restore" />Editor</button>
+      {:else}
+        <div class="strip">
+          {#each ['Select', ...kinds, 'Event', 'Box', 'Erase'] as name, i}
+            <button
+              aria-label={name}
+              aria-pressed={tool === name}
+              class={{ active: tool === name }}
+              onclick={() => choose(name)}
+            >
+              {#if i >= 1 && i <= 4}<img src={window.noteSkin[i - 1]} class={{ hold: i === 2 }} alt="" />
+              {:else}<Icon name={i === 0 ? 'select' : i === 5 ? 'add' : i === 6 ? 'box' : 'erase'} />{/if}
+              <span>{name}</span>
+            </button>
+          {/each}
+          <i></i>
+          {#each ['Grid', 'Edit', 'Tools', 'Add'] as name}
+            <button onclick={() => open(name)}>{name}<Icon name="down" /></button>
+          {/each}
+        </div>
+        <div class="fill"></div>
+        <div class="right">
+          <button aria-label="Preview" onclick={() => (expanded = true)}
+            ><Icon name="preview" /><span class="wide">Preview</span></button
+          ><i></i>
+          <label class="line"
+            >L{line + 1}<Icon name="down" />
+            <select
+              disabled={busy}
+              aria-label="Judge line"
+              value={line}
+              onchange={(e) => switchLine(Number(e.currentTarget.value))}
+            >
+              {#each doc.lines as item, i}<option value={i}
+                  >L{i + 1} · {item.name || 'Line ' + (i + 1)}</option
+                >{/each}
+            </select>
+          </label>
+          <button
+            aria-label="Properties"
+            onclick={() => {
+              sidebar = true;
+              large = !large;
+            }}><Icon name="options" /></button
+          >
+          <button aria-label="Toggle sidebar" onclick={() => (sidebar = !sidebar)}
+            ><Icon name="panel" /></button
+          >
+        </div>
+      {/if}
+    </footer>
+    <div id="status">
+      <span>{sec.toFixed(2)} s</span><span>Beat {beat.toFixed(2)}</span><span
+        >BPM {Number(tempo.toFixed(2))}</span
+      ><i></i>
+      <span
+        >{event
+          ? 'Selected  L' +
+            (line + 1) +
+            ' · ' +
+            channels[channel] +
+            '   ' +
+            fmt(event.beat) +
+            ' – ' +
+            fmt(event.until)
+          : pick
+            ? 'Selected  L' + (line + 1) + ' · ' + kinds[pick.kind - 1] + ' ' + (pick.id + 1)
+            : box.length
+              ? box.length + ' notes selected'
+              : tool}</span
+      >
+      <div class="fill"></div>
+      <span>Snap 1/{grid}</span><i></i><span>21 columns</span>
     </div>
-    {/snippet}
-    {@render adjust('Beat',n.beat,1/grid,v=>edit(n.id,{beat:Math.max(0,v)}))}
-    {@render adjust('X',n.x,25,v=>edit(n.id,{x:v}))}
-    {#if n.kind===2}{@render adjust('Length',n.end-n.beat,1/grid,v=>edit(n.id,{length:Math.max(1/grid,v)}))}{/if}
-    <div class="row pair">
-     <button onclick={()=>edit(n.id,{above:n.above===1?2:1})}>{n.above===1?'Above':'Below'}</button>
-     <button class="danger" onclick={()=>send({op:'delete',index:n.id,line})}><Icon name="trash"/>Delete</button>
-    </div>
-   {:else}
-    <p>Choose a note type and add it at the playhead. Drag a note to change its beat and X position.</p>
-   {/if}
-  </div>
- </aside>
-</section>
-<section class="track" inert={!!(modal||discard)}>
- <div class="strip">
-  <select disabled={busy} aria-label="Judge line" value={line} onchange={e=>{pause();line=Number(e.currentTarget.value);selected=null;}}>
-    {#each doc.lines as item,i}<option value={i}>{i+1} · {item.name||'Line '+(i+1)}</option>{/each}
-  </select>
-  <small>{notes.length} notes</small>
-  <div class="grow"></div>
-  <span class="wide">Beat {beat.toFixed(2)}</span>
-  <label><Icon name="grid"/><select aria-label="Snap" bind:value={grid}>{#each [1,2,3,4,6,8,12,16,24,32] as d}<option value={d}>1/{d}</option>{/each}</select></label>
-  <button aria-label="Zoom out" disabled={zoom>=32} onclick={()=>zoom*=2}><Icon name="minus"/></button>
-  <Icon name="zoom"/>
-  <button aria-label="Zoom in" disabled={zoom<=2} onclick={()=>zoom/=2}><Icon name="add"/></button>
-  <button class="add" disabled={busy} onclick={()=>send({op:'add',line,beat,grid,x:0,kind:pick?.kind??addKind})}><Icon name="add"/>Add {kinds[(pick?.kind??addKind)-1]}</button>
- </div>
- <Timeline {notes} {beat} {selected} {grid} {zoom} {light} {busy} {select} {seek} {edit} {pause}/>
-</section>
-{#if modal}
- <div class="cover" inert={!!discard}>
-  <article>
-   <div class="row"><h2>Projects</h2><div class="grow"></div><button aria-label="Close projects" onclick={()=>modal=false}><Icon name="close"/></button></div>
-   <div class="row new">
-    <input aria-label="Chart title" maxlength="48" bind:value={title}/>
-    <input aria-label="BPM" type="number" min="1" max="1000" bind:value={bpm}/> BPM
-    <button class="primary" disabled={busy} onclick={()=>send({op:'blank',title,bpm})}>Create</button>
-   </div>
-   <div class="row">
-    <button class="add" onclick={()=>send({op:'import'})}>Import RPE JSON</button>
-    <button onclick={()=>send({op:'demo'})}>Demo</button>
-    <button onclick={()=>send({op:'dense'})}>2,400 notes</button>
-   </div>
-   <p>Alpha · Chart JSON only. Music and custom assets stay outside this preview.</p>
-   <h3>Saved on this device</h3>
-   {#each doc.library as key}
-     <button class="entry" onclick={()=>send({op:'open',key})}><Icon name="folder"/>
-       <b>{key.slice(key.indexOf('-',6)+1,-5)}</b><div class="grow"></div>
-       <small>{new Date(Number(key.split('-')[1])).toLocaleString()}</small>
-     </button>
-   {:else}<p>Use Save copy to keep a project here.</p>{/each}
-  </article>
- </div>
-{/if}
-{#if discard}
- <div class="cover"><article>
-  <h2>Discard unsaved edits?</h2>
-  <p>Cancel and use Save copy to keep your changes.</p>
-  <div class="row pair"><button onclick={()=>discard=null}>Cancel</button><button class="danger" onclick={()=>discard&&send(discard,true)}>Discard</button></div>
- </article></div>
-{/if}
-{:else}<div class="loading">Opening PhiStudio…</div>{/if}
-{#if toast||busy}<div class="toast">{busy?'Working…':toast}</div>{/if}
+    {#if modal}
+      <div class="cover" inert={!!discard}>
+        <article>
+          <div class="row">
+            <h2>{modal === 'File' ? 'Projects' : modal}</h2>
+            <div class="fill"></div>
+            <button aria-label="Close menu" onclick={() => (modal = '')}><Icon name="close" /></button>
+          </div>
+          {#if modal === 'File'}
+            <div class="row new">
+              <input aria-label="Chart title" maxlength="48" bind:value={title} />
+              <input aria-label="BPM" type="number" min="1" max="1000" bind:value={bpm} /> BPM
+              <button class="primary" disabled={busy} onclick={() => send({ op: 'blank', title, bpm })}
+                >Create</button
+              >
+            </div>
+            <div class="row">
+              <button onclick={() => send({ op: 'import' })}>Import RPE JSON</button>
+              <button aria-label="Export JSON" disabled={busy} onclick={() => send({ op: 'export' })}
+                ><Icon name="export" />Export JSON</button
+              >
+            </div>
+            <p>Chart JSON only · Silent preview · Save a copy before closing.</p>
+            <div class="row">
+              <button onclick={() => send({ op: 'meridian' })}>Meridian</button>
+              <button onclick={() => send({ op: 'demo' })}>Demo</button>
+              <button onclick={() => send({ op: 'dense' })}>2,400 notes</button>
+            </div>
+            <h3>Saved on this device</h3>
+            {#each doc.library as key}
+              <button class="entry" onclick={() => send({ op: 'open', key })}
+                ><Icon name="folder" />
+                <b>{key.slice(key.indexOf('-', 6) + 1, -5)}</b>
+                <div class="fill"></div>
+                <small>{new Date(Number(key.split('-')[1])).toLocaleString()}</small>
+              </button>
+            {:else}<p>Use Save to keep a new copy here.</p>{/each}
+          {:else if modal === 'Windows'}
+            <div class="pair">
+              <button
+                onclick={() => {
+                  toggleEvents();
+                  modal = '';
+                }}>{events ? 'Hide' : 'Show'} events</button
+              >
+              <button
+                onclick={() => {
+                  sidebar = !sidebar;
+                  modal = '';
+                }}>{sidebar ? 'Hide' : 'Show'} inspector</button
+              >
+              <button
+                aria-label="Switch theme"
+                onclick={() => {
+                  light = !light;
+                  modal = '';
+                }}><Icon name="theme" />{light ? 'Dark' : 'Light'} theme</button
+              >
+              <button
+                onclick={() => {
+                  expanded = !expanded;
+                  modal = '';
+                }}>{expanded ? 'Editor' : 'Full preview'}</button
+              >
+            </div>
+          {:else if modal === 'Grid' || modal === 'Position'}
+            <label class="field"
+              >Snap<select aria-label="Snap" bind:value={grid}
+                >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32] as d}<option value={d}>1/{d}</option
+                  >{/each}</select
+              ></label
+            >
+            <label class="field"
+              >Locked X<input
+                type="number"
+                value={x}
+                min="-675"
+                max="675"
+                step="1"
+                onchange={(e) => {
+                  x = Math.max(-675, Math.min(675, e.currentTarget.valueAsNumber || 0));
+                  lock = true;
+                }}
+              /></label
+            >
+            <div class="pair">
+              <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button>
+              <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
+            </div>
+            <p>{fmt(zoom)} beats visible · 21 columns</p>
+          {:else if modal === 'Edit'}
+            <div class="pair">
+              <button
+                disabled={!doc.undo}
+                onclick={() => {
+                  modal = '';
+                  send({ op: 'undo' });
+                }}>Undo</button
+              >
+              <button
+                disabled={!doc.redo}
+                onclick={() => {
+                  modal = '';
+                  send({ op: 'redo' });
+                }}>Redo</button
+              >
+              <button
+                onclick={() => {
+                  select(null);
+                  modal = '';
+                }}>Deselect</button
+              >
+              <button
+                disabled={!selection && !box.length}
+                onclick={() => {
+                  modal = '';
+                  remove();
+                }}>Delete</button
+              >
+            </div>
+          {:else if modal === 'Add'}
+            <p>Place a note at the playhead at X {x}.</p>
+            <div class="pair">
+              {#each kinds as k, i}
+                <button
+                  onclick={() => {
+                    modal = '';
+                    commit({ op: 'add', beat, kind: i + 1, x });
+                  }}>Add {k}</button
+                >
+              {/each}
+            </div>
+          {:else if modal === 'Events'}
+            <p>
+              Choose Event and drag upward in a free interval. Drag the ends of a selected interval to resize
+              it.
+            </p>
+            <div class="pair">
+              <button onclick={() => choose('Event')}>Draw event</button>
+              <button
+                onclick={() => {
+                  toggleEvents();
+                  modal = '';
+                }}>Hide tracks</button
+              >
+            </div>
+          {:else}
+            <p>
+              Drag the ruler to scrub. Tap a note tool and draw on the grid. Drag the top of a hold to change
+              its length.
+            </p>
+            <div class="row">
+              <button onclick={() => move(0)}><Icon name="start" />Start</button>
+              <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}
+                ><Icon name="left" /></button
+              >
+              <span>Beat {fmt(beat)}</span>
+              <button aria-label="Next step" onclick={() => seek(beat + 1 / grid)}
+                ><Icon name="right" /></button
+              >
+            </div>
+            <div class="pair">
+              <button onclick={() => open('Grid')}>Grid & zoom</button>
+              <button
+                onclick={() => {
+                  choose('Select');
+                  zoom = 7.82;
+                  grid = 4;
+                  large = false;
+                  events = true;
+                  sidebar = true;
+                  lock = false;
+                  overlay = false;
+                }}>Reset view</button
+              >
+            </div>
+          {/if}
+        </article>
+      </div>
+    {/if}
+    {#if discard}
+      <div class="cover">
+        <article>
+          <h2>Discard unsaved edits?</h2>
+          <p>Cancel and use Save to keep a copy of your changes.</p>
+          <div class="pair">
+            <button onclick={() => (discard = null)}>Cancel</button><button
+              onclick={() => discard && send(discard, true)}>Discard</button
+            >
+          </div>
+        </article>
+      </div>
+    {/if}
+  {:else}<div class="loading">Opening PhiStudio…</div>{/if}
+  {#if toast || busy}<div class="toast">{busy ? 'Working…' : toast}</div>{/if}
 </main>

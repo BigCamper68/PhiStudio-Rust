@@ -24,7 +24,7 @@ cp target/aarch64-linux-android/release/examples/libphi_alpha.so \
    "$tc/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$stage/lib/arm64-v8a/"
 cp -r licenses assets/runtime/. LICENSE THIRD_PARTY.md tools/alpha/dist/index.html "$stage/assets/"
 cp assets/skins/phigros/{SOURCE.json,info.yml} "$stage/assets/skin/"
-cp assets/fonts/SOURCE.json "$stage/assets/fonts/"
+cp assets/fonts/{SOURCE.json,phira.ttf} "$stage/assets/fonts/"
 cp "$ndk"/NOTICE{,.toolchain} "$stage/assets/ndk/"
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 \
     -classpath "$jar" -d "$stage/classes" "$src/Studio.java" \
@@ -44,7 +44,7 @@ if [[ ! -e "$key" ]]; then
     keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass android -keypass android \
       -alias alpha -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=PhiStudio Local Alpha"
 fi
-apk="$out/PhiStudio-Alpha-1-arm64.apk"
+apk="$out/PhiStudio-Alpha-2-arm64.apk"
 "$bt/apksigner" sign --ks "$key" --ks-pass pass:android --out "$apk" "$stage/aligned.apk"
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/zipalign" -c -P 16 4 "$apk"

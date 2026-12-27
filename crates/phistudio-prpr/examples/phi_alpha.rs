@@ -25,7 +25,7 @@ use std::{
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static NEXT: Mutex<Option<Arc<ChartDocument>>> = Mutex::new(None);
-static MOVE: Mutex<Option<(i32, bool)>> = Mutex::new(None);
+static MOVE: Mutex<Option<(i32, bool, f32)>> = Mutex::new(None);
 static AREA: Mutex<[f32; 4]> = Mutex::new([0.; 4]);
 static CLOCK: AtomicI32 = AtomicI32::new(-1);
 static ERROR: AtomicI32 = AtomicI32::new(0);
@@ -86,9 +86,13 @@ pub extern "system" fn Java_com_phistudio_alpha_Studio_transport(
     _: JClass,
     time: i32,
     playing: u8,
+    rate: f32,
 ) {
+    if !(0.25..=2.).contains(&rate) {
+        return;
+    }
     if let Ok(mut request) = MOVE.lock() {
-        *request = Some((time, playing != 0));
+        *request = Some((time, playing != 0, rate));
     }
 }
 
@@ -138,8 +142,8 @@ async fn run() -> Result<()> {
         if let Some(chart) = next {
             ERROR.store(i32::from(player.replace(chart).is_err()), Ordering::Release);
         }
-        if let Some((ms, playing)) = MOVE.lock().ok().and_then(|mut slot| slot.take()) {
-            player.transport(ms, playing);
+        if let Some((ms, playing, rate)) = MOVE.lock().ok().and_then(|mut slot| slot.take()) {
+            player.transport(ms, playing, rate.into());
         }
         let area = AREA.lock().map(|area| *area).unwrap_or_default();
         let ms = player.draw(area)?;

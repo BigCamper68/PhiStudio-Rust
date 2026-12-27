@@ -29,17 +29,22 @@ def test(page, root, host):
     page.evaluate("""() => {
         window.Phi = {
             post: async raw => window.receive(await window.hostPost(raw)),
-            move: (ms, play) => window.transport = [ms,play],
+            move: (ms, play, rate) => { window.transport = [ms,play]; window.rate = rate },
             viewport: (...box) => window.area = box, close: () => {}
         }
     }""")
+
+    page.route('https://alpha.invalid/studio.ttf',
+               lambda route: route.fulfill(path=ROOT / 'assets/fonts/phira.ttf',
+                                           headers={'Access-Control-Allow-Origin': '*'}))
     page.set_content((ROOT / 'tools/alpha/dist/index.html').read_text())
-    page.locator('canvas').wait_for()
-    page.wait_for_function('() => !!window.area')
-    assert page.evaluate('() => window.transport') == [300, False]
+    page.get_by_label('Note timeline').wait_for()
+    page.evaluate('() => document.fonts.ready')
+    assert page.evaluate('() => window.transport') == [18000, False]
+    assert states[0]['title'] == 'Meridian'
 
     def ready():
-        page.wait_for_function("() => !document.querySelector('.strip .add:disabled')")
+        page.wait_for_function('() => document.querySelector("main").ariaBusy === "false"')
         assert not errors, errors
         assert 'error' not in states[-1], states[-1]
 
@@ -47,91 +52,151 @@ def test(page, root, host):
         page.get_by_role('button', name=name, exact=True).tap()
         ready()
 
-    def note():
-        return states[-1]['lines'][0]['notes'][0]
+    def move_x():
+        return states[-1]['lines'][0]['layers'][0][0][2]
 
-    for w, h in [(640, 320), (890, 400)]:
+    def field(name, value):
+        control = page.get_by_label(name, exact=True)
+        control.fill(str(value))
+        control.press('Enter')
+        ready()
+
+    def drag(x, y, dx, dy):
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x+dx, y+dy, steps=6)
+        page.mouse.up()
+        ready()
+
+    for w, h in [(640, 320), (890, 400), (1068, 480)]:
         page.set_viewport_size(dict(width=w, height=h))
-        page.wait_for_function('() => document.querySelector("canvas").clientWidth === innerWidth')
-        assert page.evaluate("""() => ['header','.strip','.transport','.types'].every(
-            sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})""")
+        page.wait_for_function('() => [...document.querySelectorAll("canvas")].every(e=>Math.abs(e.width-e.clientWidth*devicePixelRatio)<1)')
         page.screenshot(path=OUT / f'layout-{w}.png', scale='css')
+        if w == 1068:
+            page.screenshot(path=OUT / 'Alpha-2.png')
+        assert page.evaluate('''() => ['header','footer','main','aside'].every(
+            sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
+    field('Start value', -222)
+    assert move_x()['start'] == -222
+    tap('Undo')
+    assert move_x()['start'] == -160
+    tap('Redo')
+    assert move_x()['start'] == -222
+    tap('Undo')
+    tap('Windows')
     tap('Switch theme')
     assert page.locator('main.light').count() == 1
+    tap('Windows')
     tap('Switch theme')
-    tap('Expand preview')
+    tap('Preview')
     page.wait_for_function('() => window.area[2] === 1 && window.area[3] > .8')
-    tap('Restore editor')
-    page.wait_for_function('() => window.area[2] < .8')
+    page.get_by_label('Playback speed').select_option('1.5')
     tap('Play')
-    page.evaluate('() => window.clockTick(600)')
+    assert page.evaluate('() => window.rate') == 1.5
     tap('Pause')
     tap('Return to start')
     tap('Next step')
-    assert page.evaluate('() => window.transport') == [100, False]
-    tap('Increase Beat')
-    assert note()['beat'] == 1.25 and states[-1]['dirty']
-    tap('Undo')
-    assert note()['beat'] == 1
-    tap('Redo')
-    assert note()['beat'] == 1.25
-    box = page.locator('canvas').bounding_box()
-    x = box['width'] * (.32 + 1/8)
-    y = box['y'] + 32 + (box['height'] - 42) * (.5 + 300/1350)
-    page.touchscreen.tap(round(x), round(y))
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x+box['width']/8, y-15, steps=6)
-    page.mouse.up()
+    assert page.evaluate('() => window.transport') == [107, False]
+    tap('Editor')
+    page.wait_for_function('() => window.area[2] === 0')
+    tap('File')
+    tap('Demo')
+    tap('Event')
+    events = page.get_by_label('Event timeline').bounding_box()
+    unit = events['height'] / 7.82
+    y = events['y'] + events['height'] * .845
+    drag(events['x'] + events['width'] * .1, y - 1.25*unit, 0, -unit*2)
+    assert states[-1]['event'] == [0, 1]
+    field('End value', 180)
+    page.get_by_label('Easing', exact=True).select_option('7')
     ready()
-    assert note()['beat'] == 2.25 and note()['x'] > -300, note()
-    tap('Hold')
-    tap('Increase Length')
-    assert note()['end'] == 3.5
-    tap('Above')
-    assert note()['above'] == 2
+    ev = states[-1]['lines'][0]['layers'][0][0][1]
+    assert (ev['beat'], ev['until'], ev['end'], ev['easing']) == (2, 4, 180, 7), ev
+    tap('Select')
+    center = events['x'] + events['width'] * .1
+    page.touchscreen.tap(center, y - 2.25*unit)
+    assert page.get_by_label('End value').input_value() == '180'
+    drag(center, y - 3.25*unit, 0, -unit)
+    assert states[-1]['lines'][0]['layers'][0][0][1]['until'] == 5
+    tap('Undo')
+    assert states[-1]['lines'][0]['layers'][0][0][1]['until'] == 4
+    page.touchscreen.tap(center, y - 2.25*unit)
     tap('Delete')
-    assert len(states[-1]['lines'][0]['notes']) == 3
-    tap('Add Hold')
-    assert states[-1]['selected'] == 3
-    tap('Projects')
+    page.get_by_label('Event layer').select_option('2')
+    tap('Event')
+    drag(center, y - 1.25*unit, 0, -unit)
+    assert states[-1]['lines'][0]['layers'][2][0][0]['beat'] == 2
+    tap('Undo')
+    page.get_by_label('Event layer').select_option('0')
+    tap('Select')
+    box = page.get_by_label('Note timeline').bounding_box()
+    x = box['x'] + 39 + (box['width']-48)*(.5-300/1350)
+    drag(x,y-unit*.25,50,-unit)
+    first = states[-1]['lines'][0]['notes'][0]
+    assert first['beat'] == 2 and first['x'] > -300
+    tap('Undo')
+    assert states[-1]['lines'][0]['notes'][0]['beat'] == 1
+    tap('Hold')
+    drag(x,y-unit*1.25,0,-unit*2)
+    hold = states[-1]['lines'][0]['notes'][-1]
+    assert hold['kind'] == 2 and hold['end'] == 4, hold
+    field('Length', 3)
+    assert states[-1]['lines'][0]['notes'][-1]['end'] == 5
+    tap('Box')
+    drag(box['x']+42, y-4, box['width']-60, -unit*4)
+    tap('Delete')
+    assert len(states[-1]['lines'][0]['notes']) < 4
+    tap('Undo')
+    assert len(states[-1]['lines'][0]['notes']) == 5
+    tap('File')
     tap('2,400 notes')
     tap('Cancel')
     tap('2,400 notes')
     tap('Discard')
     assert sum(len(line['notes']) for line in states[-1]['lines']) == 2400
-    tap('Projects')
+    tap('File')
     page.get_by_label('Chart title').fill('Test α')
     page.get_by_label('BPM', exact=True).fill('120')
     tap('Create')
-    tap('Flick')
+    tap('Add')
     tap('Add Flick')
-    assert note()['kind'] == 3
+    assert states[-1]['lines'][0]['notes'][0]['kind'] == 3
     tap('Save copy')
     assert not states[-1]['dirty']
     replay = list(history)
-    tap('Projects')
+    tap('File')
     tap('Demo')
-    tap('Projects')
+    tap('File')
     page.locator('.entry').tap()
     ready()
-    assert states[-1]['title'] == 'Test α' and note()['kind'] == 3
+    assert states[-1]['title'] == 'Test α' and states[-1]['lines'][0]['notes'][0]['kind'] == 3
 
     fixture = json.loads((ROOT / 'assets/charts/phistudio-demo.rpe.json').read_text())
     fixture['BPMList'].append(dict(startTime=[2, 0, 1], bpm=120))
     fixture['custom'] = {'test': 42}
+    fixture['judgeLineList'][0]['eventLayers'][0]['moveXEvents'][0]['extra'] = 'kept'
     fixture['judgeLineList'].append(fixture['judgeLineList'][0])
     (root / 'incoming.json').write_text(json.dumps(fixture))
-    tap('Projects')
+    tap('File')
     tap('Import RPE JSON')
     assert states[-1]['tempo'][1] == [2, .8, 120]
+    page.touchscreen.tap(center, y - .5*unit)
+    field('End value', 72)
     page.get_by_label('Judge line').select_option(index=1)
+    tap('Add')
     tap('Add Tap')
+    tap('File')
     tap('Export JSON')
     out = json.loads((root / 'outgoing.json').read_text())
     assert out['custom'] == fixture['custom']
     assert [len(line['notes']) for line in out['judgeLineList']] == [4, 5]
+    saved = out['judgeLineList'][0]['eventLayers'][0]['moveXEvents'][0]
+    assert saved['extra'] == 'kept' and saved['end'] == 72, saved
     rev = states[-1]['revision']
+    overlap = dict(op='event', line=0, layer=0, channel=0, beat=0, until=2, grid=4, revision=rev)
+    assert 'overlap' in json.loads(send(json.dumps(overlap)))['error']
+    unchanged = json.loads(send('{"op":"state","revision":0}'))
+    assert unchanged['revision'] == rev and unchanged['lines'][0]['layers'][0][0][0]['end'] == 72
     for action in [dict(op='undo', revision=0), dict(op='open', key='../incoming.json'),
                    dict(op='delete', line=1, index=9999), dict(op='import')]:
         (root / 'incoming.json').write_text('invalid')
@@ -145,7 +210,7 @@ if __name__ == '__main__':
     OUT.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory() as root, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which('chromium'))
-        page = browser.new_page(has_touch=True, device_scale_factor=2)
+        page = browser.new_page(has_touch=True, device_scale_factor=2.5)
         with subprocess.Popen([HOST, root], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               text=True, bufsize=1) as host:
             commands = test(page, Path(root), host)

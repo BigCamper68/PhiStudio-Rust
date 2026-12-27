@@ -1,4 +1,4 @@
-# PhiStudio 2.0 Alpha 1
+# PhiStudio 2.0 Alpha 2
 
 An isolated Android experiment on the [WebView research branch](WEB-PREVIEW-RESEARCH.md).
 The APK uses package `com.phistudio.alpha`, a local test signature and its own
@@ -7,19 +7,29 @@ System WebView. The main app, its projects and the plugin SDK are unchanged.
 
 ## Try it
 
-1. Launch in landscape. The demo opens paused at 0.300 s. Play, pause, step by one
-   grid division or expand the native preview using its top-right button.
-2. Tap a note. Drag horizontally for beat, vertically for X. A drag commits one
-   edit on release. The inspector changes type, side, position and hold length.
-   Delete, undo and redo use the Rust editor history.
-3. Drag empty space to scrub, or tap it to seek and deselect. Pick a type and
-   press **Add**. Use the line selector, snap menu and zoom buttons to navigate.
-4. Tap the logo or title for **Projects**. Create a chart, open a saved copy,
-   try **2,400 notes** across four lines, or import a trusted local RPE JSON.
+1. Launch in landscape. **Meridian** opens at 18 s, beat 42, with a Move X
+   event selected. Try changing **Start value** and pressing **Undo**. The two
+   vertical timelines share the playhead. Time increases upwards.
+2. Drag the beat ruler to scroll with any tool. In **Select**, tap empty grid
+   space to seek or drag it to scroll. **Grid** controls snap, zoom and locked X.
+3. Pick **Tap**, **Flick** or **Drag** to place notes. Drag upwards with **Hold**
+   to set the length. In **Select**, move a note in beat and X, drag the top
+   of a hold or edit its fields. Use **Box** to select a group of notes and
+   **Delete** to remove them in one undo step.
+4. Choose **Event** and drag upwards in a free part of a track. Switch back
+   to **Select** to move an interval or drag its ends. The inspector edits
+   beats, values, endpoint linking and preset easing. The core rejects overlaps
+   on the same track. Try a new layer if the track is full.
+5. The line selector changes the active judge line. **Multi-line** overlays
+   notes from other lines for reference. **Windows** toggles panels and theme.
+   Swipe the bottom toolbar horizontally if a tool is offscreen. **Preview**
+   opens native playback. **Editor** returns to the workspace.
+6. **File** creates a chart, opens a saved copy, loads a sample (including
+   **2,400 notes** across four lines) or imports a trusted local RPE JSON.
    The picker reads a copy. The original file stays untouched.
-5. **Save copy** adds a private snapshot. Each save creates a new entry.
-   **Export** writes a separate RPE JSON to Downloads, leaving the private
-   save state alone. Reimport it to check a round trip.
+7. **Save** creates a new private snapshot. **File → Export JSON** writes a
+   separate RPE JSON to Downloads, leaving the private save state alone.
+   Reimport it to check a round trip.
 
 There is no automatic recovery after process death. Export work you want to keep
 before uninstalling or replacing a test build. An independently generated test
@@ -27,9 +37,12 @@ key can require uninstalling an earlier build.
 
 ## Scope
 
-- Chart JSON only. Import is capped at 8 MiB, 128 lines and 20,000 notes.
+- Chart JSON only. Import is capped at 8 MiB, 128 lines, 20,000 notes
+  and 10,000 standard events across the first four layers of all lines.
+  The event grid edits Move X, Move Y, Rotate, Alpha and Speed. Custom easing
+  curves can be viewed but cannot be authored here.
   Use a copy of a known chart. Archives, background images, music, custom
-  assets, plugins, event editing and multiplayer are outside this build.
+  assets, plugins and multiplayer are outside this build.
   A chart can be editable even if the native preview cannot render it.
 - Timeline time follows the chart tempo map. It displays the selected line,
   with X displayed across the standard range of −675 to 675. The transport is
@@ -41,7 +54,7 @@ key can require uninstalling an earlier build.
 - The GL thread consumes immutable snapshots and renders the original prpr
   Preview into the area measured by the WebView. While playing, Java samples
   the native clock about every 33 ms and Svelte interpolates between samples.
-  Each edit currently returns a full note projection and reloads the preview.
+  Each edit currently returns a full note and event projection and reloads the preview.
   The probe's playback measurements do not measure Alpha edit latency.
 
 ## Reproduce
@@ -57,11 +70,13 @@ tools/alpha/android/build.sh
 ```
 
 The script checks and bundles the UI, builds the native example, signs and
-verifies `artifacts/checks/alpha/PhiStudio-Alpha-1-arm64.apk`. Its local debug
+verifies `artifacts/checks/alpha/PhiStudio-Alpha-2-arm64.apk`. Its local debug
 keystore stays in that ignored directory. Do not use this key for production.
 
 The Linux integration check needs Chromium, Python Playwright, Xvfb, xauth
-and Mesa. It runs the compiled UI against the Rust protocol over stdio,
+and Mesa. It captures the actual initial workspace at three logical screen
+sizes and writes a 2670 × 1200 screenshot to `artifacts/checks/alpha/Alpha-2.png`.
+It runs the compiled UI against the Rust protocol over stdio,
 simulates the platform picker and transport, then replays the editing sequence
 through prpr in a virtual display. It does not exercise Android JNI, storage
 permissions, lifecycle or device performance.

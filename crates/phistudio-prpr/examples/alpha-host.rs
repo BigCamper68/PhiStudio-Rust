@@ -52,7 +52,15 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
     for line in io::stdin().lock().lines() {
         let state = session.request(&line?)?;
         player.replace(session.editor.document_snapshot())?;
-        player.transport(300, false);
+        player.transport(
+            if state["title"] == "Meridian" {
+                18000
+            } else {
+                300
+            },
+            false,
+            1.,
+        );
         player.draw(area)?;
         next_frame().await;
         ensure!(state["revision"] == session.revision);

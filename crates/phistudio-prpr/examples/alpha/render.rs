@@ -10,6 +10,7 @@ pub struct Player {
     origin: Instant,
     offset: f64,
     playing: bool,
+    rate: f64,
     seek: bool,
     available: bool,
 }
@@ -24,6 +25,7 @@ impl Player {
             origin: Instant::now(),
             offset: 0.,
             playing: false,
+            rate: 1.,
             seek: true,
             available: true,
         })
@@ -40,7 +42,8 @@ impl Player {
         Ok(())
     }
 
-    pub fn transport(&mut self, ms: i32, playing: bool) {
+    pub fn transport(&mut self, ms: i32, playing: bool, rate: f64) {
+        self.rate = rate;
         self.origin = Instant::now();
         self.offset = f64::from(ms.max(0)) / 1000.;
         self.playing = playing;
@@ -54,7 +57,7 @@ impl Player {
         }
         let seconds = self.offset
             + if self.playing {
-                self.origin.elapsed().as_secs_f64()
+                self.origin.elapsed().as_secs_f64() * self.rate
             } else {
                 0.
             };
