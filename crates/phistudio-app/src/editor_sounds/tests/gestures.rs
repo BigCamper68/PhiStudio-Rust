@@ -246,7 +246,7 @@ fn touch_cancel_discards_staged_movement_without_a_commit_sound() {
         id: egui::TouchId(1),
         phase,
         pos,
-        force: 1.,
+        force: Some(1.),
     };
     let before = app.editor.document().as_json().clone();
     input(

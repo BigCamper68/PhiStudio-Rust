@@ -58,7 +58,7 @@ pub(super) fn handle(
                 ..
             } if view.rect.intersect(ui.clip_rect()).contains(pos)
                 && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
-                && !ui.ctx().memory(|m| m.any_popup_open()) =>
+                && !egui::Popup::is_any_open(ui.ctx()) =>
             {
                 if state.commit_pending {
                     continue;

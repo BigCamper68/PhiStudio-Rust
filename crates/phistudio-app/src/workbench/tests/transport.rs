@@ -40,7 +40,7 @@ fn touches_scroll_sidebar_and_floating_properties_without_scrubbing_the_chart() 
     }));
     let original = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = Vec2::new(873., 393.);
     let mut router = crate::touch::TouchRouter::default();
     for _ in 0..5 {
@@ -48,7 +48,7 @@ fn touches_scroll_sidebar_and_floating_properties_without_scrubbing_the_chart() 
     }
     for start in [egui::pos2(750., 250.), egui::pos2(190., 155.)] {
         let zone = crate::scroll::at(&ctx, start).expect("Properties scroll viewport");
-        let before = egui::scroll_area::State::load(&ctx, zone.id)
+        let before = crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y;
@@ -70,7 +70,7 @@ fn touches_scroll_sidebar_and_floating_properties_without_scrubbing_the_chart() 
             );
             frame(&mut app, &ctx, size, events, canceled);
         }
-        let after = egui::scroll_area::State::load(&ctx, zone.id)
+        let after = crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y;
@@ -232,7 +232,7 @@ fn header_seek_preserves_playback_intent_and_uses_the_release_position() {
         let ctx = egui::Context::default();
         let render = |app: &mut Workbench, events| {
             let mut rect = egui::Rect::NOTHING;
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -242,10 +242,12 @@ fn header_seek_preserves_playback_intent_and_uses_the_release_position() {
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        rect = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(200., 32.))
-                            .shrink2(egui::vec2(7., 0.));
-                        app.seek_bar(ui, 200.);
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            rect = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(200., 32.))
+                                .shrink2(egui::vec2(7., 0.));
+                            app.seek_bar(ui, 200.);
+                        })
                     });
                 },
             );
@@ -311,11 +313,11 @@ fn header_notes_button_switches_full_music_and_note_ranges_without_editing() {
         let original = app.editor.document().as_json().clone();
         let history = app.editor.history_rows().len();
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);
         }
-        let out = ctx.run(
+        let out = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -325,7 +327,7 @@ fn header_notes_button_switches_full_music_and_note_ranges_without_editing() {
         let p = out
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == "Notes" && t.pos.y < 32. => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }

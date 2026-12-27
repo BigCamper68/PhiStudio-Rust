@@ -232,7 +232,7 @@ impl Scene {
         scene
     }
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
-        self.ctx.run(
+        self.ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -300,6 +300,7 @@ fn native_delete_can_be_canceled_then_undone_through_existing_history() {
     let version = scene.app.plugin_version();
     scene.app.transport.playing = true;
     scene.frame(vec![egui::Event::Key {
+        physical_key: None,
         key: egui::Key::Delete,
         pressed: true,
         repeat: false,
@@ -625,9 +626,9 @@ fn document_replacement_disable_and_focus_loss_cancel_an_action_before_handoff()
                 .app
                 .plugin_action(Action::Disable("test.actions".into())),
             "focus" => {
-                let _ = scene.ctx.run(
+                let _ = scene.ctx.run_pass(
                     egui::RawInput {
-                        has_focus: false,
+                        focused: false,
                         ..Default::default()
                     },
                     |ctx| scene.app.ui(ctx, true),
@@ -666,10 +667,10 @@ fn click(scene: &mut Scene, label: &str) {
         .shapes
         .iter()
         .rev()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 let point = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(point).then_some(point)
+                s.clip_rect.contains(point).then_some(point)
             }
             _ => None,
         })

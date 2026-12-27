@@ -353,7 +353,7 @@ impl Workbench {
         let width = self.multi_line.widths[usize::from(events)].max(80.);
         let max =
             (self.multi_line.lines.len() as f32 * (width + 8.) - 8. - viewport.width()).max(0.);
-        ui.allocate_ui_at_rect(rect, |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
             ui.set_clip_rect(rect.intersect(ui.clip_rect()));
             ui.spacing_mut().interact_size.y = 18.;
             ui.spacing_mut().slider_width = (rect.width() - 12.).max(20.);
@@ -374,8 +374,8 @@ impl Workbench {
         }
         let mut open = true;
         let max_size = egui::vec2(
-            (ctx.screen_rect().width() - 24.).max(180.),
-            (ctx.screen_rect().height() - 80.).max(100.),
+            (ctx.viewport_rect().width() - 24.).max(180.),
+            (ctx.viewport_rect().height() - 80.).max(100.),
         );
         crate::i18n::window("Multiple lines")
             .open(&mut open)
@@ -388,8 +388,10 @@ impl Workbench {
                     .max_size(max_size)
             })
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                ui.style_mut().wrap = Some(true);
+                if self.modal_open() {
+                    ui.disable()
+                };
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 let before = (
                     self.multi_line.enabled,
                     self.multi_line.events,
@@ -402,11 +404,11 @@ impl Workbench {
                 // height, including when the window is restored or scaled down.
                 ui.columns(2, |columns| {
                     egui::ScrollArea::vertical()
-                        .id_source("multiple-lines-controls")
+                        .id_salt("multiple-lines-controls")
                         .max_height(height)
                         .touch_show_y(&mut columns[0], |ui| self.multi_line_controls(ui));
                     egui::ScrollArea::vertical()
-                        .id_source("multiple-lines-list")
+                        .id_salt("multiple-lines-list")
                         .max_height(height)
                         .touch_show_y(&mut columns[1], |ui| self.multi_line_list(ui));
                 });

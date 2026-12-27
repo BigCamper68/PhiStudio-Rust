@@ -310,7 +310,7 @@ fn motion_generator_stays_in_the_sidebar() {
     assert_eq!(app.windows.dock.current(), Some(Panel::Tools));
     assert!(!app.tools.show);
     assert!(ctx.data_mut(|d| {
-        d.get_temp::<egui::Rect>(egui::Id::new("note-tracing-mode"))
+        d.get_temp::<egui::Rect>(egui::Id::unique("note-tracing-mode"))
             .is_some()
     }));
 }
@@ -325,7 +325,7 @@ fn the_motion_generator_draws_a_circle_with_equal_screen_radii() {
     for _ in 0..4 {
         frame(&mut app, &ctx, size, vec![], false);
     }
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
@@ -335,10 +335,11 @@ fn the_motion_generator_draws_a_circle_with_equal_screen_radii() {
     let path = output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Path(path)
                 if path.points.len() > 20
-                    && path.stroke.color == crate::theme::accent()
+                    && path.stroke.color
+                        == egui::epaint::ColorMode::Solid(crate::theme::accent())
                     && path.stroke.width == 1.5 =>
             {
                 Some(path)

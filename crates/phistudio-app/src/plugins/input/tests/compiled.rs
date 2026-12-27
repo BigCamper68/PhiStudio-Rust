@@ -1,7 +1,7 @@
 use super::*;
 
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<Event>) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 800.))),
             events,
@@ -16,7 +16,7 @@ fn choose_tool(app: &mut Workbench, ctx: &egui::Context) {
     let p = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Stamp note" => {
                 Some(t.pos + t.galley.rect.center().to_vec2())
             }

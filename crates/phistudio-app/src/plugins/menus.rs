@@ -114,7 +114,7 @@ impl Workbench {
                         .clicked()
                     {
                         self.open_plugin_panel(origin, panel);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 if let Contribution::Track { id, title }
@@ -134,7 +134,7 @@ impl Workbench {
                         .clicked()
                     {
                         self.open_plugin_track(origin, id);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             }
@@ -163,7 +163,7 @@ impl Workbench {
                 ui.push_id(&info.manifest.id, |ui| {
                     let title = format!("{} · {}", info.manifest.name, crate::i18n::tr("More…"));
                     let response = egui::CollapsingHeader::new(title)
-                        .id_source("plugin-actions")
+                        .id_salt("plugin-actions")
                         .show(ui, |ui| self.plugin_actions(ui, &info));
                     // Keep the actions visible as the section expands at the
                     // bottom of a short File menu.
@@ -212,7 +212,7 @@ impl Workbench {
                         && let Some(origin) = &info.origin
                     {
                         self.open_plugin_provider(origin, provider);
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 Contribution::Format {
@@ -250,7 +250,7 @@ impl Workbench {
                                 && let Some(origin) = &info.origin
                             {
                                 self.open_plugin_provider(origin, provider);
-                                ui.close_menu();
+                                ui.close();
                             }
                         }
                     });
@@ -264,7 +264,7 @@ impl Workbench {
                         && let Some(origin) = &info.origin
                     {
                         self.select_plugin_tool(origin, Some(tool));
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
                 Contribution::Command {
@@ -282,7 +282,7 @@ impl Workbench {
                             .clicked()
                         {
                             self.plugin_command(id, command, Value::Null);
-                            ui.close_menu();
+                            ui.close();
                         }
                         if let Some(shortcut) = shortcut {
                             ui.small(shortcut);
@@ -351,7 +351,7 @@ fn setting_ui(
                 if ui
                     .add(
                         crate::numeric::Value::new(&mut v)
-                            .clamp_range(*min..=*max)
+                            .range(*min..=*max)
                             .speed(0.1)
                             .max_decimals(6),
                     )
@@ -366,7 +366,7 @@ fn setting_ui(
             let mut v = value.as_str().unwrap_or("").to_owned();
             ui.label(crate::i18n::tr(title));
             if ui
-                .add(egui::TextEdit::singleline(&mut v).id_source(("setting", key)))
+                .add(egui::TextEdit::singleline(&mut v).id_salt(("setting", key)))
                 .changed()
             {
                 *value = json!(v);
@@ -377,7 +377,7 @@ fn setting_ui(
             let mut v = value.as_str().unwrap_or("").to_owned();
             let old = v.clone();
             ui.label(crate::i18n::tr(title));
-            egui::ComboBox::from_id_source(("setting", key))
+            egui::ComboBox::from_id_salt(("setting", key))
                 .selected_text(options.get(&v).map_or(v.as_str(), String::as_str))
                 .touch_show_ui(ui, |ui| {
                     for (key, title) in options {

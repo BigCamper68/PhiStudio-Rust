@@ -9,7 +9,7 @@ fn render(
     floating: bool,
     event: bool,
 ) -> FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 1000.))),
             ..Default::default()
@@ -30,10 +30,12 @@ fn render(
                     .resize(|r| r.max_size([width, 900.]))
                     .show(ctx, content);
             } else {
-                egui::SidePanel::right("properties")
-                    .exact_width(width)
-                    .frame(egui::Frame::none())
-                    .show(ctx, content);
+                ctx.root_ui(|root| {
+                    egui::Panel::right("properties")
+                        .exact_size(width)
+                        .frame(egui::Frame::new())
+                        .show(root, content)
+                });
             }
         },
     )
@@ -43,7 +45,7 @@ fn text_rect(output: &FullOutput, value: &str) -> Rect {
     output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             Shape::Text(text) if text.galley.job.text == value => {
                 Some(Rect::from_min_size(text.pos, text.galley.size()))
             }
@@ -82,7 +84,7 @@ fn property_controls_stay_inline_and_close_to_measured_labels_in_all_languages()
                     }
                     let ctx = Context::default();
                     ctx.set_fonts(crate::fonts::definitions());
-                    ctx.set_style(crate::theme::style());
+                    ctx.set_global_style(crate::theme::style());
                     for _ in 0..3 {
                         render(&mut app, &ctx, width, floating, event);
                     }
@@ -133,7 +135,7 @@ fn property_controls_stay_inline_and_close_to_measured_labels_in_all_languages()
                         assert!(control.left() > label.right() + 2.);
                     }
                     for shape in &out.shapes {
-                        if let Shape::Text(text) = &shape.1
+                        if let Shape::Text(text) = &shape.shape
                             && labels
                                 .iter()
                                 .any(|label| crate::i18n::tr(label) == text.galley.job.text)

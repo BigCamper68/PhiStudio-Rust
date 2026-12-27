@@ -32,7 +32,7 @@ impl Gui {
         macroquad::input::simulate_mouse_with_touch(false);
         let inner = EguiMq::new(unsafe { get_internal_gl() }.quad_context);
         inner.egui_ctx().set_fonts(crate::fonts::definitions());
-        inner.egui_ctx().set_style(super::theme::style());
+        inner.egui_ctx().set_global_style(super::theme::style());
         Self {
             inner,
             subscriber: utils::register_input_subscriber(),
@@ -68,7 +68,7 @@ impl Gui {
         utils::repeat_all_miniquad_input(self, self.subscriber);
         #[cfg(target_os = "android")]
         {
-            let focused = self.inner.egui_ctx().wants_keyboard_input() && !self.canceled;
+            let focused = self.inner.egui_ctx().egui_wants_keyboard_input() && !self.canceled;
             let edits = crate::android::take_keyboard_edits();
             if focused {
                 for edit in edits {
@@ -90,20 +90,23 @@ impl Gui {
             .run(unsafe { get_internal_gl() }.quad_context, |_, ctx| {
                 f(ctx, canceled);
                 // PlatformOutput is consumed by EguiMq at end_frame.
-                text = ctx.output(|o| o.text_cursor_pos.is_some());
+                text = ctx.output(|o| o.ime.is_some());
                 #[cfg(target_os = "ios")]
                 ctx.output_mut(|o| {
-                    if let Some(url) = o.open_url.take() {
-                        crate::ios::open_url(&url.url);
-                    }
-                    if !o.copied_text.is_empty() {
-                        crate::ios::set_clipboard(&o.copied_text);
-                    }
+                    o.commands.retain(|cmd| {
+                        match cmd {
+                            egui::OutputCommand::OpenUrl(url) => crate::ios::open_url(&url.url),
+                            egui::OutputCommand::CopyText(text) => crate::ios::set_clipboard(text),
+                            _ => return true,
+                        }
+                        false
+                    });
                 });
                 released = ctx.input(|i| i.pointer.any_click());
             });
         #[cfg(target_os = "android")]
-        if canceled || released || self.inner.egui_ctx().memory(|m| m.focus()) != self.text_focus {
+        if canceled || released || self.inner.egui_ctx().memory(|m| m.focused()) != self.text_focus
+        {
             self.composition.reset();
         }
         collapse_focus_selection(
@@ -135,7 +138,7 @@ impl Gui {
     pub fn cancel_input(&mut self) {
         self.text_focus = None;
         self.inner.egui_ctx().memory_mut(|m| {
-            if let Some(id) = m.focus() {
+            if let Some(id) = m.focused() {
                 m.surrender_focus(id);
             }
         });
@@ -194,7 +197,7 @@ impl mq::EventHandler for Gui {
         _: bool,
     ) {
         if let Some(event) =
-            chart_clipboard_shortcut(key, mods, self.inner.egui_ctx().wants_keyboard_input())
+            chart_clipboard_shortcut(key, mods, self.inner.egui_ctx().egui_wants_keyboard_input())
         {
             self.inner.push_input_event(event);
             return;

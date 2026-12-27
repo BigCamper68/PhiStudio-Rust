@@ -13,7 +13,7 @@ pub(super) fn choice<T: PartialEq + Clone>(
         .iter()
         .find(|(v, _)| v == current)
         .map_or("…", |(_, s)| *s);
-    egui::ComboBox::from_id_source(ui.next_auto_id())
+    egui::ComboBox::from_id_salt(ui.next_auto_id())
         .width(ui.available_width())
         .selected_text(rows::combo(ui, tr(value)))
         .touch_show_ui(ui, |ui| {

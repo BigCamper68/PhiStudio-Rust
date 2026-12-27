@@ -61,7 +61,9 @@ impl Workbench {
                 index: id.index,
             })
             .collect::<Vec<_>>();
-        let key = ui.id().with(("plugin-context", format!("{target:?}")));
+        let key = ui
+            .scope_id()
+            .with(("plugin-context", format!("{target:?}")));
         let snapshot = ui.data_mut(|data| {
             data.get_temp::<Snapshot>(key).unwrap_or_else(|| {
                 let snapshot = Snapshot {
@@ -102,7 +104,7 @@ impl Workbench {
                                     json!(snapshot.arguments),
                                 );
                             }
-                            ui.close_menu();
+                            ui.close();
                         }
                     }
                 })

@@ -71,13 +71,13 @@ impl Workbench {
             let mut workspace = false;
             crate::window::Window::new(
                 labels.tr(&title),
-                egui::Id::new(("plugin-panel", &plugin, &id)),
+                egui::Id::unique(("plugin-panel", &plugin, &id)),
             )
             .open(&mut open)
             .default_width(360.)
             .default_pos([
                 64.,
-                if ctx.screen_rect().height() < 500. {
+                if ctx.viewport_rect().height() < 500. {
                     36.
                 } else {
                     72.
@@ -85,15 +85,17 @@ impl Workbench {
             ])
             .resize(|r| {
                 r.max_size([
-                    (ctx.screen_rect().width() - 32.).max(180.),
-                    (ctx.screen_rect().height() - 100.).max(120.),
+                    (ctx.viewport_rect().width() - 32.).max(180.),
+                    (ctx.viewport_rect().height() - 100.).max(120.),
                 ])
             })
             .show(ctx, |ui| {
-                ui.set_enabled(!busy);
+                if busy {
+                    ui.disable()
+                };
                 egui::ScrollArea::vertical()
-                    .id_source(("plugin-scroll", &plugin, &id))
-                    .max_height((ctx.screen_rect().height() - 130.).max(100.))
+                    .id_salt(("plugin-scroll", &plugin, &id))
+                    .max_height((ctx.viewport_rect().height() - 130.).max(100.))
                     .touch_show(ui, |ui| {
                         widgets::show(ui, &id, &mut panel.widgets, &mut events, &images, labels);
                         ui.separator();
@@ -217,7 +219,7 @@ impl Workbench {
             }
         });
         egui::ScrollArea::vertical()
-            .id_source(("plugin-workspace", &key))
+            .id_salt(("plugin-workspace", &key))
             .touch_show_y(ui, |ui| {
                 if !self.plugin_page(ui, key.clone()) {
                     self.plugins.workspace_panel = None;

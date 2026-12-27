@@ -98,7 +98,7 @@ fn installed(app: &mut Workbench, root: &std::path::Path) {
     assert!(!app.plugins.panels[&(ID.into(), "report".into())].open);
     let ctx = egui::Context::default();
     let frame = |app: &mut Workbench, events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -117,10 +117,10 @@ fn installed(app: &mut Workbench, root: &std::path::Path) {
             .shapes
             .iter()
             .rev()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == label => {
                     let p = t.pos + t.galley.rect.center().to_vec2();
-                    s.0.contains(p).then_some(p)
+                    s.clip_rect.contains(p).then_some(p)
                 }
                 _ => None,
             })

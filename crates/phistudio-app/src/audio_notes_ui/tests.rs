@@ -85,7 +85,7 @@ fn worker_preview_is_passive_insert_is_one_undo_and_repetition_skips_existing_no
     app.multi_line.enabled = true;
     let ctx = egui::Context::default();
     for _ in 0..3 {
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -97,7 +97,7 @@ fn worker_preview_is_passive_insert_is_one_undo_and_repetition_skips_existing_no
         );
     }
     app.focus_audio_note_preview();
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -187,13 +187,13 @@ fn generation_window_actions_fit_phone_in_all_languages_and_scales_without_edits
     let source = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for lang in Language::ALL {
         app.options.language = lang;
         for scale in [1., 1.5] {
             let size = egui::vec2(873. / scale, 393. / scale);
             for _ in 0..4 {
-                let _ = ctx.run(
+                let _ = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
@@ -201,15 +201,16 @@ fn generation_window_actions_fit_phone_in_all_languages_and_scales_without_edits
                     |ctx| app.ui(ctx, false),
                 );
             }
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
                 },
                 |ctx| app.ui(ctx, false),
             );
-            let rect = crate::window::visible_rect(&ctx, egui::Id::new("Notes from audio markers"))
-                .unwrap();
+            let rect =
+                crate::window::visible_rect(&ctx, egui::Id::unique("Notes from audio markers"))
+                    .unwrap();
             assert!(
                 rect.left() >= -1.
                     && rect.right() <= size.x + 1.
@@ -222,7 +223,7 @@ fn generation_window_actions_fit_phone_in_all_languages_and_scales_without_edits
                 crate::i18n::tr("Build note preview"),
                 crate::i18n::format("Insert {0} notes", &["0".into()]),
             ] {
-                let found=output.shapes.iter().any(|s|matches!(&s.1,egui::Shape::Text(t) if t.galley.job.text==text && t.pos.y>=0. && t.pos.y+t.galley.size().y<=size.y));
+                let found=output.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==text && t.pos.y>=0. && t.pos.y+t.galley.size().y<=size.y));
                 assert!(found, "Missing reachable action {lang:?}/{scale}: {text}");
             }
         }
@@ -247,19 +248,19 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
         for width in [300., 500.] {
             let ctx = egui::Context::default();
             ctx.set_fonts(crate::fonts::definitions());
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             let mut measured = 0.;
             for _ in 0..3 {
-                let _=ctx.run(egui::RawInput {screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(800.,1600.))),..Default::default()},|ctx|{
-                    egui::CentralPanel::default().show(ctx,|ui|{
+                let _=ctx.run_pass(egui::RawInput {screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(800.,1600.))),..Default::default()},|ctx|{
+                    ctx.root_ui(|root| egui::CentralPanel::default_margins().show(root,|ui|{
                         ui.allocate_ui_with_layout(egui::vec2(width,1500.),egui::Layout::top_down(egui::Align::Min),|ui|{
-                            ui.set_max_width(width);ui.style_mut().wrap=Some(true);
+                            ui.set_max_width(width);ui.style_mut().wrap_mode=Some(egui::TextWrapMode::Wrap);
                             for label in ["Attack selection","Density and timing","Note types and properties","Horizontal placement","Existing notes and overlaps"] {
                                 let mut state=egui::collapsing_header::CollapsingState::load_with_default_open(ctx,ui.make_persistent_id(crate::i18n::tr(label)),true);state.set_open(true);state.store(ctx);
                             }
                             app.audio_note_controls(ui);measured=ui.min_rect().width();
                         });
-                    });
+                    }));
                 });
             }
             assert!(
@@ -278,13 +279,13 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
     app.windows.settings_navigation.category = crate::settings_ui::Category::Audio;
     let before = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     fn frame(
         app: &mut Workbench,
         ctx: &egui::Context,
         events: Vec<egui::Event>,
     ) -> egui::FullOutput {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -301,14 +302,16 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
             for _ in 0..3 {
                 let _ = frame(app, ctx, vec![]);
             }
-            let window = crate::window::visible_rect(ctx, egui::Id::new("Settings")).unwrap();
+            let window = crate::window::visible_rect(ctx, egui::Id::unique("Settings")).unwrap();
             let content = egui::Rect::from_min_max(
                 window.min + egui::vec2(window.width() * 0.24, 82.),
                 window.max,
             );
             let zone = ctx
                 .data_mut(|d| {
-                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
+                        "phistudio-scroll-zones",
+                    ))
                 })
                 .unwrap()
                 .into_iter()
@@ -319,17 +322,17 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
                         && content.contains(z.rect.center())
                 });
             if let Some(zone) = zone {
-                let mut state = egui::scroll_area::State::load(ctx, zone.id).unwrap();
+                let mut state = crate::scroll::Position::load(ctx, zone.id).unwrap();
                 state.offset.y = zone.max_offset * part as f32 / 20.;
                 state.store(ctx, zone.id);
             }
             let out = frame(app, ctx, vec![]);
             for s in out.shapes.into_iter().rev() {
-                if let egui::Shape::Text(t) = s.1
+                if let egui::Shape::Text(t) = s.shape
                     && t.galley.job.text == text
                 {
                     let p = t.pos + t.galley.size() * 0.5;
-                    if content.contains(p) && s.0.contains(p) {
+                    if content.contains(p) && s.clip_rect.contains(p) {
                         return p;
                     }
                 }
@@ -370,7 +373,7 @@ fn input_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -387,7 +390,7 @@ fn text_position(output: &egui::FullOutput, text: &str) -> egui::Pos2 {
         .shapes
         .iter()
         .find_map(|s| {
-            if let egui::Shape::Text(t) = &s.1
+            if let egui::Shape::Text(t) = &s.shape
                 && t.galley.job.text == text
             {
                 Some(t.pos + t.galley.size() * 0.5)
@@ -421,7 +424,7 @@ fn typing_partial_custom_beats_keeps_the_same_field_focused() {
     app.audio_notes.start = "123".into();
     app.audio_notes.end = "987".into();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for _ in 0..5 {
         input_frame(&mut app, &ctx, vec![]);
     }
@@ -430,23 +433,28 @@ fn typing_partial_custom_beats_keeps_the_same_field_focused() {
     input_click(&mut app, &ctx, pos);
     input_frame(&mut app, &ctx, vec![]);
     let focused = ctx
-        .memory(|m| m.focus())
+        .memory(|m| m.focused())
         .expect("Start beat must receive focus");
     let mut state = egui::TextEdit::load_state(&ctx, focused).unwrap();
-    state.set_ccursor_range(Some(egui::text::CCursorRange::two(
-        egui::text::CCursor::new(0),
-        egui::text::CCursor::new(100),
-    )));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(100),
+        )));
     state.store(&ctx, focused);
     for s in ["-", "1", "/", "2"] {
         input_frame(&mut app, &ctx, vec![egui::Event::Text(s.into())]);
         input_frame(&mut app, &ctx, vec![]);
         assert_eq!(
-            ctx.memory(|m| m.focus()),
+            ctx.memory(|m| m.focused()),
             Some(focused),
             "Focus changed after {s}"
         );
-        assert!(ctx.wants_keyboard_input(), "Keyboard dismissed after {s}");
+        assert!(
+            ctx.egui_wants_keyboard_input(),
+            "Keyboard dismissed after {s}"
+        );
     }
     assert_eq!(app.audio_notes.start, "-1/2");
     assert_eq!(app.audio_notes.end, "987");
@@ -458,7 +466,7 @@ fn dragging_generator_scrollbar_does_not_move_or_resize_the_window() {
     let ctx = egui::Context::default();
     let mut style = crate::theme::style();
     style.animation_time = 0.;
-    ctx.set_style(style);
+    ctx.set_global_style(style);
     for _ in 0..5 {
         input_frame(&mut app, &ctx, vec![]);
     }
@@ -468,10 +476,10 @@ fn dragging_generator_scrollbar_does_not_move_or_resize_the_window() {
         input_frame(&mut app, &ctx, vec![]);
     }
     let before =
-        crate::window::visible_rect(&ctx, egui::Id::new("Notes from audio markers")).unwrap();
+        crate::window::visible_rect(&ctx, egui::Id::unique("Notes from audio markers")).unwrap();
     let zone = ctx
         .data_mut(|d| {
-            d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+            d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique("phistudio-scroll-zones"))
         })
         .unwrap()
         .into_iter()
@@ -479,8 +487,8 @@ fn dragging_generator_scrollbar_does_not_move_or_resize_the_window() {
         .unwrap();
     let p = egui::pos2(
         zone.rect.right()
-            + ctx.style().spacing.scroll_bar_inner_margin
-            + ctx.style().spacing.scroll_bar_width * 0.5,
+            + ctx.global_style().spacing.scroll.bar_inner_margin
+            + ctx.global_style().spacing.scroll.bar_width * 0.5,
         zone.rect.top() + 8.,
     );
     let button = |pos, pressed| egui::Event::PointerButton {
@@ -500,15 +508,15 @@ fn dragging_generator_scrollbar_does_not_move_or_resize_the_window() {
             &ctx,
             vec![egui::Event::PointerMoved(p + egui::vec2(0., d))],
         );
-        let now =
-            crate::window::visible_rect(&ctx, egui::Id::new("Notes from audio markers")).unwrap();
+        let now = crate::window::visible_rect(&ctx, egui::Id::unique("Notes from audio markers"))
+            .unwrap();
         assert!(
             (now.min - before.min).length() < 1. && (now.size() - before.size()).length() < 1.,
             "Scrollbar changed window: {before:?} -> {now:?}"
         );
     }
     input_frame(&mut app, &ctx, vec![button(p, false)]);
-    assert!(!ctx.wants_keyboard_input());
+    assert!(!ctx.egui_wants_keyboard_input());
 }
 
 #[test]
@@ -524,7 +532,7 @@ fn changing_attack_slider_during_background_selection_keeps_the_control_in_place
     let ctx = egui::Context::default();
     let mut style = crate::theme::style();
     style.animation_time = 0.;
-    ctx.set_style(style);
+    ctx.set_global_style(style);
     for _ in 0..5 {
         input_frame(&mut app, &ctx, vec![]);
     }
@@ -537,7 +545,7 @@ fn changing_attack_slider_during_background_selection_keeps_the_control_in_place
     let label = out
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Attack sensitivity" => {
                 Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
             }
@@ -547,8 +555,8 @@ fn changing_attack_slider_during_background_selection_keeps_the_control_in_place
     let p = egui::pos2(
         label.left() + 40.,
         label.bottom()
-            + ctx.style().spacing.item_spacing.y
-            + ctx.style().spacing.interact_size.y * 0.5,
+            + ctx.global_style().spacing.item_spacing.y
+            + ctx.global_style().spacing.interact_size.y * 0.5,
     );
     let before = app.options.audio_guide.sensitivity;
     let button = |pos, pressed| egui::Event::PointerButton {
@@ -592,23 +600,23 @@ fn find_scrolled_text(app: &mut Workbench, ctx: &egui::Context, text: &str) -> e
     for part in 0..=30 {
         let zones = ctx
             .data_mut(|d| {
-                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique("phistudio-scroll-zones"))
             })
             .unwrap();
         let zone = zones
             .into_iter()
             .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             .unwrap();
-        let mut state = egui::scroll_area::State::load(ctx, zone.id).unwrap();
+        let mut state = crate::scroll::Position::load(ctx, zone.id).unwrap();
         state.offset.y = zone.max_offset * part as f32 / 30.;
         state.store(ctx, zone.id);
         let out = input_frame(app, ctx, vec![]);
         for s in out.shapes {
-            if let egui::Shape::Text(t) = s.1
+            if let egui::Shape::Text(t) = s.shape
                 && t.galley.job.text == text
             {
                 let p = t.pos + t.galley.size() * 0.5;
-                if s.0.contains(p) && zone.rect.shrink(12.).contains(p) {
+                if s.clip_rect.contains(p) && zone.rect.shrink(12.).contains(p) {
                     return p;
                 }
             }
@@ -629,7 +637,7 @@ fn numeric_entry_survives_analysis_changes_without_switching_fields() {
     let ctx = egui::Context::default();
     let mut style = crate::theme::style();
     style.animation_time = 0.;
-    ctx.set_style(style);
+    ctx.set_global_style(style);
     for _ in 0..5 {
         input_frame(&mut app, &ctx, vec![]);
     }
@@ -641,12 +649,14 @@ fn numeric_entry_survives_analysis_changes_without_switching_fields() {
     let p = find_scrolled_text(&mut app, &ctx, "20000");
     input_click(&mut app, &ctx, p);
     input_frame(&mut app, &ctx, vec![]);
-    let id = ctx.memory(|m| m.focus()).expect("Numeric field focus");
+    let id = ctx.memory(|m| m.focused()).expect("Numeric field focus");
     let mut state = egui::TextEdit::load_state(&ctx, id).unwrap();
-    state.set_ccursor_range(Some(egui::text::CCursorRange::two(
-        egui::text::CCursor::new(0),
-        egui::text::CCursor::new(100),
-    )));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(100),
+        )));
     state.store(&ctx, id);
     for c in ["1", "2", "3"] {
         app.options.audio_guide.sensitivity += 0.01;
@@ -660,11 +670,11 @@ fn numeric_entry_survives_analysis_changes_without_switching_fields() {
         input_frame(&mut app, &ctx, vec![egui::Event::Text(c.into())]);
         input_frame(&mut app, &ctx, vec![]);
         assert_eq!(
-            ctx.memory(|m| m.focus()),
+            ctx.memory(|m| m.focused()),
             Some(id),
             "Numeric focus changed after {c}"
         );
-        assert!(ctx.wants_keyboard_input());
+        assert!(ctx.egui_wants_keyboard_input());
         assert_eq!(
             app.options.audio_notes.max_notes, 20000,
             "Commit on Enter, not per character"
@@ -674,6 +684,7 @@ fn numeric_entry_survives_analysis_changes_without_switching_fields() {
         &mut app,
         &ctx,
         vec![egui::Event::Key {
+            physical_key: None,
             key: egui::Key::Enter,
             pressed: true,
             repeat: false,

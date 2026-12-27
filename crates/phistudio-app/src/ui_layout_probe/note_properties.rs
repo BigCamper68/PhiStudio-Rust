@@ -16,14 +16,14 @@ async fn capture(
             if let Some(fraction) = scroll {
                 let zones = ctx
                     .data_mut(|d| {
-                        d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones"))
+                        d.get_temp::<Vec<crate::scroll::Zone>>(Id::unique("phistudio-scroll-zones"))
                     })
                     .unwrap_or_default();
                 for zone in zones
                     .into_iter()
                     .filter(|z| z.axis == 1 && z.layer != egui::LayerId::background())
                 {
-                    if let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id) {
+                    if let Some(mut state) = crate::scroll::Position::load(ctx, zone.id) {
                         state.offset.y = zone.max_offset * fraction;
                         state.store(ctx, zone.id);
                     }

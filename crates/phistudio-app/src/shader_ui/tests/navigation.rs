@@ -6,18 +6,20 @@ fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
     app.add_shader();
     let _language = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(190., 820.));
-    let out = ctx.run(
+    let out = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(screen),
             ..Default::default()
         },
         |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                ui.style_mut().wrap = Some(true);
-                app.shader_properties(ui);
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                    app.shader_properties(ui);
+                })
             });
         },
     );
@@ -26,8 +28,10 @@ fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
         let (clip, text) = out
             .shapes
             .iter()
-            .find_map(|shape| match &shape.1 {
-                egui::Shape::Text(text) if text.galley.job.text == label => Some((shape.0, text)),
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == label => {
+                    Some((shape.clip_rect, text))
+                }
                 _ => None,
             })
             .unwrap_or_else(|| panic!("Missing {label}"));
@@ -49,7 +53,9 @@ fn compact_and_tablet_workspace_switch_add_undo_and_return_use_real_widgets() {
         assert_eq!(
             out.shapes
                 .iter()
-                .filter(|s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "+ Shader"))
+                .filter(
+                    |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == "+ Shader")
+                )
                 .count(),
             1
         );
@@ -149,11 +155,12 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
         assert_eq!(app.shaders.track.as_deref(), Some("color"));
         let out = frame(&mut app, &ctx, size, vec![]);
         for s in &out.shapes {
-            if let egui::Shape::Text(t) = &s.1
+            if let egui::Shape::Text(t) = &s.shape
                 && t.galley.job.text == "Back to effect"
             {
                 assert!(
-                    s.0.contains_rect(Rect::from_min_size(t.pos, t.galley.size())),
+                    s.clip_rect
+                        .contains_rect(Rect::from_min_size(t.pos, t.galley.size())),
                     "Back button was clipped at {size:?}"
                 );
             }
@@ -185,7 +192,7 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
             .shapes
             .iter()
             .rev()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == "radius" => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }

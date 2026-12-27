@@ -17,7 +17,7 @@ impl Workbench {
             return;
         }
         let tree = self.plugins.composition.tree.clone();
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         for node in &tree.children["editor.overlay"] {
             let UiContent::Overlay { position, width } = node.content else {
                 continue;
@@ -31,12 +31,14 @@ impl Workbench {
                     (screen.width() - width) * position[0],
                     (screen.height() - 40.).max(0.) * position[1],
                 );
-            let overlay = egui::Area::new(egui::Id::new(("plugin-overlay", &node.id)))
+            let overlay = egui::Area::new(egui::Id::unique(("plugin-overlay", &node.id)))
                 .default_pos(start)
                 .movable(true)
                 .constrain(true)
                 .show(ctx, |ui| {
-                    ui.set_enabled(self.node_enabled(&node.style, screen.size()));
+                    if !(self.node_enabled(&node.style, screen.size())) {
+                        ui.disable()
+                    };
                     ui.set_max_width(width);
                     let mut frame = Frame::window(ui.style());
                     if let Some(bg) = node.style.background {
@@ -110,7 +112,7 @@ impl Workbench {
         section: &mut dyn FnMut(&mut Self, &mut Ui, &str),
     ) {
         let style = &node.style;
-        if !self.node_visible(style, ui.ctx().screen_rect().size()) {
+        if !self.node_visible(style, ui.ctx().viewport_rect().size()) {
             return;
         }
         let sidebar = parent == "editor.sidebar"
@@ -157,11 +159,11 @@ impl Workbench {
             );
             return;
         }
-        let enabled = self.node_enabled(style, ui.ctx().screen_rect().size());
+        let enabled = self.node_enabled(style, ui.ctx().viewport_rect().size());
         let response = ui.push_id(("ui-node", &node.id), |ui| {
-            ui.set_enabled(
-                (!self.modal_open() || matches!(node.content, UiContent::Section)) && enabled,
-            );
+            if !((!self.modal_open() || matches!(node.content, UiContent::Section)) && enabled) {
+                ui.disable()
+            };
             if let Some(group) = &style.drag_group {
                 self.plugins.composition.handle(ui, &node.id, group);
             }
@@ -172,7 +174,8 @@ impl Workbench {
                 .and_then(|key| self.plugins.composition.icons.get(key))
             {
                 ui.add(
-                    egui::Image::new(texture, Vec2::splat(ui.spacing().interact_size.y))
+                    egui::Image::new(texture)
+                        .fit_to_exact_size(Vec2::splat(ui.spacing().interact_size.y))
                         .tint(Color32::WHITE.linear_multiply(alpha)),
                 );
             }
@@ -192,9 +195,9 @@ impl Workbench {
             };
             if style.background.is_some() || style.margin.is_some() {
                 let rgba = style.background.unwrap_or([0; 4]);
-                Frame::none()
+                Frame::new()
                     .outer_margin(style.margin.unwrap_or_default())
-                    .rounding(style.rounding.unwrap_or_default())
+                    .corner_radius(style.rounding.unwrap_or_default())
                     .fill(color(rgba).linear_multiply(alpha))
                     .show(ui, draw);
             } else {
@@ -203,7 +206,7 @@ impl Workbench {
             }
             if style.animation.is_some() {
                 let rect = ui.min_rect();
-                let id = ui.id().with("last-rect");
+                let id = ui.scope_id().with("last-rect");
                 ui.data_mut(|d| d.insert_temp(id, rect));
             }
         });
@@ -244,7 +247,7 @@ impl Workbench {
                     false,
                 );
                 if self.macro_input(&response, &node.id, gestures) && menu {
-                    ui.close_menu();
+                    ui.close();
                 }
             }
             UiContent::Native { control } => {
@@ -401,7 +404,7 @@ impl Workbench {
             }
         }
         if menu && clicked {
-            ui.close_menu();
+            ui.close();
         }
     }
 }
@@ -416,7 +419,7 @@ fn decorate(ui: &mut Ui, style: &UiStyle) -> f32 {
             .font
             .as_ref()
             .map(|name| egui::FontFamily::Name(name.clone().into()))
-            .filter(|f| ui.ctx().fonts(|fonts| fonts.families().contains(f)))
+            .filter(|f| ui.ctx().fonts_mut(|fonts| fonts.families().contains(f)))
             .unwrap_or(egui::FontFamily::Proportional);
         ui.style_mut().override_font_id = Some(egui::FontId::new(
             style
@@ -425,7 +428,7 @@ fn decorate(ui: &mut Ui, style: &UiStyle) -> f32 {
             family,
         ));
     }
-    let id = ui.id().with("last-rect");
+    let id = ui.scope_id().with("last-rect");
     let last = ui.data_mut(|d| d.get_temp::<egui::Rect>(id));
     let alpha = style.opacity.unwrap_or(1.)
         * match style.animation {
@@ -465,7 +468,7 @@ fn decorate(ui: &mut Ui, style: &UiStyle) -> f32 {
         &mut widgets.noninteractive,
     ] {
         if let Some(r) = style.rounding {
-            w.rounding = r.into();
+            w.corner_radius = r.into();
         }
         w.bg_fill = w.bg_fill.linear_multiply(alpha);
         w.weak_bg_fill = w.weak_bg_fill.linear_multiply(alpha);

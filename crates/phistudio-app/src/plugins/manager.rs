@@ -4,7 +4,7 @@ use crate::{i18n::tr, scroll::TouchScroll as _, theme};
 use phistudio_plugins::{PluginInfo, Status};
 use phistudio_sdk::{Backend, Manifest};
 
-#[derive(Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Tab {
     #[default]
     Installed,
@@ -36,7 +36,7 @@ pub(super) fn card(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)
     ui.push_id(id, |ui| {
         egui::Frame::group(ui.style())
             .fill(theme::panel())
-            .inner_margin(egui::Margin::symmetric(12., 8.))
+            .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 body(ui);
@@ -66,7 +66,7 @@ impl Workbench {
         if self.plugins.community.busy() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        let background = ctx.available_rect();
+        let background = ctx.content_rect();
         let short = background.height() < 400.;
         let gradient = &self.options.theme_gradient;
         let fill = if gradient.enabled {
@@ -74,55 +74,66 @@ impl Workbench {
         } else {
             theme::base()
         };
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::none()
-                    .fill(fill)
-                    .inner_margin(egui::Margin::symmetric(
-                        if background.width() < 550. { 8. } else { 20. },
-                        if short { 8. } else { 20. },
-                    )),
-            )
-            .show(ctx, |ui| {
-                if self.options.theme_gradient.enabled {
-                    theme::gradient::paint(ui.painter(), background, &self.options.theme_gradient);
-                }
-                ui.set_enabled(!self.modal_open_except_projects());
-                let gutter = ui.spacing().scroll_bar_width
-                    + ui.spacing().scroll_bar_inner_margin
-                    + ui.spacing().scroll_bar_outer_margin;
-                let width = (ui.available_width() - gutter).max(1.);
-                let page = self.plugins.manager.page.clone();
-                if let Some(id) = page {
-                    self.plugin_profile(ui, &id);
-                } else {
-                    let mut reset = false;
-                    ui.scope(|ui| {
-                        ui.set_width(width);
-                        reset = self.manager_header(ui, short);
-                    });
-                    let tab = self.plugins.manager.tab;
-                    let filter = self.plugins.manager.search.trim().to_lowercase();
-                    let mut list = egui::ScrollArea::vertical()
-                        .id_source(("plugin-page", tab))
-                        .min_scrolled_height(0.);
-                    if reset {
-                        list = list.vertical_scroll_offset(0.);
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins()
+                .frame(
+                    egui::Frame::new()
+                        .fill(fill)
+                        .inner_margin(egui::Margin::symmetric(
+                            if background.width() < 550. { 8 } else { 20 },
+                            if short { 8 } else { 20 },
+                        )),
+                )
+                .show(root, |ui| {
+                    if self.options.theme_gradient.enabled {
+                        theme::gradient::paint(
+                            ui.painter(),
+                            background,
+                            &self.options.theme_gradient,
+                        );
                     }
-                    list.touch_show(ui, |ui| {
-                        ui.set_width(width);
-                        self.manager_errors(ui);
-                        match tab {
-                            Tab::Installed | Tab::Catalog => self.plugin_list(ui, tab, &filter),
-                            Tab::Diagnostics => self.plugin_diagnostics(ui, &filter),
+                    if self.modal_open_except_projects() {
+                        ui.disable()
+                    };
+                    let gutter = ui.spacing().scroll.bar_width
+                        + ui.spacing().scroll.bar_inner_margin
+                        + ui.spacing().scroll.bar_outer_margin;
+                    let width = (ui.available_width() - gutter).max(1.);
+                    let page = self.plugins.manager.page.clone();
+                    if let Some(id) = page {
+                        self.plugin_profile(ui, &id);
+                    } else {
+                        let mut reset = false;
+                        ui.scope(|ui| {
+                            ui.set_width(width);
+                            reset = self.manager_header(ui, short);
+                        });
+                        let tab = self.plugins.manager.tab;
+                        let filter = self.plugins.manager.search.trim().to_lowercase();
+                        let mut list = egui::ScrollArea::vertical()
+                            .id_salt(("plugin-page", tab))
+                            .min_scrolled_height(0.);
+                        if reset {
+                            list = list.vertical_scroll_offset(0.);
                         }
-                    });
-                }
-                if self.plugins.permissions_open() {
-                    ui.painter()
-                        .rect_filled(background, 0., egui::Color32::from_black_alpha(88));
-                }
-            });
+                        list.touch_show(ui, |ui| {
+                            ui.set_width(width);
+                            self.manager_errors(ui);
+                            match tab {
+                                Tab::Installed | Tab::Catalog => self.plugin_list(ui, tab, &filter),
+                                Tab::Diagnostics => self.plugin_diagnostics(ui, &filter),
+                            }
+                        });
+                    }
+                    if self.plugins.permissions_open() {
+                        ui.painter().rect_filled(
+                            background,
+                            0.,
+                            egui::Color32::from_black_alpha(88),
+                        );
+                    }
+                })
+        });
     }
 
     fn manager_errors(&mut self, ui: &mut egui::Ui) {
@@ -247,7 +258,7 @@ impl Workbench {
             for (tab, label) in labels {
                 let active = manager.tab == tab;
                 let button = egui::Button::new(label)
-                    .wrap(true)
+                    .wrap()
                     .fill(if active {
                         ui.visuals().selection.bg_fill
                     } else {
@@ -420,7 +431,7 @@ impl Workbench {
                     d.maximum_microseconds as f64 / 1000.
                 ))
                 .default_open(!all || d.failures > 0)
-                .id_source(("calls", filter))
+                .id_salt(("calls", filter))
                 .show(ui, |ui| {
                     if let Status::Failed(error) = &p.status {
                         ui.colored_label(theme::flick(), error);

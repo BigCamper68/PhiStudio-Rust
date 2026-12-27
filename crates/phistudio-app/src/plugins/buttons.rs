@@ -50,7 +50,7 @@ impl Workbench {
         }
         let origin = origin.clone();
         if menu {
-            ui.close_menu();
+            ui.close();
         }
         match target.clone() {
             ButtonTarget::Editor { id } => self.open_custom_editor(origin, &id),

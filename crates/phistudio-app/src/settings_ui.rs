@@ -10,7 +10,7 @@ use phistudio_core::{ComboLabel, HudStyle};
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.horizontal_wrapped(|ui| {
         let label = ui.label(tr("HUD style"));
-        egui::ComboBox::from_id_source("hud-style")
+        egui::ComboBox::from_id_salt("hud-style")
             .selected_text(tr(style.label()))
             .touch_show_ui(ui, |ui| {
                 for choice in HudStyle::ALL {
@@ -22,7 +22,7 @@ pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     });
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Category {
     #[default]
     General,
@@ -359,7 +359,7 @@ impl Workbench {
             return;
         }
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let width = (screen.width() - 34.).clamp(170., 740.);
         let height = (screen.height() - 65.).clamp(90., 570.);
         crate::i18n::window("Settings")
@@ -369,7 +369,9 @@ impl Workbench {
             .min_width(170.)
             .resize(|resize| resize.max_size(egui::vec2(width, height)))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 self.settings_ui(ui);
             });
         self.windows.settings &= open;
@@ -377,7 +379,7 @@ impl Workbench {
 
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
         let nav = &mut self.windows.settings_navigation;
-        ui.style_mut().wrap = Some(true);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         let split = ui.available_width() >= 470.;
         let query_changed = ui
             .horizontal(|ui| {
@@ -393,7 +395,7 @@ impl Workbench {
         ui.separator();
         if !split {
             let previous = nav.category;
-            egui::ComboBox::from_id_source("settings-category")
+            egui::ComboBox::from_id_salt("settings-category")
                 .width(ui.available_width())
                 .selected_text(tr(nav.category.label()))
                 .touch_show_ui(ui, |ui| {
@@ -415,7 +417,7 @@ impl Workbench {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         egui::ScrollArea::vertical()
-                            .id_source("settings-categories")
+                            .id_salt("settings-categories")
                             .max_height(height)
                             .touch_show_y(ui, |ui| {
                                 ui.with_layout(
@@ -423,7 +425,7 @@ impl Workbench {
                                         .with_cross_justify(true),
                                     |ui| {
                                         for category in Category::ALL {
-                                            let item = egui::SelectableLabel::new(
+                                            let item = egui::Button::selectable(
                                                 nav.query.is_empty() && nav.category == category,
                                                 tr(category.label()),
                                             );
@@ -460,7 +462,7 @@ impl Workbench {
         let searching = !terms.is_empty();
         let width = ui.available_width().max(1.);
         let mut scroll = egui::ScrollArea::vertical()
-            .id_source(("settings-content", (!searching).then_some(current)))
+            .id_salt(("settings-content", (!searching).then_some(current)))
             .max_height(height)
             .max_width(width)
             .auto_shrink([false, false]);
@@ -492,10 +494,10 @@ impl Workbench {
                             if category == Category::About {
                                 (group.draw)(self, ui);
                             } else {
-                                egui::Frame::none()
+                                egui::Frame::new()
                                     .fill(crate::theme::panel())
                                     .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
-                                    .rounding(6.)
+                                    .corner_radius(6.)
                                     .inner_margin(10.)
                                     .show(ui, |ui| {
                                         ui.set_width(ui.available_width());
@@ -635,7 +637,7 @@ impl Workbench {
     fn settings_language(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Language"));
-            egui::ComboBox::from_id_source("interface-language")
+            egui::ComboBox::from_id_salt("interface-language")
                 .selected_text(self.options.language.native_name())
                 .touch_show_ui(ui, |ui| {
                     for language in phistudio_core::Language::ALL {
@@ -663,7 +665,7 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Use the whole display, including the camera cutout area on Android.",
         ));
-        egui::ComboBox::from_id_source("editor-ui-scale")
+        egui::ComboBox::from_id_salt("editor-ui-scale")
             .selected_text({
                 let __i18n_arg_0 = &(self.options.ui_scale * 100.);
                 crate::i18n::format("Interface size: {0}%", &[format!("{:.0}", __i18n_arg_0)])
@@ -735,7 +737,7 @@ impl Workbench {
         ui.add_enabled_ui(phira, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Combo label"));
-                egui::ComboBox::from_id_source("combo-label")
+                egui::ComboBox::from_id_salt("combo-label")
                     .selected_text(self.options.combo_label.text())
                     .touch_show_ui(ui, |ui| {
                         for label in ComboLabel::ALL {
@@ -773,7 +775,7 @@ impl Workbench {
         ui.add(
             crate::numeric::Value::new(&mut self.options.numeric_drag.sensitivity)
                 .speed(0.01)
-                .clamp_range(0.01..=100.)
+                .range(0.01..=100.)
                 .unconfigured(),
         );
         ui.checkbox(
@@ -784,7 +786,7 @@ impl Workbench {
         ui.add(
             crate::numeric::Value::new(&mut self.options.numeric_drag.step)
                 .speed(0.05)
-                .clamp_range(0.000001..=1e9)
+                .range(0.000001..=1e9)
                 .unconfigured(),
         );
         ui.small(crate::i18n::tr("Step 5 gives values ending in 0 or 5. Use any positive step, such as 0.05. Typed numbers and formulas keep their precision."));
@@ -950,7 +952,7 @@ mod tests {
         size: egui::Vec2,
         events: Vec<Event>,
     ) -> FullOutput {
-        ctx.run(
+        ctx.run_pass(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -961,10 +963,10 @@ mod tests {
     }
 
     fn label(output: &FullOutput, value: &str) -> Option<Pos2> {
-        output.shapes.iter().find_map(|shape| match &shape.1 {
+        output.shapes.iter().find_map(|shape| match &shape.shape {
             Shape::Text(text) if text.galley.job.text == value => {
                 let point = text.pos + text.galley.size() * 0.5;
-                shape.0.contains(point).then_some(point)
+                shape.clip_rect.contains(point).then_some(point)
             }
             _ => None,
         })
@@ -997,7 +999,7 @@ mod tests {
         );
         app.options.automatic_versions = true;
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         for width in [245., 360., 540.] {
             let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 1200.));
@@ -1014,22 +1016,24 @@ mod tests {
                 ("Recovery interval (s)", 3),
             ] {
                 app.windows.settings_navigation.query = query.into();
-                let out = ctx.run(
+                let out = ctx.run_pass(
                     RawInput {
                         screen_rect: Some(screen),
                         ..Default::default()
                     },
                     |ctx| {
-                        egui::CentralPanel::default().show(ctx, |ui| {
-                            ui.style_mut().wrap = Some(true);
-                            app.settings_content(ui, ui.available_height(), true);
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                                app.settings_content(ui, ui.available_height(), true);
+                            })
                         });
                     },
                 );
                 let rails: Vec<_> = out
                     .shapes
                     .iter()
-                    .filter_map(|s| match &s.1 {
+                    .filter_map(|s| match &s.shape {
                         Shape::Rect(r) if r.rect.height() == 16. && r.rect.width() >= 36. => {
                             Some(r.rect)
                         }
@@ -1058,7 +1062,7 @@ mod tests {
             None,
         );
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         let groups = Category::Multiplayer.groups();
         for language in phistudio_core::Language::ALL {
@@ -1068,15 +1072,17 @@ mod tests {
                     let query = tr(group.labels.last().unwrap());
                     app.windows.settings_navigation.query = query.clone();
                     let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 650.));
-                    let output = ctx.run(
+                    let output = ctx.run_pass(
                         RawInput {
                             screen_rect: Some(screen),
                             ..Default::default()
                         },
                         |ctx| {
-                            egui::CentralPanel::default().show(ctx, |ui| {
-                                ui.style_mut().wrap = Some(true);
-                                app.settings_content(ui, ui.available_height(), true);
+                            ctx.root_ui(|root| {
+                                egui::CentralPanel::default_margins().show(root, |ui| {
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                                    app.settings_content(ui, ui.available_height(), true);
+                                })
                             });
                         },
                     );
@@ -1089,10 +1095,14 @@ mod tests {
                         );
                     }
                     for shape in &output.shapes {
-                        if let Shape::Text(text) = &shape.1 {
+                        if let Shape::Text(text) = &shape.shape {
                             let rect = Rect::from_min_size(text.pos, text.galley.size());
                             assert!(
-                                shape.0.intersect(screen).expand(1.).contains_rect(rect),
+                                shape
+                                    .clip_rect
+                                    .intersect(screen)
+                                    .expand(1.)
+                                    .contains_rect(rect),
                                 "{language:?} {width} {query} {} {rect:?}",
                                 text.galley.job.text
                             );
@@ -1114,7 +1124,7 @@ mod tests {
         app.options.presence.chat_opacity = 67;
         let original = app.options.presence.clone();
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(873., 580.);
         for _ in 0..4 {
@@ -1143,7 +1153,7 @@ mod tests {
         app.windows.settings = true;
         app.windows.settings_navigation.category = Category::Editing;
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(873., 580.);
         for _ in 0..4 {
@@ -1154,7 +1164,7 @@ mod tests {
         let search = out
             .shapes
             .iter()
-            .filter_map(|shape| match &shape.1 {
+            .filter_map(|shape| match &shape.shape {
                 Shape::Rect(rect)
                     if rect.fill == crate::theme::base() && rect.rect.contains(hint) =>
                 {
@@ -1168,25 +1178,28 @@ mod tests {
             (hint.y - search.center().y).abs() <= 1.,
             "{hint:?} {search:?}"
         );
-        let window = crate::window::visible_rect(&ctx, egui::Id::new("Settings")).unwrap();
+        let window = crate::window::visible_rect(&ctx, egui::Id::unique("Settings")).unwrap();
         assert!(
             (search.center().x - window.center().x).abs() <= 1.,
             "{search:?} {window:?}"
         );
         assert!(search.width() > window.width() - 24.);
-        let hint_color = out.shapes.iter().find_map(|s| match &s.1 {
+        let hint_color = out.shapes.iter().find_map(|s| match &s.shape {
             Shape::Text(t) if t.galley.job.text == "Search settings…" => t.override_text_color,
             _ => None,
         });
-        assert_eq!(hint_color, Some(ctx.style().visuals.weak_text_color()));
+        assert_eq!(
+            hint_color,
+            Some(ctx.global_style().visuals.weak_text_color())
+        );
         assert_ne!(hint_color, Some(crate::theme::text()));
         let button = ctx
-            .data_mut(|d| d.get_temp::<Rect>(egui::Id::new("new-note-defaults-header")))
+            .data_mut(|d| d.get_temp::<Rect>(egui::Id::unique("new-note-defaults-header")))
             .unwrap();
         let frame = out
             .shapes
             .iter()
-            .filter_map(|shape| match &shape.1 {
+            .filter_map(|shape| match &shape.shape {
                 Shape::Rect(rect) if rect.rect.contains_rect(button) => Some(rect),
                 _ => None,
             })
@@ -1234,7 +1247,7 @@ mod tests {
         );
         app.windows.settings = true;
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(873., 393.);
         for _ in 0..4 {
@@ -1263,7 +1276,7 @@ mod tests {
         }
         let output = draw(&mut app, &ctx, size, vec![]);
         let button = ctx
-            .data_mut(|d| d.get_temp::<Rect>(egui::Id::new("new-note-defaults-header")))
+            .data_mut(|d| d.get_temp::<Rect>(egui::Id::unique("new-note-defaults-header")))
             .unwrap();
         assert!(label(&output, &tr("New note defaults")).is_some());
         click(&mut app, &ctx, size, button.center());

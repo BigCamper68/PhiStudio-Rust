@@ -88,7 +88,13 @@ pub(super) async fn run(
     gui.probe_input(
         vec![
             egui::Event::PointerMoved(right),
-            egui::Event::Scroll(vec2(-1000., 0.)),
+            egui::Event::MouseWheel {
+                delta: vec2(-1000., 0.),
+                unit: egui::MouseWheelUnit::Point,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            },
         ],
         false,
     );

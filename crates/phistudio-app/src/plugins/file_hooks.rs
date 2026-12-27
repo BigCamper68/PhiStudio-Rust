@@ -375,7 +375,7 @@ impl Workbench {
         let mut open = true;
         let mut cancel = false;
         crate::i18n::window("Plugins")
-            .id(egui::Id::new("plugin-file-hook"))
+            .id(egui::Id::unique("plugin-file-hook"))
             .open(&mut open)
             .default_width(280.)
             .anchor(egui::Align2::CENTER_CENTER, [0., 0.])

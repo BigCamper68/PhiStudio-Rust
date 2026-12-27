@@ -361,7 +361,7 @@ pub fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
             block(&p, grid, kind, &event, selected.contains(&id), range);
             if let Some(color) = app.peer_color(|| app.editor.story_key(id)) {
                 let r = rect(grid, kind, &event);
-                p.rect_stroke(r, 0., Stroke::new(1.5_f32, color));
+                p.rect_stroke(r, 0., Stroke::new(1.5_f32, color), egui::StrokeKind::Middle);
                 for y in [r.top(), r.bottom()] {
                     p.circle_filled(pos2(r.center().x, y), 3., color);
                 }
@@ -452,6 +452,7 @@ pub(crate) fn paint_block_shape(
             if selected { 1.5_f32 } else { 0.7_f32 },
             color.gamma_multiply(0.8),
         ),
+        egui::StrokeKind::Middle,
     );
     curve(p);
     if selected {
@@ -520,7 +521,7 @@ mod header_tests {
             let _language = crate::i18n::Scope::enter(language);
             let ctx = egui::Context::default();
             ctx.set_fonts(crate::fonts::definitions());
-            let _ = ctx.run(Default::default(), |ctx| {
+            let _ = ctx.run_pass(Default::default(), |ctx| {
                 let p = ctx.debug_painter();
                 for width in [16., 24., 42., 60., 90., 140.] {
                     for kind in StoryKind::EDITABLE {

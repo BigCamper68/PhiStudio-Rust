@@ -4,13 +4,16 @@ use serde_json::{Value, json};
 
 pub(super) struct SecretBuffer<'a>(pub &'a mut String);
 impl egui::TextBuffer for SecretBuffer<'_> {
+    fn type_id(&self) -> std::any::TypeId {
+        std::any::TypeId::of::<SecretBuffer<'static>>()
+    }
     fn is_mutable(&self) -> bool {
         true
     }
     fn as_str(&self) -> &str {
         self.0
     }
-    fn insert_text(&mut self, text: &str, index: usize) -> usize {
+    fn insert_text(&mut self, text: &str, index: egui::text::CharIndex) -> usize {
         let mut end = text
             .len()
             .min((16 * 1024usize).saturating_sub(self.0.len()));
@@ -19,7 +22,7 @@ impl egui::TextBuffer for SecretBuffer<'_> {
         }
         egui::TextBuffer::insert_text(self.0, &text[..end], index)
     }
-    fn delete_char_range(&mut self, range: std::ops::Range<usize>) {
+    fn delete_char_range(&mut self, range: std::ops::Range<egui::text::CharIndex>) {
         egui::TextBuffer::delete_char_range(self.0, range);
     }
 }
@@ -35,7 +38,7 @@ pub(super) fn table(
 ) -> Option<Value> {
     let mut clicked = None;
     egui::ScrollArea::vertical()
-        .id_source(("table", id))
+        .id_salt(("table", id))
         .max_height(height)
         .touch_show(ui, |ui| {
             egui::Grid::new(("table-grid", id))

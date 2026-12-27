@@ -11,7 +11,7 @@ pub(super) fn show_keyboard(show: bool) {
 
 pub(super) fn keyboard_text_ready(ctx: &egui::Context, cursor: bool, visible: bool) -> bool {
     let text = ctx
-        .memory(|m| m.focus())
+        .memory(|m| m.focused())
         .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
     // IME resize can clip the caret while the same field still owns input.
     // Keep an open keyboard alive; only a completed tap can open a closed one.
@@ -38,6 +38,7 @@ pub(super) fn chart_clipboard_shortcut(
         _ => return None,
     };
     Some(egui::Event::Key {
+        physical_key: None,
         key,
         pressed: true,
         repeat: false,
@@ -56,19 +57,21 @@ pub(super) fn collapse_focus_selection(
     tap: bool,
     previous: &mut Option<egui::Id>,
 ) {
-    let focus = ctx.memory(|m| m.focus());
+    let focus = ctx.memory(|m| m.focused());
     if tap
         && focus != *previous
         && let Some(id) = focus
         && let Some(mut state) = egui::TextEdit::load_state(ctx, id)
     {
-        if let Some(range) = state.ccursor_range() {
+        if let Some(range) = state.cursor.char_range() {
             let caret = if range.primary.index >= range.secondary.index {
                 range.primary
             } else {
                 range.secondary
             };
-            state.set_ccursor_range(Some(egui::text::CCursorRange::one(caret)));
+            state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::one(caret)));
             state.store(ctx, id);
         }
         *previous = focus;

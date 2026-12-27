@@ -290,7 +290,7 @@ impl Workbench {
                     } else {
                         text()
                     }))
-                    .wrap(false),
+                    .wrap_mode(egui::TextWrapMode::Extend),
                 )
                 .on_hover_text(tr(hint))
                 .clicked()
@@ -311,8 +311,11 @@ impl Workbench {
                 egui::TextStyle::Button.resolve(ui.style()),
                 text(),
             );
-            ui.painter_at(rect)
-                .galley(rect.center() - galley.size() * 0.5, galley);
+            ui.painter_at(rect).galley(
+                rect.center() - galley.size() * 0.5,
+                galley,
+                egui::Color32::WHITE,
+            );
             response.on_hover_text(title);
             if pinnable {
                 let pin = ui
@@ -357,7 +360,7 @@ impl Workbench {
         ui.spacing_mut().text_edit_width = (ui.available_width() - 16.).max(40.);
         ui.spacing_mut().combo_width = ui.available_width().min(180.);
         ui.spacing_mut().slider_width = (ui.available_width() - 74.).clamp(38., 150.);
-        ui.style_mut().wrap = Some(true);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         let region = match page {
             Panel::Properties => "editor.inspector",
             Panel::Edit => "editor.edit",
@@ -475,7 +478,7 @@ impl Workbench {
     fn panel_window(&mut self, ctx: &egui::Context, page: Panel) {
         let mut open = true;
         let mut dock = false;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let max = egui::vec2(
             (screen.width() - 32.).max(140.),
             (screen.height() - 88.).max(80.),
@@ -489,7 +492,7 @@ impl Workbench {
             _ => (page.title(), 420.),
         };
         crate::i18n::window(self.panel_title(page))
-            .id(egui::Id::new(id))
+            .id(egui::Id::unique(id))
             .open(&mut open)
             .default_width(width.min(max.x))
             .default_height(max.y.min(460.))
@@ -497,13 +500,15 @@ impl Workbench {
             .min_width(140.)
             .resize(|r| r.max_size(max))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 dock = !self.shell_without_sidebar() && rows::row(ui, "Dock in sidebar").clicked();
                 let mut scroll = egui::ScrollArea::vertical()
-                    .id_source(("panel-window", self.panel_scroll_key(page)))
+                    .id_salt(("panel-window", self.panel_scroll_key(page)))
                     .min_scrolled_height(0.)
                     .max_height(ui.available_height())
-                    .always_show_scroll(true);
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
                 if page == Panel::Properties
                     && std::mem::take(&mut self.windows.scroll_to_properties)
                 {

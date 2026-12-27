@@ -11,7 +11,7 @@ fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
         assert!(app.apply_shader_draft());
         app.refresh_shaders();
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         for _ in 0..4 {
             frame(&mut app, &ctx, size, vec![]);
         }
@@ -31,7 +31,7 @@ fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
         let lane_format = |out: &egui::FullOutput| {
             out.shapes
                 .iter()
-                .find_map(|s| match &s.1 {
+                .find_map(|s| match &s.shape {
                     egui::Shape::Text(t) if t.galley.job.text == "X 1" => {
                         Some(t.galley.job.sections[0].format.clone())
                     }
@@ -66,7 +66,7 @@ fn shader_column_guides_border_the_effect_and_parameter_lanes() {
     let out = frame(&mut app, &ctx, size, vec![]);
     let has_guide = |x: f32, rect: Rect| {
         out.shapes.iter().any(|s| {
-            matches!(&s.1, egui::Shape::LineSegment { points, stroke }
+            matches!(&s.shape, egui::Shape::LineSegment { points, stroke }
                 if *stroke == egui::Stroke::new(1_f32, border())
                 && points[0].y == rect.top()
                 && points[1].y == rect.bottom()
@@ -95,7 +95,7 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
     }
     let out = frame(&mut app, &ctx, size, vec![]);
     assert!(!out.shapes.iter().any(
-        |s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "Add shader at cursor")
+        |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == "Add shader at cursor")
     ));
     click(&mut app, &ctx, size, text_position(&out, "+ Shader"));
     let g = crate::grid_input::geometry(app.timeline.area, &app);
@@ -115,11 +115,9 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
 
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     let out = frame(&mut app, &ctx, size, vec![]);
-    assert!(
-        !out.shapes.iter().any(
-            |s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "Add key at cursor")
-        )
-    );
+    assert!(!out.shapes.iter().any(
+        |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == "Add key at cursor")
+    ));
     click(&mut app, &ctx, size, text_position(&out, "+ Keyframe"));
     let g = crate::grid_input::geometry(app.timeline.area, &app);
     let at = pos2(parameter_x(&app, g, "power"), g.y(2.5));
@@ -136,10 +134,13 @@ fn dedicated_toolbars_open_edit_and_create_shaders_and_keys_at_the_fx_cursor() {
             app.add_noise();
         }
         let out = frame(&mut app, &ctx, size, vec![]);
-        let toolbar = egui::containers::panel::PanelState::load(&ctx, egui::Id::new("tools"))
-            .unwrap()
-            .rect;
-        assert!(!out.shapes.iter().any(|s| matches!(&s.1,
+        let toolbar = egui::containers::panel::PanelState::load(
+            &ctx,
+            egui::ViewportId::ROOT.root_ui_id().with("tools"),
+        )
+        .unwrap()
+        .outer_rect;
+        assert!(!out.shapes.iter().any(|s| matches!(&s.shape,
             egui::Shape::Text(t) if toolbar.contains(t.pos)
                 && ["Duplicate", "Copy", "Paste", "Delete", "Properties", "Add key at cursor", "New GLSL", "GLSL"].contains(&t.galley.job.text.as_str())
         )));
@@ -202,7 +203,7 @@ fn paired_shader_grids_reflow_with_the_inspector() {
     for label in ["Notes", "Lock X"] {
         assert!(
             !out.shapes.iter().any(
-                |s| matches!(&s.1,egui::Shape::Text(t) if t.galley.job.text==label && t.pos.y > 40.)
+                |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==label && t.pos.y > 40.)
             ),
             "Unexpected note-grid UI: {label}"
         );
@@ -233,7 +234,7 @@ fn preview_header_style_and_size_are_shared_by_all_workspaces() {
             }
             app.windows.scroll_to_properties = false;
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             let mut out = frame(&mut app, &ctx, size, vec![]);
             for _ in 0..5 {
                 out = frame(&mut app, &ctx, size, vec![]);
@@ -241,7 +242,7 @@ fn preview_header_style_and_size_are_shared_by_all_workspaces() {
             let format = out
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
+                .find_map(|s| match &s.shape {
                     egui::Shape::Text(t) if t.galley.job.text == "PREVIEW" => {
                         Some(t.galley.job.sections[0].format.clone())
                     }
@@ -264,11 +265,9 @@ fn preview_header_style_and_size_are_shared_by_all_workspaces() {
             } else {
                 preview_height = Some(height);
             }
-            assert!(
-                !out.shapes.iter().any(
-                    |s| matches!(&s.1, egui::Shape::Text(t) if t.galley.job.text == "Effects")
-                )
-            );
+            assert!(!out.shapes.iter().any(
+                |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == "Effects")
+            ));
         }
     }
 }
@@ -279,7 +278,7 @@ fn shader_inspector_stays_inside_the_screen_with_the_native_theme() {
     app.shaders.preset = 9;
     app.add_shader();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = vec2(873., 393.);
     for page in [
         ShaderPage::Effect,
@@ -294,14 +293,17 @@ fn shader_inspector_stays_inside_the_screen_with_the_native_theme() {
         for _ in 0..6 {
             frame(&mut app, &ctx, size, vec![]);
         }
-        let panel =
-            egui::containers::panel::PanelState::load(&ctx, egui::Id::new("context")).unwrap();
+        let panel = egui::containers::panel::PanelState::load(
+            &ctx,
+            egui::ViewportId::ROOT.root_ui_id().with("context"),
+        )
+        .unwrap();
         assert!(
-            panel.rect.right() <= size.x + 0.5,
+            panel.outer_rect.right() <= size.x + 0.5,
             "Inspector overflow on {page:?}: {:?}",
-            panel.rect
+            panel.outer_rect
         );
-        assert!((panel.rect.left() - app.timeline.area.right()).abs() < 0.5);
+        assert!((panel.outer_rect.left() - app.timeline.area.right()).abs() < 0.5);
     }
 }
 
@@ -312,7 +314,7 @@ fn inspector_resize_uses_down_and_final_touch_release_when_events_are_batched() 
         app.advanced.right_mode = mode;
         app.transport.beat = 2.;
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let size = vec2(873., 393.);
         for _ in 0..4 {
             frame(&mut app, &ctx, size, vec![]);

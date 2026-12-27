@@ -8,7 +8,7 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
         size: Vec2,
         events: Vec<egui::Event>,
     ) -> Vec<(egui::Pos2, String)> {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,
@@ -19,10 +19,10 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
         .shapes
         .into_iter()
         .filter_map(|shape| {
-            if let egui::Shape::Text(t) = shape.1 {
+            if let egui::Shape::Text(t) = shape.shape {
                 let center = t.pos + t.galley.size() * 0.5;
                 shape
-                    .0
+                    .clip_rect
                     .contains(center)
                     .then(|| (center, t.galley.job.text.clone()))
             } else {
@@ -63,7 +63,7 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
             let original = app.editor.document().as_json().clone();
             let revision = app.editor.revision();
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             for _ in 0..3 {
                 render(&mut app, &ctx, size, vec![]);
@@ -79,7 +79,13 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     size,
                     vec![
                         egui::Event::PointerMoved(egui::pos2(160., 190.)),
-                        egui::Event::Scroll(egui::vec2(0., 90.)),
+                        egui::Event::MouseWheel {
+                            delta: egui::vec2(0., 90.),
+                            unit: egui::MouseWheelUnit::Point,
+                            phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
+                            modifiers: egui::Modifiers::NONE,
+                        },
                     ],
                 );
             }
@@ -96,7 +102,13 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     size,
                     vec![
                         egui::Event::PointerMoved(language_control + egui::vec2(0., 55.)),
-                        egui::Event::Scroll(egui::vec2(0., -90.)),
+                        egui::Event::MouseWheel {
+                            delta: egui::vec2(0., -90.),
+                            unit: egui::MouseWheelUnit::Point,
+                            phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
+                            modifiers: egui::Modifiers::NONE,
+                        },
                     ],
                 );
             }
@@ -139,7 +151,13 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
                     size,
                     vec![
                         egui::Event::PointerMoved(language_control + egui::vec2(0., 55.)),
-                        egui::Event::Scroll(egui::vec2(0., 90.)),
+                        egui::Event::MouseWheel {
+                            delta: egui::vec2(0., 90.),
+                            unit: egui::MouseWheelUnit::Point,
+                            phase: egui::TouchPhase::Move,
+                            source: egui::MouseWheelSource::Unknown,
+                            modifiers: egui::Modifiers::NONE,
+                        },
                     ],
                 );
             }
@@ -162,7 +180,7 @@ fn line_state_popup_localizes_every_item_and_only_changes_the_filter() {
         size: Vec2,
         events: Vec<egui::Event>,
     ) -> Vec<(egui::Pos2, String)> {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,
@@ -173,10 +191,10 @@ fn line_state_popup_localizes_every_item_and_only_changes_the_filter() {
         .shapes
         .into_iter()
         .filter_map(|shape| {
-            if let egui::Shape::Text(t) = shape.1 {
+            if let egui::Shape::Text(t) = shape.shape {
                 let center = t.pos + t.galley.size() * 0.5;
                 shape
-                    .0
+                    .clip_rect
                     .contains(center)
                     .then(|| (center, t.galley.job.text.clone()))
             } else {
@@ -208,7 +226,7 @@ fn line_state_popup_localizes_every_item_and_only_changes_the_filter() {
             let original = app.editor.document().as_json().clone();
             let revision = app.editor.revision();
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             let labels = {
                 let _language = crate::i18n::Scope::enter(language);
@@ -269,9 +287,9 @@ fn note_sidebar_stays_bounded_in_every_language_at_large_interface_scales() {
             for width in [190., 260., 400., 190.] {
                 ctx.data_mut(|d| {
                     d.insert_persisted(
-                        egui::Id::new("context"),
+                        egui::ViewportId::ROOT.root_ui_id().with("context"),
                         egui::containers::panel::PanelState {
-                            rect: egui::Rect::from_min_size(
+                            outer_rect: egui::Rect::from_min_size(
                                 egui::pos2(size.x - width, 40.),
                                 Vec2::new(width, size.y - 104.),
                             ),
@@ -281,10 +299,12 @@ fn note_sidebar_stays_bounded_in_every_language_at_large_interface_scales() {
                 for _ in 0..4 {
                     frame(&mut app, &ctx, size, vec![], false);
                 }
-                let panel =
-                    egui::containers::panel::PanelState::load(&ctx, egui::Id::new("context"))
-                        .unwrap()
-                        .rect;
+                let panel = egui::containers::panel::PanelState::load(
+                    &ctx,
+                    egui::ViewportId::ROOT.root_ui_id().with("context"),
+                )
+                .unwrap()
+                .outer_rect;
                 assert!(
                     panel.right() <= size.x + 0.1 && panel.left() >= 0.,
                     "{language:?} scale {scale} width {width}: {panel:?}, screen {size:?}"
@@ -340,7 +360,7 @@ fn windows_remain_inside_phone_at_100_to_150_percent_in_every_language() {
                 for _ in 0..6 {
                     frame(&mut app, &ctx, size, vec![], false);
                 }
-                let rect = ctx.used_rect();
+                let rect = ctx.globally_used_rect();
                 if rect.left() < -0.5
                     || rect.top() < -0.5
                     || rect.right() > size.x + 0.5

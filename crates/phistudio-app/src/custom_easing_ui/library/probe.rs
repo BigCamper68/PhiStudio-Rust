@@ -57,23 +57,23 @@ impl Probe<'_> {
         );
         self.gui.run(|ctx, canceled| {
             self.app.sound_ui(ctx, canceled);
-            info.2 = crate::window::visible_rect(ctx, Id::new("Custom easing editor"))
+            info.2 = crate::window::visible_rect(ctx, Id::unique("Custom easing editor"))
                 .unwrap_or(Rect::NOTHING);
-            info.3 = ctx.screen_rect();
+            info.3 = ctx.viewport_rect();
             info.4 = ctx.pixels_per_point();
             ctx.data_mut(|d| {
                 let id = match aim {
-                    Aim::Templates => Id::new("custom-easing-templates"),
-                    Aim::Name => Id::new("curve-template-name"),
-                    Aim::Save => Id::new("curve-template-save"),
-                    Aim::Row => Id::new(("curve-template-row", "curve-1")),
-                    Aim::Export => Id::new("curve-template-export"),
-                    Aim::Actions => Id::new("curve-template-actions"),
-                    Aim::Use => Id::new("custom-easing-use"),
+                    Aim::Templates => Id::unique("custom-easing-templates"),
+                    Aim::Name => Id::unique("curve-template-name"),
+                    Aim::Save => Id::unique("curve-template-save"),
+                    Aim::Row => Id::unique(("curve-template-row", "curve-1")),
+                    Aim::Export => Id::unique("curve-template-export"),
+                    Aim::Actions => Id::unique("curve-template-actions"),
+                    Aim::Use => Id::unique("custom-easing-use"),
                 };
                 info.0 = d.get_temp(id).unwrap_or(Rect::NOTHING);
                 info.1 = d
-                    .get_temp(Id::new("curve-template-viewport"))
+                    .get_temp(Id::unique("curve-template-viewport"))
                     .unwrap_or(Rect::NOTHING);
             });
         });

@@ -54,9 +54,9 @@ impl Workbench {
         let mut open = true;
         let mut apply = None;
         let mut revoke = false;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let width = (screen.width() - 48.).clamp(120., 528.);
-        egui::Area::new(egui::Id::new("plugin-permissions-modal"))
+        egui::Area::new(egui::Id::unique("plugin-permissions-modal"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .movable(false)
@@ -91,7 +91,7 @@ impl Workbench {
                         ui.separator();
                         let reserve = if width < 460. { 170. } else { 136. };
                         egui::ScrollArea::vertical()
-                            .id_source(("permission-list", &review.manifest.id))
+                            .id_salt(("permission-list", &review.manifest.id))
                             .max_height((screen.height() - reserve).max(44.))
                             .touch_show(ui, |ui| review.fields(ui));
                         ui.separator();
@@ -110,11 +110,10 @@ impl Workbench {
                                     _ => crate::theme::flick(),
                                 };
                                 let text = egui::RichText::new(tr(labels[i])).color(color);
-                                let button =
-                                    egui::Button::new(text).wrap(true).min_size(egui::vec2(
-                                        column.available_width(),
-                                        if width < 510. { 42. } else { 32. },
-                                    ));
+                                let button = egui::Button::new(text).wrap().min_size(egui::vec2(
+                                    column.available_width(),
+                                    if width < 510. { 42. } else { 32. },
+                                ));
                                 if column.add_enabled(i != 0 || trusted, button).clicked() {
                                     if i == 2 {
                                         revoke = true;

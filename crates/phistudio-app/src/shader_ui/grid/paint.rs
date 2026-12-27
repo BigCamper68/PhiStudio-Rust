@@ -194,6 +194,7 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
             Rect::from_two_pos(*origin, *current),
             0.,
             Stroke::new(1_f32, accent()),
+            egui::StrokeKind::Middle,
         );
     }
     if let Some(Gesture::Shader(d)) = &app.timeline.drag

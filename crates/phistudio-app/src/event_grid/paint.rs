@@ -175,6 +175,7 @@ pub(crate) fn draw(
             if outline.is_some() { 1.8_f32 } else { 0.8_f32 },
             outline.unwrap_or_else(|| c.gamma_multiply(0.7)),
         ),
+        egui::StrokeKind::Middle,
     );
     let curve = phistudio_prpr::EventCurve::new(id.kind, event);
     let (lo, hi) = id.kind.range();

@@ -336,7 +336,7 @@ fn draw_beat_labels(painter: &Painter, mut labels: Vec<BeatLabel>) {
         for rect in boxes.into_iter().flatten() {
             occupied.push(padded(rect));
             painter.rect_filled(rect.expand(1.), 2., Color32::from_black_alpha(160));
-            painter.galley(rect.min, galley.clone());
+            painter.galley(rect.min, galley.clone(), egui::Color32::WHITE);
         }
     }
 }

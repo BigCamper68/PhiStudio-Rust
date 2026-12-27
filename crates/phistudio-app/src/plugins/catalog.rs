@@ -201,7 +201,8 @@ mod tests {
                             "{id}: {:?}",
                             app.error
                         );
-                        let _ = ctx.run(Default::default(), |ctx| app.plugin_edit_preview(ctx));
+                        let _ =
+                            ctx.run_pass(Default::default(), |ctx| app.plugin_edit_preview(ctx));
                     }
                     let preview = app.plugins.staged.take().unwrap();
                     app.confirm_preview(preview);

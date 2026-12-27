@@ -39,7 +39,7 @@ impl Workbench {
             self.open_panel(page);
         }
         if menu {
-            ui.close_menu();
+            ui.close();
         }
     }
 
@@ -86,25 +86,29 @@ impl Workbench {
                         )
                     })
                 });
-            let limits = sidebar_widths(ctx.screen_rect().width());
-            let width = (ctx.screen_rect().width() * 0.30)
+            let limits = sidebar_widths(ctx.viewport_rect().width());
+            let width = (ctx.viewport_rect().width() * 0.30)
                 .clamp(210., 330.)
                 .clamp(*limits.start(), *limits.end());
-            egui::SidePanel::right("context")
-                .default_width(width)
-                .width_range(limits)
-                .resizable(true)
-                .frame(Frame::none().fill(panel()))
-                .show(ctx, |ui| {
-                    ui.set_enabled(!self.modal_open());
-                    let frame = Frame::none().inner_margin(8.);
-                    if defer {
-                        deferred = Some(frame.begin(ui).content_ui);
-                        ui.allocate_space(ui.available_size());
-                    } else {
-                        frame.show(ui, |ui| self.sidebar_content(ctx, ui, jump));
-                    }
-                });
+            ctx.root_ui(|root| {
+                egui::Panel::right("context")
+                    .default_size(width)
+                    .size_range(limits)
+                    .resizable(true)
+                    .frame(Frame::new().fill(panel()))
+                    .show(root, |ui| {
+                        if self.modal_open() {
+                            ui.disable()
+                        };
+                        let frame = Frame::new().inner_margin(8.);
+                        if defer {
+                            deferred = Some(frame.begin(ui).content_ui);
+                            ui.allocate_space(ui.available_size());
+                        } else {
+                            frame.show(ui, |ui| self.sidebar_content(ctx, ui, jump));
+                        }
+                    })
+            });
         }
         (resizing_sidebar, deferred)
     }
@@ -145,7 +149,7 @@ impl Workbench {
                 Vec2::new(combo_width, add_width),
                 egui::Layout::top_down(Align::Min),
                 |ui| {
-                    egui::ComboBox::from_id_source("line-selector")
+                    egui::ComboBox::from_id_salt("line-selector")
                         .width(combo_width)
                         .selected_text(crate::theme::rows::combo(
                             ui,
@@ -225,10 +229,7 @@ impl Workbench {
         jump: Option<Action>,
     ) {
         // Let button strokes and hover highlights extend into the sidebar padding.
-        let clip = ui
-            .max_rect()
-            .expand(ui.visuals().clip_rect_margin)
-            .intersect(ui.clip_rect());
+        let clip = ui.max_rect().intersect(ui.clip_rect());
         ui.set_clip_rect(clip);
         // A tap on the embedded Preview switches the center panel during
         // layout. Repaint only the sidebar in the new mode, with stable IDs
@@ -243,16 +244,12 @@ impl Workbench {
     }
 
     fn sidebar_page(&mut self, ctx: &egui::Context, parent: &mut egui::Ui, jump: Option<Action>) {
-        let ui = &mut egui::Ui::new(
-            ctx.clone(),
-            parent.layer_id(),
-            parent.id().with(("sidebar", self.preview.in_workspace)),
-            parent.max_rect(),
-            parent.clip_rect(),
+        let ui = &mut parent.new_child(
+            egui::UiBuilder::new()
+                .id_salt(("sidebar", self.preview.in_workspace))
+                .max_rect(parent.max_rect()),
         );
-        ui.set_style(parent.style().clone());
-        ui.set_enabled(parent.is_enabled());
-        ui.style_mut().wrap = Some(true);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         let in_workspace = self.preview.in_workspace;
         if in_workspace
             && ui
@@ -271,8 +268,8 @@ impl Workbench {
             }
             self.dock_header(ui, page);
             egui::ScrollArea::vertical()
-                .id_source(("sidebar-page", self.panel_scroll_key(page)))
-                .always_show_scroll(true)
+                .id_salt(("sidebar-page", self.panel_scroll_key(page)))
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .max_width(ui.available_width())
                 .min_scrolled_height(0.)
                 .max_height(ui.available_height())
@@ -282,9 +279,9 @@ impl Workbench {
         // egui 0.21's scroll_to_cursor also sends an X target to the
         // next horizontal scroll area, moving the timeline controls.
         let mut target = None;
-        let mut scroll = egui::ScrollArea::vertical()
-            .id_source(("context-scroll", in_workspace))
-            .always_show_scroll(true)
+        let scroll = egui::ScrollArea::vertical()
+            .id_salt(("context-scroll", in_workspace))
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .max_width(ui.available_width())
             .min_scrolled_height(0.)
             .max_height(ui.available_height())
@@ -321,7 +318,7 @@ impl Workbench {
                             })
                             .color(muted()),
                         );
-                        egui::ComboBox::from_id_source("line-group-filter")
+                        egui::ComboBox::from_id_salt("line-group-filter")
                             .selected_text(crate::theme::rows::combo(
                                 ui,
                                 app.inspector
@@ -346,7 +343,7 @@ impl Workbench {
                                     );
                                 }
                             });
-                        egui::ComboBox::from_id_source("line-state-filter")
+                        egui::ComboBox::from_id_salt("line-state-filter")
                             .selected_text(crate::theme::rows::combo(
                                 ui,
                                 crate::i18n::tr(
@@ -385,8 +382,9 @@ impl Workbench {
         }
         if let Some(y) = target {
             let limit = (scroll.content_size.y - scroll.inner_rect.height()).max(0.);
-            scroll.state.offset.y = y.clamp(0., limit);
-            scroll.state.store(ctx, scroll.id);
+            let mut position = crate::scroll::Position::from_state(&scroll.state);
+            position.offset.y = y.clamp(0., limit);
+            position.store(ctx, scroll.id);
             ctx.request_repaint();
         }
     }

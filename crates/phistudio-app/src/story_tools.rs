@@ -238,7 +238,7 @@ impl Workbench {
         // of its viewport for the nested list, leaving room to scroll back up.
         let height = ui.clip_rect().height() * 0.8;
         egui::ScrollArea::vertical()
-            .id_source("story-tools-scroll")
+            .id_salt("story-tools-scroll")
             .min_scrolled_height(height)
             .max_height(height)
             .touch_show(ui, |ui| {
@@ -332,7 +332,7 @@ impl Workbench {
                 });
                 ui.separator();
                 ui.strong(crate::i18n::tr("Clone / move"));
-                egui::ComboBox::from_id_source("story-clone-line")
+                egui::ComboBox::from_id_salt("story-clone-line")
                     .selected_text(crate::theme::rows::combo(ui, {
                         let __i18n_arg_0 = &(self.story_tools.destination);
                         crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
@@ -351,10 +351,7 @@ impl Workbench {
                     });
                 ui.vertical(|ui| {
                     ui.label(crate::i18n::tr("Copies"));
-                    ui.add(
-                        crate::numeric::Value::new(&mut self.story_tools.count)
-                            .clamp_range(1..=2000),
-                    );
+                    ui.add(crate::numeric::Value::new(&mut self.story_tools.count).range(1..=2000));
                     ui.label(crate::i18n::tr("Spacing (beats)"));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.story_tools.spacing)

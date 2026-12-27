@@ -20,7 +20,7 @@ fn batched_android_timestamps_preserve_swipe_velocity_across_clock_epochs() {
     use crate::scroll::TouchScroll as _;
     let ctx = egui::Context::default();
     for _ in 0..3 {
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -30,10 +30,12 @@ fn batched_android_timestamps_preserve_swipe_velocity_across_clock_epochs() {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    egui::ScrollArea::vertical().touch_show(ui, |ui| {
-                        ui.add_space(1000.);
-                    });
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        egui::ScrollArea::vertical().touch_show(ui, |ui| {
+                            ui.add_space(1000.);
+                        });
+                    })
                 });
             },
         );
@@ -47,12 +49,12 @@ fn batched_android_timestamps_preserve_swipe_velocity_across_clock_epochs() {
     router.event_with_context(&ctx, TouchPhase::Move, 1, end, (100000.1, 10.0001));
     router.event_with_context(&ctx, TouchPhase::End, 1, end, (100000.11, 10.0002));
     let zone = crate::scroll::at(&ctx, start).unwrap();
-    let before = egui::scroll_area::State::load(&ctx, zone.id)
+    let before = crate::scroll::Position::load(&ctx, zone.id)
         .unwrap()
         .offset
         .y;
     let events = router.scroll_momentum(&ctx, 10.0202);
-    let after = egui::scroll_area::State::load(&ctx, zone.id)
+    let after = crate::scroll::Position::load(&ctx, zone.id)
         .unwrap()
         .offset
         .y;
@@ -61,7 +63,7 @@ fn batched_android_timestamps_preserve_swipe_velocity_across_clock_epochs() {
         "Batched events changed inertia: {before} -> {after}"
     );
     assert!(
-        !events.iter().any(|e| matches!(e, Event::Scroll(_))),
+        !events.iter().any(|e| matches!(e, Event::MouseWheel { .. })),
         "Touch inertia must not become a wheel event"
     );
 }

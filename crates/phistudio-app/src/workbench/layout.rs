@@ -272,14 +272,14 @@ impl Workbench {
         };
         let owner = shell.owner.clone();
         let tree = shell.tree.clone();
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let portrait = screen.height() > screen.width();
         let root = tree
             .portrait
             .as_ref()
             .filter(|_| portrait)
             .unwrap_or(&tree.root);
-        let id = Id::new((
+        let id = Id::unique((
             "editor-layout",
             &owner.plugin,
             owner.generation,
@@ -295,7 +295,7 @@ impl Workbench {
         }
         // This escape hatch stays outside the guest tree, even with an empty root.
         let mut reset = false;
-        egui::Area::new("editor-layout-restore")
+        egui::Area::new(egui::Id::unique("editor-layout-restore"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::RIGHT_TOP, [-2., 2.])
             .movable(false)
@@ -319,15 +319,23 @@ impl Workbench {
         if !self.preview.floating {
             self.preview.rect = Rect::NOTHING;
         }
-        egui::CentralPanel::default()
-            .frame(Frame::none().fill(base()))
-            .show(ctx, |ui| {
-                let rect = ui.available_rect_before_wrap();
-                let mut child =
-                    ui.child_ui_with_id_source(rect, egui::Layout::top_down(Align::Min), id);
-                child.set_enabled(!self.modal_open());
-                self.layout_node(&mut child, root, &owner, canceled);
-            });
+        ctx.root_ui(|root_ui| {
+            egui::CentralPanel::default_margins()
+                .frame(Frame::new().fill(base()))
+                .show(root_ui, |ui| {
+                    let rect = ui.available_rect_before_wrap();
+                    let mut child = ui.new_child(
+                        egui::UiBuilder::new()
+                            .id_salt(id)
+                            .max_rect(rect)
+                            .layout(egui::Layout::top_down(Align::Min)),
+                    );
+                    if self.modal_open() {
+                        child.disable()
+                    };
+                    self.layout_node(&mut child, root, &owner, canceled);
+                })
+        });
         true
     }
 
@@ -336,17 +344,23 @@ impl Workbench {
         if rect.width() < 1. || rect.height() < 1. {
             return;
         }
-        let id = ui.id();
+        let id = ui.scope_id();
         let draw = |app: &mut Self,
                     ui: &mut Ui,
                     index: usize,
                     area: Rect,
                     child: &LayoutNode,
                     enabled: bool| {
-            let mut inner =
-                ui.child_ui_with_id_source(area, egui::Layout::top_down(Align::Min), index);
+            let mut inner = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt(index)
+                    .max_rect(area)
+                    .layout(egui::Layout::top_down(Align::Min)),
+            );
             inner.set_clip_rect(area.intersect(ui.clip_rect()));
-            inner.set_enabled(enabled && ui.is_enabled());
+            if !(enabled && ui.is_enabled()) {
+                inner.disable()
+            };
             app.layout_node(&mut inner, child, owner, canceled);
         };
         use LayoutNode::*;
@@ -478,7 +492,7 @@ impl Workbench {
                     .unwrap_or(0)
                     .min(pages.len() - 1);
                 egui::ScrollArea::horizontal()
-                    .id_source(id)
+                    .id_salt(id)
                     .touch_show_x(ui, |ui| {
                         ui.horizontal(|ui| {
                             for (i, page) in pages.iter().enumerate() {
@@ -507,7 +521,7 @@ impl Workbench {
             }
             Scroll { height, child } => {
                 egui::ScrollArea::vertical()
-                    .id_source(id)
+                    .id_salt(id)
                     .touch_show_y(ui, |ui| {
                         let (area, _) = ui.allocate_exact_size(
                             egui::vec2(ui.available_width(), *height),
@@ -531,12 +545,12 @@ impl Workbench {
                 ui.add_space(4.);
                 ui.menu_button(self.plugin_caption(owner, title), |ui| {
                     egui::ScrollArea::vertical()
-                        .max_height((ui.ctx().screen_rect().height() - 72.).max(40.))
+                        .max_height((ui.ctx().viewport_rect().height() - 72.).max(40.))
                         .touch_show(ui, |ui| {
                             for button in buttons {
                                 if self.layout_button(ui, owner, button) {
                                     self.layout_target(owner, &button.target);
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             }
                         });
@@ -546,7 +560,7 @@ impl Workbench {
                 ui.painter().rect_filled(rect, 0., panel());
                 ui.add_space(4.);
                 egui::ScrollArea::horizontal()
-                    .id_source(id)
+                    .id_salt(id)
                     .touch_show_x(ui, |ui| {
                         ui.horizontal(|ui| {
                             for button in buttons {
@@ -611,15 +625,15 @@ impl Workbench {
                     self.windows.dock.home()
                 }
                 self.reveal_properties(jump);
-                Frame::none()
+                Frame::new()
                     .fill(panel())
                     .inner_margin(8.)
                     .show(ui, |ui| self.sidebar_content(&ctx, ui, jump));
             }
             _ => {
-                Frame::none()
+                Frame::new()
                     .fill(panel())
-                    .inner_margin(egui::Margin::symmetric(6., 4.))
+                    .inner_margin(egui::Margin::symmetric(6, 4))
                     .show(ui, |ui| match view {
                         V::Header => self.header_contents(ui),
                         V::Menus => {
@@ -671,7 +685,7 @@ impl Workbench {
                                 _ => return,
                             };
                             egui::ScrollArea::vertical()
-                                .id_source(view as u8)
+                                .id_salt(view as u8)
                                 .touch_show_y(ui, |ui| self.panel_content(ui, page));
                         }
                     });

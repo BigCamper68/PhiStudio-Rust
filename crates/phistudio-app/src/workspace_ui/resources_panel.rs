@@ -194,10 +194,11 @@ impl Workbench {
             state.compact_detail = false;
         }
         let detail = state.compact_detail;
-        ui.style_mut().wrap = Some(true);
-        ui.set_enabled(
-            !self.files.busy && self.files.media.is_none() && self.files.export_package.is_none(),
-        );
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        if !(!self.files.busy && self.files.media.is_none() && self.files.export_package.is_none())
+        {
+            ui.disable()
+        };
         if detail {
             ui.horizontal(|ui| {
                 if ui.button(tr("Back")).clicked() {
@@ -357,7 +358,7 @@ impl Workbench {
         compact: bool,
     ) {
         let mut list = ScrollArea::vertical()
-            .id_source("resource-list")
+            .id_salt("resource-list")
             .min_scrolled_height(0.)
             .max_height(ui.available_height().max(1.));
         if std::mem::take(&mut state.reveal) {
@@ -381,9 +382,9 @@ impl Workbench {
                 }
                 let r = &entries[state.visible[row]];
                 let rect = Rect::from_min_size(top, vec2(width, ROW - 3.));
-                let response = ui.interact(rect, ui.id().with(&r.name), egui::Sense::click());
+                let response = ui.interact(rect, ui.scope_id().with(&r.name), egui::Sense::click());
                 response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::SelectableLabel, &r.name)
+                    egui::WidgetInfo::labeled(egui::Role::ListBoxOption, ui.is_enabled(), &r.name)
                 });
                 if response.clicked() {
                     state.page = Default::default();
@@ -440,7 +441,7 @@ impl Workbench {
                 ] {
                     let line =
                         rows::single_line(ui, text, width - 80., FontId::proportional(font), color);
-                    paint.galley(top + vec2(71., y), line);
+                    paint.galley(top + vec2(71., y), line, egui::Color32::WHITE);
                 }
                 response.on_hover_text(&r.name);
             }
@@ -472,7 +473,7 @@ fn controls(ui: &mut Ui, state: &mut Browser) -> bool {
 fn choices(ui: &mut Ui, state: &mut Browser) -> bool {
     let mut changed = false;
     // A wrapping egui combo takes the entire remaining toolbar width.
-    ui.style_mut().wrap = Some(false);
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
     let width = ((ui.available_width() - 6.) * 0.5).clamp(72., 120.);
     for (id, values, selection) in [
         ("resource-filter", FILTERS.as_slice(), &mut state.filter),
@@ -485,7 +486,7 @@ fn choices(ui: &mut Ui, state: &mut Browser) -> bool {
             FontId::proportional(13.),
             theme::text(),
         );
-        egui::ComboBox::from_id_source(id)
+        egui::ComboBox::from_id_salt(id)
             .width(width)
             .selected_text(text)
             .touch_show_ui(ui, |ui| {

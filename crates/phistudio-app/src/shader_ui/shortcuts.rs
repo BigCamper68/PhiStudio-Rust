@@ -87,25 +87,25 @@ impl Workbench {
             return key == Key::Escape && self.close_shader_source();
         }
         self.refresh_shaders();
-        if (modifiers.matches(Modifiers::COMMAND)
+        if (modifiers.matches_exact(Modifiers::COMMAND)
             && matches!(key, Key::C | Key::X | Key::D | Key::V)
-            || modifiers.matches(Modifiers::NONE) && key == Key::Delete)
+            || modifiers.matches_exact(Modifiers::NONE) && key == Key::Delete)
             && grid::selection_key(self, key)
         {
             return true;
         }
-        if modifiers.matches(Modifiers::COMMAND | Modifiers::SHIFT) && key == Key::Z {
+        if modifiers.matches_exact(Modifiers::COMMAND | Modifiers::SHIFT) && key == Key::Z {
             self.history_step(true);
             return true;
         }
-        if modifiers.matches(Modifiers::COMMAND)
+        if modifiers.matches_exact(Modifiers::COMMAND)
             && self.shaders.animation_track().is_some()
             && matches!(key, Key::C | Key::X | Key::D | Key::V)
         {
             self.shader_keyframe_shortcut(key);
             return true;
         }
-        if modifiers.matches(Modifiers::COMMAND) {
+        if modifiers.matches_exact(Modifiers::COMMAND) {
             match key {
                 Key::Z => self.history_step(false),
                 Key::Y => self.history_step(true),
@@ -136,7 +136,7 @@ impl Workbench {
                 Key::V => self.paste_shader_effect_at_cursor(),
                 _ => return false,
             }
-        } else if modifiers.matches(Modifiers::NONE) {
+        } else if modifiers.matches_exact(Modifiers::NONE) {
             match key {
                 Key::Space => {
                     self.transport.playing = !self.transport.playing;

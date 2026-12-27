@@ -291,10 +291,10 @@ impl Separation {
     }
 
     pub fn controls(&mut self, ui: &mut egui::Ui, mode: &mut StemSeparation) -> bool {
-        ui.style_mut().wrap = Some(true);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         ui.strong(tr("Stem separation"));
         let old_mode = *mode;
-        let model = egui::ComboBox::from_id_source("stem-separation-model")
+        let model = egui::ComboBox::from_id_salt("stem-separation-model")
             .width(ui.available_width())
             .selected_text(tr(model_name(*mode)))
             .touch_show_ui(ui, |ui| {
@@ -410,7 +410,7 @@ impl Separation {
         let mut selected = current.to_vec();
         let mut remove = None;
         ui.add_enabled_ui(!self.pending, |ui| {
-            let source = egui::ComboBox::from_id_source("stem-playback-source")
+            let source = egui::ComboBox::from_id_salt("stem-playback-source")
                 .width(ui.available_width())
                 .selected_text(tr(self.selection_label()))
                 .touch_show_ui(ui, |ui| {
@@ -483,7 +483,9 @@ fn stem_checkbox(
 
 fn widget_rect(_ui: &egui::Ui, _name: &'static str, _rect: egui::Rect) {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    _ui.data_mut(|data| data.insert_temp(egui::Id::new(_name), _rect.intersect(_ui.clip_rect())));
+    _ui.data_mut(|data| {
+        data.insert_temp(egui::Id::unique(_name), _rect.intersect(_ui.clip_rect()))
+    });
 }
 
 impl Drop for Separation {

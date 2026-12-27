@@ -117,7 +117,7 @@ fn update_settings_fit_a_phone_and_the_banner_does_not_interrupt_playback() {
         app.updates.finish(Ok(release()));
         app.transport.playing = true;
         let document = app.editor.document().as_json().clone();
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -128,11 +128,13 @@ fn update_settings_fit_a_phone_and_the_banner_does_not_interrupt_playback() {
             |ctx| {
                 let _language = crate::i18n::Scope::enter(language);
                 app.update_banner(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.style_mut().wrap = Some(true);
-                    let available = ui.available_width();
-                    app.updates_ui(ui);
-                    assert!(ui.min_rect().width() <= available + 1.);
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                        let available = ui.available_width();
+                        app.updates_ui(ui);
+                        assert!(ui.min_rect().width() <= available + 1.);
+                    })
                 });
             },
         );
@@ -155,7 +157,7 @@ fn first_install_and_upgrade_show_notes_once_and_save_acknowledgement() {
         assert!(app.updates.notes.requested);
         let before = app.editor.document().as_json().clone();
         let ctx = egui::Context::default();
-        let _ = ctx.run(Default::default(), |ctx| app.ui(ctx, false));
+        let _ = ctx.run_pass(Default::default(), |ctx| app.ui(ctx, false));
         assert!(app.release_notes_open());
         assert!(app.modal_open());
         app.back();
@@ -183,27 +185,27 @@ fn release_notes_wait_for_recovery_and_offline_close_does_not_acknowledge() {
     app.updates.notes.requested = true;
     app.files.busy = true;
     let ctx = egui::Context::default();
-    let _ = ctx.run(Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = ctx.run_pass(Default::default(), |ctx| app.release_notes_window(ctx));
     assert!(!app.release_notes_open());
     assert!(app.updates.notes.requested);
     app.files.busy = false;
-    let _ = ctx.run(Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = ctx.run_pass(Default::default(), |ctx| app.release_notes_window(ctx));
     assert!(app.release_notes_open());
     app.back();
     assert_eq!(app.options.release_notes_seen, None);
 }
 #[test]
 fn about_cards_fit_phone_width_and_load_bundled_images() {
-    assert_eq!(about::decode_logo().unwrap().size, [256, 256]);
+    assert_eq!(about::decode_logo().unwrap().resolution(), [256, 256]);
     let image = about::decode_avatar().unwrap();
-    assert_eq!(image.size, [128, 128]);
+    assert_eq!(image.resolution(), [128, 128]);
     for language in [Language::English, Language::Russian] {
         let mut app = app();
         let mut current = release();
         current.version = semver::Version::parse(service::installed_version()).unwrap();
         app.updates.notes.content = notes::Content::ready(current);
         let ctx = egui::Context::default();
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -213,11 +215,13 @@ fn about_cards_fit_phone_width_and_load_bundled_images() {
             },
             |ctx| {
                 let _language = crate::i18n::Scope::enter(language);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.style_mut().wrap = Some(true);
-                    let width = ui.available_width();
-                    app.about_ui(ui);
-                    assert!(ui.min_rect().width() <= width + 1.);
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                        let width = ui.available_width();
+                        app.about_ui(ui);
+                        assert!(ui.min_rect().width() <= width + 1.);
+                    })
                 });
             },
         );

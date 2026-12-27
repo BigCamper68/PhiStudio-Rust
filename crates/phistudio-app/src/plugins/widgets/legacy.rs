@@ -43,7 +43,7 @@ pub(super) fn number(
         changed = ui
             .add(
                 crate::numeric::Value::new(value)
-                    .clamp_range(range)
+                    .range(range)
                     .speed(0.1)
                     .max_decimals(6),
             )

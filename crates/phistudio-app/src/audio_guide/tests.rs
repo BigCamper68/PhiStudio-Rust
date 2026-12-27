@@ -183,16 +183,18 @@ fn markers_follow_piecewise_bpm_and_signed_audio_offset_without_touching_the_cha
     };
     for (offset, beat) in [(0.01, 0.18), (-0.01, 0.26), (0.03, 0.1)] {
         let ctx = egui::Context::default();
-        let out = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                guide.paint_markers(ui.painter(), grid, doc.tempo(), offset, &options, 2.75)
+        let out = ctx.run_pass(egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    guide.paint_markers(ui.painter(), grid, doc.tempo(), offset, &options, 2.75)
+                })
             });
         });
         let marker = out
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
-                egui::Shape::Path(p) if p.points.len() == 4 => Some((s.0, p)),
+            .find_map(|s| match &s.shape {
+                egui::Shape::Path(p) if p.points.len() == 4 => Some((s.clip_rect, p)),
                 _ => None,
             })
             .unwrap();

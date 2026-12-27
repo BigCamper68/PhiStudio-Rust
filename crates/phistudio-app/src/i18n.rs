@@ -186,7 +186,7 @@ pub(crate) fn tr(text: impl AsRef<str>) -> String {
 
 pub(crate) fn window<'a>(title: impl AsRef<str>) -> crate::window::Window<'a> {
     let title = title.as_ref();
-    crate::window::Window::new(tr(title), egui::Id::new(title))
+    crate::window::Window::new(tr(title), egui::Id::unique(title))
 }
 
 #[cfg(test)]
@@ -239,8 +239,8 @@ mod tests {
         }
         let ctx = egui::Context::default();
         ctx.set_fonts(crate::fonts::definitions());
-        let _ = ctx.run(Default::default(), |ctx| {
-            ctx.fonts(|fonts| {
+        let _ = ctx.run_pass(Default::default(), |ctx| {
+            ctx.fonts_mut(|fonts| {
                 let font = egui::FontId::proportional(16.);
                 for glyph in &glyphs {
                     assert!(fonts.has_glyph(&font, *glyph), "Missing UI glyph {glyph}");
@@ -299,7 +299,7 @@ mod tests {
         let mut ids = Vec::new();
         for language in Language::ALL {
             let _language = Scope::enter(language);
-            let _ = ctx.run(Default::default(), |ctx| {
+            let _ = ctx.run_pass(Default::default(), |ctx| {
                 ids.push(
                     window("Settings")
                         .show(ctx, |ui| ui.label(tr("Language")))

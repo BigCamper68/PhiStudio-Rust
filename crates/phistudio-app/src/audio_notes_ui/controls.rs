@@ -12,11 +12,7 @@ fn number<N: egui::emath::Numeric>(
     range: RangeInclusive<N>,
 ) {
     crate::form::Form::new(ui, &[label]).field(ui, label, |ui| {
-        ui.add(
-            crate::numeric::Value::new(value)
-                .speed(speed)
-                .clamp_range(range),
-        )
+        ui.add(crate::numeric::Value::new(value).speed(speed).range(range))
     });
 }
 fn choice<T: Copy + PartialEq>(
@@ -30,8 +26,8 @@ fn choice<T: Copy + PartialEq>(
         .find(|(v, _)| v == value)
         .map_or("", |(_, s)| *s);
     ui.label(crate::i18n::tr(label));
-    egui::ComboBox::from_id_source(label)
-        .wrap(true)
+    egui::ComboBox::from_id_salt(label)
+        .wrap()
         .width(ui.available_width().min(320.))
         .selected_text(crate::i18n::tr(selected))
         .touch_show_ui(ui, |ui| {
@@ -87,7 +83,7 @@ impl Workbench {
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "Start beat", |ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut state.start)
-                        .id_source("audio-note-start-beat")
+                        .id_salt("audio-note-start-beat")
                         .desired_width(ui.available_width()),
                 );
                 crate::beat_input::fill(ui, &response, &mut state.start, self.transport.beat);
@@ -95,7 +91,7 @@ impl Workbench {
             crate::form::Form::new(ui, &["Start beat", "End beat"]).field(ui, "End beat", |ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut state.end)
-                        .id_source("audio-note-end-beat")
+                        .id_salt("audio-note-end-beat")
                         .desired_width(ui.available_width()),
                 );
                 crate::beat_input::fill(ui, &response, &mut state.end, self.transport.beat);
@@ -112,8 +108,8 @@ impl Workbench {
             ));
         } else {
             ui.label(tr("Destination line"));
-            egui::ComboBox::from_id_source("audio-note-line")
-                .wrap(true)
+            egui::ComboBox::from_id_salt("audio-note-line")
+                .wrap()
                 .width(ui.available_width().min(350.))
                 .selected_text(lines.get(state.line).map_or_else(
                     || tr("Choose a line"),

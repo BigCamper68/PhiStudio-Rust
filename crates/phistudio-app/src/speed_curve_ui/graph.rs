@@ -63,7 +63,7 @@ pub(super) fn canvas(
         return false;
     }
     ui.ctx()
-        .data_mut(|data| data.insert_temp(egui::Id::new("speed-curve-plot"), rect));
+        .data_mut(|data| data.insert_temp(egui::Id::unique("speed-curve-plot"), rect));
     let view = View {
         rect,
         start: state.start,
@@ -258,8 +258,12 @@ pub(super) fn canvas(
         return false;
     }
     if response.hovered() {
-        let (scroll, zoom) =
-            ui.input(|i| (i.scroll_delta, i.modifiers.ctrl || i.modifiers.command));
+        let (scroll, zoom) = ui.input(|i| {
+            (
+                i.smooth_scroll_delta(),
+                i.modifiers.ctrl || i.modifiers.command,
+            )
+        });
         if scroll != egui::Vec2::ZERO {
             if zoom {
                 state.span = (state.span * (f64::from(scroll.y) * -0.005).exp()).clamp(

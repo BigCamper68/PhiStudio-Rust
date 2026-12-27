@@ -127,7 +127,7 @@ impl Workbench {
                                         button: InputButton::Primary,
                                     },
                                     self.plugins.input.modifiers,
-                                    pressure(force),
+                                    force.and_then(pressure),
                                 );
                             }
                         }
@@ -146,7 +146,7 @@ impl Workbench {
                                     self.move_plugin_input(
                                         pos,
                                         self.plugins.input.modifiers,
-                                        pressure(force),
+                                        force.and_then(pressure),
                                         InputPhase::Update,
                                     );
                                 }
@@ -154,7 +154,7 @@ impl Workbench {
                                     self.move_plugin_input(
                                         pos,
                                         self.plugins.input.modifiers,
-                                        pressure(force),
+                                        force.and_then(pressure),
                                         InputPhase::End,
                                     );
                                 }
@@ -253,7 +253,7 @@ impl Workbench {
                         consume = true;
                     }
                 }
-                Event::Scroll(_) | Event::Zoom(_) if owns => self.cancel_plugin_input(),
+                Event::MouseWheel { .. } | Event::Zoom(_) if owns => self.cancel_plugin_input(),
                 Event::Key { modifiers, .. } => self.plugins.input.modifiers = modifiers,
                 _ => {}
             }

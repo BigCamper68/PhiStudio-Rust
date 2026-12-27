@@ -65,12 +65,12 @@ fn paint_observed(
     app.preview.size = preview.render_size();
     let mut panel = Rect::NOTHING;
     gui.run(|ctx, canceled| {
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         ctx.data_mut(|d| {
             d.insert_persisted(
-                Id::new("context"),
+                egui::ViewportId::ROOT.root_ui_id().with("context"),
                 PanelState {
-                    rect: Rect::from_min_size(
+                    outer_rect: Rect::from_min_size(
                         pos2(screen.right() - width, 40.),
                         vec2(width, screen.height() - 104.),
                     ),
@@ -79,16 +79,18 @@ fn paint_observed(
         });
         app.ui(ctx, canceled);
         observe(ctx);
-        panel = PanelState::load(ctx, Id::new("context")).unwrap().rect;
+        panel = PanelState::load(ctx, egui::ViewportId::ROOT.root_ui_id().with("context"))
+            .unwrap()
+            .outer_rect;
         if app.tools.show {
             let zone = ctx.data_mut(|d| {
-                d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones"))
+                d.get_temp::<Vec<crate::scroll::Zone>>(Id::unique("phistudio-scroll-zones"))
                     .unwrap_or_default()
                     .into_iter()
                     .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             });
             if let Some(zone) = zone
-                && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
+                && let Some(mut state) = crate::scroll::Position::load(ctx, zone.id)
             {
                 state.offset.y = zone.max_offset;
                 state.store(ctx, zone.id);
@@ -352,7 +354,13 @@ async fn content_gallery(
                         screen_width() / app.pixels_per_point - 30.,
                         100.,
                     )),
-                    egui::Event::Scroll(vec2(0., 10000.)),
+                    egui::Event::MouseWheel {
+                        delta: vec2(0., 10000.),
+                        unit: egui::MouseWheelUnit::Point,
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    },
                 ],
                 false,
             );
@@ -373,7 +381,13 @@ async fn content_gallery(
                         screen_width() / app.pixels_per_point - 30.,
                         100.,
                     )),
-                    egui::Event::Scroll(vec2(0., -app.preview.rect.height() - 50.)),
+                    egui::Event::MouseWheel {
+                        delta: vec2(0., -app.preview.rect.height() - 50.),
+                        unit: egui::MouseWheelUnit::Point,
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    },
                 ],
                 false,
             );
@@ -447,7 +461,13 @@ async fn content_gallery(
     gui.probe_input(
         vec![
             egui::Event::PointerMoved(pos2(100., 120.)),
-            egui::Event::Scroll(vec2(0., -10000.)),
+            egui::Event::MouseWheel {
+                delta: vec2(0., -10000.),
+                unit: egui::MouseWheelUnit::Point,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            },
         ],
         false,
     );
@@ -458,7 +478,13 @@ async fn content_gallery(
     gui.probe_input(
         vec![
             egui::Event::PointerMoved(pos2(100., 120.)),
-            egui::Event::Scroll(vec2(0., 50.)),
+            egui::Event::MouseWheel {
+                delta: vec2(0., 50.),
+                unit: egui::MouseWheelUnit::Point,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            },
         ],
         false,
     );

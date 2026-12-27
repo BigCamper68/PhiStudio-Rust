@@ -22,8 +22,8 @@ impl Workbench {
             .skin
             .as_ref()
             .and_then(|id| self.skins.entries.iter().find(|e| &e.id == id));
-        egui::ComboBox::from_id_source("resource-skin")
-            .wrap(true)
+        egui::ComboBox::from_id_salt("resource-skin")
+            .wrap()
             .width(ui.available_width().min(330.))
             .selected_text(selected.map_or_else(
                 || crate::i18n::tr("Phigros Official · Default"),

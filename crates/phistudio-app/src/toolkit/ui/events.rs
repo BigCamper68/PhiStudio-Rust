@@ -5,7 +5,7 @@ impl Workbench {
         ui.label(RichText::new(crate::i18n::tr("Event tools")).strong());
         let curve = self.batch_custom_easing_button(ui, !self.selection().events.is_empty());
         ui.ctx()
-            .data_mut(|d| d.insert_temp(egui::Id::new("batch-custom-easing-open"), curve.rect));
+            .data_mut(|d| d.insert_temp(egui::Id::unique("batch-custom-easing-open"), curve.rect));
         if crate::theme::rows::row(ui, "Clone events…").clicked() {
             self.open_clone();
         }
@@ -49,7 +49,7 @@ impl Workbench {
         }
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Equal beat intervals"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.parts).clamp_range(2..=256));
+            ui.add(crate::numeric::Value::new(&mut self.tools.parts).range(2..=256));
         });
         if crate::theme::rows::row(ui, "Subdivide selected events").clicked() {
             self.apply_tool(tools::subdivide_events(

@@ -5,7 +5,7 @@ impl Workbench {
         if let Some(snapshot) = &self.files.recovery {
             let name = snapshot.document.name().to_owned();
             crate::i18n::window("Restore unsaved changes?").dialog().resizable(false)
-                .default_width((ctx.screen_rect().width() - 80.).clamp(260., 420.))
+                .default_width((ctx.viewport_rect().width() - 80.).clamp(260., 420.))
                 .anchor(Align2::CENTER_CENTER, [0., 0.]).show(ctx, |ui| {
                     ui.label(RichText::new(name).strong());
                     ui.label(crate::i18n::tr("A recovery copy contains edits from your previous session. Your saved project is unchanged."));
@@ -17,7 +17,7 @@ impl Workbench {
         }
         if let Some((workspace, name)) = self.files.delete_project.clone() {
             let mut open = true;
-            let screen = ctx.screen_rect();
+            let screen = ctx.viewport_rect();
             crate::i18n::window("Delete project?")
                 .open(&mut open)
                 .dialog()
@@ -25,12 +25,12 @@ impl Workbench {
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .default_width((screen.width() - 34.).clamp(180., 360.))
                 .show(ctx, |ui| {
-                    ui.set_enabled(!self.files.busy);
-                    egui::ScrollArea::vertical().id_source("delete-project-details")
+                    if self.files.busy { ui.disable() };
+                    egui::ScrollArea::vertical().id_salt("delete-project-details")
                         .min_scrolled_height(0.)
                         .max_height((screen.height() - 120.).max(36.))
                         .touch_show_y(ui, |ui| {
-                            ui.style_mut().wrap = Some(true);
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                             ui.label(RichText::new(&name).strong());
                             ui.label(crate::i18n::tr("Delete this local project and its resources? You can undo the most recent deletion from Projects until you quit PhiStudio."));
                             if self.editor.is_dirty() && self.file.as_ref().is_some_and(|path| path.starts_with(&workspace)) {
@@ -62,14 +62,16 @@ impl Workbench {
                 .open(&mut open)
                 .dialog()
                 .resizable(false)
-                .default_width((ctx.screen_rect().width() - 34.).clamp(180., 350.))
+                .default_width((ctx.viewport_rect().width() - 34.).clamp(180., 350.))
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
-                    ui.set_enabled(available);
+                    if !available {
+                        ui.disable()
+                    };
                     egui::ScrollArea::vertical()
-                        .id_source("new-chart-scroll")
+                        .id_salt("new-chart-scroll")
                         .min_scrolled_height(0.)
-                        .max_height((ctx.screen_rect().height() - 120.).max(36.))
+                        .max_height((ctx.viewport_rect().height() - 120.).max(36.))
                         .touch_show(ui, |ui| {
                             ui.spacing_mut().text_edit_width =
                                 (ui.available_width() - 112.).max(80.);
@@ -82,7 +84,7 @@ impl Workbench {
                                     ui.label(crate::i18n::tr("BPM"));
                                     ui.add(
                                         crate::numeric::Value::new(&mut draft.bpm)
-                                            .clamp_range(1. ..=1000.)
+                                            .range(1. ..=1000.)
                                             .speed(1.),
                                     );
                                     ui.end_row();
@@ -117,7 +119,7 @@ impl Workbench {
                                 if let Some(media) = media {
                                     ui.add(
                                         egui::Label::new(RichText::new(media.name()).small())
-                                            .wrap(true),
+                                            .wrap(),
                                     );
                                 }
                             }
@@ -199,7 +201,7 @@ impl Workbench {
             let mut open = true;
             crate::window::Window::new(
                 crate::i18n::format("Choose {0}", &[crate::i18n::tr(kind.label())]),
-                egui::Id::new(("media-picker", kind.label())),
+                egui::Id::unique(("media-picker", kind.label())),
             )
             .open(&mut open)
             .dialog()

@@ -60,7 +60,7 @@ impl Player {
         request: &mut Audition,
     ) {
         let canceled = ui.input(|input| {
-            !input.raw.has_focus
+            !input.raw.focused
                 || input.multi_touch().is_some()
                 || input.events.iter().any(|e| {
                     matches!(
@@ -79,7 +79,7 @@ impl Player {
             return;
         }
         let down = response.is_pointer_button_down_on();
-        let released = response.clicked() || response.drag_released();
+        let released = response.clicked() || response.drag_stopped();
         if (down || released)
             && let Some(pos) = response.interact_pointer_pos()
         {
@@ -130,7 +130,7 @@ impl Player {
                 2.,
                 theme::base().linear_multiply(0.85),
             );
-            paint.galley(pos, time);
+            paint.galley(pos, time, egui::Color32::WHITE);
         }
         ui.horizontal(|ui| {
             let width = ((ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.).max(1.);

@@ -9,7 +9,7 @@ fn frame(
     size: Vec2,
     events: Vec<egui::Event>,
 ) -> FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events,
@@ -28,7 +28,7 @@ fn text_rect(
     // Later shapes belong to the popup; its range names also occur in the
     // colored legend underneath it.
     out.shapes.iter().rev().find_map(|clipped| {
-        let (clip, shape) = (&clipped.0, &clipped.1);
+        let (clip, shape) = (&clipped.clip_rect, &clipped.shape);
         if let egui::Shape::Text(t) = shape {
             let rect = Rect::from_min_size(t.pos, t.galley.size());
             (t.galley.job.text == text
@@ -49,7 +49,7 @@ fn guide_window_fits_all_languages_and_frequency_popup_accepts_touch_above_it() 
         let _language = crate::i18n::Scope::enter(language);
         for size in [vec2(873., 393.), vec2(582., 262.)] {
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             let mut app = Workbench::new(ChartDocument::empty("Audio UI", 120.).unwrap(), None);
             app.options.language = language;
@@ -58,18 +58,19 @@ fn guide_window_fits_all_languages_and_frequency_popup_accepts_touch_above_it() 
             for _ in 0..4 {
                 frame(&mut app, &ctx, size, vec![]);
             }
-            let window = crate::window::visible_rect(&ctx, egui::Id::new("Audio guide")).unwrap();
+            let window =
+                crate::window::visible_rect(&ctx, egui::Id::unique("Audio guide")).unwrap();
             assert!(window.width() >= 400., "{language:?}/{size:?}: {window:?}");
             assert!(window.width() < size.x, "{language:?}/{size:?}: {window:?}");
             let zones = ctx.data_mut(|d| {
-                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique("phistudio-scroll-zones"))
                     .unwrap_or_default()
             });
             let zone = zones.into_iter().find(|zone| {
                 window.contains_rect(zone.rect) && zone.layer.order == egui::Order::Middle
             });
             if let Some(zone) = zone {
-                let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+                let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
                 assert_eq!(state.offset.x, 0.);
                 state.offset.y = zone.max_offset;
                 state.store(&ctx, zone.id);
@@ -77,7 +78,7 @@ fn guide_window_fits_all_languages_and_frequency_popup_accepts_touch_above_it() 
             let mut out = frame(&mut app, &ctx, size, vec![]);
             // Fully visible rows must fit horizontally even in Russian/Spanish.
             for clipped in &out.shapes {
-                let (clip, shape) = (&clipped.0, &clipped.1);
+                let (clip, shape) = (&clipped.clip_rect, &clipped.shape);
                 if let egui::Shape::Text(t) = shape {
                     let rect = Rect::from_min_size(t.pos, t.galley.size());
                     if window.contains_rect(*clip)
@@ -106,7 +107,7 @@ fn guide_window_fits_all_languages_and_frequency_popup_accepts_touch_above_it() 
                     break;
                 }
                 let zone = zone.expect("Compact controls register vertical scrolling");
-                let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+                let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
                 state.offset.y = (state.offset.y - 25.).max(0.);
                 state.store(&ctx, zone.id);
                 out = frame(&mut app, &ctx, size, vec![]);
@@ -151,7 +152,7 @@ fn guide_window_fits_all_languages_and_frequency_popup_accepts_touch_above_it() 
             app.options.audio_guide.gain = 3.;
             app.options.audio_guide.sensitivity = 0.8;
             if let Some(zone) = zone {
-                let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+                let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
                 state.offset.y = zone.max_offset;
                 state.store(&ctx, zone.id);
             }
@@ -202,12 +203,12 @@ fn attacks_remain_above_grid_strokes_including_the_current_beat() {
     }
     let out = frame(&mut app, &ctx, vec2(873., 393.), vec![]);
     let grid = crate::grid_input::geometry(app.timeline.area, &app);
-    let marker_index = out.shapes.iter().position(|shape| matches!(&shape.1,
+    let marker_index = out.shapes.iter().position(|shape| matches!(&shape.shape,
         egui::Shape::Path(path) if path.points.len() == 4 && path.fill == egui::Color32::from_rgb(100,207,230)
     )).unwrap();
     let mut strokes = 0;
     for (index, shape) in out.shapes.iter().enumerate() {
-        if let egui::Shape::LineSegment { points, .. } = &shape.1
+        if let egui::Shape::LineSegment { points, .. } = &shape.shape
             && points.iter().all(|p| (p.y - grid.baseline()).abs() < 0.001)
             && points[0].x <= grid.rect.right()
             && points[1].x >= grid.rect.left()
@@ -271,7 +272,7 @@ fn attacks_draw_once_per_surface_regardless_of_overlaid_line_count() {
                 .shapes
                 .iter()
                 .filter(|shape| {
-                    matches!(&shape.1,
+                    matches!(&shape.shape,
                         egui::Shape::Path(path) if path.points.len() == 4 && path.fill == color
                     )
                 })
@@ -280,7 +281,7 @@ fn attacks_draw_once_per_surface_regardless_of_overlaid_line_count() {
                 .shapes
                 .iter()
                 .filter(|shape| {
-                    matches!(&shape.1,
+                    matches!(&shape.shape,
                         egui::Shape::LineSegment { stroke, .. } if stroke.color == tick_color
                     )
                 })
@@ -313,10 +314,10 @@ fn windows_menu_toggles_multi_line_and_audio_guide_in_both_directions() {
                     .shapes
                     .iter()
                     .rev()
-                    .find_map(|shape| match &shape.1 {
+                    .find_map(|shape| match &shape.shape {
                         egui::Shape::Text(t) if t.galley.job.text == text => {
                             let rect = Rect::from_min_size(t.pos, t.galley.size());
-                            (shape.0.contains(rect.center())
+                            (shape.clip_rect.contains(rect.center())
                                 && (text == "Windows"
                                     || ctx.layer_id_at(rect.center()).is_some_and(|layer| {
                                         layer.order == egui::Order::Foreground

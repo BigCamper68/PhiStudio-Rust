@@ -425,18 +425,27 @@ mod tests {
         let grid = geometry(area, &host);
         let point = grid.rect.center();
         let mut frame = |events: Vec<Event>, cancel| {
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 RawInput {
                     screen_rect: Some(area),
                     events,
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        let events = ui.input(|i| i.events.clone());
-                        crate::grid_input::handle(&mut host, &events, grid, area, |_| true, cancel);
-                        host.grid_cursors(ui, grid, cancel);
-                        host.chat_overlay(ui, grid);
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            let events = ui.input(|i| i.events.clone());
+                            crate::grid_input::handle(
+                                &mut host,
+                                &events,
+                                grid,
+                                area,
+                                |_| true,
+                                cancel,
+                            );
+                            host.grid_cursors(ui, grid, cancel);
+                            host.chat_overlay(ui, grid);
+                        })
                     });
                 },
             );
@@ -482,24 +491,26 @@ mod tests {
         let mut router = TouchRouter::default();
         let mut frame = |app: &mut Workbench, phase, point| {
             let (events, cancel) = router.event(phase, 1, point);
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 RawInput {
                     screen_rect: Some(area),
                     events,
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        let events = ui.input(|i| i.events.clone());
-                        crate::grid_input::handle(
-                            app,
-                            &events,
-                            geometry(area, app),
-                            area,
-                            |_| true,
-                            cancel,
-                        );
-                        app.grid_cursors(ui, geometry(area, app), cancel);
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            let events = ui.input(|i| i.events.clone());
+                            crate::grid_input::handle(
+                                app,
+                                &events,
+                                geometry(area, app),
+                                area,
+                                |_| true,
+                                cancel,
+                            );
+                            app.grid_cursors(ui, geometry(area, app), cancel);
+                        })
                     });
                 },
             );
@@ -544,17 +555,19 @@ mod tests {
         let mut receiver = grid;
         for offset in [-100., 100., 0.] {
             receiver.beat = finger.beat + offset;
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 RawInput {
                     screen_rect: Some(area),
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default()
-                        .show(ctx, |ui| host.grid_cursors(ui, receiver, false));
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins()
+                            .show(root, |ui| host.grid_cursors(ui, receiver, false))
+                    });
                 },
             );
-            let ring = output.shapes.iter().find_map(|s| match &s.1 {
+            let ring = output.shapes.iter().find_map(|s| match &s.shape {
                 egui::Shape::Circle(c) if c.radius == 8. => Some(c.center),
                 _ => None,
             });
@@ -578,8 +591,8 @@ mod tests {
         let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
         let grid = geometry(area, &host);
         let outside = area.right_top() + vec2(35., -20.);
-        let _ = ctx.run(RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let _ = ctx.run_pass(RawInput::default(), |ctx| {
+            ctx.root_ui(|root| egui::CentralPanel::default_margins().show(root, |ui| {
                 host.timeline.drag = Some(Gesture::Box {
                     origin: grid.rect.center(),
                     current: outside,
@@ -602,7 +615,7 @@ mod tests {
                 let draft = super::super::draft::Draft::capture(&host).unwrap();
                 assert!(matches!(draft, super::super::draft::Draft::Note {note, ..}
                     if note.kind == NoteKind::Hold && note.x == 10. && note.end_time.as_f64() == 4.));
-            });
+            }));
         });
     }
 }

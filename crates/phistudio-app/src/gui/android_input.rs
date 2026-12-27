@@ -26,27 +26,27 @@ impl Composition {
                 text.retain(|ch| !ch.is_control());
                 if text.is_empty() {
                     if self.word.take().is_some() {
-                        emit(Event::CompositionEnd(text));
+                        emit(Event::Ime(egui::ImeEvent::Commit(text)));
                     }
                 } else {
-                    if self.word.is_none() {
-                        emit(Event::CompositionStart);
-                    }
                     self.word = Some(text.clone());
-                    emit(Event::CompositionUpdate(text));
+                    emit(Event::Ime(egui::ImeEvent::Preedit {
+                        text,
+                        active_range_chars: None,
+                    }));
                 }
             }
             KeyboardEdit::Text(mut text) => {
                 text.retain(|ch| !ch.is_control());
                 if self.word.take().is_some() {
-                    emit(Event::CompositionEnd(text));
+                    emit(Event::Ime(egui::ImeEvent::Commit(text)));
                 } else if !text.is_empty() {
                     emit(Event::Text(text));
                 }
             }
             KeyboardEdit::Finish => {
                 if let Some(word) = self.word.take() {
-                    emit(Event::CompositionEnd(word));
+                    emit(Event::Ime(egui::ImeEvent::Commit(word)));
                 }
             }
             KeyboardEdit::Delete { before, after } => {
@@ -64,6 +64,7 @@ impl Composition {
 fn emit_key(key: Key, emit: &mut impl FnMut(Event)) {
     for pressed in [true, false] {
         emit(Event::Key {
+            physical_key: None,
             key,
             pressed,
             repeat: false,
@@ -86,10 +87,12 @@ mod tests {
             for edit in edits {
                 composition.apply(edit, |event| input.events.push(event));
             }
-            let _ = ctx.run(input, |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let field = crate::form::text_field(ui, &mut value);
-                    ui.add(field).request_focus();
+            let _ = ctx.run_pass(input, |ctx| {
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let field = crate::form::text_field(ui, &mut value);
+                        ui.add(field).request_focus();
+                    })
                 });
             });
             assert_eq!(value, expected);

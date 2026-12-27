@@ -72,7 +72,7 @@ fn grid(ctx: &egui::Context, compact: bool, beat: f64) -> Grid {
         camera_x: 0.,
         placement: None,
     }
-    .with_screen(ctx.screen_rect())
+    .with_screen(ctx.viewport_rect())
 }
 impl Grid {
     fn with_screen(mut self, screen: egui::Rect) -> Self {
@@ -213,19 +213,27 @@ pub async fn run() -> Result<()> {
                 let mut jobs = 0;
                 for pass in 0..8 {
                     let begin = Instant::now();
-                    let out = cpu_ctx.run(
+                    let out = cpu_ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,
                                 egui::vec2(1280. / scale, 800. / scale),
                             )),
-                            pixels_per_point: Some(scale),
+                            viewports: [(
+                                egui::ViewportId::ROOT,
+                                egui::ViewportInfo {
+                                    native_pixels_per_point: Some(scale),
+                                    ..Default::default()
+                                },
+                            )]
+                            .into_iter()
+                            .collect(),
                             ..Default::default()
                         },
                         |ctx| paint(ctx, &notes, &index, &skin, optimized, &view),
                     );
                     shapes = out.shapes.len();
-                    jobs = cpu_ctx.tessellate(out.shapes).len();
+                    jobs = cpu_ctx.tessellate(out.shapes, out.pixels_per_point).len();
                     if pass >= 2 {
                         values.push(begin.elapsed().as_secs_f64() * 1000.);
                     }
@@ -323,7 +331,7 @@ async fn material_check(gui: &mut Gui, out: &std::path::Path) -> Result<()> {
             let green = green.get_or_insert_with(|| {
                 ctx.load_texture(
                     "batch-green",
-                    egui::ColorImage::new(
+                    egui::ColorImage::filled(
                         [2, 2],
                         egui::Color32::from_rgba_premultiplied(0, 128, 0, 128),
                     ),
@@ -333,7 +341,7 @@ async fn material_check(gui: &mut Gui, out: &std::path::Path) -> Result<()> {
             let white = white.get_or_insert_with(|| {
                 ctx.load_texture(
                     "batch-white",
-                    egui::ColorImage::new(
+                    egui::ColorImage::filled(
                         [2, 2],
                         egui::Color32::from_rgba_premultiplied(128, 128, 128, 128),
                     ),

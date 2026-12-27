@@ -30,10 +30,18 @@ impl Phone {
             canceled = true;
         }
         let time = self.ctx.input(|i| i.time) + 1. / 60.;
-        let _ = self.ctx.run(
+        let _ = self.ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, self.size)),
-                pixels_per_point: Some(2.75),
+                viewports: [(
+                    egui::ViewportId::ROOT,
+                    egui::ViewportInfo {
+                        native_pixels_per_point: Some(2.75),
+                        ..Default::default()
+                    },
+                )]
+                .into_iter()
+                .collect(),
                 time: Some(time),
                 events,
                 ..Default::default()
@@ -390,7 +398,7 @@ fn graph_playhead_seeks_during_playback_and_uses_final_up_coordinate() {
     app.transport.playing = true;
     let rect = phone
         .ctx
-        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")))
+        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
         .unwrap();
     let from = pos2(point(&phone.ctx, &app, 2., 0.).x, rect.top() + 5.);
     phone.touch(&mut app, egui::TouchPhase::Start, from);
@@ -432,7 +440,7 @@ fn empty_space_pan_extends_sampled_range_without_editing_notes_or_playback_bound
     let from = point(&phone.ctx, &app, 2., -app.speed_curve.limit * 0.7);
     let rect = phone
         .ctx
-        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")))
+        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
         .unwrap();
     let to = from - vec2(rect.width() * 0.2, 0.);
     phone.touch(&mut app, egui::TouchPhase::Start, from);
@@ -463,7 +471,7 @@ fn two_finger_pinch_survives_runtime_pointer_cancel_and_never_inserts_a_point() 
         let initial_span = app.speed_curve.span;
         let rect = phone
             .ctx
-            .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")))
+            .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
             .unwrap();
         let center = rect.center();
         let mut send = |phase, id, pos| {
@@ -527,7 +535,7 @@ fn long_press_opens_context_and_range_handles_cancel_cleanly() {
     let range = app.speed_curve.play_range;
     let rect = phone
         .ctx
-        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")))
+        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
         .unwrap();
     let from = pos2(rect.left() + 2., rect.bottom() - 6.);
     let to = pos2(point(&phone.ctx, &app, 1., 0.).x, from.y);
@@ -556,7 +564,8 @@ fn contextual_curve_controls_fit_phone_orientations_in_all_languages() {
             app.options.language = language;
             phone.settle(&mut app);
             let graph =
-                crate::window::visible_rect(&phone.ctx, egui::Id::new("Note speed curve")).unwrap();
+                crate::window::visible_rect(&phone.ctx, egui::Id::unique("Note speed curve"))
+                    .unwrap();
             assert!(
                 graph.right() <= size.x + 1. && graph.bottom() <= size.y + 1.,
                 "Graph {language:?}/{size:?}: {graph:?}"
@@ -567,7 +576,7 @@ fn contextual_curve_controls_fit_phone_orientations_in_all_languages() {
                 phone.frame(&mut app, vec![], false);
             }
             let rect =
-                crate::window::visible_rect(&phone.ctx, egui::Id::new("speed-curve-context"))
+                crate::window::visible_rect(&phone.ctx, egui::Id::unique("speed-curve-context"))
                     .unwrap();
             assert!(
                 rect.left() >= -1. && rect.right() <= size.x + 1. && rect.bottom() <= size.y + 1.,

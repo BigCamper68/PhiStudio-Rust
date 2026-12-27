@@ -230,8 +230,11 @@ impl Workbench {
                             size.y = size.y.max(galley.size().y);
                         }
                         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                        ui.painter()
-                            .galley(rect.left_center() - vec2(0., galley.size().y * 0.5), galley);
+                        ui.painter().galley(
+                            rect.left_center() - vec2(0., galley.size().y * 0.5),
+                            galley,
+                            egui::Color32::WHITE,
+                        );
                     }
                     _ => {}
                 });
@@ -263,7 +266,7 @@ impl Workbench {
                 self.preview_panel_contents(ui, ui.available_height(), false);
             });
         } else {
-            let limit = (ui.ctx().screen_rect().height() * 0.4).clamp(90., 240.);
+            let limit = (ui.ctx().viewport_rect().height() * 0.4).clamp(90., 240.);
             self.preview_panel_contents(ui, limit, false);
         }
     }
@@ -291,8 +294,12 @@ impl Workbench {
             }
         }
         self.paint_preview(ui, rect);
-        ui.painter()
-            .rect_stroke(rect, 0., egui::Stroke::new(1_f32, border()));
+        ui.painter().rect_stroke(
+            rect,
+            0.,
+            egui::Stroke::new(1_f32, border()),
+            egui::StrokeKind::Middle,
+        );
     }
     pub(crate) fn close_expanded_preview(&mut self) {
         self.close_direct_placement();
@@ -349,9 +356,11 @@ impl Workbench {
     }
 
     pub(crate) fn fullscreen_preview(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::BLACK))
-            .show(ctx, |ui| self.expanded_preview(ui, true));
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins()
+                .frame(egui::Frame::new().fill(egui::Color32::BLACK))
+                .show(root, |ui| self.expanded_preview(ui, true))
+        });
         self.plugin_editor_action_window(ctx);
     }
 
@@ -399,7 +408,11 @@ impl Workbench {
         let rect = self.preview_rect_in(area);
         self.paint_preview(ui, rect);
         let exit = self.fullscreen_exit_rect(rect);
-        ui.interact(exit, ui.id().with("preview-HUD-return"), Sense::hover());
+        ui.interact(
+            exit,
+            ui.scope_id().with("preview-HUD-return"),
+            Sense::hover(),
+        );
         if !accepts_input || self.modal_open() {
             return;
         }
@@ -590,7 +603,9 @@ impl Workbench {
                 {
                     self.preview_move(pos);
                 }
-                egui::Event::Scroll(delta) if native && !self.preview.owns_multitouch() => {
+                egui::Event::MouseWheel { delta, .. }
+                    if native && !self.preview.owns_multitouch() =>
+                {
                     self.transport.beat = (self.transport.beat
                         + (delta.y * self.options.scroll_speed / self.timeline.zoom) as f64)
                         .max(0.);
@@ -621,7 +636,7 @@ fn retain_workspace_preview_events(ui: &egui::Ui, rect: Rect, events: &mut Vec<e
         | egui::Event::PointerButton {
             pressed: true, pos, ..
         } => inside(*pos),
-        egui::Event::Scroll(_) | egui::Event::Zoom(_) => hover.is_some_and(inside),
+        egui::Event::MouseWheel { .. } | egui::Event::Zoom(_) => hover.is_some_and(inside),
         _ => true,
     });
 }
@@ -643,7 +658,7 @@ mod noise_edit_tests {
         app.open_noise_preview_editor();
         let ctx = egui::Context::default();
         for _ in 0..2 {
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                     ..Default::default()
@@ -670,7 +685,7 @@ mod noise_edit_tests {
     fn draw_point(app: &mut Workbench) {
         let ctx = egui::Context::default();
         for _ in 0..2 {
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                     ..Default::default()
@@ -805,7 +820,7 @@ mod noise_edit_tests {
             id: egui::TouchId(id),
             phase,
             pos,
-            force: 0.,
+            force: None,
         }
     }
     fn input(app: &mut Workbench, events: &[egui::Event]) {

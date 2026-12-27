@@ -29,13 +29,15 @@ impl Action {
             let visuals = ui.style().interact(&response);
             ui.painter().rect(
                 rect,
-                visuals.rounding,
+                visuals.corner_radius,
                 visuals.weak_bg_fill,
                 visuals.bg_stroke,
+                egui::StrokeKind::Middle,
             );
             response
         });
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &label));
+        response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
         let color = if !enabled {
             muted().gamma_multiply(0.5)
         } else if active || response.hovered() {
@@ -50,14 +52,14 @@ impl Action {
         let frame = Rect::from_center_size(c, vec2(19., 15.));
         match self {
             Self::Sidebar => {
-                painter.rect_stroke(frame, 2., stroke);
+                painter.rect_stroke(frame, 2., stroke, egui::StrokeKind::Middle);
                 painter.line_segment([p(2., -7.), p(2., 7.)], stroke);
                 if active {
                     painter.rect_filled(Rect::from_min_max(p(4., -5.), p(7., 5.)), 0., color);
                 }
             }
             Self::Preview => {
-                painter.rect_stroke(frame, 2., stroke);
+                painter.rect_stroke(frame, 2., stroke, egui::StrokeKind::Middle);
                 painter.add(egui::Shape::convex_polygon(
                     vec![p(-2., -4.), p(4., 0.), p(-2., 4.)],
                     color,
@@ -86,7 +88,12 @@ impl Action {
                     stroke,
                 ));
                 painter.line_segment([p(-4., -4.), p(2., -4.)], stroke);
-                painter.rect_stroke(Rect::from_min_max(p(-4., 1.), p(4., 8.)), 1., stroke);
+                painter.rect_stroke(
+                    Rect::from_min_max(p(-4., 1.), p(4., 8.)),
+                    1.,
+                    stroke,
+                    egui::StrokeKind::Middle,
+                );
             }
             Self::Undo | Self::Redo => {
                 let sign: f32 = if self == Self::Redo { -1. } else { 1. };

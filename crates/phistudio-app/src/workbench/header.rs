@@ -1,21 +1,25 @@
 use super::*;
 impl Workbench {
     pub(super) fn header(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("titlebar")
-            .exact_height(40.)
-            .frame(
-                Frame::none()
-                    .fill(panel())
-                    .inner_margin(egui::Margin::symmetric(6., 4.)),
-            )
-            .show(ctx, |ui| {
-                self.header_contents(ui);
-            });
+        ctx.root_ui(|root| {
+            egui::Panel::top("titlebar")
+                .exact_size(40.)
+                .frame(
+                    Frame::new()
+                        .fill(panel())
+                        .inner_margin(egui::Margin::symmetric(6, 4)),
+                )
+                .show(root, |ui| {
+                    self.header_contents(ui);
+                })
+        });
     }
     pub(super) fn header_contents(&mut self, ui: &mut egui::Ui) {
         // Menu bars in egui 0.21 have their own state, separate from popup memory.
         let dismiss = std::mem::take(&mut self.windows.header_menu) == state::HeaderMenu::Dismiss;
-        ui.set_enabled(!self.modal_open());
+        if self.modal_open() {
+            ui.disable()
+        };
         ui.horizontal(|ui| {
             let compact = ui.available_width() < 720.;
             let narrow = ui.available_width() < 440.;
@@ -71,16 +75,17 @@ impl Workbench {
                             rect.width(),
                         );
                         job.wrap.max_rows = 1;
-                        let title = ui.fonts(|fonts| fonts.layout_job(job));
+                        let title = ui.fonts_mut(|fonts| fonts.layout_job(job));
                         ui.painter().with_clip_rect(rect).galley(
                             rect.left_center() - egui::vec2(0., title.size().y * 0.5),
                             title,
+                            egui::Color32::WHITE,
                         );
                     }
                     if ui
                         .add_sized(
                             [notes_width, 32.],
-                            egui::SelectableLabel::new(app.options.seek_notes_only, notes_text),
+                            egui::Button::selectable(app.options.seek_notes_only, notes_text),
                         )
                         .on_hover_text(crate::i18n::tr(
                             "Limit seek range to notes · Off: seek across the whole song",
@@ -102,13 +107,13 @@ impl Workbench {
             "editor.menus.file" => {
                 ui.menu_button(app.ui_section_title(id, "File"), |ui| {
                     if dismiss {
-                        ui.close_menu();
+                        ui.close();
                         return;
                     }
                     app.windows.header_menu = state::HeaderMenu::Open;
                     egui::ScrollArea::vertical()
-                        .id_source("file-menu-scroll")
-                        .max_height((ctx.screen_rect().height() - 60.).max(60.))
+                        .id_salt("file-menu-scroll")
+                        .max_height((ctx.viewport_rect().height() - 60.).max(60.))
                         .touch_show(ui, |ui| {
                             app.ui_region(ui, "editor.file", |app, ui, id| match id {
                                 "editor.file.first-divider" | "editor.file.save-divider" => {
@@ -125,16 +130,16 @@ impl Workbench {
             "editor.menus.windows" => {
                 ui.menu_button(app.ui_section_title(id, "Windows"), |ui| {
                     if dismiss {
-                        ui.close_menu();
+                        ui.close();
                         return;
                     }
                     app.windows.header_menu = state::HeaderMenu::Open;
                     if compact {
-                        ui.set_min_width((ctx.screen_rect().width() - 24.).min(260.));
+                        ui.set_min_width((ctx.viewport_rect().width() - 24.).min(260.));
                     }
                     egui::ScrollArea::vertical()
-                        .id_source("windows-menu-scroll")
-                        .max_height((ctx.screen_rect().height() - 60.).max(60.))
+                        .id_salt("windows-menu-scroll")
+                        .max_height((ctx.viewport_rect().height() - 60.).max(60.))
                         .touch_show(ui, |ui| {
                             app.ui_region(ui, "editor.windows", |app, ui, id| match id {
                                 "editor.windows.plugins" => {
@@ -176,7 +181,7 @@ impl Workbench {
 }
 
 fn playback_rate(ui: &mut egui::Ui, selected: &mut f64, id: &str) {
-    egui::ComboBox::from_id_source(id)
+    egui::ComboBox::from_id_salt(id)
         .width(70.)
         .selected_text(format!("{selected}×"))
         .touch_show_ui(ui, |ui| {
@@ -263,7 +268,7 @@ impl Workbench {
             _ => return,
         }
         if menu {
-            ui.close_menu();
+            ui.close();
         }
     }
 
@@ -322,7 +327,7 @@ impl Workbench {
             _ => {}
         }
         if menu {
-            ui.close_menu();
+            ui.close();
         }
     }
 
@@ -436,7 +441,7 @@ impl Workbench {
             _ => false,
         };
         if menu && close {
-            ui.close_menu();
+            ui.close();
         }
     }
 }

@@ -40,7 +40,7 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
         }
         duration(ui, &mut results.seconds, RESULTS_MIN_SECONDS);
         let label = ui.label(tr("Result music"));
-        egui::ComboBox::from_id_source("mp4-results-music")
+        egui::ComboBox::from_id_salt("mp4-results-music")
             .width(ui.available_width())
             .selected_text(results.music_track.label())
             .touch_show_ui(ui, |ui| {
@@ -56,7 +56,7 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
             ui,
             "RKS",
             crate::numeric::Value::new(&mut results.rks)
-                .clamp_range(0. ..=100.)
+                .range(0. ..=100.)
                 .speed(0.01)
                 .max_decimals(2),
         );
@@ -72,11 +72,11 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
                 ui,
                 "Challenge number",
                 crate::numeric::Value::new(&mut results.challenge_number)
-                    .clamp_range(0..=999)
+                    .range(0..=999)
                     .speed(1.),
             );
             let label = ui.label(tr("Color"));
-            egui::ComboBox::from_id_source("mp4-challenge-color")
+            egui::ComboBox::from_id_salt("mp4-challenge-color")
                 .width(ui.available_width())
                 .selected_text(tr(color_name(results.challenge_color)))
                 .touch_show_ui(ui, |ui| {
@@ -128,7 +128,7 @@ fn duration(ui: &mut egui::Ui, value: &mut f64, minimum: f64) {
         ui,
         "Display duration (seconds)",
         crate::numeric::Value::new(value)
-            .clamp_range(minimum..=f64::INFINITY)
+            .range(minimum..=f64::INFINITY)
             .speed(0.1)
             .max_decimals(2),
     );

@@ -112,7 +112,7 @@ impl Workbench {
         let labels = widgets::Labels::new(&self.plugins.registry, &panel.origin);
         crate::window::Window::new(
             labels.tr(&title),
-            egui::Id::new(("plugin-dialog", &dialog.origin.plugin, &dialog.panel)),
+            egui::Id::unique(("plugin-dialog", &dialog.origin.plugin, &dialog.panel)),
         )
         .open(&mut open)
         .dialog()
@@ -120,15 +120,17 @@ impl Workbench {
         .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
         .resize(|r| {
             r.max_size([
-                (ctx.screen_rect().width() - 32.).max(180.),
-                (ctx.screen_rect().height() - 90.).max(100.),
+                (ctx.viewport_rect().width() - 32.).max(180.),
+                (ctx.viewport_rect().height() - 90.).max(100.),
             ])
         })
         .show(ctx, |ui| {
-            ui.set_enabled(!busy);
+            if busy {
+                ui.disable()
+            };
             egui::ScrollArea::vertical()
-                .id_source("dialog-body")
-                .max_height((ctx.screen_rect().height() - 130.).max(80.))
+                .id_salt("dialog-body")
+                .max_height((ctx.viewport_rect().height() - 130.).max(80.))
                 .touch_show(ui, |ui| {
                     widgets::show(
                         ui,

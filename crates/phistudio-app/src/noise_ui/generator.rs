@@ -658,7 +658,7 @@ fn number<N: egui::emath::Numeric>(
     high: N,
 ) {
     form.field(ui, name, |ui| {
-        ui.add(crate::numeric::Value::new(value).clamp_range(low..=high));
+        ui.add(crate::numeric::Value::new(value).range(low..=high));
     });
 }
 
@@ -793,7 +793,7 @@ fn generator_controls(
             "Center outward",
             "Random",
         ];
-        egui::ComboBox::from_id_source("pattern-order")
+        egui::ComboBox::from_id_salt("pattern-order")
             .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(ui, tr(orders[data.order])))
             .touch_show_ui(ui, |ui| {
@@ -850,8 +850,8 @@ fn line_picker(ui: &mut egui::Ui, selected: &mut usize, lines: &[LineSummary]) {
         (width - 32.).max(40.),
     );
     job.wrap.max_rows = 1;
-    let caption = ui.fonts(|fonts| fonts.layout_job(job));
-    egui::ComboBox::from_id_source("noise-tracking-line")
+    let caption = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    egui::ComboBox::from_id_salt("noise-tracking-line")
         .width(width)
         .selected_text(caption)
         .touch_show_ui(ui, |ui| {
@@ -938,7 +938,7 @@ mod tests {
         assert_eq!(app.windows.dock.current(), Some(Panel::NoiseGenerator));
         let ctx = egui::Context::default();
         let frame = |app: &mut Workbench, events| {
-            ctx.run(
+            ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(940., 780.))),
                     events,
@@ -951,7 +951,7 @@ mod tests {
             let pos = frame(app, vec![])
                 .shapes
                 .into_iter()
-                .find_map(|clipped| match clipped.1 {
+                .find_map(|clipped| match clipped.shape {
                     egui::Shape::Text(text) if text.galley.job.text == label => {
                         Some(text.pos + text.galley.size() * 0.5)
                     }

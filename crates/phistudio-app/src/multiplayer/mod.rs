@@ -268,9 +268,9 @@ impl Workbench {
         if self.multiplayer.active() {
             if ctx.input(|i| {
                 i.pointer.any_down()
-                    || i.events
-                        .iter()
-                        .any(|e| matches!(e, egui::Event::Key { .. } | egui::Event::Scroll(_)))
+                    || i.events.iter().any(|e| {
+                        matches!(e, egui::Event::Key { .. } | egui::Event::MouseWheel { .. })
+                    })
             }) {
                 self.multiplayer.activity = self.multiplayer.activity.wrapping_add(1);
             }
@@ -417,7 +417,7 @@ impl Workbench {
             Event::Apply { .. }
                 if (!self.multiplayer.open && self.modal_open())
                     || self.preview.fullscreen
-                    || ctx.wants_keyboard_input()
+                    || ctx.egui_wants_keyboard_input()
                     || ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) =>
             {
                 self.multiplayer.deferred = Some(event);
@@ -467,7 +467,7 @@ impl Workbench {
             return;
         }
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let title = if self.multiplayer.active() {
             "Multiplayer"
         } else if self.show_projects {
@@ -481,9 +481,9 @@ impl Workbench {
             .open(&mut open)
             .default_width((screen.width() - 36.).clamp(180., 420.))
             .show(ctx, |ui| {
-                ui.style_mut().wrap = Some(true);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 egui::ScrollArea::vertical()
-                    .id_source(("room-content", title))
+                    .id_salt(("room-content", title))
                     .max_height((screen.height() - 100.).max(60.))
                     .touch_show(ui, |ui| {
                         if let Some(error) = &self.multiplayer.error {
@@ -610,7 +610,7 @@ impl Workbench {
                     if listing.online {
                         ui.strong(&listing.code);
                         if rows::row(ui, "Copy room code").clicked() {
-                            ui.output_mut(|o| o.copied_text = listing.code.clone());
+                            ui.ctx().copy_text(listing.code.clone());
                         }
                     } else {
                         ui.label(tr("Waiting for room directory…"));
@@ -642,10 +642,10 @@ impl Workbench {
                             .and_then(wire::Invitation::code)
                         && rows::row(ui, "Copy room code").clicked()
                     {
-                        ui.output_mut(|o| o.copied_text = code);
+                        ui.ctx().copy_text(code);
                     }
                     if rows::row(ui, "Copy invitation").clicked() {
-                        ui.output_mut(|o| o.copied_text = self.multiplayer.invite.clone());
+                        ui.ctx().copy_text(self.multiplayer.invite.clone());
                     }
                 }
                 if self.multiplayer.settings.p2p {
@@ -684,7 +684,7 @@ impl Workbench {
             ));
             ui.label(&self.multiplayer.answer);
             if rows::row(ui, "Copy all").clicked() {
-                ui.output_mut(|o| o.copied_text = self.multiplayer.answer.clone());
+                ui.ctx().copy_text(self.multiplayer.answer.clone());
             }
         }
         if rows::row(ui, if host { "Close room" } else { "Leave room" }).clicked() {

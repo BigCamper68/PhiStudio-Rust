@@ -135,7 +135,7 @@ fn app(gate: Option<Arc<Gate>>, panel: bool, seen: Arc<Mutex<Vec<String>>>) -> W
 }
 fn context() -> egui::Context {
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx
 }
 fn rect() -> egui::Rect {
@@ -148,7 +148,7 @@ fn frame(
     events: Vec<egui::Event>,
     windows: bool,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -159,7 +159,9 @@ fn frame(
         },
         |ctx| {
             app.poll_plugins();
-            egui::CentralPanel::default().show(ctx, |ui| app.paint_preview(ui, rect));
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| app.paint_preview(ui, rect))
+            });
             if windows {
                 app.plugin_windows(ctx);
             }
@@ -170,8 +172,8 @@ fn marker_centers(output: &egui::FullOutput) -> Vec<(egui::Rect, egui::Pos2)> {
     output
         .shapes
         .iter()
-        .filter_map(|s| match &s.1 {
-            egui::Shape::Circle(c) if c.fill == MARKER => Some((s.0, c.center)),
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Circle(c) if c.fill == MARKER => Some((s.clip_rect, c.center)),
             _ => None,
         })
         .collect()
@@ -271,7 +273,7 @@ fn pending_frames_coalesce_latest_geometry_and_leave_panel_buttons_enabled() {
     let point = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Renderer action" => {
                 Some(t.pos + t.galley.rect.center().to_vec2())
             }
@@ -363,7 +365,7 @@ fn visible_view_scheduling_services_new_views_before_repeating_old_ones() {
     let ctx = context();
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -373,10 +375,12 @@ fn visible_view_scheduling_services_new_views_before_repeating_old_ones() {
             },
             |ctx| {
                 app.poll_plugins();
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    for i in 0..20 {
-                        app.plugin_preview_overlay(ui.painter(), rect(), &format!("view-{i}"));
-                    }
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        for i in 0..20 {
+                            app.plugin_preview_overlay(ui.painter(), rect(), &format!("view-{i}"));
+                        }
+                    })
                 });
             },
         );
@@ -486,8 +490,8 @@ fn disabling_during_a_frame_closes_tracks_before_the_worker_reaches_deactivation
 }
 
 fn guide_cross(output: &egui::FullOutput, area: egui::Rect, color: egui::Color32) -> bool {
-    output.shapes.iter().any(|shape|matches!(&shape.1,egui::Shape::LineSegment {points,stroke}
-        if stroke.color==color && points[0]==area.center_top() && points[1]==area.center_bottom() && shape.0==area))
+    output.shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::LineSegment {points,stroke}
+        if stroke.color==color && points[0]==area.center_top() && points[1]==area.center_bottom() && shape.clip_rect==area))
 }
 
 #[test]
@@ -536,7 +540,7 @@ fn compiled_wasm_guides_paint_preview_track_and_canvas_and_accept_their_real_che
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     };
-    assert!(output.shapes.iter().any(|s|matches!(&s.1,egui::Shape::Text(t)
+    assert!(output.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t)
         if t.galley.job.text=="Plugin beat guide" && t.galley.job.sections[0].format.font_id.family==egui::FontFamily::Monospace)));
     let canvas =
         &app.plugins.panels[&("example.editor-guides".into(), "settings".into())].widgets[1];
@@ -552,7 +556,7 @@ fn compiled_wasm_guides_paint_preview_track_and_canvas_and_accept_their_real_che
     let point = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Show plugin guides" => {
                 Some(t.pos + t.galley.rect.center().to_vec2())
             }

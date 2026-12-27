@@ -41,7 +41,7 @@ fn number(ui: &mut egui::Ui, key: &str, value: &mut f64) {
     });
 }
 fn easing(ui: &mut egui::Ui, key: &str, value: &mut i32) {
-    egui::ComboBox::from_id_source(key)
+    egui::ComboBox::from_id_salt(key)
         .selected_text(format!(
             "{}: {}",
             crate::i18n::tr(key),
@@ -99,7 +99,7 @@ impl Workbench {
         ui.strong(crate::i18n::tr("Motion generator"));
         crate::theme::rows::strip(ui, |ui| {
             ui.label(crate::i18n::tr("Layer"));
-            ui.add(crate::numeric::Value::new(&mut self.events.layer).clamp_range(0..=3));
+            ui.add(crate::numeric::Value::new(&mut self.events.layer).range(0..=3));
         });
         ui.small(crate::i18n::format("Creates paired Move X / Move Y intervals on line {0}, layer {1}. Existing events must leave this range free.",&[self.line.to_string(),self.events.layer.to_string()]));
         let entries = self.editor.document().as_json()["judgeLineList"][self.line]
@@ -115,7 +115,7 @@ impl Workbench {
             state.preview = None;
         }
         let mut load = None;
-        egui::ComboBox::from_id_source("trajectory-recipes")
+        egui::ComboBox::from_id_salt("trajectory-recipes")
             .selected_text(if state.selected.is_some() {
                 state.name.clone()
             } else {
@@ -165,7 +165,7 @@ impl Workbench {
             ui.label(crate::i18n::tr("Name"));
             ui.text_edit_singleline(&mut state.name);
         });
-        egui::ComboBox::from_id_source("trajectory-shape")
+        egui::ComboBox::from_id_salt("trajectory-shape")
             .selected_text(crate::i18n::tr(state.spec.shape.label()))
             .touch_show_ui(ui, |ui| {
                 for shape in Shape::ALL {

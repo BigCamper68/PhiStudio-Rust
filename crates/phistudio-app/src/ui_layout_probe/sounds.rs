@@ -74,12 +74,14 @@ pub(super) async fn run(
             clear_background(BLACK);
             gui.run(|ctx, _| {
                 let _language = crate::i18n::Scope::enter(language);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.style_mut().wrap = Some(true);
-                    let width = ui.available_width();
-                    let area = egui::ScrollArea::vertical()
-                        .touch_show_y(ui, |ui| app.editor_sounds_ui(ui, false));
-                    horizontal_overflow = area.content_size.x - width;
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                        let width = ui.available_width();
+                        let area = egui::ScrollArea::vertical()
+                            .touch_show_y(ui, |ui| app.editor_sounds_ui(ui, false));
+                        horizontal_overflow = area.content_size.x - width;
+                    })
                 });
             });
             sounds.update(app);
@@ -108,11 +110,13 @@ pub(super) async fn run(
             gui.run(|ctx, _| {
                 let _language = crate::i18n::Scope::enter(language);
                 app.editor_sounds_window(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.label("PhiStudio Rust");
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.label("PhiStudio Rust");
+                    })
                 });
                 manager_button =
-                    crate::window::visible_rect(ctx, egui::Id::new("Editor Sounds Manager"));
+                    crate::window::visible_rect(ctx, egui::Id::unique("Editor Sounds Manager"));
             });
             sounds.update(app);
             preview.render(0., preview.target_viewport());
@@ -140,12 +144,14 @@ pub(super) async fn run(
                 let _language = crate::i18n::Scope::enter(language);
                 crate::scroll::begin_frame(ctx);
                 app.editor_sounds_window(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.label("PhiStudio Rust");
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.label("PhiStudio Rust");
+                    })
                 });
                 let zones = ctx
                     .data_mut(|d| {
-                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new(
+                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
                             "phistudio-scroll-zones",
                         ))
                     })
@@ -154,7 +160,7 @@ pub(super) async fn run(
                     .iter()
                     .filter(|z| z.axis == 1)
                     .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
-                    && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
+                    && let Some(mut state) = crate::scroll::Position::load(ctx, zone.id)
                 {
                     state.offset.y = zone.max_offset;
                     state.store(ctx, zone.id);

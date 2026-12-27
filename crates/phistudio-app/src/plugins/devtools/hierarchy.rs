@@ -92,7 +92,12 @@ impl DevTools {
             let painter = ctx.debug_painter();
             for n in &c.frame.nodes {
                 if &n.id == id || c.tree.children.contains_key(&n.id) {
-                    painter.rect_stroke(tree::bounds(n), 2., (1., theme::accent()));
+                    painter.rect_stroke(
+                        tree::bounds(n),
+                        2.,
+                        (1., theme::accent()),
+                        egui::StrokeKind::Middle,
+                    );
                 }
             }
             if let Some(n) = hit(c, *pos)
@@ -132,7 +137,7 @@ impl DevTools {
         id: &str,
     ) {
         egui::CollapsingHeader::new(tr("Position"))
-            .id_source(("place", id))
+            .id_salt(("place", id))
             .show(ui, |ui| {
                 if self.placement.parent.is_empty() {
                     self.placement.parent = c
@@ -168,7 +173,7 @@ impl DevTools {
                 continue;
             }
             egui::CollapsingHeader::new(root)
-                .id_source(("dev", root, !query.is_empty()))
+                .id_salt(("dev", root, !query.is_empty()))
                 .default_open(!query.is_empty())
                 .show(ui, |ui| {
                     self.branch(ui, t, root, query);

@@ -44,7 +44,7 @@ pub(crate) fn show(
     let response = ui
         .interact(
             splitter,
-            ui.id().with("paired-timeline-divider"),
+            ui.scope_id().with("paired-timeline-divider"),
             Sense::drag(),
         )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
@@ -63,7 +63,7 @@ pub(crate) fn show(
     let mut events = ui.input(|i| i.events.clone());
     if ui.input(|i| i.modifiers.shift) {
         for event in &mut events {
-            if let egui::Event::Scroll(d) = event
+            if let egui::Event::MouseWheel { delta: d, .. } = event
                 && d.x.abs() < d.y.abs()
             {
                 *d = vec2(d.y, 0.);

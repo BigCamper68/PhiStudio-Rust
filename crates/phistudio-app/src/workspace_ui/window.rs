@@ -19,17 +19,17 @@ impl Workbench {
         };
         let is_resources = view == View::Resources;
         let window = crate::i18n::window(title)
-            .id(egui::Id::new(id))
+            .id(egui::Id::unique(id))
             .open(&mut open)
             .default_pos([24.,48.])
             .default_size(default_size)
             .min_width(240.)
             .resize(|r|r.max_size([
-                (ctx.screen_rect().width()-40.).max(240.),
-                (ctx.screen_rect().height()-90.).max(100.)
+                (ctx.viewport_rect().width()-40.).max(240.),
+                (ctx.viewport_rect().height()-90.).max(100.)
             ]))
             .show(ctx,|ui| {
-                ui.set_enabled(!self.files.busy);
+                if self.files.busy { ui.disable() };
                 if let View::Versions(workspace)=view.clone() {
                     self.versions_ui(ui,workspace);
                     return;
@@ -38,8 +38,8 @@ impl Workbench {
                     self.resources_ui(ui);
                     return;
                 }
-                egui::ScrollArea::vertical().id_source("workspace-content")
-                    .max_width(ui.available_width()).max_height((ctx.screen_rect().height()-110.).max(40.))
+                egui::ScrollArea::vertical().id_salt("workspace-content")
+                    .max_width(ui.available_width()).max_height((ctx.viewport_rect().height()-110.).max(40.))
                     .touch_show_y(ui,|ui| {
                         if self.workspace.loading {ui.spinner();return;}
                         match view.clone() {

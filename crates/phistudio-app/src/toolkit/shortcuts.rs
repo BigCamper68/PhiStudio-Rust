@@ -48,14 +48,14 @@ impl Workbench {
             return self.shader_key(key, modifiers);
         }
         let command = egui::Modifiers::COMMAND;
-        if modifiers.matches(command | egui::Modifiers::SHIFT) {
+        if modifiers.matches_exact(command | egui::Modifiers::SHIFT) {
             match key {
                 Key::Z => self.history_step(true),
                 Key::V => self.paste_selection(true, false),
                 Key::A => self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection),
                 _ => return false,
             }
-        } else if modifiers.matches(command) {
+        } else if modifiers.matches_exact(command) {
             match key {
                 Key::C => self.copy_selection(false),
                 Key::X => self.copy_selection(true),
@@ -69,7 +69,7 @@ impl Workbench {
                 Key::O => self.open_package_action(),
                 _ => return false,
             }
-        } else if modifiers.matches(egui::Modifiers::NONE) {
+        } else if modifiers.matches_exact(egui::Modifiers::NONE) {
             match key {
                 Key::Space => self.request_editor_playback(!self.transport.playing),
                 Key::Delete => self.delete_selected(),
@@ -103,7 +103,7 @@ impl Workbench {
                 Key::ArrowRight => self.nudge(0, 1),
                 _ => return false,
             }
-        } else if modifiers.matches(egui::Modifiers::SHIFT) {
+        } else if modifiers.matches_exact(egui::Modifiers::SHIFT) {
             match key {
                 Key::ArrowUp => self.nudge(4, 0),
                 Key::ArrowDown => self.nudge(-4, 0),

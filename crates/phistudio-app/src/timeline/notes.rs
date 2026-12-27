@@ -238,7 +238,12 @@ pub(crate) fn draw_with_outline(
     batch.flush();
     let painter = batch.painter;
     if let Some(color) = outline {
-        painter.rect_stroke(visual_rect.expand(1.5), 1., Stroke::new(1_f32, color));
+        painter.rect_stroke(
+            visual_rect.expand(1.5),
+            1.,
+            Stroke::new(1_f32, color),
+            egui::StrokeKind::Middle,
+        );
         if note.kind == NoteKind::Hold {
             for y in [
                 grid.y(note.start_time.as_f64()),

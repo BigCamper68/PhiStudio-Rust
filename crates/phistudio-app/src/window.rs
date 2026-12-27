@@ -113,8 +113,8 @@ impl<'a> Window<'a> {
             )
         });
         let expanded = !minimized && maximized;
-        let viewport = ctx.screen_rect();
-        let style = ctx.style();
+        let viewport = ctx.viewport_rect();
+        let style = ctx.global_style();
         let side = style.spacing.interact_size.y;
         let gap = style.spacing.item_spacing.y;
         let mut margin = style.spacing.window_margin;
@@ -122,7 +122,7 @@ impl<'a> Window<'a> {
         if !minimized {
             margin.bottom = margin
                 .bottom
-                .max(style.interaction.resize_grab_radius_side + style.visuals.clip_rect_margin);
+                .max(style.interaction.resize_grab_radius_side.ceil() as i8);
         }
         let header = self.title.map(|title| TitleBar {
             title,
@@ -136,7 +136,7 @@ impl<'a> Window<'a> {
             // the content alone and the scroll area never clips the controls.
             let mut frame = egui::Frame::window(&style);
             frame.inner_margin = margin;
-            frame.inner_margin.top += reserve;
+            frame.inner_margin.top = frame.inner_margin.top.saturating_add(reserve.round() as i8);
             self.inner = self.inner.title_bar(false).frame(frame);
         }
         if minimized {
@@ -147,14 +147,14 @@ impl<'a> Window<'a> {
             // Use the viewport origin even on the first frame after rotation,
             // when the area still reports its previous size.
             let inset = Vec2::splat(3.);
-            let offset = viewport.min - ctx.available_rect().min + inset;
+            let offset = inset;
             let size = (viewport.size() - 2. * inset - margin.sum() - Vec2::Y * reserve)
                 .max(egui::vec2(120., 52.));
             self.inner = self
                 .inner
                 .id(expand_id)
                 .anchor(egui::Align2::LEFT_TOP, offset)
-                .drag_bounds(viewport)
+                .constrain_to(viewport)
                 .fixed_size(size);
             self.anchored = true;
         }
@@ -174,7 +174,7 @@ impl<'a> Window<'a> {
             && let Some(last) = memory.last
             && compatible(last)
             && viewport.height() < last.viewport.height() - 0.01
-            && ctx.wants_keyboard_input()
+            && ctx.egui_wants_keyboard_input()
         {
             // Save the first full-size frame, including during animated insets.
             memory.before_keyboard = Some(last);
@@ -227,7 +227,8 @@ impl<'a> Window<'a> {
                 }
                 let rect = Rect::from_min_size(origin, egui::vec2(ui.min_rect().width(), side));
                 if !minimized {
-                    let x = rect.left() - margin.left..=rect.right() + margin.right;
+                    let x = rect.left() - f32::from(margin.left)
+                        ..=rect.right() + f32::from(margin.right);
                     let stroke = style.visuals.widgets.noninteractive.bg_stroke;
                     ctx.layer_painter(ui.layer_id())
                         .hline(x, rect.bottom() + 1.5 * gap, stroke);
@@ -241,7 +242,9 @@ impl<'a> Window<'a> {
             });
         if let Some(action) = action {
             ctx.data_mut(|d| match action {
-                Action::Minimize => d.insert_temp(minimize_id, !minimized),
+                Action::Minimize => {
+                    d.insert_temp(minimize_id, !minimized);
+                }
                 Action::Maximize => {
                     d.insert_temp(minimize_id, false);
                     d.insert_temp(expand_id, !expanded);
@@ -262,11 +265,12 @@ impl<'a> Window<'a> {
                 && window.response.clicked()
                 && let Some(pos) = window.response.interact_pointer_pos()
             {
-                let style = ctx.style();
+                let style = ctx.global_style();
                 let margin = style.spacing.window_margin;
                 let side = style.spacing.interact_size.y;
                 let top_right = window.response.rect.right_top();
-                let min = top_right + egui::vec2(-margin.right - side, margin.top);
+                let min =
+                    top_right + egui::vec2(-f32::from(margin.right) - side, f32::from(margin.top));
                 if Rect::from_min_size(min, Vec2::splat(side)).contains(pos) {
                     open = false;
                 }

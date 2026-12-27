@@ -43,7 +43,7 @@ fn note_size_changes_texture_width_without_changing_height_or_hold_tiling() {
     let mut skin = style();
     skin.body_texture = Some(skin.hold);
     let grid = grid();
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -88,8 +88,8 @@ fn note_size_changes_texture_width_without_changing_height_or_hold_tiling() {
                 .collect::<Vec<_>>(),
             _ => panic!("Expected a note mesh"),
         };
-        assert_eq!(uvs(&shapes[0].1), uvs(&shapes[1].1));
-        assert_eq!(uvs(&shapes[0].1), uvs(&shapes[2].1));
+        assert_eq!(uvs(&shapes[0].shape), uvs(&shapes[1].shape));
+        assert_eq!(uvs(&shapes[0].shape), uvs(&shapes[2].shape));
     }
 }
 #[test]
@@ -97,7 +97,7 @@ fn dense_mixed_notes_form_one_ordered_mesh_and_split_safely_for_mobile() {
     let ctx = egui::Context::default();
     let skin = style();
     let grid = grid();
-    let out = ctx.run(
+    let out = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -125,7 +125,7 @@ fn dense_mixed_notes_form_one_ordered_mesh_and_split_safely_for_mobile() {
         },
     );
     assert_eq!(out.shapes.len(), 1);
-    let egui::Shape::Mesh(mesh) = &out.shapes[0].1 else {
+    let egui::Shape::Mesh(mesh) = &out.shapes[0].shape else {
         panic!("Expected a note mesh")
     };
     assert_eq!(mesh.texture_id, egui::TextureId::User(77));
@@ -135,7 +135,7 @@ fn dense_mixed_notes_form_one_ordered_mesh_and_split_safely_for_mobile() {
     assert_eq!(mesh.vertices[4].pos.x, grid.x(1.) - 23.);
     assert_eq!(mesh.vertices[0].uv, pos2(0.1, 0.2));
     assert_eq!(mesh.vertices[3].uv, pos2(0.6, 0.8));
-    let primitives = ctx.tessellate(out.shapes);
+    let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
     assert_eq!(primitives.len(), 1);
     let egui::epaint::Primitive::Mesh(mesh) = primitives.into_iter().next().unwrap().primitive
     else {
@@ -154,7 +154,7 @@ fn overlays_flush_images_without_changing_overlap_order() {
     let ctx = egui::Context::default();
     let skin = style();
     let grid = grid();
-    let out = ctx.run(
+    let out = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -171,7 +171,7 @@ fn overlays_flush_images_without_changing_overlap_order() {
             batch.flush();
         },
     );
-    let primitives = ctx.tessellate(out.shapes);
+    let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
     let textures: Vec<_> = primitives
         .iter()
         .filter_map(|p| match &p.primitive {
@@ -221,13 +221,16 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         grid: None,
     });
     let render = |app: &mut Workbench| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| show(app, ui, false, false));
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins()
+                        .show(root, |ui| show(app, ui, false, false))
+                });
             },
         )
     };
@@ -236,7 +239,7 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         !first
             .shapes
             .iter()
-            .any(|s| matches!(&s.1,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
+            .any(|s| matches!(&s.shape,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
     );
     let grid = grid_input::geometry(app.timeline.area, &app);
     let selection = Selection {
@@ -262,7 +265,7 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         draft
             .shapes
             .iter()
-            .any(|s| matches!(&s.1,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
+            .any(|s| matches!(&s.shape,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
     );
     assert_eq!(app.editor.revision(), revision);
     assert_eq!(app.editor.document().as_json(), &before);
@@ -271,7 +274,7 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         !render(&mut app)
             .shapes
             .iter()
-            .any(|s| matches!(&s.1,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
+            .any(|s| matches!(&s.shape,Shape::Mesh(m) if m.texture_id==egui::TextureId::User(77)))
     );
 }
 
@@ -280,7 +283,7 @@ fn beat_labels_fit_the_ruler_and_playhead_at_mobile_scales() {
     for scale in [1., 1.5, 2.5, 3.] {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(scale);
-        let _ = ctx.run(Default::default(), |ctx| {
+        let _ = ctx.run_pass(Default::default(), |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let left = 64.;
             for beat in [-1000., 999., 1000., 9999., 10000., 99999.] {

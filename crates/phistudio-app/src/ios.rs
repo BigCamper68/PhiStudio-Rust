@@ -186,6 +186,7 @@ unsafe extern "C" fn phistudio_ios_input(action: i32, text: *const c_char) {
             };
             for pressed in [true, false] {
                 events.push(egui::Event::Key {
+                    physical_key: None,
                     key,
                     pressed,
                     repeat: false,

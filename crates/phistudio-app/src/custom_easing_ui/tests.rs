@@ -16,12 +16,12 @@ fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
         id: egui::TouchId(id),
         phase,
         pos,
-        force: 0.,
+        force: None,
     }
 }
 fn canvas(ctx: &egui::Context, state: &mut State, events: Vec<Event>) -> graph::View {
     let mut rect = egui::Rect::NOTHING;
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 Pos2::ZERO,
@@ -31,9 +31,12 @@ fn canvas(ctx: &egui::Context, state: &mut State, events: Vec<Event>) -> graph::
             ..Default::default()
         },
         |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| graph::canvas(ui, state, 400.));
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins()
+                    .show(root, |ui| graph::canvas(ui, state, 400.))
+            });
             rect = ctx
-                .data_mut(|d| d.get_temp(egui::Id::new("custom-easing-plot")))
+                .data_mut(|d| d.get_temp(egui::Id::unique("custom-easing-plot")))
                 .unwrap();
         },
     );
@@ -69,10 +72,10 @@ fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
     app.custom_easing.details = true;
     let _locale = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let mut draw = |size, events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -84,7 +87,8 @@ fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
             },
         )
     };
-    let rect = || crate::window::visible_rect(&ctx, egui::Id::new("Custom easing editor")).unwrap();
+    let rect =
+        || crate::window::visible_rect(&ctx, egui::Id::unique("Custom easing editor")).unwrap();
     let wide = egui::vec2(920., 700.);
     for _ in 0..4 {
         draw(wide, vec![]);
@@ -112,10 +116,12 @@ fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
         for label in ["Delete point", "Multiple selection"] {
             let caption = crate::i18n::tr(label);
             let rows = loop {
-                if let Some(rows) = out.shapes.iter().find_map(|shape| match &shape.1 {
+                if let Some(rows) = out.shapes.iter().find_map(|shape| match &shape.shape {
                     egui::Shape::Text(text)
                         if text.galley.job.text == caption
-                            && shape.0.contains(text.pos + text.galley.size() * 0.5) =>
+                            && shape
+                                .clip_rect
+                                .contains(text.pos + text.galley.size() * 0.5) =>
                     {
                         Some(text.galley.rows.len())
                     }
@@ -164,7 +170,7 @@ fn finish_batch(app: &mut Workbench) {
     app.custom_easing.prepare();
     let ctx = egui::Context::default();
     for _ in 0..500 {
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
             app.custom_easing_window(ctx)
         });
         if !app.custom_easing.open {
@@ -415,7 +421,7 @@ fn stale_project_and_draft_results_are_rejected() {
     app.custom_easing.prepare();
     app.session += 1;
     let ctx = egui::Context::default();
-    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+    let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
         app.custom_easing_window(ctx)
     });
     assert!(!app.custom_easing.open);
@@ -594,13 +600,13 @@ fn graph_and_precision_views_fit_compact_screens_in_every_locale() {
             app.open_custom_easing(key);
             app.custom_easing.insert(0.4);
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             let viewport = egui::Rect::from_min_size(Pos2::ZERO, size);
             for details in [false, true] {
                 app.custom_easing.details = details;
                 for _ in 0..5 {
-                    let _ = ctx.run(
+                    let _ = ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(viewport),
                             ..Default::default()
@@ -609,10 +615,10 @@ fn graph_and_precision_views_fit_compact_screens_in_every_locale() {
                     );
                 }
                 let window =
-                    crate::window::visible_rect(&ctx, egui::Id::new("Custom easing editor"))
+                    crate::window::visible_rect(&ctx, egui::Id::unique("Custom easing editor"))
                         .unwrap();
                 let button: egui::Rect = ctx
-                    .data_mut(|d| d.get_temp(egui::Id::new("custom-easing-use")))
+                    .data_mut(|d| d.get_temp(egui::Id::unique("custom-easing-use")))
                     .unwrap();
                 assert!(
                     viewport.expand(2.).contains_rect(window),

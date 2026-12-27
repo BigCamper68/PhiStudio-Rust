@@ -9,11 +9,11 @@ fn paired_timeline_cursor_covers_the_divider_in_both_modes() {
         None,
     );
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = Vec2::new(873., 393.);
     for mode in [RightMode::Shaders, RightMode::NoiseFields] {
         app.advanced.right_mode = mode;
-        let out = ctx.run(
+        let out = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -26,9 +26,9 @@ fn paired_timeline_cursor_covers_the_divider_in_both_modes() {
         let b = egui::pos2(grid.event_rect.right(), y);
         let midpoint = egui::pos2((grid.rect.right() + grid.event_rect.left()) * 0.5, y);
         assert!(out.shapes.iter().any(|shape| {
-            matches!(&shape.1, egui::Shape::LineSegment { points, stroke }
+            matches!(&shape.shape, egui::Shape::LineSegment { points, stroke }
                 if *points == [a, b] && stroke.color == crate::theme::accent())
-                && shape.0.contains(midpoint)
+                && shape.clip_rect.contains(midpoint)
         }));
     }
 }
@@ -54,7 +54,7 @@ fn resizing_the_timeline_split_preserves_chart_time_and_edits() {
     app.transport.playing = true;
     let original = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = Vec2::new(1280., 800.);
     for _ in 0..4 {
         frame(&mut app, &ctx, size, Vec::new(), false);
@@ -97,7 +97,7 @@ fn event_and_line_windows_fit_compact_viewport_and_register_touch_scrolling() {
     app.windows.line_properties = true;
     app.windows.bpm = true;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for _ in 0..5 {
         frame(&mut app, &ctx, Vec2::new(873., 393.), Vec::new(), false);
     }
@@ -120,12 +120,18 @@ fn selected_note_sidebar_stays_above_the_toolbar_on_a_phone() {
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);
         }
-        let sidebar = egui::containers::panel::PanelState::load(&ctx, egui::Id::new("context"))
-            .unwrap()
-            .rect;
-        let toolbar = egui::containers::panel::PanelState::load(&ctx, egui::Id::new("tools"))
-            .unwrap()
-            .rect;
+        let sidebar = egui::containers::panel::PanelState::load(
+            &ctx,
+            egui::ViewportId::ROOT.root_ui_id().with("context"),
+        )
+        .unwrap()
+        .outer_rect;
+        let toolbar = egui::containers::panel::PanelState::load(
+            &ctx,
+            egui::ViewportId::ROOT.root_ui_id().with("tools"),
+        )
+        .unwrap()
+        .outer_rect;
         assert!(
             sidebar.bottom() <= toolbar.top() + 1.,
             "Sidebar covers the toolbar: {size:?} {sidebar:?} {toolbar:?}"
@@ -144,7 +150,7 @@ fn ruler_labels_remain_in_the_draw_list_while_their_glyphs_cross_either_edge() {
     for edge in [grid.rect.top(), grid.rect.bottom()] {
         for offset in [-2., 2.] {
             app.transport.beat = 10. - (grid.baseline() - edge - offset) as f64 / grid.zoom as f64;
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -154,11 +160,11 @@ fn ruler_labels_remain_in_the_draw_list_while_their_glyphs_cross_either_edge() {
             let labels: Vec<_> = output
                 .shapes
                 .iter()
-                .filter(|shape| match &shape.1 {
+                .filter(|shape| match &shape.shape {
                     egui::Shape::Text(text) => {
                         text.galley.job.text == "10"
-                            && (shape.0.top() - grid.rect.top()).abs() < 0.1
-                            && (shape.0.bottom() - grid.rect.bottom()).abs() < 0.1
+                            && (shape.clip_rect.top() - grid.rect.top()).abs() < 0.1
+                            && (shape.clip_rect.bottom() - grid.rect.bottom()).abs() < 0.1
                     }
                     _ => false,
                 })
@@ -179,7 +185,7 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
     let size = Vec2::new(873., 393.);
     let mut labels = std::collections::BTreeMap::new();
     for _ in 0..3 {
-        let output = ctx.run(
+        let output = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -187,7 +193,7 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
             |ctx| app.ui(ctx, false),
         );
         for clipped in output.shapes {
-            if let egui::Shape::Text(t) = clipped.1
+            if let egui::Shape::Text(t) = clipped.shape
                 && t.pos.y < 95.
             {
                 labels.insert(t.galley.job.text.clone(), t.pos + t.galley.size() * 0.5);
@@ -216,7 +222,7 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
         vec![pointer(events, true), pointer(events, false)],
         false,
     );
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
@@ -227,7 +233,7 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
         .shapes
         .into_iter()
         .find_map(|c| {
-            if let egui::Shape::Text(t) = c.1 {
+            if let egui::Shape::Text(t) = c.shape {
                 (t.galley.job.text == "Storyboard").then(|| t.pos + t.galley.size() * 0.5)
             } else {
                 None
@@ -262,7 +268,7 @@ fn shader_workspace_selector_and_effect_picker_share_the_event_header_baseline()
             for _ in 0..4 {
                 frame(&mut app, &ctx, size, vec![], false);
             }
-            let out = ctx.run(
+            let out = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -273,7 +279,7 @@ fn shader_workspace_selector_and_effect_picker_share_the_event_header_baseline()
                 .shapes
                 .iter()
                 .find_map(|s| {
-                    if let egui::Shape::Text(t) = &s.1 {
+                    if let egui::Shape::Text(t) = &s.shape {
                         (t.galley.job.text == label).then_some(t.pos.y)
                     } else {
                         None
@@ -286,7 +292,7 @@ fn shader_workspace_selector_and_effect_picker_share_the_event_header_baseline()
                     .shapes
                     .iter()
                     .find_map(|s| {
-                        if let egui::Shape::Text(t) = &s.1 {
+                        if let egui::Shape::Text(t) = &s.shape {
                             (t.galley.job.text == "Select effect").then_some(t.pos.y)
                         } else {
                             None
@@ -334,7 +340,7 @@ fn phone_sidebar_shortcuts_preserve_selection_and_horizontal_navigation() {
     }
     let nav = crate::scroll::at(&ctx, egui::pos2(85., 63.)).unwrap();
     assert_eq!(nav.axis, 0);
-    let offset = |id| egui::scroll_area::State::load(&ctx, id).unwrap().offset;
+    let offset = |id| crate::scroll::Position::load(&ctx, id).unwrap().offset;
     let original = app.editor.document().as_json().clone();
     app.select(Some(id));
     for _ in 0..3 {
@@ -383,7 +389,7 @@ fn compact_save_button_is_reachable_and_does_not_clear_dirty_state_before_io() {
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(495., 223.);
         frame(&mut app, &ctx, size, vec![], false);
-        let output = ctx.run(
+        let output = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -393,7 +399,7 @@ fn compact_save_button_is_reachable_and_does_not_clear_dirty_state_before_io() {
         let dot = output
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Circle(c) if c.center.y < 12. && c.fill == crate::theme::accent() => {
                     Some(c.center)
                 }
@@ -446,15 +452,14 @@ fn android_back_dismisses_dropdowns_and_header_menus_before_leaving_the_editor()
         }
         frame(&mut app, &ctx, size, vec![], false);
         assert!(
-            app.windows.header_menu == state::HeaderMenu::Open
-                || ctx.memory(|m| m.any_popup_open())
+            app.windows.header_menu == state::HeaderMenu::Open || egui::Popup::is_any_open(&ctx)
         );
         app.android_back(&ctx);
         for _ in 0..2 {
             frame(&mut app, &ctx, size, vec![], false);
         }
         assert!(app.windows.header_menu == state::HeaderMenu::Closed);
-        assert!(!ctx.memory(|m| m.any_popup_open()));
+        assert!(!egui::Popup::is_any_open(&ctx));
         assert!(app.transport.playing && !app.close_requested);
         assert_eq!(app.selected, selected);
     }

@@ -66,8 +66,8 @@ pub(crate) fn window(title: &str, ctx: &egui::Context) -> crate::window::Window<
         .default_width(430.)
         .resize(|r| {
             r.max_size([
-                (ctx.screen_rect().width() - 24.).max(180.),
-                (ctx.screen_rect().height() - 100.).max(120.),
+                (ctx.viewport_rect().width() - 24.).max(180.),
+                (ctx.viewport_rect().height() - 100.).max(120.),
             ])
         })
 }

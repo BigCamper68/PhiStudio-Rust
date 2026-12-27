@@ -261,13 +261,13 @@ impl Workbench {
             ui.small(tr("Save a source here, then draw its interval with + Shader. Only unused sources can be deleted."));
         }
         ui.small(tr("GLSL ES 100 · screenTexture / uv · time / screenSize / UVScale. Parameters: float, vec2, vec4; // %default% annotations."));
-        let mut layouter = |ui: &egui::Ui, text: &str, width: f32| {
-            let mut job = glsl_layout(text);
+        let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
+            let mut job = glsl_layout(text.as_str());
             job.wrap.max_width = width;
-            ui.fonts(|fonts| fonts.layout_job(job))
+            ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
         egui::ScrollArea::both()
-            .id_source("shader-code")
+            .id_salt("shader-code")
             .auto_shrink([false, false])
             .touch_show(ui, |ui| {
                 ui.add(

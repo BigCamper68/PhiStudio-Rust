@@ -208,7 +208,7 @@ fn mobile_window_opens_and_back_dismisses_it() {
     let mut app = editor("Guest");
     app.multiplayer.open = true;
     let ctx = Context::default();
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -600,7 +600,7 @@ fn remote_edits_do_not_pause_playback_or_trigger_editor_sounds() {
         let deadline = Instant::now() + Duration::from_secs(8);
         while receiver.editor.revision() == revision {
             sender.poll_multiplayer(&other);
-            let _ = ctx.run(Default::default(), |ctx| receiver.sound_ui(ctx, false));
+            let _ = ctx.run_pass(Default::default(), |ctx| receiver.sound_ui(ctx, false));
             assert!(receiver.transport.playing);
             assert!(receiver.sounds.take_cues().is_empty());
             assert!(Instant::now() < deadline);
@@ -878,10 +878,10 @@ fn participants_keeps_the_standard_sidebar_row_after_preview() {
     host.options.language = phistudio_core::Language::English;
     let ctx = Context::default();
     ctx.set_fonts(crate::fonts::definitions());
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for w in [400., 800., 1200.] {
         let draw = |app: &mut Workbench| {
-            ctx.run(
+            ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -899,8 +899,8 @@ fn participants_keeps_the_standard_sidebar_row_after_preview() {
             output
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
-                    egui::Shape::Text(t) if t.galley.job.text == label => Some(s.0),
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == label => Some(s.clip_rect),
                     _ => None,
                 })
                 .unwrap_or_else(|| panic!("Missing {label}"))

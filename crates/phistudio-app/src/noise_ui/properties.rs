@@ -340,7 +340,7 @@ impl Workbench {
             } {
                 let mut ease = d.raw[*key].as_u64().unwrap_or(0) as usize;
                 let old = ease;
-                egui::ComboBox::from_id_source(key)
+                egui::ComboBox::from_id_salt(key)
                     .width(ui.available_width())
                     .selected_text(crate::theme::rows::combo(
                         ui,
@@ -418,7 +418,7 @@ impl Workbench {
             crate::authoring_ui::key_easing_properties(ui, &mut d.raw, bezier);
             let button = crate::theme::rows::enabled_row(ui, "Edit custom easing…", !instant);
             ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::new("noise-custom-easing-open"), button.rect)
+                d.insert_temp(egui::Id::unique("noise-custom-easing-open"), button.rect)
             });
             open_curve = button.clicked();
             if let Ok(easing) = noise::KeyEasing::read(&d.raw) {
@@ -466,7 +466,7 @@ impl Workbench {
         }
         if !native && track.anchored() {
             egui::CollapsingHeader::new(crate::i18n::tr("Transform reference"))
-                .id_source("noise-transform-reference")
+                .id_salt("noise-transform-reference")
                 .show(ui, |ui| {
                     let mut custom = d.raw.get("transformStart").is_some()
                         || d.raw.get("transformEnd").is_some();
@@ -529,7 +529,7 @@ impl Workbench {
         ui.vertical(|ui| {
             let apply = crate::theme::rows::row(ui, "Apply keyframe");
             ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::new("noise-custom-easing-apply"), apply.rect)
+                d.insert_temp(egui::Id::unique("noise-custom-easing-apply"), apply.rect)
             });
             if apply.clicked() && self.flush_noise_draft() {
                 self.refresh_noise();

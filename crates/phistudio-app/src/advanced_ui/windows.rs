@@ -27,14 +27,14 @@ pub(crate) fn chart_appearance(ui: &mut egui::Ui, dim: &mut f32, aspect: &mut Op
             .clone()
             .find(|(value, _)| *value == ratio)
             .map_or_else(|| format!("{ratio:.3}:1"), |(_, name)| name.to_owned());
-        egui::ComboBox::from_id_source("chart-aspect-ratio")
+        egui::ComboBox::from_id_salt("chart-aspect-ratio")
             .selected_text(current)
             .touch_show_ui(ui, |ui| {
                 for (value, name) in presets {
                     if ui.selectable_label(value == ratio, name).clicked() {
                         *aspect = Some(value);
                         selected = true;
-                        ui.close_menu();
+                        ui.close();
                     }
                 }
             })
@@ -64,9 +64,11 @@ impl Workbench {
             window("Chart properties", ctx)
                 .open(&mut open)
                 .show(ctx, |ui| {
-                    ui.set_enabled(!self.modal_open());
+                    if self.modal_open() {
+                        ui.disable()
+                    };
                     egui::ScrollArea::vertical()
-                        .id_source("metadata-scroll")
+                        .id_salt("metadata-scroll")
                         .max_height(ui.available_height().max(90.))
                         .touch_show(ui, |ui| {
                             for (label, text) in [
@@ -124,7 +126,9 @@ impl Workbench {
         if self.advanced.history {
             let mut open = true;
             window("History", ctx).open(&mut open).show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 let [undo, redo] = crate::theme::rows::pair(
                     ui,
                     ("Undo", self.editor.can_undo()),
@@ -141,7 +145,7 @@ impl Workbench {
                     crate::i18n::tr("Jump to changed objects on Undo / Redo"),
                 );
                 egui::ScrollArea::vertical()
-                    .id_source("history-scroll")
+                    .id_salt("history-scroll")
                     .max_height(ui.available_height().max(90.))
                     .touch_show(ui, |ui| {
                         for (i, (label, applied)) in self.editor.history_rows().iter().enumerate() {

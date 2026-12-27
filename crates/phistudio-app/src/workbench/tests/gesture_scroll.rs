@@ -74,7 +74,7 @@ fn grid_moves_and_interval_resizes_preserve_docked_and_floating_scroll() {
             app.windows.floating_properties = floating;
             app.timeline.tool = Tool::Select;
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             let size = Vec2::new(873., 393.);
             for _ in 0..5 {
                 frame(&mut app, &ctx, size, vec![], false);
@@ -88,15 +88,13 @@ fn grid_moves_and_interval_resizes_preserve_docked_and_floating_scroll() {
                 },
             )
             .unwrap_or_else(|| panic!("Missing scroll zone: {kind}/{floating}"));
-            let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+            let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
             state.offset.y = 0.;
             state.store(&ctx, zone.id);
             for _ in 0..3 {
                 frame(&mut app, &ctx, size, vec![], false);
             }
-            let before_offset = egui::scroll_area::State::load(&ctx, zone.id)
-                .unwrap()
-                .offset;
+            let before_offset = crate::scroll::Position::load(&ctx, zone.id).unwrap().offset;
             assert!(before_offset.y < 1., "Initial scroll: {before_offset:?}");
             assert!(!app.windows.scroll_to_properties);
             let before = app.editor.document().as_json().clone();
@@ -141,9 +139,7 @@ fn grid_moves_and_interval_resizes_preserve_docked_and_floating_scroll() {
             for _ in 0..4 {
                 frame(&mut app, &ctx, size, vec![], false);
             }
-            let offset = egui::scroll_area::State::load(&ctx, zone.id)
-                .unwrap()
-                .offset;
+            let offset = crate::scroll::Position::load(&ctx, zone.id).unwrap().offset;
             assert!(
                 (offset - before_offset).length() < 1.,
                 "Scroll changed after {kind}/{floating}: {before_offset:?} -> {offset:?}"

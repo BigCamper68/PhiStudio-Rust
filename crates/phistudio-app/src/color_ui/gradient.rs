@@ -17,8 +17,12 @@ impl Workbench {
 
         let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.), Sense::hover());
         gradient::paint(ui.painter(), preview, options);
-        ui.painter()
-            .rect_stroke(preview, 0., Stroke::new(1_f32, crate::theme::border()));
+        ui.painter().rect_stroke(
+            preview,
+            0.,
+            Stroke::new(1_f32, crate::theme::border()),
+            egui::StrokeKind::Middle,
+        );
 
         let mut edit = None;
         ui.add_enabled_ui(options.enabled && self.palette.is_none(), |ui| {
@@ -33,7 +37,7 @@ impl Workbench {
                 gradient::update_clock(ui.ctx(), options);
             }
             ui.label(tr("Gradient fill"));
-            egui::ComboBox::from_id_source("gradient-fill")
+            egui::ComboBox::from_id_salt("gradient-fill")
                 .selected_text(tr(fill_name(options.fill)))
                 .touch_show_ui(ui, |ui| {
                     for fill in [
@@ -61,7 +65,7 @@ impl Workbench {
             percentage(ui, &mut options.opacity, "Gradient opacity");
             ui.separator();
 
-            let id = ui.id().with("gradient-selected-stop");
+            let id = ui.scope_id().with("gradient-selected-stop");
             let mut selected = ui
                 .ctx()
                 .data_mut(|data| data.get_temp::<usize>(id))
@@ -125,7 +129,7 @@ impl Workbench {
 
             let animation = &mut options.animation;
             ui.label(tr("Color animation"));
-            egui::ComboBox::from_id_source("gradient-animation-mode")
+            egui::ComboBox::from_id_salt("gradient-animation-mode")
                 .selected_text(tr(animation_name(animation.mode)))
                 .touch_show_ui(ui, |ui| {
                     for mode in [

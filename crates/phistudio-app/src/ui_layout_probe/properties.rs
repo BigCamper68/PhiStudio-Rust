@@ -56,9 +56,9 @@ fn floating(gui: &mut Gui, app: &mut Workbench, preview: &mut Preview) -> Result
     let mut window = Rect::NOTHING;
     let mut text = false;
     paint_observed(gui, app, preview, 330., |ctx| {
-        window = crate::window::visible_rect(ctx, Id::new("floating-properties"))
+        window = crate::window::visible_rect(ctx, Id::unique("floating-properties"))
             .unwrap_or(Rect::NOTHING);
-        text = ctx.wants_keyboard_input();
+        text = ctx.egui_wants_keyboard_input();
     })?;
     Ok((window, text))
 }
@@ -215,6 +215,7 @@ pub(super) async fn run(
             report.push(serde_json::json!({"case":label,"before":[before.min.x,before.min.y,before.width(),before.height()],"covered":[covered.width(),covered.height()],"after":[after.min.x,after.min.y,after.width(),after.height()]}));
             gui.probe_input(
                 vec![Event::Key {
+                    physical_key: None,
                     key: egui::Key::Escape,
                     pressed: true,
                     repeat: false,
@@ -226,6 +227,7 @@ pub(super) async fn run(
             next_frame().await;
             gui.probe_input(
                 vec![Event::Key {
+                    physical_key: None,
                     key: egui::Key::Escape,
                     pressed: false,
                     repeat: false,

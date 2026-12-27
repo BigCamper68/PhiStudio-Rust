@@ -16,7 +16,7 @@ fn app() -> Workbench {
     Workbench::new(ChartDocument::from_value(raw).unwrap(), None)
 }
 fn frame(app: &mut Workbench, ctx: &Context, size: egui::Vec2) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             ..Default::default()
@@ -30,10 +30,10 @@ fn tap_text(app: &mut Workbench, ctx: &Context, size: egui::Vec2, text: &str, ti
         .shapes
         .iter()
         .rev()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(t) if t.galley.job.text == text => {
                 let rect = Rect::from_min_size(t.pos, t.galley.size());
-                shape.0.contains_rect(rect).then_some(rect.center())
+                shape.clip_rect.contains_rect(rect).then_some(rect.center())
             }
             _ => None,
         })
@@ -45,7 +45,7 @@ fn tap_text(app: &mut Workbench, ctx: &Context, size: egui::Vec2, text: &str, ti
     ] {
         let (events, canceled) = router.event_with_context(ctx, phase, 1, point, time);
         assert!(!canceled);
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -167,7 +167,7 @@ fn touching_a_visual_texture_tile_stages_it_without_editing_the_chart() {
     let tile = out
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Default line" => {
                 Some(Rect::from_min_size(t.pos, t.galley.size()).center())
             }
@@ -178,7 +178,7 @@ fn touching_a_visual_texture_tile_stages_it_without_editing_the_chart() {
     for (phase, time) in [(egui::TouchPhase::Start, 1.), (egui::TouchPhase::End, 1.02)] {
         let (events, canceled) = router.event_with_context(&ctx, phase, 1, tile, time);
         assert!(!canceled);
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -206,7 +206,7 @@ fn line_properties_and_texture_picker_fit_compact_screens_in_every_language() {
             app.windows.line_properties = true;
             let raw = app.editor.document().as_json().clone();
             let ctx = Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             for _ in 0..6 {
                 frame(&mut app, &ctx, size);
@@ -225,7 +225,8 @@ fn line_properties_and_texture_picker_fit_compact_screens_in_every_language() {
                 frame(&mut app, &ctx, size);
             }
             let bounds =
-                crate::window::visible_rect(&ctx, egui::Id::new("Judge line properties")).unwrap();
+                crate::window::visible_rect(&ctx, egui::Id::unique("Judge line properties"))
+                    .unwrap();
             assert!(
                 bounds.left() >= -1.
                     && bounds.right() <= size.x + 1.
@@ -238,7 +239,7 @@ fn line_properties_and_texture_picker_fit_compact_screens_in_every_language() {
                 frame(&mut app, &ctx, size);
             }
             let bounds =
-                crate::window::visible_rect(&ctx, egui::Id::new("Choose line texture")).unwrap();
+                crate::window::visible_rect(&ctx, egui::Id::unique("Choose line texture")).unwrap();
             assert!(
                 bounds.left() >= -1.
                     && bounds.right() <= size.x + 1.
@@ -248,11 +249,13 @@ fn line_properties_and_texture_picker_fit_compact_screens_in_every_language() {
             );
             let zones = ctx
                 .data_mut(|d| {
-                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
+                        "phistudio-scroll-zones",
+                    ))
                 })
                 .unwrap();
             for zone in zones.iter().filter(|z| bounds.contains_rect(z.rect)) {
-                let state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+                let state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
                 assert_eq!(state.offset.x, 0.);
             }
             app.back();

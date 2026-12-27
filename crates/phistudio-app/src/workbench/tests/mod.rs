@@ -21,7 +21,7 @@ fn frame(
     events: Vec<egui::Event>,
     canceled: bool,
 ) {
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
@@ -34,6 +34,7 @@ fn frame(
 fn shortcut(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
     [true, false]
         .map(|pressed| egui::Event::Key {
+            physical_key: None,
             key,
             pressed,
             repeat: false,

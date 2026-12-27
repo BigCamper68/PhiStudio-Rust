@@ -127,6 +127,7 @@ pub(crate) fn paint(app: &mut Workbench, p: &egui::Painter, grid: Grid) {
             frame.bounds,
             2.,
             egui::Stroke::new(1_f32, accent().gamma_multiply(0.6)),
+            egui::StrokeKind::Middle,
         );
         for handle in frame.handles {
             p.rect_filled(Rect::from_center_size(handle, vec2(12., 14.)), 2., accent());

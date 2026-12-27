@@ -38,7 +38,7 @@ fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names(
                 let viewport =
                     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600., height));
                 let draw = |app: &mut Workbench| {
-                    ctx.run(
+                    ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(viewport),
                             ..Default::default()
@@ -51,11 +51,11 @@ fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names(
                 }
                 let output = draw(&mut app);
                 assert!(
-                    output.shapes.iter().any(|s| match &s.1 {
+                    output.shapes.iter().any(|s| match &s.shape {
                         egui::Shape::Text(t) if t.galley.job.text == label => {
                             let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
                             rect.center().y > height * 0.5
-                                && s.0.intersect(viewport).contains_rect(rect)
+                                && s.clip_rect.intersect(viewport).contains_rect(rect)
                         }
                         _ => false,
                     }),
@@ -78,7 +78,7 @@ fn multiplayer_and_plugins_share_the_project_header() {
         let _scope = crate::i18n::Scope::enter(language);
         for width in [375., 568., 873.] {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 320.));
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(screen),
                     ..Default::default()
@@ -90,11 +90,11 @@ fn multiplayer_and_plugins_share_the_project_header() {
                 output
                     .shapes
                     .iter()
-                    .find_map(|s| match &s.1 {
+                    .find_map(|s| match &s.shape {
                         egui::Shape::Text(t) if t.galley.job.text == name => {
                             let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
                             assert!(
-                                s.0.intersect(screen).contains_rect(rect),
+                                s.clip_rect.intersect(screen).contains_rect(rect),
                                 "{language:?} {width} {key} {rect:?}"
                             );
                             Some(rect)

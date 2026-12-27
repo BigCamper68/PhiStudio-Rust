@@ -124,7 +124,11 @@ impl Preview {
                             Background::Black => "Black",
                         };
                         response.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, tr(label))
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                ui.is_enabled(),
+                                tr(label),
+                            )
                         });
                         if response.on_hover_text(tr(label)).clicked() {
                             *background = mode;
@@ -141,6 +145,7 @@ impl Preview {
                                     theme::border()
                                 },
                             ),
+                            egui::StrokeKind::Middle,
                         );
                     }
                     if !self.frames.is_empty()
@@ -188,7 +193,7 @@ fn paint_background(p: &egui::Painter, rect: Rect, mode: Background) {
 }
 
 pub(super) fn paint_texture(p: &egui::Painter, rect: Rect, texture: &TextureHandle) {
-    let size = texture.size_vec2();
+    let size = texture.resolution_vec2();
     let scale = (rect.width() / size.x).min(rect.height() / size.y);
     p.image(
         texture.id(),
@@ -231,7 +236,7 @@ impl Workbench {
             && state.preview.as_ref().is_some_and(|result| {
                 result.as_ref().is_ok_and(|preview| {
                     ui.input(|input| {
-                        input.scroll_delta.y != 0.
+                        input.smooth_scroll_delta().y != 0.
                             && input
                                 .pointer
                                 .hover_pos()
@@ -241,16 +246,20 @@ impl Workbench {
             });
         let mut interactive = Rect::NOTHING;
         let scroll = ScrollArea::vertical()
-            .drag_to_scroll(false)
-            .enable_scrolling(!zooming)
-            .id_source(("resource-detail", name))
+            .scroll_source(if zooming {
+                egui::scroll_area::ScrollSource::NONE
+            } else {
+                egui::scroll_area::ScrollSource::SCROLL_BAR
+                    | egui::scroll_area::ScrollSource::MOUSE_WHEEL
+            })
+            .id_salt(("resource-detail", name))
             .min_scrolled_height(0.)
             .max_height(height)
             .touch_show_y(ui, |ui| {
                 ui.set_min_height(height);
                 let compact = height < COMPACT_HEIGHT;
                 let describe = |ui: &mut Ui, state: &Browser| {
-                    ui.add(egui::Label::new(RichText::new(name).size(15.)).wrap(true));
+                    ui.add(egui::Label::new(RichText::new(name).size(15.)).wrap());
                     let mut info = format!("{} · {}", tr(file.kind.label()), size(file.bytes));
                     if let Some(Ok(preview)) = &state.preview {
                         if let Some(clip) = &preview.media.audio {

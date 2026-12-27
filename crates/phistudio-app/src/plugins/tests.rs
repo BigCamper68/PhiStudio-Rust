@@ -145,7 +145,7 @@ fn click_panel_timeout(app: &mut Workbench, label: &str, timeout: Duration) {
         app.open_plugin_panel(&origin, &id);
     }
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let frame = |events| egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -154,16 +154,16 @@ fn click_panel_timeout(app: &mut Workbench, label: &str, timeout: Duration) {
         events,
         ..Default::default()
     };
-    let _ = ctx.run(frame(vec![]), |ctx| app.plugin_windows(ctx));
-    let output = ctx.run(frame(vec![]), |ctx| app.plugin_windows(ctx));
+    let _ = ctx.run_pass(frame(vec![]), |ctx| app.plugin_windows(ctx));
+    let output = ctx.run_pass(frame(vec![]), |ctx| app.plugin_windows(ctx));
     let point = output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(text) if text.galley.job.text == label => {
                 let center = text.pos + text.galley.rect.center().to_vec2();
                 shape
-                    .0
+                    .clip_rect
                     .intersect(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
                         egui::vec2(873., 393.),
@@ -174,7 +174,7 @@ fn click_panel_timeout(app: &mut Workbench, label: &str, timeout: Duration) {
             _ => None,
         })
         .expect("Plugin button must be visible at phone size");
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         frame(vec![
             egui::Event::PointerMoved(point),
             egui::Event::PointerButton {
@@ -186,7 +186,7 @@ fn click_panel_timeout(app: &mut Workbench, label: &str, timeout: Duration) {
         ]),
         |ctx| app.plugin_windows(ctx),
     );
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         frame(vec![egui::Event::PointerButton {
             pos: point,
             button: egui::PointerButton::Primary,
@@ -572,7 +572,7 @@ fn preview_cancel_apply_and_stale_results_keep_one_undo_boundary() {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !app.plugins.staged.as_ref().is_some_and(|p| p.ready()) {
         assert!(Instant::now() < deadline, "{:?}", app.error);
-        let _ = ctx.run(Default::default(), |ctx| app.plugin_edit_preview(ctx));
+        let _ = ctx.run_pass(Default::default(), |ctx| app.plugin_edit_preview(ctx));
         std::thread::yield_now();
     }
     assert_eq!(app.editor.document().name(), "Original");

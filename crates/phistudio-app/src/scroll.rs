@@ -12,10 +12,10 @@ pub struct Zone {
     exclusion: Option<Rect>,
 }
 fn key() -> Id {
-    Id::new("phistudio-scroll-zones")
+    Id::unique("phistudio-scroll-zones")
 }
 fn reservations() -> Id {
-    Id::new("interactive-canvas-regions")
+    Id::unique("interactive-canvas-regions")
 }
 pub(crate) fn reserve(ui: &Ui, rect: Rect) {
     let layer = ui.layer_id();
@@ -76,7 +76,7 @@ pub fn move_by(ctx: &Context, zone: Zone, delta: f32) -> bool {
     let Some(live) = live else {
         return false;
     };
-    let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id) else {
+    let Some(mut state) = crate::scroll::Position::load(ctx, zone.id) else {
         return false;
     };
     let before = state.offset[live.axis];
@@ -88,6 +88,51 @@ pub fn move_by(ctx: &Context, zone: Zone, delta: f32) -> bool {
     }
     moved
 }
+// ScrollArea's offset is read-only. Accumulate all input samples until the
+// next layout so that a fling starts from the final position of the drag.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Position {
+    pub offset: egui::Vec2,
+}
+impl Position {
+    pub fn from_state(state: &egui::scroll_area::State) -> Self {
+        Self {
+            offset: state.clamped_offset(),
+        }
+    }
+
+    pub fn load(ctx: &Context, id: Id) -> Option<Self> {
+        ctx.data(|d| d.get_temp::<Self>(id)).or_else(|| {
+            egui::scroll_area::State::load(ctx, id)
+                .as_ref()
+                .map(Self::from_state)
+        })
+    }
+
+    pub fn store(self, ctx: &Context, id: Id) {
+        ctx.data_mut(|d| d.insert_temp(id, self));
+    }
+}
+
+// The builder exposes its resolved id only after show. Remember it at the
+// parent UI slot to apply queued offsets before laying out the children.
+fn show_area<R>(
+    mut area: ScrollArea,
+    ui: &mut Ui,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    let slot = ui.next_auto_id().with("touch-scroll-area");
+    if let Some(position) = ui.data_mut(|d| {
+        let id = d.get_temp::<Id>(slot)?;
+        d.remove_temp::<Position>(id)
+    }) {
+        area = area.scroll_offset(position.offset);
+    }
+    let output = area.show(ui, content);
+    ui.data_mut(|d| d.insert_temp(slot, output.id));
+    output
+}
+
 pub trait TouchScroll {
     fn touch_show_y<R>(
         self,
@@ -112,10 +157,7 @@ impl TouchScroll for ScrollArea {
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::scroll_area::ScrollAreaOutput<R> {
         let layer = ui.layer_id();
-        let output = self
-            .hscroll(false)
-            .auto_shrink([false, true])
-            .show(ui, content);
+        let output = show_area(self.hscroll(false).auto_shrink([false, true]), ui, content);
         register(ui, layer, &output, 1);
         output
     }
@@ -143,10 +185,7 @@ fn touch_area<R>(
     let layer = ui.layer_id();
     // Non-scrollable X in egui 0.21 expands to its widest child even with
     // max_width. A bounded viewport keeps oversized fields reachable.
-    let output = area
-        .hscroll(true)
-        .auto_shrink([false, true])
-        .show(ui, content);
+    let output = show_area(area.hscroll(true).auto_shrink([false, true]), ui, content);
     register(ui, layer, &output, axis);
     output
 }
@@ -187,27 +226,29 @@ pub trait TouchCombo: Sized {
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>>;
 }
-impl TouchCombo for egui::ComboBox {
+impl TouchCombo for egui::ComboBox<'_> {
     fn touch_show_list<R>(
         self,
         ui: &mut Ui,
         min_width: f32,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
-        let screen = ui.ctx().screen_rect().height();
+        let screen = ui.ctx().viewport_rect().height();
         let height = (screen - 96.)
             .clamp(120., 360.)
             .min((screen - 28.).max(36.));
         let previous = ui.spacing().combo_height;
         ui.spacing_mut().combo_height = height;
         let response = self
-            .wrap(ui.style().wrap.unwrap_or(false))
+            .wrap_mode(ui.style().wrap_mode.unwrap_or(egui::TextWrapMode::Extend))
             .show_ui(ui, |ui| {
                 if min_width > 0. {
-                    ui.set_min_width(min_width.min((ui.ctx().screen_rect().width() - 24.).max(1.)));
+                    ui.set_min_width(
+                        min_width.min((ui.ctx().viewport_rect().width() - 24.).max(1.)),
+                    );
                 }
                 ScrollArea::vertical()
-                    .id_source("combo-touch-list")
+                    .id_salt("combo-touch-list")
                     .min_scrolled_height(0.)
                     .max_height(height)
                     .touch_show(ui, content)

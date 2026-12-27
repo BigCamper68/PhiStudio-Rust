@@ -44,7 +44,7 @@ fn room_row(
         let (rect, response) = ui.allocate_exact_size(vec2(width, 64.), egui::Sense::hover());
         let painter = ui.painter_at(rect);
         let style = ui.style().interact(&response);
-        painter.rect_filled(rect, style.rounding, style.bg_fill);
+        painter.rect_filled(rect, style.corner_radius, style.bg_fill);
         let caption = |text: &str, y: f32, size: f32, color| {
             let mut job = egui::text::LayoutJob::simple(
                 text.to_owned(),
@@ -53,10 +53,11 @@ fn room_row(
                 (width - 20.).max(1.),
             );
             job.wrap.max_rows = 1;
-            let galley = ui.fonts(|fonts| fonts.layout_job(job));
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
             painter.galley(
                 rect.left_top() + vec2(10., y - galley.size().y * 0.5),
                 galley,
+                egui::Color32::WHITE,
             );
         };
         if room.description.is_empty() {
@@ -129,8 +130,10 @@ impl Workbench {
     }
 
     pub(crate) fn multiplayer_home(&mut self, ui: &mut Ui, width: f32, short: bool) {
-        ui.style_mut().wrap = Some(true);
-        ui.set_enabled(!self.modal_open_except_projects());
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        if self.modal_open_except_projects() {
+            ui.disable()
+        };
         let settings = self.lobby.page == Page::Settings;
         let mut reset = false;
         ui.scope(|ui| {
@@ -144,7 +147,7 @@ impl Workbench {
         });
         if settings {
             egui::ScrollArea::vertical()
-                .id_source("room-settings")
+                .id_salt("room-settings")
                 .touch_show_y(ui, |ui| {
                     ui.set_max_width(width);
                     self.directory_settings(ui);
@@ -152,7 +155,7 @@ impl Workbench {
             return;
         }
         let mut list = egui::ScrollArea::vertical()
-            .id_source(("room-browser", self.lobby.page as u8))
+            .id_salt(("room-browser", self.lobby.page as u8))
             .min_scrolled_height(0.);
         if reset {
             list = list.vertical_scroll_offset(0.);
@@ -579,7 +582,7 @@ impl Workbench {
         }
         ui.horizontal(|ui| {
             ui.label(tr("Participants"));
-            ui.add(egui::DragValue::new(&mut info.capacity).clamp_range(2..=6));
+            ui.add(egui::DragValue::new(&mut info.capacity).range(2..=6));
         });
         let previous = p.visibility;
         let connected = !self.lobby.book.endpoint.is_empty();

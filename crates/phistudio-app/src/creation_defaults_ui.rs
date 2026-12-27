@@ -26,7 +26,7 @@ impl Workbench {
                 let button = crate::theme::rows::link(ui, kind.label());
                 if ui.layer_id() != egui::LayerId::background() {
                     ui.ctx().data_mut(|data| {
-                        data.insert_temp(egui::Id::new(target), button.rect);
+                        data.insert_temp(egui::Id::unique(target), button.rect);
                     });
                 }
                 if button.clicked() {
@@ -59,18 +59,14 @@ pub(crate) fn line_defaults_controls(
             -1e9..=1e9
         };
         let response = form.field(ui, label, |ui| {
-            ui.add(
-                crate::numeric::Value::new(value)
-                    .speed(speed)
-                    .clamp_range(bounds),
-            )
+            ui.add(crate::numeric::Value::new(value).speed(speed).range(bounds))
         });
         fields.push(response.rect);
     }
     let reset = crate::theme::rows::row(ui, "Reset defaults");
     ui.ctx().data_mut(|data| {
-        data.insert_temp(egui::Id::new("new-line-default-fields"), fields);
-        data.insert_temp(egui::Id::new("reset-new-line-defaults"), reset.rect);
+        data.insert_temp(egui::Id::unique("new-line-default-fields"), fields);
+        data.insert_temp(egui::Id::unique("reset-new-line-defaults"), reset.rect);
     });
     if reset.clicked() {
         *defaults = Default::default();

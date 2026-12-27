@@ -51,23 +51,23 @@ impl Workbench {
             .open(&mut open)
             .dialog()
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width((ctx.screen_rect().width() - 48.).clamp(160., 560.))
+            .default_width((ctx.viewport_rect().width() - 48.).clamp(160., 560.))
             .min_width(120.)
             .resize(|r| {
                 r.max_size(egui::vec2(
-                    (ctx.screen_rect().width() - 32.).max(160.),
-                    (ctx.screen_rect().height() - 56.).max(120.),
+                    (ctx.viewport_rect().width() - 32.).max(160.),
+                    (ctx.viewport_rect().height() - 56.).max(120.),
                 ))
             })
             .show(ctx, |ui| {
-                ui.style_mut().wrap = Some(true);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 ui.strong(format(
                     "PhiStudio Rust {0}",
                     &[service::installed_version().into()],
                 ));
                 egui::ScrollArea::vertical()
-                    .id_source("release-notes-body")
-                    .max_height((ctx.screen_rect().height() - 200.).max(80.))
+                    .id_salt("release-notes-body")
+                    .max_height((ctx.viewport_rect().height() - 200.).max(80.))
                     .touch_show_y(ui, |ui| match &self.updates.notes.content {
                         Content::Idle | Content::Loading => {
                             ui.spinner();
@@ -109,7 +109,7 @@ impl Workbench {
             });
         ctx.move_to_top(egui::LayerId::new(
             egui::Order::Middle,
-            egui::Id::new("Release notes"),
+            egui::Id::unique("Release notes"),
         ));
         if close || !open {
             self.release_notes_back();

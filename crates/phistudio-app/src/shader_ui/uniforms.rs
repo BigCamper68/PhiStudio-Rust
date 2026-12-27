@@ -58,7 +58,7 @@ pub(super) fn uniform_widget(ui: &mut egui::Ui, value: &mut Value) -> bool {
                                 .add(
                                     crate::numeric::Value::new(&mut v)
                                         .prefix(label)
-                                        .clamp_range(0..=255),
+                                        .range(0..=255),
                                 )
                                 .changed()
                             {

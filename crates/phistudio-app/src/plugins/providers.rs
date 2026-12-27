@@ -309,14 +309,14 @@ impl Workbench {
         let mut open = true;
         let mut cancel = false;
         crate::i18n::window("Plugin provider")
-            .id(egui::Id::new("plugin-provider"))
+            .id(egui::Id::unique("plugin-provider"))
             .open(&mut open)
             .default_width(420.)
             .default_pos([56., 64.])
             .resize(|r| {
                 r.max_size([
-                    (ctx.screen_rect().width() - 24.).max(180.),
-                    (ctx.screen_rect().height() - 72.).max(100.),
+                    (ctx.viewport_rect().width() - 24.).max(180.),
+                    (ctx.viewport_rect().height() - 72.).max(100.),
                 ])
             })
             .show(ctx, |ui| {
@@ -344,7 +344,7 @@ impl Workbench {
                             } else {
                                 &mut dialog.source
                             })
-                            .id_source("provider-path")
+                            .id_salt("provider-path")
                             .desired_width(ui.available_width()),
                         );
                     }
@@ -355,7 +355,7 @@ impl Workbench {
                     };
                     if encode {
                         ui.label(crate::i18n::tr("Plugin data in export"));
-                        egui::ComboBox::from_id_source("provider-plugin-data")
+                        egui::ComboBox::from_id_salt("provider-plugin-data")
                             .selected_text(crate::i18n::tr(plugin_data_label(dialog.plugin_data)))
                             .touch_show_ui(ui, |ui| {
                                 for mode in [

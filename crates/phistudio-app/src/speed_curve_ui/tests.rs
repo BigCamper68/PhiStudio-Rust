@@ -32,7 +32,7 @@ fn context() -> egui::Context {
     ctx
 }
 fn frame(ctx: &egui::Context, app: &mut Workbench, events: Vec<egui::Event>, canceled: bool) {
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
             events,
@@ -69,7 +69,7 @@ fn button(pos: Pos2, pressed: bool) -> egui::Event {
 }
 fn point(ctx: &egui::Context, app: &Workbench, beat: f64, distance: f64) -> Pos2 {
     let rect = ctx
-        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")))
+        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
         .unwrap();
     pos2(
         rect.left() + ((beat - app.speed_curve.start) / app.speed_curve.span) as f32 * rect.width(),
@@ -224,6 +224,7 @@ fn delete_in_the_curve_window_never_deletes_the_selected_chart_note() {
         &ctx,
         &mut app,
         vec![egui::Event::Key {
+            physical_key: None,
             key: egui::Key::Delete,
             pressed: true,
             repeat: false,
@@ -300,7 +301,7 @@ fn closing_the_window_cancels_a_pending_apply_and_touch_cancel_never_commits() {
         id: egui::TouchId(1),
         phase,
         pos,
-        force: 1.,
+        force: Some(1.),
     };
     frame(
         &ctx,

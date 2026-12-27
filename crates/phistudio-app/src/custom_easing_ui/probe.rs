@@ -66,36 +66,38 @@ async fn frame_revealing(
     gui.run(|ctx, canceled| {
         app.sound_ui(ctx, canceled);
         info.0 = ctx.pixels_per_point();
-        info.1 = ctx.screen_rect();
-        info.2 = crate::window::visible_rect(ctx, Id::new("Custom easing editor"))
+        info.1 = ctx.viewport_rect();
+        info.2 = crate::window::visible_rect(ctx, Id::unique("Custom easing editor"))
             .unwrap_or(Rect::NOTHING);
         ctx.data_mut(|d| {
             info.3 = d
-                .get_temp(Id::new("custom-easing-plot"))
+                .get_temp(Id::unique("custom-easing-plot"))
                 .unwrap_or(Rect::NOTHING);
             info.4 = d
-                .get_temp(Id::new("custom-easing-use"))
+                .get_temp(Id::unique("custom-easing-use"))
                 .unwrap_or(Rect::NOTHING);
-            info.5 = d.get_temp(Id::new("event-apply")).unwrap_or(Rect::NOTHING);
+            info.5 = d
+                .get_temp(Id::unique("event-apply"))
+                .unwrap_or(Rect::NOTHING);
             add = d
-                .get_temp(Id::new(("custom-easing-tool", "Add point")))
+                .get_temp(Id::unique(("custom-easing-tool", "Add point")))
                 .unwrap_or(Rect::NOTHING);
             batch_open = d
-                .get_temp(Id::new("batch-custom-easing-open"))
+                .get_temp(Id::unique("batch-custom-easing-open"))
                 .unwrap_or(Rect::NOTHING);
         });
-        let target = reveal.and_then(|name| ctx.data_mut(|d| d.get_temp::<Rect>(Id::new(name))));
+        let target = reveal.and_then(|name| ctx.data_mut(|d| d.get_temp::<Rect>(Id::unique(name))));
         if let Some(target) = target.filter(|rect| rect.is_positive()) {
             revealed = target;
             let zones = ctx
                 .data_mut(|d| {
-                    d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones"))
+                    d.get_temp::<Vec<crate::scroll::Zone>>(Id::unique("phistudio-scroll-zones"))
                 })
                 .unwrap_or_default();
             if let Some(zone) = zones
                 .into_iter()
                 .find(|z| z.layer == egui::LayerId::background() && z.axis == 1)
-                && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
+                && let Some(mut state) = crate::scroll::Position::load(ctx, zone.id)
             {
                 state.offset.y = (state.offset.y + target.center().y - zone.rect.center().y)
                     .clamp(0., zone.max_offset);

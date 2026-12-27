@@ -134,10 +134,10 @@ impl Workbench {
             ui.label(crate::i18n::tr("Destination line"));
             ui.add(
                 crate::numeric::Value::new(&mut self.tools.target_line)
-                    .clamp_range(0..=self.editor.document().line_count() - 1),
+                    .range(0..=self.editor.document().line_count() - 1),
             );
             ui.label(crate::i18n::tr("Layer"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.target_layer).clamp_range(0..=3));
+            ui.add(crate::numeric::Value::new(&mut self.tools.target_layer).range(0..=3));
         });
         ui.vertical(|ui| {
             for (label, copy) in [
@@ -158,7 +158,7 @@ impl Workbench {
         ui.separator();
         ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Additional copies"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).clamp_range(1..=4096));
+            ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).range(1..=4096));
         });
         beat_field(ui, "Repeat every", &mut self.tools.repeat_spacing);
         if crate::theme::rows::row(ui, "Repeat selection").clicked() {

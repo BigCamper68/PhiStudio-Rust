@@ -16,7 +16,7 @@ impl Workbench {
         }
         let selected = self.bpm_draft.as_ref().and_then(|v| v.index);
         egui::ScrollArea::vertical()
-            .id_source("bpm-list")
+            .id_salt("bpm-list")
             .max_height(140.)
             .touch_show(ui, |ui| {
                 for (index, change) in &rows {

@@ -113,7 +113,7 @@ impl Workbench {
                 let response = ui
                     .add_sized(
                         [width, 36.],
-                        egui::SelectableLabel::new(self.note_tracing.mode == mode, text),
+                        egui::Button::selectable(self.note_tracing.mode == mode, text),
                     )
                     .on_hover_text(label);
                 if response.clicked() {
@@ -121,7 +121,7 @@ impl Workbench {
                 }
                 if mode == MotionMode::NoteTracing {
                     ui.ctx().data_mut(|d| {
-                        d.insert_temp(egui::Id::new("note-tracing-mode"), response.rect)
+                        d.insert_temp(egui::Id::unique("note-tracing-mode"), response.rect)
                     });
                 }
             }

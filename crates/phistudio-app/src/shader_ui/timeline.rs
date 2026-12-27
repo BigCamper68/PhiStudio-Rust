@@ -12,7 +12,7 @@ fn header(app: &mut Workbench, ui: &mut egui::Ui, grid: crate::grid_input::Grid,
             pos2(surface.left(), frame.top()),
             pos2(surface.right(), frame.top() + NAVIGATION_HEIGHT),
         );
-        ui.allocate_ui_at_rect(header, |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
             ui.set_clip_rect(header.intersect(ui.clip_rect()));
             if keys {
                 app.shader_navigation(ui, grid);

@@ -164,7 +164,7 @@ impl Workbench {
                 2.,
                 panel(),
             );
-            painter.galley(text_pos, galley);
+            painter.galley(text_pos, galley, egui::Color32::WHITE);
             self.noise
                 .preview_handles
                 .push(Rect::from_center_size(position, vec2(44., 44.)));

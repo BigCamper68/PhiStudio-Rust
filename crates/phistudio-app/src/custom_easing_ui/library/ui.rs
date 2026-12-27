@@ -22,7 +22,7 @@ pub(crate) fn draw(
         }
     });
     let list = egui::ScrollArea::vertical()
-        .id_source("curve-template-library")
+        .id_salt("curve-template-library")
         .max_height(height)
         .auto_shrink([false, false])
         .touch_show(ui, |ui| {
@@ -60,8 +60,9 @@ pub(crate) fn draw(
                         .hint_text(tr("Template name"))
                         .desired_width(ui.available_width()),
                 );
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(egui::Id::new("curve-template-name"), name.rect));
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(egui::Id::unique("curve-template-name"), name.rect)
+                });
                 if state.name.chars().count() > 160 {
                     state.name = state.name.chars().take(160).collect();
                 }
@@ -71,7 +72,7 @@ pub(crate) fn draw(
                     });
                     let button = ui.add_enabled(room, egui::Button::new(tr("Save current curve")));
                     ui.ctx().data_mut(|d| {
-                        d.insert_temp(egui::Id::new("curve-template-save"), button.rect)
+                        d.insert_temp(egui::Id::unique("curve-template-save"), button.rect)
                     });
                     if button.clicked() {
                         state.send(Action::Save {
@@ -82,12 +83,12 @@ pub(crate) fn draw(
                     }
                     let button = ui.add_enabled(room, egui::Button::new(tr("Import templates…")));
                     ui.ctx().data_mut(|d| {
-                        d.insert_temp(egui::Id::new("curve-template-import"), button.rect)
+                        d.insert_temp(egui::Id::unique("curve-template-import"), button.rect)
                     });
                     import = button.clicked();
                 });
                 let actions = egui::CollapsingHeader::new(tr("Template actions"))
-                    .id_source("curve-template-actions")
+                    .id_salt("curve-template-actions")
                     .default_open(false)
                     .show(ui, |ui| {
                         crate::theme::rows::strip(ui, |ui| {
@@ -135,7 +136,10 @@ pub(crate) fn draw(
                         crate::theme::rows::strip(ui, |ui| {
                             let export = ui.button(tr("Export library…"));
                             ui.ctx().data_mut(|d| {
-                                d.insert_temp(egui::Id::new("curve-template-export"), export.rect)
+                                d.insert_temp(
+                                    egui::Id::unique("curve-template-export"),
+                                    export.rect,
+                                )
                             });
                             if export.clicked() {
                                 state.send(Action::Export(None));
@@ -153,7 +157,7 @@ pub(crate) fn draw(
                     });
                 ui.ctx().data_mut(|d| {
                     d.insert_temp(
-                        egui::Id::new("curve-template-actions"),
+                        egui::Id::unique("curve-template-actions"),
                         actions.header_response.rect,
                     )
                 });
@@ -211,7 +215,7 @@ pub(crate) fn draw(
                     let response = response.on_hover_text(&entry.name);
                     ui.ctx().data_mut(|d| {
                         d.insert_temp(
-                            egui::Id::new(("curve-template-row", entry.id.as_str())),
+                            egui::Id::unique(("curve-template-row", entry.id.as_str())),
                             rect,
                         )
                     });
@@ -240,6 +244,7 @@ pub(crate) fn draw(
                                 theme::border()
                             },
                         ),
+                        egui::StrokeKind::Middle,
                     );
                     let thumb = Rect::from_min_size(rect.min + vec2(8., 8.), vec2(76., 48.));
                     if let Some(preview) = prepared.previews.get(index) {
@@ -272,7 +277,7 @@ pub(crate) fn draw(
             }
         });
     ui.ctx()
-        .data_mut(|d| d.insert_temp(egui::Id::new("curve-template-viewport"), list.inner_rect));
+        .data_mut(|d| d.insert_temp(egui::Id::unique("curve-template-viewport"), list.inner_rect));
     import
 }
 fn thumbnail(ui: &egui::Ui, rect: Rect, preview: &Thumbnail) {

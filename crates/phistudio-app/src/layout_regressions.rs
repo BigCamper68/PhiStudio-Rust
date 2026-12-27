@@ -4,7 +4,7 @@ use egui::{Context, Event, FullOutput, Pos2, Rect, Shape, Vec2, pos2, vec2};
 use phistudio_core::{ChartDocument, EventId, EventType, Language, ProjectLibrary, ProjectSummary};
 
 fn draw(app: &mut Workbench, ctx: &Context, size: Vec2, events: Vec<Event>) -> FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events,
@@ -16,13 +16,13 @@ fn draw(app: &mut Workbench, ctx: &Context, size: Vec2, events: Vec<Event>) -> F
 fn context() -> Context {
     let ctx = Context::default();
     ctx.set_fonts(crate::fonts::definitions());
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx
 }
 fn texts(output: &FullOutput) -> impl Iterator<Item = (&Rect, &egui::epaint::TextShape)> {
     output.shapes.iter().filter_map(|s| {
-        if let Shape::Text(t) = &s.1 {
-            Some((&s.0, t))
+        if let Shape::Text(t) = &s.shape {
+            Some((&s.clip_rect, t))
         } else {
             None
         }
@@ -36,7 +36,7 @@ fn button(output: &FullOutput, caption: &str) -> Rect {
     output
         .shapes
         .iter()
-        .filter_map(|s| match &s.1 {
+        .filter_map(|s| match &s.shape {
             Shape::Rect(r) if r.rect.contains(center) && r.fill == crate::theme::raised() => {
                 Some(r.rect)
             }
@@ -46,23 +46,29 @@ fn button(output: &FullOutput, caption: &str) -> Rect {
         .unwrap_or_else(|| panic!("No button behind {caption}"))
 }
 fn panel(ctx: &Context) -> Rect {
-    egui::containers::panel::PanelState::load(ctx, egui::Id::new("context"))
-        .unwrap()
-        .rect
+    egui::containers::panel::PanelState::load(
+        ctx,
+        egui::ViewportId::ROOT.root_ui_id().with("context"),
+    )
+    .unwrap()
+    .outer_rect
 }
 fn width(ctx: &Context, size: Vec2, width: f32) {
     ctx.data_mut(|d| {
         d.insert_persisted(
-            egui::Id::new("context"),
+            egui::ViewportId::ROOT.root_ui_id().with("context"),
             egui::containers::panel::PanelState {
-                rect: Rect::from_min_size(pos2(size.x - width, 48.), vec2(width, size.y - 112.)),
+                outer_rect: Rect::from_min_size(
+                    pos2(size.x - width, 48.),
+                    vec2(width, size.y - 112.),
+                ),
             },
         )
     });
 }
 fn scroll(ctx: &Context, pane: Rect, y: f32) {
     let zone = crate::scroll::at(ctx, pane.center()).expect("Inspector scroll zone");
-    let mut state = egui::scroll_area::State::load(ctx, zone.id).unwrap();
+    let mut state = crate::scroll::Position::load(ctx, zone.id).unwrap();
     state.offset.y = y.min(zone.max_offset);
     state.store(ctx, zone.id);
 }
@@ -161,9 +167,9 @@ fn sidebar_buttons_have_room_to_paint_their_full_strokes() {
             let (clip, stroke) = output
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
+                .find_map(|s| match &s.shape {
                     Shape::Rect(r) if r.rect == rect && r.stroke.width > 0. => {
-                        Some((s.0, r.stroke.width))
+                        Some((s.clip_rect, r.stroke.width))
                     }
                     _ => None,
                 })
@@ -200,9 +206,9 @@ fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible(
                     assert!((rect.center().y - preview_buttons[0].center().y).abs() < 0.5);
                     assert!(pane.contains_rect(rect));
                 }
-                let gutter = ctx.style().spacing.scroll_bar_width
-                    + ctx.style().spacing.scroll_bar_inner_margin
-                    + ctx.style().spacing.scroll_bar_outer_margin;
+                let gutter = ctx.global_style().spacing.scroll.bar_width
+                    + ctx.global_style().spacing.scroll.bar_inner_margin
+                    + ctx.global_style().spacing.scroll.bar_outer_margin;
                 let column = pane.width() - 16. - gutter;
                 let available_height = pane.bottom() - 8. - app.preview.rect.top();
                 assert!(
@@ -233,7 +239,7 @@ fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible(
                 assert!(clip.contains(t.pos + t.galley.size() * 0.5));
                 let zone = crate::scroll::at(&ctx, pane.center()).unwrap();
                 assert_eq!(
-                    egui::scroll_area::State::load(&ctx, zone.id)
+                    crate::scroll::Position::load(&ctx, zone.id)
                         .unwrap()
                         .offset
                         .x,
@@ -363,7 +369,7 @@ fn projects_actions_separator_and_rows_share_both_edges_with_scrollbar_outside()
             let line = output
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
+                .find_map(|s| match &s.shape {
                     Shape::LineSegment { points: p, .. }
                         if (p[0].y - p[1].y).abs() < 0.1
                             && (p[1].x - p[0].x).abs() > size.x * 0.6
@@ -425,7 +431,7 @@ fn compact_windows_menu_does_not_justify_playback_speed_letters() {
                 .find(|(_, t)| t.galley.job.text == crate::i18n::tr("Sidebar"))
                 .unwrap();
             let zone = crate::scroll::at(&ctx, t.pos + t.galley.size() * 0.5).unwrap();
-            let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+            let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
             state.offset.y = zone.max_offset;
             state.store(&ctx, zone.id);
             let output = draw(&mut app, &ctx, size, vec![]);
@@ -681,7 +687,7 @@ fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
             let bottom = visible(&render(&mut app), "Apply clone / move");
             assert_eq!(crate::scroll::at(&ctx, bottom).unwrap().id, list.id);
             assert_eq!(
-                egui::scroll_area::State::load(&ctx, zone.id)
+                crate::scroll::Position::load(&ctx, zone.id)
                     .unwrap()
                     .offset
                     .y,
@@ -697,19 +703,21 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
     let ctx = context();
     let mut easing = 1;
     let mut frame = |events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(393., 873.))),
                 events,
                 ..Default::default()
             },
             |ctx| {
-                egui::Area::new("picker")
+                egui::Area::new(egui::Id::unique("picker"))
                     .fixed_pos(pos2(260., 20.))
                     .show(ctx, |ui| {
-                        let popup = ui.make_persistent_id(egui::Id::new("ease")).with("popup");
-                        ui.memory_mut(|m| m.open_popup(popup));
-                        egui::ComboBox::from_id_source("ease")
+                        let popup = ui
+                            .make_persistent_id(egui::Id::unique("ease"))
+                            .with("popup");
+                        egui::Popup::open_id(ui.ctx(), popup);
+                        egui::ComboBox::from_id_salt("ease")
                             .width(120.)
                             .selected_text("Linear")
                             .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
@@ -732,7 +740,7 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
     let point = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             Shape::Path(p)
                 if p.points.len() > 20 && (p.points[0].y - rect.center().y).abs() < 12. =>
             {

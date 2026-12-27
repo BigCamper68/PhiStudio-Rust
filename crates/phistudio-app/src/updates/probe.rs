@@ -51,12 +51,14 @@ pub(crate) async fn run(
                 gui.run(|ctx, _| {
                     let _language = crate::i18n::Scope::enter(language);
                     app.update_banner(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        ui.style_mut().wrap = Some(true);
-                        let width = ui.available_width();
-                        let area =
-                            egui::ScrollArea::vertical().touch_show_y(ui, |ui| app.about_ui(ui));
-                        overflow = area.content_size.x - width;
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                            let width = ui.available_width();
+                            let area = egui::ScrollArea::vertical()
+                                .touch_show_y(ui, |ui| app.about_ui(ui));
+                            overflow = area.content_size.x - width;
+                        })
                     });
                 });
                 ensure!(
@@ -93,8 +95,10 @@ pub(crate) async fn run(
                 gui.run(|ctx, _| {
                     let _language = crate::i18n::Scope::enter(language);
                     app.release_notes_window(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        ui.label("PhiStudio Rust");
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            ui.label("PhiStudio Rust");
+                        })
                     });
                 });
                 preview.render(0., preview.target_viewport());
@@ -122,18 +126,18 @@ pub(crate) async fn run(
         clear_background(BLACK);
         gui.run(|ctx, canceled| {
             app.ui(ctx, canceled);
-            let window = crate::window::visible_rect(ctx, egui::Id::new("Settings"));
+            let window = crate::window::visible_rect(ctx, egui::Id::unique("Settings"));
             if let Some(window) = window {
                 let zones = ctx
                     .data_mut(|d| {
-                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new(
+                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
                             "phistudio-scroll-zones",
                         ))
                     })
                     .unwrap_or_default();
                 if let Some(zone) = zones.into_iter().find(|z| {
                     z.axis == 1 && z.layer.order == egui::Order::Middle && window.intersects(z.rect)
-                }) && let Some(mut scroll) = egui::scroll_area::State::load(ctx, zone.id)
+                }) && let Some(mut scroll) = crate::scroll::Position::load(ctx, zone.id)
                 {
                     scroll.offset.y = zone.max_offset;
                     scroll.store(ctx, zone.id);

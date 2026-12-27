@@ -232,20 +232,22 @@ mod tests {
         let data = serde_json::to_vec(draft).unwrap();
         let received: Draft = serde_json::from_slice(&data).unwrap();
         assert!(received.valid());
-        let output = ctx.run(
+        let output = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(grid.full_rect().expand(60.)),
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default()
-                    .show(ctx, |ui| received.paint(app, ui, grid, Color32::RED));
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins()
+                        .show(root, |ui| received.paint(app, ui, grid, Color32::RED))
+                });
             },
         );
         output
             .shapes
             .into_iter()
-            .filter_map(|s| match s.1 {
+            .filter_map(|s| match s.shape {
                 Shape::Rect(r) if r.stroke.width > 0. => Some(r.rect),
                 _ => None,
             })
@@ -278,21 +280,23 @@ mod tests {
         app.multiplayer.peers = vec![peer];
         let ctx = Context::default();
         let heads = |app: &mut Workbench| {
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(900., 720.))),
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default()
-                        .show(ctx, |ui| timeline::show(app, ui, false, false));
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins()
+                            .show(root, |ui| timeline::show(app, ui, false, false))
+                    });
                 },
             );
             let grid = grid_input::geometry(app.timeline.area, app);
             output
                 .shapes
                 .iter()
-                .filter_map(|s| match &s.1 {
+                .filter_map(|s| match &s.shape {
                     Shape::Rect(r)
                         if r.rect.size() == vec2(38., 9.)
                             && (r.rect.center().y - grid.y(1.)).abs() < 0.01 =>
@@ -349,7 +353,7 @@ mod tests {
             let captured = Draft::capture(&app).unwrap();
             let remote = draw(&app, grid, &captured);
             let ctx = Context::default();
-            let output = ctx.run(Default::default(), |ctx| {
+            let output = ctx.run_pass(Default::default(), |ctx| {
                 let p = ctx.debug_painter();
                 let mut batch = NoteBatch::new(&p);
                 timeline::draw_note(&mut batch, &grid, &note, true, false, None);
@@ -358,7 +362,7 @@ mod tests {
             let expected = output
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
+                .find_map(|s| match &s.shape {
                     Shape::Rect(r) if r.stroke.width > 0. => Some(r.rect),
                     _ => None,
                 })

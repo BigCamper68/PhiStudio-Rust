@@ -125,7 +125,12 @@ impl Workbench {
         if !full {
             painter.rect_filled(shape, 0., color.gamma_multiply(0.2));
         }
-        painter.rect_stroke(shape, 0., Stroke::new(1.5_f32, color));
+        painter.rect_stroke(
+            shape,
+            0.,
+            Stroke::new(1.5_f32, color),
+            egui::StrokeKind::Middle,
+        );
         let mut points = corners.to_vec();
         if full {
             points.push(shape.center());
@@ -226,7 +231,7 @@ impl Workbench {
         {
             self.drag_noise_bounds(raw, rect, format, pos);
         }
-        if response.drag_released() {
+        if response.drag_stopped() {
             self.noise.preview_drag = None;
         }
     }
@@ -252,7 +257,7 @@ impl Workbench {
         let mut cancel = false;
         let width = (rect.width() - 16.).clamp(1., 210.);
         let bounds = Rect::from_min_size(rect.left_top() + vec2(8., 8.), vec2(width, 36.));
-        let toolbar = ui.allocate_ui_at_rect(bounds, |ui| {
+        let toolbar = ui.scope_builder(egui::UiBuilder::new().max_rect(bounds), |ui| {
             ui.horizontal(|ui| {
                 let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
                 self.ui_region(ui, "editor.noise.preview", |app, ui, id| {

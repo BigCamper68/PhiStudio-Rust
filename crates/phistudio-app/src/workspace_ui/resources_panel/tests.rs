@@ -96,7 +96,7 @@ fn resource_window_fits_all_languages_and_compact_back_keeps_selection() {
                 app.workspace.browser.select("a/Light.png", detail);
                 app.workspace.browser.inspect = false;
                 for _ in 0..3 {
-                    let _ = ctx.run(
+                    let _ = ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                             ..Default::default()
@@ -321,7 +321,7 @@ impl Surface {
             })
             .unwrap_or_default();
         let mut area = Rect::NOTHING;
-        let _ = self.ctx.run(
+        let _ = self.ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320., 160.))),
                 time: Some(self.time),
@@ -330,16 +330,20 @@ impl Surface {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let scroll =
-                        ScrollArea::vertical()
-                            .drag_to_scroll(false)
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let scroll = ScrollArea::vertical()
+                            .scroll_source(
+                                egui::scroll_area::ScrollSource::SCROLL_BAR
+                                    | egui::scroll_area::ScrollSource::MOUSE_WHEEL,
+                            )
                             .touch_show_y(ui, |ui| {
                                 area = render(ui);
                                 ui.add_space(300.);
                             });
-                    crate::scroll::exclude(ctx, scroll.id, area.intersect(scroll.inner_rect));
-                    assert_eq!(scroll.state.offset.y, 0.);
+                        crate::scroll::exclude(ctx, scroll.id, area.intersect(scroll.inner_rect));
+                        assert_eq!(scroll.state.clamped_offset().y, 0.);
+                    })
                 });
             },
         );

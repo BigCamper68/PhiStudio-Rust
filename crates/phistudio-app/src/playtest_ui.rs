@@ -180,52 +180,54 @@ impl Workbench {
         {
             self.pause_playtest();
         }
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(egui::Color32::BLACK))
-            .show(ctx, |ui| {
-                let area = ui.max_rect();
-                let aspect = self.preview_aspect();
-                let size = if area.width() / area.height() > aspect {
-                    egui::vec2(area.height() * aspect, area.height())
-                } else {
-                    egui::vec2(area.width(), area.width() / aspect)
-                };
-                let rect = Rect::from_center_size(area.center(), size);
-                self.paint_preview(ui, rect);
-                let pause = self.fullscreen_exit_rect(rect);
-                if phase == Phase::Playing {
-                    let requested = ctx.input(|i| {
-                        i.events.iter().any(|event| match event {
-                            egui::Event::Touch {
-                                phase: egui::TouchPhase::Start,
-                                pos,
-                                ..
-                            } => pause.contains(*pos),
-                            egui::Event::PointerButton {
-                                pos,
-                                button: egui::PointerButton::Primary,
-                                pressed: true,
-                                ..
-                            } => pause.contains(*pos),
-                            _ => false,
-                        })
-                    });
-                    if requested {
-                        self.pause_playtest();
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins()
+                .frame(egui::Frame::new().fill(egui::Color32::BLACK))
+                .show(root, |ui| {
+                    let area = ui.max_rect();
+                    let aspect = self.preview_aspect();
+                    let size = if area.width() / area.height() > aspect {
+                        egui::vec2(area.height() * aspect, area.height())
+                    } else {
+                        egui::vec2(area.width(), area.width() / aspect)
+                    };
+                    let rect = Rect::from_center_size(area.center(), size);
+                    self.paint_preview(ui, rect);
+                    let pause = self.fullscreen_exit_rect(rect);
+                    if phase == Phase::Playing {
+                        let requested = ctx.input(|i| {
+                            i.events.iter().any(|event| match event {
+                                egui::Event::Touch {
+                                    phase: egui::TouchPhase::Start,
+                                    pos,
+                                    ..
+                                } => pause.contains(*pos),
+                                egui::Event::PointerButton {
+                                    pos,
+                                    button: egui::PointerButton::Primary,
+                                    pressed: true,
+                                    ..
+                                } => pause.contains(*pos),
+                                _ => false,
+                            })
+                        });
+                        if requested {
+                            self.pause_playtest();
+                        }
                     }
-                }
-                if phase == Phase::Countdown {
-                    ui.painter()
-                        .rect_filled(rect, 0., egui::Color32::from_black_alpha(60));
-                    ui.painter().text(
-                        rect.center(),
-                        Align2::CENTER_CENTER,
-                        format!("{:.0}", remaining.ceil().max(1.)),
-                        FontId::proportional(64.),
-                        egui::Color32::WHITE,
-                    );
-                }
-            });
+                    if phase == Phase::Countdown {
+                        ui.painter()
+                            .rect_filled(rect, 0., egui::Color32::from_black_alpha(60));
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            format!("{:.0}", remaining.ceil().max(1.)),
+                            FontId::proportional(64.),
+                            egui::Color32::WHITE,
+                        );
+                    }
+                })
+        });
         let phase = self.playtest.session.as_ref().map(|s| s.phase);
         if matches!(phase, Some(Phase::Paused | Phase::Results)) {
             let finished = phase == Some(Phase::Results);
@@ -242,8 +244,8 @@ impl Workbench {
                 let r = &self.playtest.report;
                 use crate::scroll::TouchScroll as _;
                 egui::ScrollArea::vertical()
-                    .id_source("playtest-report-scroll")
-                    .max_height((ctx.screen_rect().height() - 185.).max(100.))
+                    .id_salt("playtest-report-scroll")
+                    .max_height((ctx.viewport_rect().height() - 185.).max(100.))
                     .touch_show(ui, |ui| {
                         egui::Grid::new("playtest-results")
                             .num_columns(2)
@@ -307,7 +309,7 @@ mod tests {
                     events,
                     ..Default::default()
                 };
-                let _ = ctx.run(raw(vec![]), |ctx| app.ui(ctx, false));
+                let _ = ctx.run_pass(raw(vec![]), |ctx| app.ui(ctx, false));
                 let mut events = vec![];
                 let mut pointer_canceled = false;
                 for id in 1..=fingers {
@@ -325,7 +327,7 @@ mod tests {
                     pointer_canceled,
                     "This is the editor's second-finger pointer cancellation"
                 );
-                let _ = ctx.run(raw(events), |ctx| app.ui(ctx, pointer_canceled));
+                let _ = ctx.run_pass(raw(events), |ctx| app.ui(ctx, pointer_canceled));
                 assert!(
                     app.transport.playing,
                     "A {fingers}-finger chord paused Playtest"
@@ -346,7 +348,7 @@ mod tests {
                         egui::pos2(size.x * 0.5, size.y * 0.65),
                         0.1,
                     );
-                    let _ = ctx.run(raw(e), |ctx| app.ui(ctx, c));
+                    let _ = ctx.run_pass(raw(e), |ctx| app.ui(ctx, c));
                     assert!(app.transport.playing);
                 }
                 let (e, c) = router.event_with_context(
@@ -356,7 +358,7 @@ mod tests {
                     egui::pos2(size.x * 0.54, size.y * 0.65),
                     0.2,
                 );
-                let _ = ctx.run(raw(e), |ctx| app.ui(ctx, c));
+                let _ = ctx.run_pass(raw(e), |ctx| app.ui(ctx, c));
                 assert!(
                     !app.transport.playing,
                     "OS touch cancellation must still pause"
@@ -378,7 +380,7 @@ mod tests {
                 app.playtest.session.as_mut().unwrap().phase = phase;
                 let ctx = egui::Context::default();
                 for _ in 0..3 {
-                    let output = ctx.run(
+                    let output = ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                             ..Default::default()
@@ -386,13 +388,16 @@ mod tests {
                         |ctx| app.ui(ctx, false),
                     );
                     for shape in output.shapes {
-                        if let egui::Shape::Text(t) = shape.1
+                        if let egui::Shape::Text(t) = shape.shape
                             && ["Resume", "Retry", "Exit to editor"]
                                 .contains(&t.galley.job.text.as_str())
                         {
                             let rect = Rect::from_min_size(t.pos, t.galley.size());
-                            assert!(ctx.screen_rect().contains_rect(rect), "{size:?}: {rect:?}");
-                            assert!(shape.0.contains_rect(rect));
+                            assert!(
+                                ctx.viewport_rect().contains_rect(rect),
+                                "{size:?}: {rect:?}"
+                            );
+                            assert!(shape.clip_rect.contains_rect(rect));
                         }
                     }
                 }

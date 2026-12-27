@@ -65,58 +65,61 @@ impl Workbench {
         );
         let popup = ui.make_persistent_id("hitsound-audition-popup");
         if response.clicked() {
-            ui.memory_mut(|m| m.toggle_popup(popup));
+            egui::Popup::toggle_id(ui.ctx(), popup);
         }
-        egui::popup::popup_below_widget(ui, popup, &response, |ui| {
-            ui.set_width((ui.ctx().screen_rect().width() - 32.).min(280.));
-            ui.style_mut().wrap = Some(true);
-            let spacing = ui.ctx().style().spacing.clone();
-            ui.spacing_mut().button_padding = spacing.button_padding;
-            ui.spacing_mut().interact_size = spacing.interact_size;
-            ui.strong(tr("Hitsound audition"));
-            ui.small(tr(
-                "Changes hitsound audio only. Note visibility and judgment stay unchanged.",
-            ));
-            let state = &mut self.hitsound_audition;
-            let old = state.scope;
-            for (scope, label) in [
-                (Scope::All, "All lines"),
-                (Scope::Active, "Current line"),
-                (Scope::Groups, "Line groups"),
-            ] {
-                ui.radio_value(&mut state.scope, scope, tr(label));
-            }
-            if state.scope != old {
-                state.key = None;
-                if state.scope == Scope::Groups && state.groups.is_empty() {
-                    state
-                        .groups
-                        .insert(self.editor.document().line_group(self.line));
+        egui::Popup::from_response(&response)
+            .id(popup)
+            .open_memory(None)
+            .show(|ui| {
+                ui.set_width((ui.ctx().viewport_rect().width() - 32.).min(280.));
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                let spacing = ui.ctx().global_style().spacing.clone();
+                ui.spacing_mut().button_padding = spacing.button_padding;
+                ui.spacing_mut().interact_size = spacing.interact_size;
+                ui.strong(tr("Hitsound audition"));
+                ui.small(tr(
+                    "Changes hitsound audio only. Note visibility and judgment stay unchanged.",
+                ));
+                let state = &mut self.hitsound_audition;
+                let old = state.scope;
+                for (scope, label) in [
+                    (Scope::All, "All lines"),
+                    (Scope::Active, "Current line"),
+                    (Scope::Groups, "Line groups"),
+                ] {
+                    ui.radio_value(&mut state.scope, scope, tr(label));
                 }
-            }
-            if state.scope == Scope::Groups {
-                let groups = self.editor.document().group_names().unwrap_or_default();
-                egui::ScrollArea::vertical()
-                    .id_source("hitsound-groups")
-                    .max_height((ui.ctx().screen_rect().height() - 220.).clamp(64., 220.))
-                    .touch_show_y(ui, |ui| {
-                        for (index, name) in groups.iter().enumerate() {
-                            let mut checked = state.groups.contains(&index);
-                            if ui.checkbox(&mut checked, name).changed() {
-                                if checked {
-                                    state.groups.insert(index);
-                                } else {
-                                    state.groups.remove(&index);
+                if state.scope != old {
+                    state.key = None;
+                    if state.scope == Scope::Groups && state.groups.is_empty() {
+                        state
+                            .groups
+                            .insert(self.editor.document().line_group(self.line));
+                    }
+                }
+                if state.scope == Scope::Groups {
+                    let groups = self.editor.document().group_names().unwrap_or_default();
+                    egui::ScrollArea::vertical()
+                        .id_salt("hitsound-groups")
+                        .max_height((ui.ctx().viewport_rect().height() - 220.).clamp(64., 220.))
+                        .touch_show_y(ui, |ui| {
+                            for (index, name) in groups.iter().enumerate() {
+                                let mut checked = state.groups.contains(&index);
+                                if ui.checkbox(&mut checked, name).changed() {
+                                    if checked {
+                                        state.groups.insert(index);
+                                    } else {
+                                        state.groups.remove(&index);
+                                    }
+                                    state.key = None;
                                 }
-                                state.key = None;
                             }
-                        }
-                    });
-                if state.groups.is_empty() {
-                    ui.small(tr("No groups selected: all hitsounds are muted."));
+                        });
+                    if state.groups.is_empty() {
+                        ui.small(tr("No groups selected: all hitsounds are muted."));
+                    }
                 }
-            }
-        });
+            });
         response.on_hover_text(tr(
             "Audition hitsounds on the current line or selected line groups",
         ));
@@ -135,13 +138,21 @@ mod tests {
         ctx.set_fonts(crate::fonts::definitions());
         let mut router = crate::touch::TouchRouter::default();
         let frame = |app: &mut Workbench, events, canceled| {
-            ctx.run(
+            ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
                         egui::vec2(360., 780.),
                     )),
-                    pixels_per_point: Some(2.75),
+                    viewports: [(
+                        egui::ViewportId::ROOT,
+                        egui::ViewportInfo {
+                            native_pixels_per_point: Some(2.75),
+                            ..Default::default()
+                        },
+                    )]
+                    .into_iter()
+                    .collect(),
                     events,
                     ..Default::default()
                 },
@@ -156,10 +167,10 @@ mod tests {
             let pos = output
                 .shapes
                 .iter()
-                .find_map(|shape| match &shape.1 {
+                .find_map(|shape| match &shape.shape {
                     egui::Shape::Text(text) if text.galley.job.text == label => {
                         let p = text.pos + text.galley.size() * 0.5;
-                        shape.0.contains(p).then_some(p)
+                        shape.clip_rect.contains(p).then_some(p)
                     }
                     _ => None,
                 })

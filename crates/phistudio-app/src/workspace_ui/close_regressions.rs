@@ -1,6 +1,6 @@
 use super::*;
 fn render(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -49,7 +49,7 @@ fn closing_empty_resources_with_the_titlebar_restores_file_menu_interaction() {
     let file = output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(t) if t.galley.job.text == "File" => {
                 Some(t.pos + t.galley.size() * 0.5)
             }
@@ -67,7 +67,7 @@ fn closing_empty_resources_with_the_titlebar_restores_file_menu_interaction() {
         .shapes
         .iter()
         .filter_map(|s| {
-            if let egui::Shape::Text(t) = &s.1 {
+            if let egui::Shape::Text(t) = &s.shape {
                 Some(t.galley.job.text.as_str())
             } else {
                 None
@@ -114,7 +114,7 @@ fn history_only_asks_for_confirmation_when_edits_need_a_backup() {
         let point = output
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == text => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }

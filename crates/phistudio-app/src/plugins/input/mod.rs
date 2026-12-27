@@ -221,9 +221,9 @@ impl Workbench {
         }
     }
     pub(crate) fn plugin_input_preflight(&mut self, ctx: &egui::Context, canceled: bool) {
-        let canceled = canceled || !ctx.input(|i| i.raw.has_focus);
+        let canceled = canceled || !ctx.input(|i| i.raw.focused);
         self.plugins.input.canceled = canceled;
-        self.plugins.input.screen = Some(ctx.screen_rect());
+        self.plugins.input.screen = Some(ctx.viewport_rect());
         if canceled {
             self.cancel_plugin_input();
         }
@@ -267,7 +267,7 @@ impl Workbench {
                 .runtime
                 .as_ref()
                 .is_none_or(|r| !r.is_current(c.scope.origin()))
-            || c.screen.is_some_and(|screen| screen != ctx.screen_rect())
+            || c.screen.is_some_and(|screen| screen != ctx.viewport_rect())
             || ctx.input(|i| {
                 i.events.iter().any(|event| match event {
                     Event::Touch {

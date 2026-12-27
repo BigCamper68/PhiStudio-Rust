@@ -121,7 +121,10 @@ pub(super) async fn run(
     while get_time() < deadline {
         paint_observed(gui, app, preview, 260., |ctx| {
             ctx.data_mut(|d| {
-                d.insert_temp(Id::new("Notes from audio markers").with("minimized"), true)
+                d.insert_temp(
+                    Id::unique("Notes from audio markers").with("minimized"),
+                    true,
+                )
             });
         })?;
         next_frame().await;

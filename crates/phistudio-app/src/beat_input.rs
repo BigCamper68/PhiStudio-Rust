@@ -15,13 +15,13 @@ struct Press {
 }
 
 fn key() -> Id {
-    Id::new("beat-field-press")
+    Id::unique("beat-field-press")
 }
 
 pub(crate) fn begin_frame(ctx: &Context, canceled: bool) {
     let mut press = ctx.data_mut(|d| d.get_temp::<Press>(key()));
     ctx.input(|input| {
-        if canceled || !input.raw.has_focus || input.multi_touch().is_some() {
+        if canceled || !input.raw.focused || input.multi_touch().is_some() {
             press = None;
             return;
         }
@@ -152,7 +152,7 @@ mod tests {
             let mut value = "4".to_owned();
             let mut frame = |time: f64, events: Vec<Event>, cursor: f64| {
                 let mut pos = Pos2::ZERO;
-                let _ = ctx.run(
+                let _ = ctx.run_pass(
                     egui::RawInput {
                         time: Some(time),
                         events,
@@ -161,17 +161,20 @@ mod tests {
                     |ctx| {
                         crate::scroll::begin_frame(ctx);
                         begin_frame(ctx, false);
-                        egui::CentralPanel::default().show(ctx, |ui| {
-                            egui::ScrollArea::vertical()
-                                .max_height(120.)
-                                .touch_show_y(ui, |ui| {
-                                    let response = ui.text_edit_singleline(&mut value);
-                                    pos = response.rect.center();
-                                    fill(ui, &response, &mut value, cursor);
-                                    if scroll {
-                                        ui.add_space(400.);
-                                    }
-                                });
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                egui::ScrollArea::vertical().max_height(120.).touch_show_y(
+                                    ui,
+                                    |ui| {
+                                        let response = ui.text_edit_singleline(&mut value);
+                                        pos = response.rect.center();
+                                        fill(ui, &response, &mut value, cursor);
+                                        if scroll {
+                                            ui.add_space(400.);
+                                        }
+                                    },
+                                );
+                            })
                         });
                     },
                 );
@@ -183,10 +186,10 @@ mod tests {
             assert_eq!(frame(0.4, vec![], 5.).1, "4");
             assert_eq!(frame(0.7, vec![], 17.559).1, "17.6");
             assert_eq!(frame(0.9, touch(TouchPhase::End, 0.9), 18.).1, "17.6");
-            assert!(!ctx.wants_keyboard_input());
+            assert!(!ctx.egui_wants_keyboard_input());
             frame(1., touch(TouchPhase::Start, 1.), 2.);
             assert_eq!(frame(1.1, touch(TouchPhase::End, 1.1), 2.).1, "17.6");
-            assert!(ctx.wants_keyboard_input());
+            assert!(ctx.egui_wants_keyboard_input());
         }
     }
 
@@ -215,7 +218,7 @@ mod tests {
                     }
                     _ => (vec![], false),
                 };
-                let _ = ctx.run(
+                let _ = ctx.run_pass(
                     egui::RawInput {
                         time: Some([0., 0.1, 0.2, 1.][step]),
                         events,
@@ -223,13 +226,15 @@ mod tests {
                     },
                     |ctx| {
                         begin_frame(ctx, canceled);
-                        egui::CentralPanel::default().show(ctx, |ui| {
-                            let r = ui.add_enabled(
-                                case != "disabled",
-                                egui::TextEdit::singleline(&mut value),
-                            );
-                            point = r.rect.center();
-                            fill(ui, &r, &mut value, 17.6);
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                let r = ui.add_enabled(
+                                    case != "disabled",
+                                    egui::TextEdit::singleline(&mut value),
+                                );
+                                point = r.rect.center();
+                                fill(ui, &r, &mut value, 17.6);
+                            })
                         });
                     },
                 );

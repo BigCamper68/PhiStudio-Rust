@@ -74,7 +74,7 @@ impl Form {
                     },
                     |ui| {
                         ui.set_min_size(vec2(label_width, if stacked { 0. } else { 32. }));
-                        ui.add(egui::Label::new(crate::i18n::tr(label)).wrap(true));
+                        ui.add(egui::Label::new(crate::i18n::tr(label)).wrap());
                     },
                 );
                 ui.allocate_ui_with_layout(
@@ -111,7 +111,7 @@ pub(crate) fn search(ui: &mut Ui, id: &str, query: &mut String, hint: &str, widt
     let edit_width = (width.min(ui.available_width()) - clear_width).max(1.);
     let response = ui.add(
         text_field(ui, query)
-            .id_source(id)
+            .id_salt(id)
             .desired_width(edit_width)
             .min_size(vec2(edit_width, 0.))
             .hint_text(crate::i18n::tr(hint)),

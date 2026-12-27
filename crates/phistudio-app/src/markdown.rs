@@ -72,12 +72,12 @@ impl Span {
                 } else {
                     ui.visuals().strong_text_color()
                 };
-                ui.painter().galley_with_color(
+                ui.painter().galley_with_override_text_color(
                     pos + offset,
-                    label.galley.clone(),
+                    label.clone(),
                     color.gamma_multiply(0.55),
                 );
-                ui.painter().galley(pos, label.galley);
+                ui.painter().galley(pos, label, egui::Color32::WHITE);
             }
         } else {
             ui.label(text);
@@ -292,8 +292,8 @@ mod tests {
             "LongName".repeat(12)
         ));
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
-        let _ = ctx.run(
+        ctx.set_global_style(crate::theme::style());
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -302,11 +302,13 @@ mod tests {
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.style_mut().wrap = Some(true);
-                    let width = ui.available_width();
-                    doc.show(ui);
-                    assert!(ui.min_rect().width() <= width + 1.);
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                        let width = ui.available_width();
+                        doc.show(ui);
+                        assert!(ui.min_rect().width() <= width + 1.);
+                    })
                 });
             },
         );

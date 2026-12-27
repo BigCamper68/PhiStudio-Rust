@@ -173,7 +173,7 @@ mod tests {
             ctx: &egui::Context,
             events: Vec<egui::Event>,
         ) -> Vec<(String, egui::Pos2)> {
-            ctx.run(
+            ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -186,7 +186,7 @@ mod tests {
             )
             .shapes
             .into_iter()
-            .filter_map(|shape| match shape.1 {
+            .filter_map(|shape| match shape.shape {
                 egui::Shape::Text(t) => {
                     Some((t.galley.job.text.clone(), t.pos + t.galley.size() * 0.5))
                 }

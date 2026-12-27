@@ -21,7 +21,7 @@ fn combo_label(ui: &egui::Ui, label: String, width: f32) -> egui::WidgetText {
     let mut job =
         egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), text_width.max(0.));
     job.wrap.max_rows = 1;
-    ui.fonts(|fonts| fonts.layout_job(job)).into()
+    ui.fonts_mut(|fonts| fonts.layout_job(job)).into()
 }
 
 impl Workbench {
@@ -122,7 +122,9 @@ impl Workbench {
         true
     }
     pub(super) fn shader_left_navigation(&mut self, ui: &mut egui::Ui) {
-        ui.set_enabled(!self.modal_open());
+        if self.modal_open() {
+            ui.disable()
+        };
         crate::timeline::navigation_row(ui, "shader-effect-navigation", |ui| {
             self.ui_region(ui, "editor.timeline.shaders.left", |app, ui, id| {
                 if id == "editor.timeline.shaders.left.preset" {
@@ -138,7 +140,7 @@ impl Workbench {
         let mut selected = self.shaders.placement().to_owned();
         let caption = crate::i18n::format("New: {0}", &[short_shader_name(&selected).to_owned()]);
         let width = ui.available_width().clamp(138., 220.);
-        egui::ComboBox::from_id_source("shader-placement-preset")
+        egui::ComboBox::from_id_salt("shader-placement-preset")
             .width(width)
             .selected_text(combo_label(ui, caption, width))
             .touch_show_ui(ui, |ui| self.shaders.shader_choices(ui, &mut selected));
@@ -157,7 +159,7 @@ impl Workbench {
             ShaderPage::Animation => "Animation",
             ShaderPage::Tempo => "FX BPM",
         };
-        egui::ComboBox::from_id_source("shader-inspector-page")
+        egui::ComboBox::from_id_salt("shader-inspector-page")
             .width(90.)
             .selected_text(crate::i18n::tr(label(page)))
             .touch_show_ui(ui, |ui| {
@@ -185,7 +187,9 @@ impl Workbench {
         let parameters_grid = grid.events();
         let max_offset = layout::max_offset(self, parameters_grid);
         self.shaders.offsets[1] = self.shaders.offsets[1].clamp(0., max_offset);
-        ui.set_enabled(!self.modal_open());
+        if self.modal_open() {
+            ui.disable()
+        };
         ui.spacing_mut().button_padding.y = 3.;
         ui.spacing_mut().item_spacing.y = 4.;
         crate::timeline::navigation_row(ui, "shader-main-navigation-scroll", |ui| {
@@ -224,7 +228,7 @@ impl Workbench {
         };
         let effect_width = remaining.clamp(56., 160.);
         let mut jump = false;
-        egui::ComboBox::from_id_source("shader-effect-list")
+        egui::ComboBox::from_id_salt("shader-effect-list")
             .width(effect_width)
             .selected_text(combo_label(ui, label, effect_width))
             .touch_show_ui(ui, |ui| {
@@ -261,7 +265,7 @@ impl Workbench {
             .clone()
             .unwrap_or_else(|| self.shaders.parameters[0].name.clone());
         let mut chosen = false;
-        egui::ComboBox::from_id_source("shader-parameter-choice")
+        egui::ComboBox::from_id_salt("shader-parameter-choice")
             .width(parameter_width)
             .selected_text(combo_label(ui, name.clone(), parameter_width))
             .touch_show_ui(ui, |ui| {

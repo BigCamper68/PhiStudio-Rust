@@ -36,6 +36,7 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
         p.galley(
             grid.event_rect.center_top() + vec2(-galley.size().x / 2., 16.),
             galley,
+            egui::Color32::WHITE,
         );
     }
     if let Some(Gesture::Noise(gesture)) = &app.timeline.drag {
@@ -49,7 +50,12 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
                 let p = painter.with_clip_rect(grid.rect);
                 let r = Rect::from_two_pos(*origin, *current);
                 p.rect_filled(r, 0., accent().gamma_multiply(0.15));
-                p.rect_stroke(r, 0., Stroke::new(1_f32, accent()));
+                p.rect_stroke(
+                    r,
+                    0.,
+                    Stroke::new(1_f32, accent()),
+                    egui::StrokeKind::Middle,
+                );
             }
             NoiseGesture::Erase { last, grid, .. } => {
                 painter.with_clip_rect(grid.rect).circle_stroke(
@@ -450,7 +456,7 @@ mod tests {
             let _language = crate::i18n::Scope::enter(language);
             let ctx = egui::Context::default();
             ctx.set_fonts(crate::fonts::definitions());
-            let _ = ctx.run(Default::default(), |ctx| {
+            let _ = ctx.run_pass(Default::default(), |ctx| {
                 for format in [Format::Native, Format::Next] {
                     for width in [16., 22., 32., 48., 64., 90.] {
                         for track in Track::all(format) {

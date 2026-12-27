@@ -37,7 +37,7 @@ impl Workbench {
                 ui.add(
                     crate::numeric::Value::new(&mut row.bpm)
                         .speed(0.1)
-                        .clamp_range(0.001..=10000.),
+                        .range(0.001..=10000.),
                 );
                 if count > 1 && ui.small_button(crate::i18n::tr("Delete")).clicked() {
                     remove = Some(i);

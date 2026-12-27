@@ -111,13 +111,8 @@ impl Workbench {
 
     #[cfg(any(target_os = "android", test))]
     pub(crate) fn android_back(&mut self, ctx: &egui::Context) {
-        if ctx.memory_mut(|m| {
-            let open = m.any_popup_open();
-            if open {
-                m.close_popup();
-            }
-            open
-        }) {
+        if egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
             return;
         }
         if self.windows.header_menu == state::HeaderMenu::Open && !self.modal_open() {

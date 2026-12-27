@@ -29,10 +29,10 @@ impl Session<'_> {
         let mut hit = (Rect::NOTHING, 1.);
         paint_observed(self.gui, self.app, self.preview, 220., |ctx| {
             hit.0 = ctx
-                .data_mut(|data| data.get_temp(Id::new(target)))
+                .data_mut(|data| data.get_temp(Id::unique(target)))
                 .unwrap_or(Rect::NOTHING);
             hit.1 = ctx.pixels_per_point();
-            if !ctx.screen_rect().contains_rect(hit.0) {
+            if !ctx.viewport_rect().contains_rect(hit.0) {
                 hit.0 = Rect::NOTHING;
             }
         })?;

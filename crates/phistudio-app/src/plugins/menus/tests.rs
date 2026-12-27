@@ -293,7 +293,7 @@ fn frame_at_size(
     events: Vec<egui::Event>,
     size: egui::Vec2,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
@@ -303,7 +303,7 @@ fn frame_at_size(
     )
 }
 fn visible(output: &egui::FullOutput, label: &str) -> bool {
-    output.shapes.iter().any(|s|matches!(&s.1,egui::Shape::Text(t) if t.galley.job.text==label && s.0.intersects(egui::Rect::from_min_size(t.pos,t.galley.size()))))
+    output.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==label && s.clip_rect.intersects(egui::Rect::from_min_size(t.pos,t.galley.size()))))
 }
 fn click(app: &mut Workbench, ctx: &egui::Context, label: &str) {
     click_at_size(app, ctx, label, egui::vec2(1000., 720.));
@@ -339,10 +339,10 @@ fn control_at_size(
         .shapes
         .iter()
         .rev()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 let p = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(p).then_some(p)
+                s.clip_rect.contains(p).then_some(p)
             }
             _ => None,
         })
@@ -721,14 +721,14 @@ fn installed_sidebar_tools_opens_native_tools_by_touch_and_leaves_no_menu_entry(
     let mut router = crate::touch::TouchRouter::default();
     let sidebar_button = |app: &mut Workbench| {
         let output = frame_at_size(app, &ctx, vec![], size);
-        output.shapes.iter().find_map(|s| match &s.1 {
+        output.shapes.iter().find_map(|s| match &s.shape {
             egui::Shape::Text(t)
                 if t.galley.job.text == "Tools"
                     && t.pos.x > size.x * 0.65
                     && t.pos.y < size.y - 64. =>
             {
                 let pos = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(pos).then_some(pos)
+                s.clip_rect.contains(pos).then_some(pos)
             }
             _ => None,
         })
@@ -1287,7 +1287,7 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
     let mut app = fixture();
     app.windows.sidebar = false;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for (mode, prefix, controls) in [
         (
             RightMode::Shaders,
@@ -1331,10 +1331,10 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
                 let out = frame(&mut app, &ctx, vec![]);
                 out.shapes
                     .iter()
-                    .filter_map(|s| match &s.1 {
+                    .filter_map(|s| match &s.shape {
                         egui::Shape::Text(t) if t.galley.job.text == text => {
                             let center = t.pos + t.galley.rect.center().to_vec2();
-                            s.0.contains(center).then_some(center)
+                            s.clip_rect.contains(center).then_some(center)
                         }
                         _ => None,
                     })
@@ -1347,7 +1347,7 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
                 format!("editor.timeline.{prefix}.{suffix}"),
                 "{text} at {pos:?}"
             );
-            assert!(!ctx.memory(|m| m.any_popup_open()));
+            assert!(!egui::Popup::is_any_open(&ctx));
             assert!(app.advanced.right_mode == mode);
         }
     }
@@ -1359,10 +1359,10 @@ fn toolbar_uses_semantic_colors_under_the_editor_theme_and_respects_explicit_tin
     use crate::{advanced_ui::RightMode, theme};
     let mut app = fixture();
     let ctx = egui::Context::default();
-    ctx.set_style(theme::style());
+    ctx.set_global_style(theme::style());
     let check = |app: &mut Workbench, label: &str, expected: egui::Color32| {
         let out = frame(app, &ctx, vec![]);
-        let color = out.shapes.iter().find_map(|s| match &s.1 {
+        let color = out.shapes.iter().find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label && t.pos.y > 650. => {
                 Some(t.galley.job.sections[0].format.color)
             }
@@ -1563,11 +1563,11 @@ fn macro_hold_and_double_tap_do_not_fire_the_single_tap() {
 #[test]
 fn devtools_expansion_and_restore_stay_inside_viewport() {
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let mut app = Workbench::new(ChartDocument::empty("Window", 120.).unwrap(), None);
     app.plugins.devtools.open = true;
     app.plugins.devtools.select("editor.toolbar.tap".into());
-    let id = egui::Id::new("DevTools");
+    let id = egui::Id::unique("DevTools");
     let full = id.with("expanded");
     let landscape = egui::vec2(873., 393.);
     let portrait = egui::vec2(390., 820.);

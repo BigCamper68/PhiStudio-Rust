@@ -238,7 +238,7 @@ impl TouchRouter {
             id: TouchId(id),
             phase,
             pos,
-            force: 0.,
+            force: None,
         }];
         let mut canceled = false;
         match phase {

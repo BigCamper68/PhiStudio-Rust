@@ -2,7 +2,7 @@ use super::*;
 use resources::{Review, Usage};
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
 enum Tab {
     #[default]
     Unused,
@@ -10,7 +10,7 @@ enum Tab {
     Missing,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
 enum Step {
     #[default]
     List,
@@ -150,11 +150,18 @@ impl Panel {
                 detail
             };
             let enabled = editable && !file.referenced;
-            ui.set_enabled(enabled);
+            if !enabled {
+                ui.disable()
+            };
             let (rect, response) =
                 ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
             response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::WidgetType::Checkbox, checked, &file.name)
+                egui::WidgetInfo::selected(
+                    egui::Role::CheckBox,
+                    ui.is_enabled(),
+                    checked,
+                    &file.name,
+                )
             });
             if response.clicked() {
                 if checked {
@@ -183,6 +190,7 @@ impl Panel {
                         theme::muted()
                     },
                 ),
+                egui::StrokeKind::Middle,
             );
             if checked {
                 paint.text(
@@ -220,7 +228,7 @@ impl Panel {
                     FontId::proportional(font),
                     color,
                 );
-                paint.galley(rect.min + vec2(38., y), line);
+                paint.galley(rect.min + vec2(38., y), line, egui::Color32::WHITE);
             }
             response.on_hover_text(format!("{}\n{subtitle}", file.name));
         });
@@ -230,13 +238,13 @@ impl Panel {
 /// Keep long scans cheap while the user scrolls. A complete row is a touch target.
 fn file_rows(
     ui: &mut Ui,
-    id: impl std::hash::Hash,
+    id: impl std::hash::Hash + std::fmt::Debug,
     count: usize,
     mut row: impl FnMut(&mut Ui, usize),
 ) {
     const HEIGHT: f32 = 48.;
     ScrollArea::vertical()
-        .id_source(("resource-scan", id))
+        .id_salt(("resource-scan", id))
         .min_scrolled_height(0.)
         .touch_show_y(ui, |ui| {
             let start = ui.cursor().min;
@@ -250,9 +258,9 @@ fn file_rows(
                     break;
                 }
                 let rect = Rect::from_min_size(top, vec2(width, HEIGHT - 3.));
-                ui.allocate_ui_at_rect(rect, |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                     ui.set_clip_rect(clip.intersect(rect));
-                    ui.style_mut().wrap = Some(false);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                         ui.spacing_mut().interact_size.y = HEIGHT - 3.;
                         ui.push_id(i, |ui| row(ui, i));
@@ -351,7 +359,7 @@ impl Workbench {
                         panel.step = Step::List;
                     }
                     ScrollArea::vertical()
-                        .id_source("review-delete")
+                        .id_salt("review-delete")
                         .min_scrolled_height(0.)
                         .touch_show_y(ui, |ui| {
                             ui.small(tr("Undo is available until the next resource change or project close."));
@@ -405,7 +413,7 @@ impl Workbench {
                     let file = &report.missing[i];
                     let target = &report.files[index];
                     ScrollArea::vertical()
-                        .id_source("confirm-link")
+                        .id_salt("confirm-link")
                         .min_scrolled_height(0.)
                         .touch_show_y(ui, |ui| {
                             ui.label(translate(

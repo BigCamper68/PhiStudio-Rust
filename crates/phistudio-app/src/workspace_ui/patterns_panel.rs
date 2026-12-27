@@ -67,14 +67,14 @@ impl Workbench {
             ui.separator();
             crate::theme::rows::strip(ui, |ui| {
                 ui.label(crate::i18n::tr("Target line ID"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.line).clamp_range(0..=4095));
+                ui.add(crate::numeric::Value::new(&mut self.workspace.line).range(0..=4095));
                 ui.label(crate::i18n::tr("Layer"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.layer).clamp_range(0..=3));
+                ui.add(crate::numeric::Value::new(&mut self.workspace.layer).range(0..=3));
                 ui.label(crate::i18n::tr("Time scale"));
                 ui.add(
                     crate::numeric::Value::new(&mut self.workspace.scale)
                         .speed(0.05)
-                        .clamp_range(0.01..=100.),
+                        .range(0.01..=100.),
                 );
             });
             crate::theme::rows::strip(ui, |ui| {

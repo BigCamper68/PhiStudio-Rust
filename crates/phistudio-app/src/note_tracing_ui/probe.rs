@@ -94,21 +94,23 @@ async fn pump(
         app.sound_ui(ctx, canceled);
         frame.scale = ctx.pixels_per_point();
         ctx.data_mut(|d| {
-            frame.mode = d.get_temp(egui::Id::new("note-tracing-mode"));
-            frame.preview = d.get_temp(egui::Id::new("note-tracing-preview"));
-            frame.apply = d.get_temp(egui::Id::new("note-tracing-apply"));
+            frame.mode = d.get_temp(egui::Id::unique("note-tracing-mode"));
+            frame.preview = d.get_temp(egui::Id::unique("note-tracing-preview"));
+            frame.apply = d.get_temp(egui::Id::unique("note-tracing-apply"));
         });
         {
             let zones = ctx
                 .data_mut(|d| {
-                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                    d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
+                        "phistudio-scroll-zones",
+                    ))
                 })
                 .unwrap_or_default();
             for zone in zones
                 .into_iter()
                 .filter(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             {
-                if let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id) {
+                if let Some(mut state) = crate::scroll::Position::load(ctx, zone.id) {
                     state.offset.y = if bottom { zone.max_offset } else { 0. };
                     state.store(ctx, zone.id);
                 }

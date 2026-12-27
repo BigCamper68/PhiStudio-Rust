@@ -16,11 +16,13 @@ Context's deferred setter and its previous-frame screen rectangle. The host can
 query this effective scale for Android touch routing. Native DPI updates do not
 replace an explicit host scale. The pure DPI path is included in the app's
 workspace tests, covering first-frame bounds, density changes and button input.
-All other source is unchanged.
-
-This adapter is pinned with egui 0.21 because prpr uses Miniquad 0.3.15.
-Upgrading to a modern Miniquad/egui backend requires coordinating with prpr;
-adding a second Macroquad context is not a supported migration path.
+The adapter targets egui 0.38.1 and Rust 1.95 while keeping prpr's Miniquad
+0.3.15 fork and shared OpenGL context. It supplies viewport DPI, ordered
+modifier changes and point-based wheel events. The editor owns UI scaling
+and runs one pass per frame because callbacks can mutate the chart. Platform
+commands handle URL opening and text copy. The painter applies each texture's
+ordered RGBA updates before drawing and frees textures after the frame.
+Clipped clear primitives flush pending batches before clearing their region.
 
 The macOS-only copypasta dependency uses its native clipboard backend. Its
 optional X11 and Wayland dependencies are disabled.

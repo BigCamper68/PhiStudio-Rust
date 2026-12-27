@@ -5,7 +5,7 @@ impl Workbench {
         if canceled || self.modal_open() {
             return false;
         }
-        let id = egui::Id::new("context");
+        let id = egui::ViewportId::ROOT.root_ui_id().with("context");
         let Some(panel) = egui::containers::panel::PanelState::load(ctx, id) else {
             return false;
         };
@@ -37,13 +37,13 @@ impl Workbench {
         // batched with DOWN can already be beyond its narrow resize strip.
         let capture = presses == 1
             && origin.is_some_and(|pos| {
-                panel.rect.y_range().contains(&pos.y)
-                    && (pos.x - panel.rect.left()).abs()
-                        <= ctx.style().interaction.resize_grab_radius_side
+                panel.outer_rect.y_range().contains(pos.y)
+                    && (pos.x - panel.outer_rect.left()).abs()
+                        <= ctx.global_style().interaction.resize_grab_radius_side
                     && ctx.layer_id_at(pos) == Some(egui::LayerId::background())
             });
         let resize_id = id.with("__resize");
-        let owned = ctx.memory(|m| m.is_being_dragged(resize_id));
+        let owned = ctx.is_being_dragged(resize_id);
         if !capture && !owned {
             return false;
         }
@@ -55,18 +55,20 @@ impl Workbench {
         if let Some(pos) = release {
             // PointerGone on touch release removes egui's latest position.
             // Apply the actual UP coordinate before the panel reads its state.
-            let available = ctx.available_rect();
-            let limits = sidebar_widths(ctx.screen_rect().width());
+            let available = ctx.content_rect();
+            let limits = sidebar_widths(ctx.viewport_rect().width());
             let width = (available.right() - pos.x)
                 .clamp(*limits.start(), *limits.end())
                 .min(available.width());
             let rect = egui::Rect::from_min_max(
-                egui::pos2(available.right() - width, panel.rect.top()),
-                egui::pos2(available.right(), panel.rect.bottom()),
+                egui::pos2(available.right() - width, panel.outer_rect.top()),
+                egui::pos2(available.right(), panel.outer_rect.bottom()),
             );
-            ctx.data_mut(|d| d.insert_persisted(id, egui::containers::panel::PanelState { rect }));
+            ctx.data_mut(|d| {
+                d.insert_persisted(id, egui::containers::panel::PanelState { outer_rect: rect })
+            });
         } else if capture {
-            ctx.memory_mut(|m| m.set_dragged_id(resize_id));
+            ctx.set_dragged_id(resize_id);
         }
         true
     }

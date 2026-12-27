@@ -13,7 +13,7 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
     value: &mut T,
     options: &[(T, &str)],
 ) {
-    egui::ComboBox::from_id_source(id)
+    egui::ComboBox::from_id_salt(id)
         .width(ui.available_width().min(300.))
         .selected_text(crate::theme::rows::combo(
             ui,
@@ -51,7 +51,7 @@ fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
 fn easing(ui: &mut egui::Ui, value: &mut i32) {
     ui.vertical(|ui| {
         ui.label(crate::i18n::tr("Easing"));
-        egui::ComboBox::from_id_source("tool-easing")
+        egui::ComboBox::from_id_salt("tool-easing")
             .width(ui.available_width().min(300.))
             .selected_text(crate::theme::rows::combo(
                 ui,
@@ -121,7 +121,7 @@ impl Workbench {
                     .find(|p| p.1 == app.tools.page)
                     .map(|p| app.ui_section_title(p.0, p.2))
                     .unwrap_or_default();
-                egui::ComboBox::from_id_source("tools-page")
+                egui::ComboBox::from_id_salt("tools-page")
                     .width(ui.available_width().min(300.))
                     .selected_text(crate::theme::rows::combo(ui, selected))
                     .touch_show_ui(ui, |ui| {

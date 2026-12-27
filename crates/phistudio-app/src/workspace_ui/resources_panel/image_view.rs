@@ -69,7 +69,7 @@ impl ImageView {
     pub(super) fn show(&mut self, ui: &Ui, response: &egui::Response, texture: &TextureHandle) {
         let area = response.rect.shrink(3.);
         let clip = response.rect.intersect(ui.clip_rect());
-        let enabled = ui.is_enabled() && ui.input(|i| i.raw.has_focus);
+        let enabled = ui.is_enabled() && ui.input(|i| i.raw.focused);
         if !enabled {
             self.fingers.clear();
         } else {
@@ -99,7 +99,7 @@ impl ImageView {
                     let factor = if zoom != 1. {
                         zoom
                     } else {
-                        ui.input(|i| (i.scroll_delta.y * 0.004).exp())
+                        ui.input(|i| (i.smooth_scroll_delta().y * 0.004).exp())
                     };
                     if factor != 1. {
                         self.transform(area, anchor, anchor, factor);
@@ -111,7 +111,7 @@ impl ImageView {
                 self.offset = Vec2::ZERO;
             }
         }
-        let target = self.bounds(area, texture.size_vec2());
+        let target = self.bounds(area, texture.resolution_vec2());
         ui.painter_at(area).image(
             texture.id(),
             target,
@@ -134,7 +134,7 @@ mod tests {
             let rect = screen.draw(touch, |ui| {
                 let texture = ui.ctx().load_texture(
                     "image",
-                    egui::ColorImage::new([200, 100], Color32::WHITE),
+                    egui::ColorImage::filled([200, 100], Color32::WHITE),
                     Default::default(),
                 );
                 let (area, response) =

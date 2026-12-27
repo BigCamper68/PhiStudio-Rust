@@ -32,7 +32,7 @@ impl Workbench {
         }
 
         let mut next = a.index;
-        egui::ComboBox::from_id_source("shader-keyframe")
+        egui::ComboBox::from_id_salt("shader-keyframe")
             .selected_text(crate::theme::rows::combo(ui, {
                 let __i18n_arg_0 = &(a.index + 1);
                 let __i18n_arg_1 = &(rows.len());
@@ -91,7 +91,7 @@ impl Workbench {
         });
         let curve = crate::theme::rows::row(ui, "Edit custom easing…");
         ui.ctx().data_mut(|data| {
-            data.insert_temp(egui::Id::new("shader-custom-easing-open"), curve.rect)
+            data.insert_temp(egui::Id::unique("shader-custom-easing-open"), curve.rect)
         });
         if curve.clicked()
             && let Some(tempo) = self.shaders.tempo.clone()
@@ -107,7 +107,7 @@ impl Workbench {
             remove = crate::theme::rows::row(ui, "Delete keyframe").clicked();
             let button = crate::theme::rows::row(ui, "Apply keyframe");
             ui.ctx().data_mut(|data| {
-                data.insert_temp(egui::Id::new("shader-custom-easing-apply"), button.rect)
+                data.insert_temp(egui::Id::unique("shader-custom-easing-apply"), button.rect)
             });
             apply = button.clicked();
         });

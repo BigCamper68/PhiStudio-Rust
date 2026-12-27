@@ -15,7 +15,7 @@ pub(crate) fn single_line(
     let mut job = egui::text::LayoutJob::simple(value.to_owned(), font, color, width.max(1.));
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = true;
-    ui.fonts(|fonts| fonts.layout_job(job))
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
 /// The arrow and the two button margins live outside the text galley.
@@ -41,12 +41,12 @@ pub(crate) fn strip<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
     use crate::scroll::TouchScroll as _;
     let id = ui.next_auto_id();
     ui.scope(|ui| {
-        ui.style_mut().wrap = Some(false);
-        ui.spacing_mut().scroll_bar_width = 2.;
-        ui.spacing_mut().scroll_bar_inner_margin = 0.;
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        ui.spacing_mut().scroll.bar_width = 2.;
+        ui.spacing_mut().scroll.bar_inner_margin = 0.;
         egui::ScrollArea::horizontal()
             .max_height(ui.spacing().interact_size.y.max(36.))
-            .id_source(id)
+            .id_salt(id)
             .min_scrolled_width(0.)
             .touch_show_x(ui, |ui| ui.horizontal(content).inner)
             .inner
@@ -143,8 +143,13 @@ pub(crate) fn caption_button(
         if ui.is_rect_visible(rect) {
             let style = ui.style().interact(&response);
             // Only the content needs clipping to the button. The stroke straddles its edge.
-            ui.painter()
-                .rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
+            ui.painter().rect(
+                rect,
+                style.corner_radius,
+                style.weak_bg_fill,
+                style.bg_stroke,
+                egui::StrokeKind::Middle,
+            );
             let painter = ui.painter_at(rect);
             let mut font = ui
                 .style()
@@ -210,11 +215,15 @@ pub(crate) fn caption_button(
                 start += 23.;
             }
             let galley = single_line(ui, &display, end - start, font, color);
-            painter.galley(pos2(start, rect.center().y - galley.size().y * 0.5), galley);
+            painter.galley(
+                pos2(start, rect.center().y - galley.size().y * 0.5),
+                galley,
+                egui::Color32::WHITE,
+            );
         }
         response
     });
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
     response.on_hover_text(label)
 }
 
@@ -224,8 +233,13 @@ pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Respons
     let response = ui.add_enabled(enabled, |ui: &mut Ui| {
         let (rect, response) = ui.allocate_exact_size(vec2(width, 36.), egui::Sense::click());
         let style = ui.style().interact(&response);
-        ui.painter()
-            .rect(rect, style.rounding, style.weak_bg_fill, style.bg_stroke);
+        ui.painter().rect(
+            rect,
+            style.corner_radius,
+            style.weak_bg_fill,
+            style.bg_stroke,
+            egui::StrokeKind::Middle,
+        );
         let painter = ui.painter_at(rect);
         let color = match key {
             "Delete" => flick(),
@@ -235,7 +249,7 @@ pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Respons
         glyph(&painter, rect.center(), key, color);
         response
     });
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, &label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
     response.on_hover_text(label)
 }
 
@@ -246,7 +260,12 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
         painter.line_segment([a, b], stroke);
     };
     let frame = |a, b| {
-        painter.rect_stroke(egui::Rect::from_min_max(a, b), 1.5, stroke);
+        painter.rect_stroke(
+            egui::Rect::from_min_max(a, b),
+            1.5,
+            stroke,
+            egui::StrokeKind::Middle,
+        );
     };
     match key {
         "Cut" => {

@@ -135,7 +135,7 @@ fn history_list(
     compact: bool,
 ) {
     let mut list = ScrollArea::vertical()
-        .id_source("versions-list")
+        .id_salt("versions-list")
         .max_height(height);
     if std::mem::take(&mut state.reveal) {
         list = list.vertical_scroll_offset(
@@ -182,7 +182,7 @@ fn history_list(
                 );
             }
             let rect = egui::Rect::from_min_size(origin, vec2(width, ROW - 3.));
-            let response = ui.interact(rect, ui.id().with(&v.id), egui::Sense::click());
+            let response = ui.interact(rect, ui.scope_id().with(&v.id), egui::Sense::click());
             if response.clicked() {
                 state.selected = index;
                 state.compact_detail = compact;
@@ -209,7 +209,7 @@ fn history_list(
             );
             let title = name(entry);
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::SelectableLabel, &title)
+                egui::WidgetInfo::labeled(egui::Role::ListBoxOption, ui.is_enabled(), &title)
             });
             painter.text(
                 origin + vec2(12., 14.),
@@ -242,11 +242,8 @@ fn history_list(
 }
 
 pub(super) fn button(ui: &mut Ui, label: &str) -> bool {
-    ui.add_sized(
-        [ui.available_width(), 34.],
-        Button::new(tr(label)).wrap(true),
-    )
-    .clicked()
+    ui.add_sized([ui.available_width(), 34.], Button::new(tr(label)).wrap())
+        .clicked()
 }
 
 fn details(
@@ -258,11 +255,11 @@ fn details(
     action: &mut Option<Action>,
 ) {
     ScrollArea::vertical()
-        .id_source(("version-details", state.page, state.selected))
+        .id_salt(("version-details", state.page, state.selected))
         .max_height(height)
         .touch_show_y(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.style_mut().wrap = Some(true);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             if let Some(message) = error {
                 ui.colored_label(crate::theme::flick(), tr(message));
             } else if !state.notice.is_empty() && state.page == Page::Browse {
@@ -384,13 +381,13 @@ fn form(ui: &mut Ui, state: &mut State, entry: Option<&HistoryEntry>, action: &m
     ui.add(
         egui::TextEdit::singleline(&mut state.name)
             .hint_text(&fallback)
-            .id_source("version-title")
+            .id_salt("version-title")
             .desired_width(ui.available_width()),
     );
     ui.label(tr("Description (optional)"));
     ui.add(
         egui::TextEdit::multiline(&mut state.description)
-            .id_source("version-description")
+            .id_salt("version-description")
             .desired_rows(2)
             .desired_width(ui.available_width()),
     );

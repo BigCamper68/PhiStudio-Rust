@@ -3,7 +3,7 @@ pub(crate) fn definitions() -> egui::FontDefinitions {
     let mut definitions = egui::FontDefinitions::default();
     definitions.font_data.insert(
         "phira-unicode".into(),
-        egui::FontData::from_static(phistudio_prpr::TEXT_FONT_BYTES),
+        egui::FontData::from_static(phistudio_prpr::TEXT_FONT_BYTES).into(),
     );
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         definitions
@@ -21,7 +21,7 @@ mod tests {
     fn ui_and_source_editor_resolve_unicode_glyphs_instead_of_replacement_boxes() {
         let ctx = egui::Context::default();
         ctx.set_fonts(super::definitions());
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
             for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
                 let font = egui::FontId::new(16., family);
                 for c in "Русский ё Україна Ω Ⅱ ← ↗ ↔ ✎ ↻ ⋯ ◷ ◇ ♪ ★ ♯ ∞ 中文 日本語 한글 ไทย 😀 🎵"
@@ -29,7 +29,7 @@ mod tests {
                     .filter(|c| !c.is_whitespace())
                 {
                     assert!(
-                        ctx.fonts(|fonts| fonts.has_glyph(&font, c)),
+                        ctx.fonts_mut(|fonts| fonts.has_glyph(&font, c)),
                         "Missing {c} in {font:?}"
                     );
                 }

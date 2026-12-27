@@ -102,9 +102,14 @@ pub(super) fn handle(ui: &egui::Ui, state: &mut State, view: &View, response: &e
         state.cancel_gesture();
         return;
     }
-    if response.hovered() && !ui.ctx().memory(|m| m.any_popup_open()) {
-        let (zoom, scroll, anchor) =
-            ui.input(|i| (i.zoom_delta(), i.scroll_delta, i.pointer.hover_pos()));
+    if response.hovered() && !egui::Popup::is_any_open(ui.ctx()) {
+        let (zoom, scroll, anchor) = ui.input(|i| {
+            (
+                i.zoom_delta(),
+                i.smooth_scroll_delta(),
+                i.pointer.hover_pos(),
+            )
+        });
         if let Some(anchor) = anchor
             && ((zoom - 1.).abs() > 0.0001 || scroll != Vec2::ZERO)
         {
@@ -133,7 +138,7 @@ pub(super) fn handle(ui: &egui::Ui, state: &mut State, view: &View, response: &e
                 modifiers,
             } if view.rect.intersect(ui.clip_rect()).contains(pos)
                 && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
-                && !ui.ctx().memory(|m| m.any_popup_open()) =>
+                && !egui::Popup::is_any_open(ui.ctx()) =>
             {
                 state.finish_numeric();
                 let hit = view.hit(&state.draft, pos);

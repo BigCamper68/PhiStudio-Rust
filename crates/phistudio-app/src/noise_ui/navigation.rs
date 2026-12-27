@@ -7,7 +7,9 @@ impl Workbench {
         grid: crate::grid_input::Grid,
     ) {
         self.refresh_noise();
-        ui.set_enabled(!self.modal_open());
+        if self.modal_open() {
+            ui.disable()
+        };
         crate::timeline::navigation_row(
             ui,
             if keys {
@@ -30,7 +32,7 @@ impl Workbench {
                 } else {
                     self.ui_region(ui, "editor.timeline.noise.left", |app, ui, id| match id {
                         "editor.timeline.noise.left.format" => {
-                            egui::ComboBox::from_id_source("noise-format")
+                            egui::ComboBox::from_id_salt("noise-format")
                                 .width(90.)
                                 .selected_text(match app.noise.format {
                                     Format::Native => "Phigros",
@@ -77,8 +79,8 @@ impl Workbench {
         let font = egui::TextStyle::Button.resolve(ui.style());
         let mut job = egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), 74.);
         job.wrap.max_rows = 1;
-        let label = ui.fonts(|fonts| fonts.layout_job(job));
-        egui::ComboBox::from_id_source("noise-field-list")
+        let label = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        egui::ComboBox::from_id_salt("noise-field-list")
             .width(104.)
             .selected_text(label)
             .touch_show_ui(ui, |ui| {

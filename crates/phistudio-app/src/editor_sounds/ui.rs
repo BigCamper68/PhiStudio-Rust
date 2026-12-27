@@ -16,7 +16,7 @@ impl Workbench {
                     .min(ui.clip_rect().right() - ui.next_widget_position().x)
                     .max(1.);
                 ui.set_width(width);
-                ui.style_mut().wrap = Some(true);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 ui.checkbox(
                     &mut self.options.editor_sounds.enabled,
                     tr("Enable editor sounds"),
@@ -65,20 +65,22 @@ impl Workbench {
         crate::i18n::window("Editor Sounds Manager")
             .open(&mut open)
             .default_width(720.)
-            .default_height((ctx.screen_rect().height() - 120.).clamp(180., 640.))
+            .default_height((ctx.viewport_rect().height() - 120.).clamp(180., 640.))
             .default_pos([24., 40.])
             .resize(|r| {
                 r.max_size([
-                    (ctx.screen_rect().width() - 32.).max(180.),
-                    (ctx.screen_rect().height() - 72.).max(120.),
+                    (ctx.viewport_rect().width() - 32.).max(180.),
+                    (ctx.viewport_rect().height() - 72.).max(120.),
                 ])
             })
             .show(ctx, |ui| {
-                ui.set_enabled(enabled);
-                ui.style_mut().wrap = Some(true);
+                if !enabled {
+                    ui.disable()
+                };
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 egui::ScrollArea::vertical()
-                    .id_source("sound-manager-scroll")
-                    .max_height((ctx.screen_rect().height() - 120.).max(100.))
+                    .id_salt("sound-manager-scroll")
+                    .max_height((ctx.viewport_rect().height() - 120.).max(100.))
                     .touch_show_y(ui, |ui| self.sound_manager_contents(ui));
             });
         self.sounds.open &= open;
@@ -100,13 +102,13 @@ impl Workbench {
             tr("Mute editor sounds during playback"),
         );
         ui.separator();
-        let ui_height = ui.ctx().screen_rect().height();
+        let ui_height = ui.ctx().viewport_rect().height();
         if ui.available_width() >= 600. {
             ui.columns(2, |columns| {
                 let height = (ui_height - 250.).clamp(140., 440.);
                 self.sound_action_list(&mut columns[0], &mut pack, builtin, height);
                 egui::ScrollArea::vertical()
-                    .id_source("sound-action-details")
+                    .id_salt("sound-action-details")
                     .max_height(height)
                     .touch_show_y(&mut columns[1], |ui| {
                         self.sound_action_details(ui, &mut pack, builtin)
@@ -119,9 +121,11 @@ impl Workbench {
         }
         ui.separator();
         ui.collapsing(tr("Sound pack playback settings"), |ui| {
-            ui.set_enabled(!builtin);
+            if builtin {
+                ui.disable()
+            };
             ui.label(tr("Built-in sound palette"));
-            egui::ComboBox::from_id_source("sound-pack-palette")
+            egui::ComboBox::from_id_salt("sound-pack-palette")
                 .selected_text(tr(pack.style.label()))
                 .touch_show_ui(ui, |ui| {
                     for style in EditorSoundStyle::ALL {
@@ -246,7 +250,7 @@ impl Workbench {
     ) {
         ui.strong(tr("Actions"));
         egui::ScrollArea::vertical()
-            .id_source("sound-action-list")
+            .id_salt("sound-action-list")
             .max_height(height)
             .touch_show_y(ui, |ui| {
                 for category in Category::ALL {
@@ -297,7 +301,7 @@ impl Workbench {
             ui.checkbox(&mut rule.enabled, tr("Enable this action sound"));
             volume(ui, &mut rule.volume, "Action sound volume");
             ui.label(tr("Action sound pitch")); ui.add(egui::Slider::new(&mut rule.pitch,0.5..=2.));
-            egui::ComboBox::from_id_source("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
                 ui.selectable_value(&mut rule.tone, None, tr("Default sound"));
                 for tone in EditorSoundTone::ALL { ui.selectable_value(&mut rule.tone, Some(tone), tr(tone.label())); }
             });
@@ -411,9 +415,9 @@ fn pack_selector(ui: &mut egui::Ui, options: &mut EditorSoundOptions) {
         pack.name.clone()
     };
     ui.label(tr("Sound pack"));
-    egui::ComboBox::from_id_source("editor-sound-pack")
+    egui::ComboBox::from_id_salt("editor-sound-pack")
         .width(ui.available_width().min(300.))
-        .wrap(true)
+        .wrap()
         .selected_text(name)
         .touch_show_ui(ui, |ui| {
             for style in EditorSoundStyle::ALL {

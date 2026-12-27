@@ -3,7 +3,7 @@ use egui::{Align2, ScrollArea, TextEdit, pos2, vec2};
 
 fn draw(ctx: &Context, viewport: Vec2, restored: bool, anchored: bool) -> Rect {
     let mut rect = Rect::NOTHING;
-    let _ = ctx.run(
+    let _ = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
             ..Default::default()
@@ -17,7 +17,7 @@ fn draw(ctx: &Context, viewport: Vec2, restored: bool, anchored: bool) -> Rect {
                         let mut value = "Keyboard input".to_owned();
                         ui.add(
                             TextEdit::singleline(&mut value)
-                                .id(Id::new("editor"))
+                                .id(Id::unique("editor"))
                                 .desired_width(120.),
                         );
                         for _ in 0..40 {
@@ -26,7 +26,7 @@ fn draw(ctx: &Context, viewport: Vec2, restored: bool, anchored: bool) -> Rect {
                     });
             };
             if restored {
-                let mut window = Window::new("Window", Id::new("window"))
+                let mut window = Window::new("Window", Id::unique("window"))
                     .default_pos([320., 160.])
                     .default_size([400., 360.])
                     .resize(|r| r.max_size([viewport.x - 48., (viewport.y - 100.).max(100.)]));
@@ -36,7 +36,7 @@ fn draw(ctx: &Context, viewport: Vec2, restored: bool, anchored: bool) -> Rect {
                 rect = window.show(ctx, contents).unwrap().response.rect;
             } else {
                 let mut window = egui::Window::new("Window")
-                    .id(Id::new("window"))
+                    .id(Id::unique("window"))
                     .default_pos([320., 160.])
                     .default_size([400., 360.])
                     .resize(|r| r.max_size([viewport.x - 48., (viewport.y - 100.).max(100.)]));
@@ -57,12 +57,12 @@ fn windows_recover_pre_keyboard_size_and_position_after_animated_insets() {
         for anchored in [false, true] {
             for restored in [false, true] {
                 let ctx = Context::default();
-                ctx.set_style(crate::theme::style());
+                ctx.set_global_style(crate::theme::style());
                 let mut original = Rect::NOTHING;
                 for _ in 0..5 {
                     original = draw(&ctx, viewport, restored, anchored);
                 }
-                ctx.memory_mut(|m| m.request_focus(Id::new("editor")));
+                ctx.memory_mut(|m| m.request_focus(Id::unique("editor")));
                 for fraction in [0.25, 0.5, 0.75, 1., 1., 1.] {
                     draw(
                         &ctx,
@@ -109,7 +109,7 @@ fn rotation_during_keyboard_input_keeps_new_windows_inside_the_new_viewport() {
     for _ in 0..4 {
         draw(&ctx, landscape, true, false);
     }
-    ctx.memory_mut(|m| m.request_focus(Id::new("editor")));
+    ctx.memory_mut(|m| m.request_focus(Id::unique("editor")));
     draw(&ctx, vec2(1194., 486.), true, false);
     let portrait = vec2(834., 1194.);
     let mut rect = Rect::NOTHING;
@@ -134,18 +134,18 @@ fn title_bar_close_accepts_taps_around_the_icon_only() {
         (vec2(-26., 0.), false),
     ] {
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let mut open = true;
         let mut frame = |events| {
             let mut rect = Rect::NOTHING;
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(873., 393.))),
                     events,
                     ..Default::default()
                 },
                 |ctx| {
-                    rect = Window::new("Grid", Id::new("grid"))
+                    rect = Window::new("Grid", Id::unique("grid"))
                         .open(&mut open)
                         .default_pos([30., 20.])
                         .show(ctx, |ui| ui.set_min_size(vec2(300., 160.)))
@@ -175,20 +175,20 @@ fn title_bar_close_accepts_taps_around_the_icon_only() {
 fn right_hand_title_controls_preserve_geometry_and_hide_only_the_body() {
     for viewport in [vec2(320., 590.), vec2(873., 393.)] {
         let ctx = Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let title = "A very long floating window title that cannot fit on a narrow phone";
         let mut open = true;
         let mut frame = |events| {
             let mut bounds = Rect::NOTHING;
             let mut body = false;
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
                     events,
                     ..Default::default()
                 },
                 |ctx| {
-                    let result = Window::new(title, Id::new("title-control-test"))
+                    let result = Window::new(title, Id::unique("title-control-test"))
                         .open(&mut open)
                         .default_pos([24., 36.])
                         .default_size([214., 170.])
@@ -208,8 +208,8 @@ fn right_hand_title_controls_preserve_geometry_and_hide_only_the_body() {
             let caption = output
                 .shapes
                 .iter()
-                .find_map(|s| match &s.1 {
-                    egui::Shape::Text(t) if t.galley.job.text == title => Some(s.0),
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == title => Some(s.clip_rect),
                     _ => None,
                 })
                 .unwrap();

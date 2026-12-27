@@ -133,7 +133,7 @@ fn library_windows_fit_phone_and_tablet_and_back_closes_them() {
         ] {
             app.workspace.view = Some(view);
             for _ in 0..3 {
-                let _ = ctx.run(
+                let _ = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
@@ -189,7 +189,7 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
     let render = |app: &mut Workbench, events: Vec<egui::Event>, size: egui::Vec2| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,
@@ -202,12 +202,12 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
     for _ in 0..4 {
         render(&mut app, vec![], size);
     }
-    assert!(ctx.fonts(|f| f.has_glyph(&egui::FontId::proportional(16.), '↻')));
+    assert!(ctx.fonts_mut(|f| f.has_glyph(&egui::FontId::proportional(16.), '↻')));
     let out = render(&mut app, vec![], size);
     let at = out
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Draft" => {
                 Some(t.pos + t.galley.size() * 0.5)
             }
@@ -227,7 +227,7 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
     );
     render(&mut app, vec![pointer(false)], size);
     let focused = ctx
-        .memory(|m| m.focus())
+        .memory(|m| m.focused())
         .expect("Text field did not take focus");
     render(&mut app, vec![egui::Event::Text("1".into())], size);
     let first = app.workspace.repository.name.clone();
@@ -235,7 +235,7 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
     app.workspace.repository.notice = "Version created".into();
     app.error = Some("Repository changed; refresh before retrying".into());
     render(&mut app, vec![egui::Event::Text("2".into())], size);
-    assert_eq!(ctx.memory(|m| m.focus()), Some(focused));
+    assert_eq!(ctx.memory(|m| m.focused()), Some(focused));
     assert!(app.workspace.repository.name.contains("12"));
     app.error = None;
     for language in core::Language::ALL {

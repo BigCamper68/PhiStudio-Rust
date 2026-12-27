@@ -77,7 +77,12 @@ pub(super) fn draw_note(
         }
     };
     if selected {
-        painter.rect_stroke(visual_rect.expand(1.5), 1., Stroke::new(1_f32, accent()));
+        painter.rect_stroke(
+            visual_rect.expand(1.5),
+            1.,
+            Stroke::new(1_f32, accent()),
+            egui::StrokeKind::Middle,
+        );
         if note.kind == NoteKind::Hold {
             for y in [
                 grid.y(note.start_time.as_f64()),

@@ -20,7 +20,7 @@ struct FrameScope {
     canceled: bool,
 }
 fn scope_key() -> egui::Id {
-    egui::Id::new("canvas-frame-scope")
+    egui::Id::unique("canvas-frame-scope")
 }
 pub(crate) fn begin_frame(
     ctx: &egui::Context,
@@ -61,7 +61,7 @@ pub(in crate::plugins) fn show(
         }
     }
     let mut state = ui.data_mut(|d| d.get_temp::<State>(id)).unwrap_or_default();
-    let (time, active) = ui.input(|i| (i.time, i.raw.has_focus));
+    let (time, active) = ui.input(|i| (i.time, i.raw.focused));
     let scope = ui
         .data_mut(|d| d.get_temp::<FrameScope>(scope_key()))
         .unwrap_or_default();
@@ -103,7 +103,7 @@ pub(in crate::plugins) fn show(
                         TouchPhase::Cancel => InputPhase::Cancel,
                     },
                     pos,
-                    force,
+                    force.unwrap_or_default(),
                 )),
                 Event::PointerButton {
                     pos,
@@ -125,7 +125,7 @@ pub(in crate::plugins) fn show(
                     events.push(CanvasEvent::Cancel);
                     None
                 }
-                Event::Scroll(delta) if response.hovered() => {
+                Event::MouseWheel { delta, .. } if response.hovered() => {
                     events.push(CanvasEvent::Scroll {
                         delta: delta.into(),
                     });
@@ -239,23 +239,25 @@ mod tests {
         let ctx = Context::default();
         let frame = |events, focus| {
             let mut out = None;
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 RawInput {
                     events,
-                    has_focus: focus,
+                    focused: focus,
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        out = show(
-                            ui,
-                            "pad",
-                            160.,
-                            0,
-                            CanvasTransform::default(),
-                            &[],
-                            &Textures::new(),
-                        );
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            out = show(
+                                ui,
+                                "pad",
+                                160.,
+                                0,
+                                CanvasTransform::default(),
+                                &[],
+                                &Textures::new(),
+                            );
+                        })
                     });
                 },
             );
@@ -266,7 +268,7 @@ mod tests {
             id: TouchId(id),
             phase,
             pos: egui::pos2(45., 45.),
-            force: 0.5,
+            force: Some(0.5),
         };
         frame(vec![], true);
         let start = frame(

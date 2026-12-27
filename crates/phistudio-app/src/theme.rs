@@ -4,21 +4,21 @@ pub(crate) mod rows;
 pub(crate) use actions::Action;
 pub(crate) mod gradient;
 
-use egui::{Color32, FontId, Rounding, Stroke, Style, TextStyle, Vec2, Visuals};
+use egui::{Color32, CornerRadius, FontId, Stroke, Style, TextStyle, Vec2, Visuals};
 
 thread_local! {
     static COLORS: std::cell::Cell<phistudio_core::ThemeColors> = std::cell::Cell::new(phistudio_core::ThemeColors::default());
 }
 pub fn apply(ctx: &egui::Context, colors: &phistudio_core::ThemeColors) {
     COLORS.with(|current| current.set(*colors));
-    let key = egui::Id::new("applied-theme");
+    let key = egui::Id::unique("applied-theme");
     let changed = ctx.data_mut(|d| {
         let changed = d.get_temp::<phistudio_core::ThemeColors>(key) != Some(*colors);
         d.insert_temp(key, *colors);
         changed
     });
     if changed {
-        ctx.set_style(style());
+        ctx.set_global_style(style());
     }
 }
 pub fn base() -> Color32 {
@@ -113,32 +113,33 @@ pub fn style() -> Style {
     style.spacing.item_spacing = Vec2::new(5., 5.);
     style.spacing.button_padding = Vec2::new(7., 5.);
     style.spacing.interact_size = Vec2::new(32., 32.);
-    style.spacing.scroll_bar_width = 6.;
-    style.spacing.scroll_bar_inner_margin = 3.;
+    style.spacing.scroll = egui::style::ScrollStyle::solid();
+    style.spacing.scroll.bar_width = 6.;
+    style.spacing.scroll.bar_inner_margin = 3.;
     // Widget foregrounds below supply the text color. A global override also
     // colors TextEdit hints and prevents egui from dimming empty fields.
     style.visuals.extreme_bg_color = base();
     style.visuals.faint_bg_color = blend(panel(), raised(), 0.5);
-    style.visuals.code_bg_color = raised();
+    style.visuals.code.bg_color = raised();
     style.visuals.hyperlink_color = accent();
     style.visuals.panel_fill = panel();
     style.visuals.window_fill = panel();
-    style.visuals.window_rounding = Rounding::same(5.);
+    style.visuals.window_corner_radius = CornerRadius::same(5);
     style.visuals.window_stroke = Stroke::new(1_f32, border());
     style.visuals.widgets.noninteractive.bg_fill = panel();
     style.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, border());
     style.visuals.widgets.inactive.bg_fill = raised();
     style.visuals.widgets.inactive.weak_bg_fill = raised();
     style.visuals.widgets.inactive.bg_stroke = Stroke::new(1_f32, border());
-    style.visuals.widgets.inactive.rounding = Rounding::same(5.);
+    style.visuals.widgets.inactive.corner_radius = CornerRadius::same(5);
     style.visuals.widgets.hovered.bg_fill = blend(raised(), accent(), 0.14);
     style.visuals.widgets.hovered.weak_bg_fill = style.visuals.widgets.hovered.bg_fill;
     style.visuals.widgets.hovered.bg_stroke = Stroke::new(1_f32, accent());
-    style.visuals.widgets.hovered.rounding = Rounding::same(5.);
+    style.visuals.widgets.hovered.corner_radius = CornerRadius::same(5);
     style.visuals.widgets.active.bg_fill = blend(raised(), accent(), 0.30);
     style.visuals.widgets.active.weak_bg_fill = style.visuals.widgets.active.bg_fill;
     style.visuals.widgets.active.bg_stroke = Stroke::new(1_f32, accent());
-    style.visuals.widgets.active.rounding = Rounding::same(5.);
+    style.visuals.widgets.active.corner_radius = CornerRadius::same(5);
     style.visuals.selection.bg_fill = blend(raised(), accent(), 0.27);
     style.visuals.selection.stroke = Stroke::new(1_f32, accent());
     for widget in [

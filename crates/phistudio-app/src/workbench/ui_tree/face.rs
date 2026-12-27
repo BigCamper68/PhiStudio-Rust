@@ -95,7 +95,7 @@ impl Face {
                 egui::Checkbox::new(&mut active.clone(), rich(&label)),
             ),
             Text | MenuItem if self.width.is_none() && self.align.is_none() => {
-                ui.add_enabled(enabled, egui::SelectableLabel::new(active, rich(&label)))
+                ui.add_enabled(enabled, egui::Button::selectable(active, rich(&label)))
             }
             kind if matches!(kind, Round | Icon | IconText | Dropdown | Sidebar)
                 || self.width.is_some()
@@ -151,10 +151,11 @@ impl Face {
                             if self.kind == Round {
                                 18.
                             } else {
-                                v.rounding.nw
+                                f32::from(v.corner_radius.nw)
                             },
                             v.weak_bg_fill,
                             v.bg_stroke,
+                            egui::StrokeKind::Middle,
                         );
                     }
                     let center = egui::pos2(
@@ -223,6 +224,7 @@ impl Face {
                                     -g.size().y * 0.5,
                                 ),
                             g,
+                            egui::Color32::WHITE,
                         );
                     }
                     r

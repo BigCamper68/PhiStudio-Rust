@@ -4,7 +4,7 @@ use super::*;
 fn fling_at_a_nested_list_boundary_does_not_move_its_parent() {
     use crate::scroll::TouchScroll as _;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let mut router = TouchRouter::default();
     let mut time = 0.;
     let mut viewport = egui::Rect::NOTHING;
@@ -12,7 +12,7 @@ fn fling_at_a_nested_list_boundary_does_not_move_its_parent() {
     let mut child_offset = 0.;
     let mut run = |events| {
         time += 1. / 60.;
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -24,24 +24,26 @@ fn fling_at_a_nested_list_boundary_does_not_move_its_parent() {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let parent = egui::ScrollArea::vertical()
-                        .id_source("parent-list")
-                        .touch_show(ui, |ui| {
-                            ui.add_space(30.);
-                            let child = egui::ScrollArea::vertical()
-                                .id_source("nested-list")
-                                .max_height(100.)
-                                .touch_show(ui, |ui| {
-                                    for _ in 0..8 {
-                                        ui.button("Nested row").clicked();
-                                    }
-                                });
-                            child_offset = child.state.offset.y;
-                            viewport = child.inner_rect;
-                            ui.add_space(650.);
-                        });
-                    parent_offset = parent.state.offset.y;
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let parent = egui::ScrollArea::vertical()
+                            .id_salt("parent-list")
+                            .touch_show(ui, |ui| {
+                                ui.add_space(30.);
+                                let child = egui::ScrollArea::vertical()
+                                    .id_salt("nested-list")
+                                    .max_height(100.)
+                                    .touch_show(ui, |ui| {
+                                        for _ in 0..8 {
+                                            ui.button("Nested row").clicked();
+                                        }
+                                    });
+                                child_offset = child.state.clamped_offset().y;
+                                viewport = child.inner_rect;
+                                ui.add_space(650.);
+                            });
+                        parent_offset = parent.state.clamped_offset().y;
+                    })
                 });
             },
         );
@@ -86,7 +88,7 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
             (true, 137., -1.),
         ] {
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             let mut router = TouchRouter::default();
             let mut text = "Keep this value".to_owned();
             let mut viewport = egui::Rect::NOTHING;
@@ -95,7 +97,7 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
             let mut time = 0.;
             let mut run = |events| {
                 time += 1. / 60.;
-                let _ = ctx.run(
+                let _ = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             Pos2::ZERO,
@@ -109,7 +111,7 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
                         crate::scroll::begin_frame(ctx);
                         let mut content = |ui: &mut egui::Ui| {
                             let out = egui::ScrollArea::vertical()
-                                .id_source("fling-regression")
+                                .id_salt("fling-regression")
                                 .max_height(220.)
                                 .touch_show(ui, |ui| {
                                     field = ui.text_edit_singleline(&mut text).rect;
@@ -117,7 +119,7 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
                                         ui.button("Scrollable row").clicked();
                                     }
                                 });
-                            offset = out.state.offset.y;
+                            offset = out.state.clamped_offset().y;
                             viewport = out.inner_rect;
                         };
                         if floating {
@@ -125,7 +127,9 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
                                 .fixed_pos(egui::pos2(30., 30.))
                                 .show(ctx, &mut content);
                         } else {
-                            egui::CentralPanel::default().show(ctx, &mut content);
+                            ctx.root_ui(|root| {
+                                egui::CentralPanel::default_margins().show(root, &mut content)
+                            });
                         }
                     },
                 );
@@ -146,7 +150,7 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
             if direction < 0. {
                 let anchor = run(Vec::new()).1.center();
                 let zone = crate::scroll::at(&ctx, anchor).unwrap();
-                let mut state = egui::scroll_area::State::load(&ctx, zone.id).unwrap();
+                let mut state = crate::scroll::Position::load(&ctx, zone.id).unwrap();
                 state.offset.y = 800.;
                 state.store(&ctx, zone.id);
             }
@@ -204,7 +208,7 @@ fn panel_scroll_inertia_stops_on_new_touch_or_suspend() {
     let mut time = 0.;
     let mut run = |events| {
         time += 0.02;
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -216,14 +220,16 @@ fn panel_scroll_inertia_stops_on_new_touch_or_suspend() {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let out = egui::ScrollArea::vertical().touch_show(ui, |ui| {
-                        for _ in 0..50 {
-                            ui.button("Item").clicked();
-                        }
-                    });
-                    offset = out.state.offset.y;
-                    zone = out.inner_rect;
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let out = egui::ScrollArea::vertical().touch_show(ui, |ui| {
+                            for _ in 0..50 {
+                                ui.button("Item").clicked();
+                            }
+                        });
+                        offset = out.state.clamped_offset().y;
+                        zone = out.inner_rect;
+                    })
                 });
             },
         );

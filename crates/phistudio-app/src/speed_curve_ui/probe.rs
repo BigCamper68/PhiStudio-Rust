@@ -81,10 +81,10 @@ pub(crate) async fn run(
         clear_background(BLACK);
         gui.run(|ctx, canceled| {
             input_scale = ctx.pixels_per_point();
-            viewport = ctx.screen_rect();
+            viewport = ctx.viewport_rect();
             app.sound_ui(ctx, canceled);
-            plot = ctx.data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")));
-            window_rect = crate::window::visible_rect(ctx, egui::Id::new("Note speed curve"));
+            plot = ctx.data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")));
+            window_rect = crate::window::visible_rect(ctx, egui::Id::unique("Note speed curve"));
         });
         preview.render(
             app.editor.document().tempo().seconds_at(app.transport.beat),
@@ -138,10 +138,11 @@ pub(crate) async fn run(
             );
             gui.run(|ctx, canceled| {
                 app.sound_ui(ctx, canceled);
-                viewport = ctx.screen_rect();
-                plot =
-                    ctx.data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("speed-curve-plot")));
-                window_rect = crate::window::visible_rect(ctx, egui::Id::new("Note speed curve"));
+                viewport = ctx.viewport_rect();
+                plot = ctx
+                    .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")));
+                window_rect =
+                    crate::window::visible_rect(ctx, egui::Id::unique("Note speed curve"));
             });
             preview.render(0., preview.target_viewport());
             gui.draw();

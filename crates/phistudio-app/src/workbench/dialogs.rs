@@ -28,18 +28,18 @@ impl Workbench {
             return;
         }
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         crate::i18n::window("Problems")
             .open(&mut open)
             .default_width((screen.width() - 34.).clamp(160., 460.))
             .show(ctx, |ui| {
                 if crate::theme::rows::row(ui, "Copy all").clicked() {
-                    ui.output_mut(|output| output.copied_text = details.clone());
+                    ui.ctx().copy_text(details.clone());
                 }
                 egui::ScrollArea::vertical()
                     .max_height((screen.height() - 120.).max(60.))
                     .touch_show(ui, |ui| {
-                        ui.add(egui::Label::new(&details).wrap(true));
+                        ui.add(egui::Label::new(&details).wrap());
                     });
             });
         if !open {
@@ -78,7 +78,7 @@ impl Workbench {
             crate::i18n::window("Preview")
                 .open(&mut open)
                 .default_width(340.)
-                .default_pos([ctx.screen_rect().right() - 360., 48.])
+                .default_pos([ctx.viewport_rect().right() - 360., 48.])
                 .show_with_state(ctx, |ui, maximized| self.preview_panel(ui, maximized));
             self.preview.floating = open;
         }
@@ -99,7 +99,7 @@ impl Workbench {
                 .show(ctx, |ui| {
                     ui.label(&project.name);
                     egui::ScrollArea::vertical()
-                        .max_height((ctx.screen_rect().height() - 140.).max(80.))
+                        .max_height((ctx.viewport_rect().height() - 140.).max(80.))
                         .touch_show(ui, |ui| {
                             for (index, chart) in project.charts.iter().enumerate() {
                                 if ui
@@ -213,7 +213,7 @@ impl Workbench {
         }
         if self.windows.help {
             crate::i18n::window("PhiStudio Rust · Help").open(&mut self.windows.help).default_width(440.).show(ctx,|ui| {
-                egui::ScrollArea::vertical().id_source("help-scroll").max_height((ctx.screen_rect().height()-110.).max(80.)).touch_show(ui,|ui|{
+                egui::ScrollArea::vertical().id_salt("help-scroll").max_height((ctx.viewport_rect().height()-110.).max(80.)).touch_show(ui,|ui|{
                 ui.label(crate::i18n::tr("Tap / Flick / Drag: tap to place, swipe to scroll. Hold: drag upward. Select: tap an object, then drag to move it; drag the endpoints to resize a Hold. Repeated taps on overlapping objects cycle from front to back. Two fingers: zoom and pan. Mouse wheel: scroll. Ctrl+wheel: zoom."));
                 ui.separator();
                 ui.label(crate::i18n::tr("Box (B): select an area across either grid. Add or Shift/Ctrl: toggle objects with taps. Drag a selected object to move the whole group. Erase (E): swipe to erase, with one Undo for the entire stroke. Select and the beat ruler scroll time."));
@@ -267,18 +267,18 @@ impl Workbench {
         use crate::i18n::tr;
 
         let mut open = true;
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         crate::i18n::window("Grid")
             .open(&mut open)
             .default_width((screen.width() - 34.).clamp(180., 310.))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() { ui.disable() };
                 egui::ScrollArea::vertical()
-                    .id_source("grid-settings-scroll")
+                    .id_salt("grid-settings-scroll")
                     .min_scrolled_height(0.)
                     .max_height((screen.height() - 80.).max(40.))
                     .touch_show(ui, |ui| {
-                        ui.style_mut().wrap = Some(true);
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                         let mode = self.advanced.right_mode;
                         if mode != RightMode::Shaders {
                             if mode == RightMode::NoiseFields {
@@ -328,7 +328,7 @@ fn grid_choices<T: Copy + PartialEq + ToString>(ui: &mut egui::Ui, value: &mut T
     for row in choices.chunks(columns) {
         ui.horizontal(|ui| {
             for &choice in row {
-                let button = egui::SelectableLabel::new(*value == choice, choice.to_string());
+                let button = egui::Button::selectable(*value == choice, choice.to_string());
                 if ui.add_sized([width, 36.], button).clicked() {
                     *value = choice;
                 }

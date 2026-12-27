@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 impl Guide {
     pub fn controls(&mut self, ui: &mut egui::Ui, options: &mut AudioGuideOptions) -> bool {
         use crate::i18n::{format, tr};
-        ui.style_mut().wrap = Some(true);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         ui.checkbox(&mut options.waveform, tr("Waveform behind notes"));
         ui.checkbox(&mut options.attacks, tr("Sound attack markers"));
         ui.small(tr("Attacks mark the start of a sound. Use the note generator to preview and insert notes explicitly."));
@@ -86,7 +86,7 @@ impl Guide {
         ui.label(tr("Minimum attack gap (ms)"));
         ui.add(egui::Slider::new(&mut options.min_gap_ms, 20..=500));
         ui.label(tr("Frequency focus"));
-        egui::ComboBox::from_id_source("audio-guide-band")
+        egui::ComboBox::from_id_salt("audio-guide-band")
             .width(ui.available_width())
             .selected_text(tr(band_name(options.band)))
             .touch_show_ui(ui, |ui| {
@@ -184,8 +184,8 @@ impl crate::workbench::Workbench {
         let mut open = true;
         let mut generate = false;
         let mut import_stem = false;
-        let max_width = (ctx.screen_rect().width() - 32.).max(160.);
-        let max_height = (ctx.screen_rect().height() - 90.).max(100.);
+        let max_width = (ctx.viewport_rect().width() - 32.).max(160.);
+        let max_height = (ctx.viewport_rect().height() - 90.).max(100.);
         // Ordinary windows use Order::Middle; the frequency combo uses
         // Order::Foreground and cannot end up behind its parent as in a menu.
         crate::i18n::window("Audio guide")
@@ -196,9 +196,11 @@ impl crate::workbench::Workbench {
             .default_pos([48., 56.])
             .resize(|r| r.max_size([max_width, max_height]))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 egui::ScrollArea::vertical()
-                    .id_source("audio-guide-controls-scroll")
+                    .id_salt("audio-guide-controls-scroll")
                     .max_height(ui.available_height().max(80.))
                     .touch_show_y(ui, |ui| {
                         import_stem = self

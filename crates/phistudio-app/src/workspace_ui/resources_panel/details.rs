@@ -30,7 +30,7 @@ impl Workbench {
             skip,
         );
         let next = ScrollArea::vertical()
-            .id_source(id)
+            .id_salt(id)
             .min_scrolled_height(0.)
             .max_height(ui.available_height())
             .touch_show_y(ui, |ui| {
@@ -160,10 +160,7 @@ impl Workbench {
             ) {
                 ui.label(label);
             } else if ui
-                .add_sized(
-                    [ui.available_width(), 36.],
-                    egui::Button::new(label).wrap(true),
-                )
+                .add_sized([ui.available_width(), 36.], egui::Button::new(label).wrap())
                 .clicked()
             {
                 self.open_resource_usage(usage);

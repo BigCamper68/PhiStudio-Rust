@@ -206,7 +206,7 @@ fn embedded_track_uses_native_timeline_clock_and_enable_reload_stay_closed() {
         super::super::rendering::TrackWindow { origin, open: true },
     );
     for _ in 0..3 {
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -256,7 +256,7 @@ fn touch_context_command_receives_frozen_source_ids_and_document_version() {
     let ctx = egui::Context::default();
     let mut touch = crate::touch::TouchRouter::default();
     let mut frame = |events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -266,8 +266,10 @@ fn touch_context_command_receives_frozen_source_ids_and_document_version() {
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    app.plugin_context_menu(ui, ContextTarget::Note);
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        app.plugin_context_menu(ui, ContextTarget::Note);
+                    })
                 });
             },
         )
@@ -280,7 +282,7 @@ fn touch_context_command_receives_frozen_source_ids_and_document_version() {
         let point = output
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == label => {
                     Some(t.pos + t.galley.rect.center().to_vec2())
                 }

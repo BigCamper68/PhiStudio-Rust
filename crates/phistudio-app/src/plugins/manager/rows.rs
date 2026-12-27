@@ -24,7 +24,7 @@ impl Workbench {
                 if ui.is_rect_visible(rect) {
                     let visuals = ui.style().interact(&response);
                     ui.painter()
-                        .rect_filled(rect, visuals.rounding, visuals.bg_fill);
+                        .rect_filled(rect, visuals.corner_radius, visuals.bg_fill);
                     identity(
                         ui,
                         rect,
@@ -107,7 +107,7 @@ impl Workbench {
             } else if let Some(info) = info {
                 self.toggle_plugin(info);
             }
-            ui.memory_mut(|mem| mem.close_popup());
+            egui::Popup::close_all(ui.ctx());
         }
     }
 
@@ -122,69 +122,74 @@ impl Workbench {
         let id = ui.make_persistent_id("plugin-more");
         let more = ui.add_sized([width, 64.], egui::Button::new(tr("More…")));
         if more.clicked() {
-            ui.memory_mut(|mem| mem.toggle_popup(id));
+            egui::Popup::toggle_id(ui.ctx(), id);
         }
         if !ui.is_enabled() || !ui.is_rect_visible(more.rect) {
-            if ui.memory(|mem| mem.is_popup_open(id)) {
-                ui.memory_mut(|mem| mem.close_popup());
+            if egui::Popup::is_id_open(ui.ctx(), id) {
+                egui::Popup::close_all(ui.ctx());
             }
             return;
         }
-        let screen = ui.ctx().screen_rect();
+        let screen = ui.ctx().viewport_rect();
         let below = more.rect.center().y < screen.center().y;
         let (side, space) = if below {
             (
-                egui::AboveOrBelow::Below,
+                egui::RectAlign::BOTTOM_START,
                 screen.bottom() - more.rect.bottom(),
             )
         } else {
-            (egui::AboveOrBelow::Above, more.rect.top() - screen.top())
+            (egui::RectAlign::TOP_START, more.rect.top() - screen.top())
         };
-        egui::popup::popup_above_or_below_widget(ui, id, &more, side, |ui| {
-            ui.set_width(210.);
-            egui::ScrollArea::vertical()
-                .id_source("actions")
-                .min_scrolled_height(0.)
-                .max_height((space - 20.).max(40.))
-                .touch_show_y(ui, |ui| {
-                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                        if ui.button(tr("About plugin")).clicked() {
-                            self.plugins.manager.page = Some(m.id.clone());
-                            ui.close_menu();
-                        }
-                        if compact {
-                            self.plugin_primary(ui, m, info, vec2(0., 32.));
-                        }
-                        if let Some(info) =
-                            info.filter(|p| !matches!(p.manifest.backend, Backend::Builtin))
-                        {
-                            if ui
-                                .add_enabled(
-                                    !self.plugins.busy(),
-                                    egui::Button::new(tr("Plugin permissions")),
-                                )
-                                .clicked()
-                            {
-                                self.review_plugin_permissions(info);
-                                ui.close_menu();
-                            }
-                            if ui
-                                .add_enabled(
-                                    !self.plugins.busy(),
-                                    egui::Button::new(
-                                        RichText::new(tr("Remove plugin")).color(theme::flick()),
-                                    ),
-                                )
-                                .clicked()
-                            {
+        egui::Popup::from_response(&more)
+            .id(id)
+            .open_memory(None)
+            .align(side)
+            .show(|ui| {
+                ui.set_width(210.);
+                egui::ScrollArea::vertical()
+                    .id_salt("actions")
+                    .min_scrolled_height(0.)
+                    .max_height((space - 20.).max(40.))
+                    .touch_show_y(ui, |ui| {
+                        ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                            if ui.button(tr("About plugin")).clicked() {
                                 self.plugins.manager.page = Some(m.id.clone());
-                                self.plugins.manager.removing = true;
-                                ui.close_menu();
+                                ui.close();
                             }
-                        }
+                            if compact {
+                                self.plugin_primary(ui, m, info, vec2(0., 32.));
+                            }
+                            if let Some(info) =
+                                info.filter(|p| !matches!(p.manifest.backend, Backend::Builtin))
+                            {
+                                if ui
+                                    .add_enabled(
+                                        !self.plugins.busy(),
+                                        egui::Button::new(tr("Plugin permissions")),
+                                    )
+                                    .clicked()
+                                {
+                                    self.review_plugin_permissions(info);
+                                    ui.close();
+                                }
+                                if ui
+                                    .add_enabled(
+                                        !self.plugins.busy(),
+                                        egui::Button::new(
+                                            RichText::new(tr("Remove plugin"))
+                                                .color(theme::flick()),
+                                        ),
+                                    )
+                                    .clicked()
+                                {
+                                    self.plugins.manager.page = Some(m.id.clone());
+                                    self.plugins.manager.removing = true;
+                                    ui.close();
+                                }
+                            }
+                        });
                     });
-                });
-        });
+            });
     }
 }
 
@@ -207,13 +212,18 @@ pub(super) fn identity(
     let font = FontId::proportional(if page { 18. } else { 15. });
     let title = theme::rows::single_line(ui, &m.name, right - left, font, theme::text());
     let version_x = left + title.size().x + 8.;
-    painter.galley(pos2(left, rect.top() + 21. - title.size().y * 0.5), title);
+    painter.galley(
+        pos2(left, rect.top() + 21. - title.size().y * 0.5),
+        title,
+        egui::Color32::WHITE,
+    );
     let small = FontId::proportional(12.);
     let version = painter.layout_no_wrap(format!("v{}", m.version), small.clone(), theme::muted());
     if version_x + version.size().x < right {
         painter.galley(
             pos2(version_x, rect.top() + 21. - version.size().y * 0.5),
             version,
+            egui::Color32::WHITE,
         );
     }
     let y = rect.top() + 43.;
@@ -244,6 +254,10 @@ pub(super) fn identity(
             m.id.clone()
         };
         let meta = theme::rows::single_line(ui, &text, right - left, small, theme::muted());
-        painter.galley(pos2(left, y - meta.size().y * 0.5), meta);
+        painter.galley(
+            pos2(left, y - meta.size().y * 0.5),
+            meta,
+            egui::Color32::WHITE,
+        );
     }
 }

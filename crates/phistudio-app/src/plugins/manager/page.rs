@@ -41,7 +41,7 @@ impl Workbench {
         });
         ui.separator();
         egui::ScrollArea::vertical()
-            .id_source(("plugin-profile", id))
+            .id_salt(("plugin-profile", id))
             .auto_shrink([false, false])
             .min_scrolled_height(0.)
             .touch_show(ui, |ui| {
@@ -185,7 +185,7 @@ fn about(ui: &mut Ui, m: &Manifest, online: Option<&community::Listing>) {
             ui.label(tr(instructions));
         }
         if let Some(online) = online {
-            ui.style_mut().wrap = Some(true);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.hyperlink_to(
                 format!("{} · v{}", online.repository, m.version),
                 &online.url,

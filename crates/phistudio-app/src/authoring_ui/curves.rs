@@ -100,7 +100,7 @@ pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
         form.field(ui, label, |ui| {
             ui.add(
                 crate::numeric::Value::new(&mut event.bezier_points[index])
-                    .clamp_range(range)
+                    .range(range)
                     .speed(0.01),
             );
         });
@@ -163,7 +163,7 @@ pub(crate) fn easing_option(
         ui.visuals().text_color(),
     );
     job.sections[0].leading_space = SIDE + ui.spacing().item_spacing.x;
-    let label = ui.fonts(|fonts| fonts.layout_job(job));
+    let label = ui.fonts_mut(|fonts| fonts.layout_job(job));
     let response = ui.selectable_label(selected, label);
     if ui.is_rect_visible(response.rect) {
         let center =
@@ -190,7 +190,7 @@ pub(crate) fn easing_options(ui: &mut egui::Ui, easing: &mut i32, numbered: bool
 
 fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) {
     form.field(ui, "Easing", |ui| {
-        egui::ComboBox::from_id_source("easing")
+        egui::ComboBox::from_id_salt("easing")
             .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(
                 ui,
@@ -212,7 +212,7 @@ fn easing_window(ui: &mut egui::Ui, form: &crate::form::Form, left: &mut f64, ri
         form.field(ui, label, |ui| {
             ui.add(
                 crate::numeric::Value::new(value)
-                    .clamp_range(0. ..=1.)
+                    .range(0. ..=1.)
                     .speed(0.01),
             )
         });

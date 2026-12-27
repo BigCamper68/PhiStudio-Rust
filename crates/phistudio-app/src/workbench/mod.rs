@@ -216,7 +216,7 @@ impl Workbench {
     pub(crate) fn local_ui(&mut self, ctx: &egui::Context, canceled: bool) {
         self.macro_tick(ctx, canceled);
         self.devtools_input(ctx, canceled);
-        self.editor_focused = ctx.input(|i| i.raw.has_focus);
+        self.editor_focused = ctx.input(|i| i.raw.focused);
         self.speed_curve.input_canceled = canceled;
         self.custom_easing.input_canceled = canceled;
         if canceled {
@@ -235,7 +235,7 @@ impl Workbench {
         }
         if canceled
             || ctx.input(|i| {
-                !i.raw.has_focus
+                !i.raw.focused
                     || i.events.iter().any(|event| {
                         matches!(
                             event,
@@ -331,9 +331,9 @@ impl Workbench {
             self.dialogs(ctx);
             return;
         }
-        if !ctx.wants_keyboard_input()
+        if !ctx.egui_wants_keyboard_input()
             && self.windows.header_menu == state::HeaderMenu::Closed
-            && !ctx.memory(|m| m.any_popup_open())
+            && !egui::Popup::is_any_open(&ctx)
             && !self.modal_open()
             && !self.speed_curve.open
         {
@@ -363,20 +363,26 @@ impl Workbench {
         self.header(ctx);
         let jump = self.toolbar(ctx);
         let (resizing_sidebar, sidebar) = self.sidebar(ctx, canceled, jump);
-        egui::CentralPanel::default()
-            .frame(Frame::none())
-            .show(ctx, |ui| {
-                if self.preview.in_workspace {
-                    self.workspace_preview(ui, workspace_was_open && !resizing_sidebar, canceled);
-                } else {
-                    if self.plugins.workspace_panel.is_some() {
-                        self.plugin_workspace_ui(ui);
-                        return;
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins()
+                .frame(Frame::new())
+                .show(root, |ui| {
+                    if self.preview.in_workspace {
+                        self.workspace_preview(
+                            ui,
+                            workspace_was_open && !resizing_sidebar,
+                            canceled,
+                        );
+                    } else {
+                        if self.plugins.workspace_panel.is_some() {
+                            self.plugin_workspace_ui(ui);
+                            return;
+                        }
+                        self.plugin_timeline(ui, canceled, resizing_sidebar);
+                        self.paint_staged_notes(ui);
                     }
-                    self.plugin_timeline(ui, canceled, resizing_sidebar);
-                    self.paint_staged_notes(ui);
-                }
-            });
+                })
+        });
         if let Some(sidebar) = sidebar {
             self.finish_sidebar(ctx, sidebar);
         }

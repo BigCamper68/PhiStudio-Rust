@@ -38,11 +38,11 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
             presentation.results.show_collection = true;
             let _scope = crate::i18n::Scope::enter(language);
             let ctx = Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             let screen = Rect::from_min_size(Pos2::ZERO, size);
             let mut draw = |events| {
-                ctx.run(
+                ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(screen),
                         events,
@@ -58,7 +58,7 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 draw(vec![]);
             }
             let output = draw(vec![]);
-            let window = crate::window::visible_rect(&ctx, egui::Id::new("Export MP4")).unwrap();
+            let window = crate::window::visible_rect(&ctx, egui::Id::unique("Export MP4")).unwrap();
             assert!(
                 screen.expand(1.).contains_rect(window),
                 "{language:?} {size:?}: {window:?}"
@@ -68,10 +68,13 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 output
                     .shapes
                     .iter()
-                    .filter_map(|s| match &s.1 {
+                    .filter_map(|s| match &s.shape {
                         Shape::Text(text) if text.galley.job.text == caption => {
                             let point = text.pos + text.galley.size() * 0.5;
-                            s.0.intersect(window).contains(point).then_some(point)
+                            s.clip_rect
+                                .intersect(window)
+                                .contains(point)
+                                .then_some(point)
                         }
                         _ => None,
                     })

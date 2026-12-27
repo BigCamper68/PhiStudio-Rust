@@ -14,7 +14,7 @@ fn image_geometry_clips_destination_and_uv_coordinates_in_each_space() {
         (DrawSpace::Normalized, [-0.25, -0.25], [1.25, 1.25]),
         (DrawSpace::Timeline, [-150., -1.], [150., 2.]),
     ] {
-        let output = ctx.run(egui::RawInput::default(), |ctx| {
+        let output = ctx.run_pass(egui::RawInput::default(), |ctx| {
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(rect);
@@ -48,7 +48,7 @@ fn image_geometry_clips_destination_and_uv_coordinates_in_each_space() {
         let mesh = output
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Mesh(m) if m.texture_id == texture => Some(m),
                 _ => None,
             })
@@ -65,7 +65,7 @@ fn area() -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(650., 450.), egui::vec2(400., 200.))
 }
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -110,10 +110,10 @@ fn click(app: &mut Workbench, ctx: &egui::Context, label: &str) {
         .shapes
         .iter()
         .rev()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 let p = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(p).then_some(p)
+                s.clip_rect.contains(p).then_some(p)
             }
             _ => None,
         })
@@ -166,7 +166,7 @@ fn meshes(output: &egui::FullOutput, texture: egui::TextureId) -> Vec<egui::Rect
     output
         .shapes
         .iter()
-        .filter_map(|s| match &s.1 {
+        .filter_map(|s| match &s.shape {
             egui::Shape::Mesh(m) if m.texture_id == texture => {
                 Some(m.vertices.iter().fold(egui::Rect::NOTHING, |r, v| {
                     r.union(egui::Rect::from_min_max(v.pos, v.pos))
@@ -193,7 +193,7 @@ fn compiled_wasm_asset_view_reads_packages_and_projects_and_paints_revocable_ima
     app.workspace.root = Some(root.path().into());
     app.replace_document(app.editor.document().clone(), None, Some(assets.clone()));
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     app.start_plugins(Some(root.path().into()));
     settle(&mut app, &ctx);
     let source =

@@ -175,12 +175,15 @@ impl Workbench {
             }
             easing_properties(ui, &mut d.event);
             form.field(ui, "Link group", |ui| {
-                ui.add(crate::numeric::Value::new(&mut d.event.linkgroup).clamp_range(0..=i32::MAX))
+                ui.add(crate::numeric::Value::new(&mut d.event.linkgroup).range(0..=i32::MAX))
             });
         });
         let edit_curve = crate::theme::rows::row(ui, "Edit custom easing…");
         ui.ctx().data_mut(|data| {
-            data.insert_temp(egui::Id::new("story-custom-easing-open"), edit_curve.rect)
+            data.insert_temp(
+                egui::Id::unique("story-custom-easing-open"),
+                edit_curve.rect,
+            )
         });
         if edit_curve.clicked() {
             self.open_story_easing(curve_key(&d));
@@ -189,7 +192,7 @@ impl Workbench {
         ui.vertical(|ui| {
             let button = crate::theme::rows::row(ui, "Apply storyboard event");
             ui.ctx().data_mut(|data| {
-                data.insert_temp(egui::Id::new("story-custom-easing-apply"), button.rect)
+                data.insert_temp(egui::Id::unique("story-custom-easing-apply"), button.rect)
             });
             apply = button.clicked();
             delete =

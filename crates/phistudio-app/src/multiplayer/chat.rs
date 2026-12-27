@@ -130,8 +130,18 @@ fn paint_chat_icon(p: &egui::Painter, button: egui::Rect, unread: usize, active:
     );
     let size = vec2((count.size().x + 6.).max(16.), 16.);
     let badge = Rect::from_min_size(button.right_bottom() - size - vec2(1., 1.), size);
-    p.rect(badge, 8., theme::flick(), Stroke::new(2_f32, theme::base()));
-    p.galley(badge.center() - count.size() * 0.5, count);
+    p.rect(
+        badge,
+        8.,
+        theme::flick(),
+        Stroke::new(2_f32, theme::base()),
+        egui::StrokeKind::Middle,
+    );
+    p.galley(
+        badge.center() - count.size() * 0.5,
+        count,
+        egui::Color32::WHITE,
+    );
 }
 
 impl Workbench {
@@ -163,13 +173,19 @@ impl Workbench {
             .filter(|(_, m)| m.seq > chat.read && !chat.muted.contains(&m.sender))
             .count();
         let response = ui
-            .interact(button, ui.id().with("room-chat"), egui::Sense::click())
+            .interact(
+                button,
+                ui.scope_id().with("room-chat"),
+                egui::Sense::click(),
+            )
             .on_hover_text(tr("Chat"));
         if response.clicked() && !blocked {
             chat.open = true;
         }
         let p = ui.painter_at(grid.full_rect());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, tr("Chat")));
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tr("Chat"))
+        });
         paint_chat_icon(
             &p,
             button,
@@ -241,7 +257,7 @@ impl Workbench {
                 // flag would snap that offset back to the bottom on every frame.
                 let follow = chat.bottom.is_none_or(|(id, max)| {
                     previous != chat.read
-                        && egui::scroll_area::State::load(ctx, id)
+                        && crate::scroll::Position::load(ctx, id)
                             .is_none_or(|s| s.offset.y >= max - 1.)
                 });
                 let history_height = if maximized {
@@ -249,16 +265,16 @@ impl Workbench {
                     (ui.available_height() - row - row.max(36.) - 2. * ui.spacing().item_spacing.y)
                         .max(0.)
                 } else {
-                    (ctx.screen_rect().height() * 0.45).min(360.)
+                    (ctx.viewport_rect().height() * 0.45).min(360.)
                 };
                 let mut area = egui::ScrollArea::vertical()
-                    .id_source("room-history")
+                    .id_salt("room-history")
                     .max_height(history_height);
                 if follow {
                     area = area.vertical_scroll_offset(1e6);
                 }
                 let history = area.touch_show_y(ui, |ui| {
-                    ui.style_mut().wrap = Some(true);
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                     for (_, m) in messages {
                         if chat.muted.contains(&m.sender) {
                             continue;
@@ -332,13 +348,13 @@ mod tests {
         ctx.set_fonts(crate::fonts::definitions());
         let target = egui::Rect::from_min_size(egui::pos2(10., 10.), egui::vec2(42., 34.));
         for count in [0, 1, 25, 100] {
-            let frame = ctx.run(Default::default(), |ctx| {
+            let frame = ctx.run_pass(Default::default(), |ctx| {
                 paint_chat_icon(&ctx.debug_painter(), target, count, false);
             });
             let mut labels = vec![];
             for shape in &frame.shapes {
-                assert!(target.contains_rect(shape.1.visual_bounding_rect()));
-                if let egui::Shape::Text(t) = &shape.1 {
+                assert!(target.contains_rect(shape.shape.visual_bounding_rect()));
+                if let egui::Shape::Text(t) = &shape.shape {
                     labels.push(t.galley.job.text.as_str());
                 }
             }
@@ -378,13 +394,13 @@ mod tests {
         }
         let ctx = Context::default();
         let draw = |app: &mut Workbench| {
-            let _ = ctx.run(Default::default(), |ctx| app.chat_window(ctx));
+            let _ = ctx.run_pass(Default::default(), |ctx| app.chat_window(ctx));
         };
         draw(&mut host);
         draw(&mut host);
         let (id, max) = host.multiplayer.chat.bottom.unwrap();
         assert!(max > 100.);
-        let mut state = egui::scroll_area::State::load(&ctx, id).unwrap();
+        let mut state = crate::scroll::Position::load(&ctx, id).unwrap();
         state.offset.y = 25.;
         state.store(&ctx, id);
         draw(&mut host);
@@ -398,7 +414,7 @@ mod tests {
             .append(message(61));
         draw(&mut host);
         assert_eq!(
-            egui::scroll_area::State::load(&ctx, id).unwrap().offset.y,
+            crate::scroll::Position::load(&ctx, id).unwrap().offset.y,
             25.
         );
     }

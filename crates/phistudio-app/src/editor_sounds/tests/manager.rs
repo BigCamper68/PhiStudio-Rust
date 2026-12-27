@@ -11,7 +11,7 @@ fn frame(
     events: Vec<egui::Event>,
     width: f32,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -31,7 +31,7 @@ fn click(ctx: &egui::Context, app: &mut Workbench, label: &str) {
     let pos = output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(text) if text.galley.job.text == label => {
                 Some(text.pos + text.galley.size() * 0.5)
             }
@@ -148,7 +148,7 @@ fn a_long_pack_name_and_localized_manager_fit_a_phone_without_changing_preferenc
             frame(&ctx, &mut app, Vec::new(), 320.);
         }
         let rect =
-            crate::window::visible_rect(&ctx, egui::Id::new("Editor Sounds Manager")).unwrap();
+            crate::window::visible_rect(&ctx, egui::Id::unique("Editor Sounds Manager")).unwrap();
         assert!(rect.right() <= 321., "{language:?}: {rect:?}");
         assert_eq!(
             app.preferences(),

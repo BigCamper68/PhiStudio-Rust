@@ -151,17 +151,21 @@ impl Workbench {
                 - ui.spacing().item_spacing.y
                 > max_height;
             let mut scroll = egui::ScrollArea::vertical()
-                .id_source("placement-line-choices")
+                .id_salt("placement-line-choices")
                 .max_height(max_height)
                 .min_scrolled_height(0.)
-                .always_show_scroll(scroll_needed);
+                .scroll_bar_visibility(if scroll_needed {
+                    egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+                } else {
+                    egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+                });
             if std::mem::take(&mut self.preview.placement.reset_choices_scroll) {
                 scroll = scroll.vertical_scroll_offset(0.);
             }
             let mut selected = None;
-            egui::Frame::none()
+            egui::Frame::new()
                 .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
-                .inner_margin(egui::Margin::same(4.))
+                .inner_margin(egui::Margin::same(4))
                 .show(ui, |ui| {
                     scroll.touch_show_y(ui, |ui| {
                         for line in choices {

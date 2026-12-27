@@ -5,21 +5,25 @@ impl Workbench {
             return None;
         }
         let mut jump = None;
-        egui::TopBottomPanel::bottom("tools")
-            .exact_height(64.)
-            .frame(
-                Frame::none()
-                    .fill(panel())
-                    .inner_margin(egui::Margin::symmetric(6., 4.)),
-            )
-            .show(ctx, |ui| {
-                jump = self.toolbar_contents(ui);
-            });
+        ctx.root_ui(|root| {
+            egui::Panel::bottom("tools")
+                .exact_size(64.)
+                .frame(
+                    Frame::new()
+                        .fill(panel())
+                        .inner_margin(egui::Margin::symmetric(6, 4)),
+                )
+                .show(root, |ui| {
+                    jump = self.toolbar_contents(ui);
+                })
+        });
         jump
     }
     pub(super) fn toolbar_contents(&mut self, ui: &mut egui::Ui) -> Option<Action> {
         let mut jump = None;
-        ui.set_enabled(!self.modal_open());
+        if self.modal_open() {
+            ui.disable()
+        };
         // Keep navigation under the thumb while the tool strip scrolls independently.
         ui.spacing_mut().item_spacing.y = 2.;
         ui.allocate_ui_with_layout(
@@ -133,7 +137,7 @@ impl Workbench {
                                     .color(muted())
                                     .size(11.),
                             )
-                            .wrap(false),
+                            .extend(),
                         );
                     }
                 }
@@ -147,10 +151,10 @@ impl Workbench {
         if ui.available_width() < 600. {
             ui.spacing_mut().item_spacing.x = 3.;
         }
-        ui.spacing_mut().scroll_bar_width = 2.;
-        ui.spacing_mut().scroll_bar_inner_margin = 0.;
+        ui.spacing_mut().scroll.bar_width = 2.;
+        ui.spacing_mut().scroll.bar_inner_margin = 0.;
         egui::ScrollArea::horizontal()
-            .id_source("editor-tools-scroll")
+            .id_salt("editor-tools-scroll")
             .touch_show_x(ui, |ui| {
                 ui.horizontal(|ui| {
                     self.ui_region(ui, "editor.toolbar", |app, ui, id| match id {

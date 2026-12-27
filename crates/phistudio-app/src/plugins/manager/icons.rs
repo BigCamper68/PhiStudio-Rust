@@ -81,14 +81,19 @@ pub(super) fn paint(p: &Painter, rect: Rect, id: &str) {
             }
         }
         "studio.image" => {
-            p.rect_stroke(rect.shrink(11.), 3., stroke);
+            p.rect_stroke(rect.shrink(11.), 3., stroke, egui::StrokeKind::Middle);
             p.circle_filled(at(7., -7.), 3., color);
             path(&[(-15., 8.), (-5., -4.), (2., 5.), (7., 1.), (15., 10.)]);
         }
         _ => {
             for x in [-8., 8.] {
                 for y in [-8., 8.] {
-                    p.rect_stroke(Rect::from_center_size(at(x, y), vec2(11., 11.)), 2., stroke);
+                    p.rect_stroke(
+                        Rect::from_center_size(at(x, y), vec2(11., 11.)),
+                        2.,
+                        stroke,
+                        egui::StrokeKind::Middle,
+                    );
                 }
             }
         }

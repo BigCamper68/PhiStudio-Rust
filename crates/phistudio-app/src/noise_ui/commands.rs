@@ -413,11 +413,11 @@ impl Workbench {
     pub(crate) fn noise_key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> bool {
         use egui::{Key, Modifiers};
         self.refresh_noise();
-        if modifiers.matches(Modifiers::COMMAND | Modifiers::SHIFT) && key == Key::Z {
+        if modifiers.matches_exact(Modifiers::COMMAND | Modifiers::SHIFT) && key == Key::Z {
             self.history_step(true);
             return true;
         }
-        if modifiers.matches(Modifiers::COMMAND) {
+        if modifiers.matches_exact(Modifiers::COMMAND) {
             match key {
                 Key::S => self.save_action(),
                 Key::Z => self.history_step(false),
@@ -443,7 +443,7 @@ impl Workbench {
                 }
                 _ => return false,
             }
-        } else if modifiers.matches(Modifiers::NONE) {
+        } else if modifiers.matches_exact(Modifiers::NONE) {
             match key {
                 Key::Space => {
                     self.transport.playing = !self.transport.playing;

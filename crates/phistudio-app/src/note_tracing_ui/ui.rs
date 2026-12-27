@@ -49,7 +49,7 @@ impl Workbench {
                 crate::beat_input::edit(ui, &mut state.end, self.transport.beat)
             });
             form.field(ui, "Destination", |ui| {
-                egui::ComboBox::from_id_source("note-trace-destination")
+                egui::ComboBox::from_id_salt("note-trace-destination")
                     .selected_text(
                         state
                             .destination
@@ -90,14 +90,14 @@ impl Workbench {
                     ui.add(
                         crate::numeric::Value::new(&mut state.tolerance)
                             .speed(0.01)
-                            .clamp_range(0.001..=100.),
+                            .range(0.001..=100.),
                     )
                 });
                 form.field(ui, "Rotation tolerance (degrees)", |ui| {
                     ui.add(
                         crate::numeric::Value::new(&mut state.angle_tolerance)
                             .speed(0.001)
-                            .clamp_range(0.001..=180.),
+                            .range(0.001..=180.),
                     )
                 });
             });
@@ -119,7 +119,7 @@ impl Workbench {
             egui::Button::new(tr("Preview tracing")),
         );
         ui.ctx()
-            .data_mut(|d| d.insert_temp(egui::Id::new("note-tracing-preview"), preview.rect));
+            .data_mut(|d| d.insert_temp(egui::Id::unique("note-tracing-preview"), preview.rect));
         if preview.clicked() {
             self.begin_note_trace();
         }
@@ -171,7 +171,7 @@ impl Workbench {
                 egui::Button::new(tr("Apply tracing")),
             );
             ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::new("note-tracing-apply"), response.rect));
+                .data_mut(|d| d.insert_temp(egui::Id::unique("note-tracing-apply"), response.rect));
             apply = response.clicked();
         }
         if let Some(error) = &self.note_tracing.error {

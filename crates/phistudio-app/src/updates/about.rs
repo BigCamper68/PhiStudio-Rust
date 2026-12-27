@@ -83,9 +83,9 @@ fn decode_image(bytes: &[u8], size: u32) -> DecodedImage {
     ))
 }
 fn card() -> egui::Frame {
-    egui::Frame::none()
+    egui::Frame::new()
         .fill(crate::theme::raised())
-        .rounding(8.)
+        .corner_radius(8.)
         .inner_margin(12.)
 }
 impl Workbench {
@@ -106,12 +106,12 @@ impl Workbench {
         ui.add_space(6.);
         card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.style_mut().wrap = Some(true);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.visuals_mut().widgets.inactive.bg_stroke =
                 egui::Stroke::new(1_f32, crate::theme::border());
             ui.horizontal(|ui| {
                 if let Some(logo) = &self.updates.identity.logo {
-                    ui.image(logo.id(), egui::vec2(56., 56.));
+                    ui.image((logo.id(), egui::vec2(56., 56.)));
                 } else {
                     ui.allocate_exact_size(egui::vec2(56., 56.), egui::Sense::hover());
                 }
@@ -136,10 +136,10 @@ impl Workbench {
         ui.add_space(8.);
         card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.style_mut().wrap = Some(true);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.horizontal(|ui| {
                 if let Some(avatar) = &self.updates.identity.avatar {
-                    ui.image(avatar.id(), egui::vec2(56., 56.));
+                    ui.image((avatar.id(), egui::vec2(56., 56.)));
                 } else {
                     ui.allocate_exact_size(egui::vec2(56., 56.), egui::Sense::hover());
                 }

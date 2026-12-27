@@ -40,7 +40,7 @@ impl DevTools {
         n: &UiNode,
     ) {
         egui::CollapsingHeader::new(tr("Appearance"))
-            .id_source(("appearance", &n.id))
+            .id_salt(("appearance", &n.id))
             .show(ui, |ui| {
                 let s = self.appearance.get_or_insert_with(|| appearance(&n.style));
                 let [copy, paste] = rows::pair(

@@ -28,7 +28,7 @@ fn frame(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
@@ -41,7 +41,7 @@ fn frame(
 fn text_position(out: &egui::FullOutput, text: &str) -> egui::Pos2 {
     out.shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == text => {
                 Some(t.pos + t.galley.size() * 0.5)
             }

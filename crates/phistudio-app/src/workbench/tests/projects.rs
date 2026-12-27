@@ -4,7 +4,7 @@ use super::*;
 fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
     let _language = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let mut app = Workbench::new(ChartDocument::empty("Projects", 120.).unwrap(), None);
     app.options.language = phistudio_core::Language::Russian;
@@ -27,7 +27,7 @@ fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
     });
     let size = egui::vec2(873., 393.);
     let draw = |app: &mut Workbench| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -39,10 +39,10 @@ fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
         let label = crate::i18n::tr(label);
         out.shapes
             .iter()
-            .filter_map(|shape| match &shape.1 {
+            .filter_map(|shape| match &shape.shape {
                 egui::Shape::Text(text) if text.galley.job.text == label => {
                     let point = text.pos + text.galley.size() * 0.5;
-                    shape.0.contains(point).then_some(point)
+                    shape.clip_rect.contains(point).then_some(point)
                 }
                 _ => None,
             })
@@ -278,7 +278,7 @@ fn clicking_the_current_project_closes_the_browser_and_keeps_unsaved_state() {
     let revision = app.editor.revision();
     let ctx = egui::Context::default();
     let size = Vec2::new(700., 420.);
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
@@ -288,7 +288,7 @@ fn clicking_the_current_project_closes_the_browser_and_keeps_unsaved_state() {
     let row = output
         .shapes
         .iter()
-        .find_map(|shape| match &shape.1 {
+        .find_map(|shape| match &shape.shape {
             egui::Shape::Text(text)
                 if text.galley.job.text.starts_with("Current project fixture") =>
             {
@@ -421,7 +421,7 @@ fn project_search_matches_title_and_source_then_clears_without_opening_a_chart()
     ctx.set_fonts(crate::fonts::definitions());
     let size = egui::vec2(745., 335.);
     let draw = |app: &mut Workbench, events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,
@@ -432,11 +432,12 @@ fn project_search_matches_title_and_source_then_clears_without_opening_a_chart()
         .shapes
         .into_iter()
         .filter_map(|s| {
-            let egui::Shape::Text(t) = s.1 else {
+            let egui::Shape::Text(t) = s.shape else {
                 return None;
             };
             let center = t.pos + t.galley.size() * 0.5;
-            s.0.contains(center)
+            s.clip_rect
+                .contains(center)
                 .then(|| (t.galley.job.text.clone(), center))
         })
         .collect::<Vec<_>>()

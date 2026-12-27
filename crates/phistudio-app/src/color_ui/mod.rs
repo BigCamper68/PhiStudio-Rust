@@ -160,7 +160,7 @@ impl Workbench {
             self.open_color(Target::Theme(None), c);
         }
         ui.vertical(|ui| {
-            egui::ComboBox::from_id_source("theme-role")
+            egui::ComboBox::from_id_salt("theme-role")
                 .width(130.)
                 .selected_text(crate::i18n::tr(ROLES[self.theme_role]))
                 .touch_show_ui(ui, |ui| {
@@ -187,21 +187,21 @@ impl Workbench {
         let mut cancel = false;
         let before = p.color.to_srgba_unmultiplied();
         crate::i18n::window("Color palette")
-            .id(egui::Id::new("color-palette"))
+            .id(egui::Id::unique("color-palette"))
             .open(&mut open)
             .default_pos([48., 48.])
-            .default_width((ctx.screen_rect().width() - 32.).min(610.))
+            .default_width((ctx.viewport_rect().width() - 32.).min(610.))
             .resizable(false)
             .show(ctx, |ui| {
-                ui.set_width((ctx.screen_rect().width() - 48.).min(598.));
-                let height = (ctx.screen_rect().height() - 160.).clamp(140., 370.);
+                ui.set_width((ctx.viewport_rect().width() - 48.).min(598.));
+                let height = (ctx.viewport_rect().height() - 160.).clamp(140., 370.);
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(
                         vec2((ui.available_width() * 0.42).clamp(140., 205.), height),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             egui::ScrollArea::vertical()
-                                .id_source("palette-settings")
+                                .id_salt("palette-settings")
                                 .max_height(height)
                                 .touch_show(ui, |ui| {
                                     ui.strong(crate::i18n::tr("Color settings"));
@@ -213,7 +213,7 @@ impl Workbench {
                                                 .add(
                                                     crate::numeric::Value::new(&mut rgba[i])
                                                         .prefix(*label)
-                                                        .clamp_range(0..=255),
+                                                        .range(0..=255),
                                                 )
                                                 .changed();
                                         }
@@ -230,7 +230,7 @@ impl Workbench {
                                             alpha,
                                             crate::numeric::Value::new(&mut rgba[3])
                                                 .prefix(crate::i18n::tr("A "))
-                                                .clamp_range(0..=255),
+                                                .range(0..=255),
                                         )
                                         .changed();
                                     if matches!(p.target, Target::Story { .. }) {
@@ -290,7 +290,7 @@ impl Workbench {
                         });
                         let recent = ctx
                             .data_mut(|d| {
-                                d.get_temp::<Vec<[u8; 4]>>(egui::Id::new("recent-colors"))
+                                d.get_temp::<Vec<[u8; 4]>>(egui::Id::unique("recent-colors"))
                             })
                             .unwrap_or_default();
                         if height > 200. {
@@ -414,7 +414,7 @@ impl Workbench {
             }
             ctx.data_mut(|d| {
                 let colors =
-                    d.get_temp_mut_or_default::<Vec<[u8; 4]>>(egui::Id::new("recent-colors"));
+                    d.get_temp_mut_or_default::<Vec<[u8; 4]>>(egui::Id::unique("recent-colors"));
                 colors.retain(|v| *v != rgba);
                 colors.insert(0, rgba);
                 colors.truncate(8);
@@ -474,8 +474,12 @@ fn color_tile(ui: &mut egui::Ui, c: [u8; 4], size: egui::Vec2) -> egui::Response
         2.,
         Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]),
     );
-    ui.painter()
-        .rect_stroke(r, 2., Stroke::new(1_f32, crate::theme::border()));
+    ui.painter().rect_stroke(
+        r,
+        2.,
+        Stroke::new(1_f32, crate::theme::border()),
+        egui::StrokeKind::Middle,
+    );
     response
 }
 // Match egui's perceptual HSV picker and sample its nonlinear saturation

@@ -42,7 +42,7 @@ pub(super) fn choice(
     } else {
         ui.available_width().clamp(1., 360.)
     };
-    egui::ComboBox::from_id_source(id)
+    egui::ComboBox::from_id_salt(id)
         .width(width)
         .selected_text(rows::combo(ui, &caption))
         .touch_show_ui(ui, |ui| {

@@ -378,12 +378,12 @@ fn neighboring_shader_curves_use_the_same_scale_until_apply() {
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     let ctx = egui::Context::default();
     let curves = |app: &Workbench| {
-        let out = ctx.run(Default::default(), |ctx| {
+        let out = ctx.run_pass(Default::default(), |ctx| {
             grid::paint(app, &ctx.debug_painter(), canvas(app))
         });
         out.shapes
             .into_iter()
-            .filter_map(|s| match s.1 {
+            .filter_map(|s| match s.shape {
                 egui::Shape::Path(path) if path.points.len() > 2 => Some(path.points),
                 _ => None,
             })

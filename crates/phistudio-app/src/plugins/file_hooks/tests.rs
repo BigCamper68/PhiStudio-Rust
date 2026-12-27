@@ -153,7 +153,7 @@ impl Scene {
     }
     fn render(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         self.files.update(&mut self.app);
-        self.ctx.run(
+        self.ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -219,10 +219,10 @@ fn click(scene: &mut Scene, label: &str) {
         .shapes
         .iter()
         .rev()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 let p = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(p).then_some(p)
+                s.clip_rect.contains(p).then_some(p)
             }
             _ => None,
         })

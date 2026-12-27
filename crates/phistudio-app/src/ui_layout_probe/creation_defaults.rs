@@ -33,25 +33,27 @@ async fn frame(
         scale = ctx.pixels_per_point();
         target = ctx.data_mut(|d| match aim {
             Aim::Header => d
-                .get_temp(Id::new("new-line-defaults-header"))
+                .get_temp(Id::unique("new-line-defaults-header"))
                 .unwrap_or(Rect::NOTHING),
             Aim::Reset => d
-                .get_temp(Id::new("reset-new-line-defaults"))
+                .get_temp(Id::unique("reset-new-line-defaults"))
                 .unwrap_or(Rect::NOTHING),
             Aim::Field => d
-                .get_temp::<Vec<Rect>>(Id::new("new-line-default-fields"))
+                .get_temp::<Vec<Rect>>(Id::unique("new-line-default-fields"))
                 .and_then(|v| v.first().copied())
                 .unwrap_or(Rect::NOTHING),
         });
         let zones = ctx
-            .data_mut(|d| d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones")))
+            .data_mut(|d| {
+                d.get_temp::<Vec<crate::scroll::Zone>>(Id::unique("phistudio-scroll-zones"))
+            })
             .unwrap_or_default();
         if let Some(zone) = zones
             .into_iter()
             .rev()
             .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             && target.is_positive()
-            && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
+            && let Some(mut state) = crate::scroll::Position::load(ctx, zone.id)
         {
             state.offset.y = (state.offset.y + target.center().y - zone.rect.center().y)
                 .clamp(0., zone.max_offset);

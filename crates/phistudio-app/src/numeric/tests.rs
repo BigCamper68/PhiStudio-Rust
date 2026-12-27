@@ -3,17 +3,19 @@ use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
 
 fn frame(ctx: &Context, value: &mut f64, events: Vec<Event>) -> (Response, egui::FullOutput) {
     let mut response = None;
-    let output = ctx.run(
+    let output = ctx.run_pass(
         RawInput {
             events,
             screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(600., 300.))),
             ..Default::default()
         },
         |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                response = Some(ui.add(Value::new(value).speed(0.2)));
-                let next = ui.button("Next").id;
-                ui.data_mut(|d| d.insert_temp(egui::Id::new("next-control"), next));
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    response = Some(ui.add(Value::new(value).speed(0.2)));
+                    let next = ui.button("Next").id;
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("next-control"), next));
+                })
             });
         },
     );
@@ -21,6 +23,7 @@ fn frame(ctx: &Context, value: &mut f64, events: Vec<Event>) -> (Response, egui:
 }
 fn key(key: Key) -> Event {
     Event::Key {
+        physical_key: None,
         key,
         pressed: true,
         repeat: false,
@@ -37,10 +40,12 @@ fn enter_text(
     ctx.memory_mut(|m| m.request_focus(response.id));
     frame(ctx, value, vec![]);
     let mut state = egui::TextEdit::load_state(ctx, response.id).unwrap();
-    state.set_ccursor_range(Some(egui::text::CCursorRange::two(
-        egui::text::CCursor::new(0),
-        egui::text::CCursor::new(100),
-    )));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(100),
+        )));
     state.store(ctx, response.id);
     frame(ctx, value, vec![Event::Text(text.into())]);
     frame(ctx, value, vec![key(finish)])
@@ -53,16 +58,16 @@ fn real_egui_text_input_commits_once_resets_invalid_and_cancels_escape() {
     let (response, _) = enter_text(&ctx, &mut value, "675/2", Key::Enter);
     assert_eq!(value, 337.5);
     assert!(response.changed() && response.lost_focus());
-    let next = ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::new("next-control")));
+    let next = ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::unique("next-control")));
     let (response, output) = enter_text(&ctx, &mut value, "sqrt(-1)", Key::Enter);
     assert_eq!(value, 0.);
     assert!(response.changed());
     assert_eq!(take_feedback(&ctx), Some(Feedback::Reset(0.)));
     assert_eq!(
-        ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::new("next-control"))),
+        ctx.data_mut(|d| d.get_temp::<egui::Id>(egui::Id::unique("next-control"))),
         next
     );
-    assert!(!output.shapes.iter().any(|shape| matches!(&shape.1,
+    assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Text(t) if t.galley.job.text.contains("Invalid"))));
     value = 12.;
     enter_text(&ctx, &mut value, "123*4", Key::Escape);
@@ -82,7 +87,7 @@ fn reset_appears_in_problems_alongside_existing_warnings_until_corrected() {
     );
     app.resource_warning = Some("Existing warning".into());
     let draw = |app: &mut crate::workbench::Workbench| {
-        let out = ctx.run(
+        let out = ctx.run_pass(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
                 ..Default::default()
@@ -91,7 +96,7 @@ fn reset_appears_in_problems_alongside_existing_warnings_until_corrected() {
         );
         out.shapes
             .into_iter()
-            .filter_map(|s| match s.1 {
+            .filter_map(|s| match s.shape {
                 egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
                 _ => None,
             })
@@ -126,9 +131,11 @@ fn numeric_types_and_ranges_keep_native_semantics() {
     // focus, the IME adapter and existing per-field Undo commit paths survive.
     let (response, _) = frame(&ctx, &mut value, vec![]);
     let mut native = None;
-    let _ = ctx.run(RawInput::default(), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            native = Some(ui.add(DragValue::new(&mut value).speed(0.2)).id);
+    let _ = ctx.run_pass(RawInput::default(), |ctx| {
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins().show(root, |ui| {
+                native = Some(ui.add(DragValue::new(&mut value).speed(0.2)).id);
+            })
         });
     });
     assert_eq!(Some(response.id), native);

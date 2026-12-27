@@ -91,19 +91,20 @@ pub(crate) fn command_event(command: &Command) -> Event {
     }
 }
 fn widget_event(event: &egui::output::OutputEvent) -> Option<Event> {
-    use egui::{WidgetType as W, output::OutputEvent as O};
+    use egui::{Role as W, output::OutputEvent as O};
     let info = event.widget_info();
     if !info.enabled {
         return None;
     }
     match event {
         O::Clicked(_) | O::DoubleClicked(_) | O::TripleClicked(_) | O::ValueChanged(_) => {
-            match info.typ {
-                W::Button | W::ImageButton | W::Link => Some(Event::Click),
-                W::Checkbox | W::RadioButton => Some(Event::Toggle),
-                W::SelectableLabel => Some(Event::Select),
-                W::ComboBox | W::CollapsingHeader | W::ColorButton => Some(Event::Expand),
-                W::Slider | W::DragValue if matches!(event, O::ValueChanged(_)) => {
+            match info.role {
+                W::Button if info.selected.is_some() => Some(Event::Select),
+                W::Button | W::Link => Some(Event::Click),
+                W::CheckBox | W::RadioButton => Some(Event::Toggle),
+                W::ListBoxOption => Some(Event::Select),
+                W::ComboBox | W::DisclosureTriangle | W::ColorWell => Some(Event::Expand),
+                W::Slider | W::SpinButton if matches!(event, O::ValueChanged(_)) => {
                     Some(Event::Value)
                 }
                 _ => None,
@@ -161,7 +162,7 @@ impl Workbench {
         self.local_ui(ctx, canceled);
         let canceled = canceled
             || ctx.input(|i| {
-                !i.raw.has_focus
+                !i.raw.focused
                     || i.events.iter().any(|e| {
                         matches!(
                             e,
@@ -172,7 +173,7 @@ impl Workbench {
                         )
                     })
             });
-        self.sounds.inactive = ctx.input(|i| !i.raw.has_focus);
+        self.sounds.inactive = ctx.input(|i| !i.raw.focused);
         if canceled {
             self.sounds.preview = None;
             self.sounds.pending.clear();

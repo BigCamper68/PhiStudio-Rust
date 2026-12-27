@@ -54,7 +54,7 @@ impl Workbench {
         }
         ui.label(crate::i18n::tr("Group"));
         let names = self.editor.document().group_names().unwrap_or_default();
-        egui::ComboBox::from_id_source("line-group")
+        egui::ComboBox::from_id_salt("line-group")
             .selected_text(crate::theme::rows::combo(
                 ui,
                 names
@@ -82,7 +82,7 @@ impl Workbench {
         ui.add(crate::numeric::Value::new(&mut p.z_order));
 
         ui.label(crate::i18n::tr("Parent"));
-        egui::ComboBox::from_id_source("parent-line")
+        egui::ComboBox::from_id_salt("parent-line")
             .width(170.)
             .selected_text(crate::theme::rows::combo(
                 ui,
@@ -119,7 +119,7 @@ impl Workbench {
         }
 
         ui.label(crate::i18n::tr("HUD binding"));
-        egui::ComboBox::from_id_source("hud-binding")
+        egui::ComboBox::from_id_salt("hud-binding")
             .width(170.)
             .selected_text(crate::theme::rows::combo(
                 ui,
@@ -154,7 +154,7 @@ impl Workbench {
         let before = self.line;
         ui.horizontal(|ui| {
             ui.label(crate::i18n::format("Line {0}", &[self.line.to_string()]));
-            egui::ComboBox::from_id_source("judge-properties-line")
+            egui::ComboBox::from_id_salt("judge-properties-line")
                 .width((ui.available_width() - 8.).min(360.))
                 .selected_text(crate::theme::rows::combo(
                     ui,
@@ -187,7 +187,7 @@ impl Workbench {
             .horizontal(|ui| {
                 ui.add(
                     crate::numeric::Value::new(&mut self.line_tools.count)
-                        .clamp_range(1..=phistudio_core::line_management::MAX_NEW_LINES),
+                        .range(1..=phistudio_core::line_management::MAX_NEW_LINES),
                 )
                 .on_hover_text(tr("New lines"));
                 rows::row(ui, "Create lines").clicked()

@@ -425,22 +425,24 @@ impl Workbench {
             0
         };
         let max = egui::vec2(
-            (ctx.screen_rect().width() - 32.).max(180.),
-            (ctx.screen_rect().height() - 90.).max(110.),
+            (ctx.viewport_rect().width() - 32.).max(180.),
+            (ctx.viewport_rect().height() - 90.).max(110.),
         );
         crate::i18n::window("Notes from audio markers")
             .open(&mut open)
             .default_width(520_f32.min(max.x))
             .min_width(320_f32.min(max.x))
             .default_height(520_f32.min(max.y))
-            .default_pos([(ctx.screen_rect().right() - 536.).max(16.), 48.])
+            .default_pos([(ctx.viewport_rect().right() - 536.).max(16.), 48.])
             .resize(|r| r.max_size(max))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
-                ui.style_mut().wrap = Some(true);
+                if self.modal_open() {
+                    ui.disable()
+                };
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 let height = (ui.available_height() - 90.).max(20.);
                 let scroll = egui::ScrollArea::vertical()
-                    .id_source("audio-note-generator-scroll")
+                    .id_salt("audio-note-generator-scroll")
                     .max_height(height)
                     .touch_show_y(ui, |ui| {
                         self.audio_note_controls(ui);
@@ -466,7 +468,7 @@ impl Workbench {
                         .small_button(crate::i18n::tr("Preview failed — show details"))
                         .clicked()
                     {
-                        let mut state = scroll.state;
+                        let mut state = crate::scroll::Position::from_state(&scroll.state);
                         state.offset.y = 0.;
                         state.store(ui.ctx(), scroll.id);
                     }

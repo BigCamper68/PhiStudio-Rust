@@ -1,8 +1,8 @@
 //! Ordered texture batches for egui meshes. Native PNGs retain straight alpha;
 //! font/color atlas samples retain premultiplied alpha in the same draw.
 use egui::{
-    Color32, PaintCallback, Pos2, Rect, TextureId,
     epaint::{ClippedPrimitive, Primitive},
+    Color32, PaintCallback, Pos2, Rect, TextureId,
 };
 
 pub const TEXTURE_SLOTS: usize = 4;
@@ -25,6 +25,7 @@ pub struct Batch {
 }
 pub enum Item {
     Mesh(Batch),
+    Clear(Rect),
     Callback {
         clip_rect: Rect,
         callback: PaintCallback,
@@ -37,6 +38,13 @@ pub fn prepare(primitives: Vec<ClippedPrimitive>) -> Vec<Item> {
     for clipped in primitives {
         let mesh = match clipped.primitive {
             Primitive::Mesh(mesh) => mesh,
+            Primitive::Clear(rect) => {
+                if let Some(batch) = pending.take() {
+                    output.push(Item::Mesh(batch));
+                }
+                output.push(Item::Clear(rect.intersect(clipped.clip_rect)));
+                continue;
+            }
             Primitive::Callback(callback) => {
                 if let Some(batch) = pending.take() {
                     output.push(Item::Mesh(batch));
@@ -106,7 +114,7 @@ pub fn prepare(primitives: Vec<ClippedPrimitive>) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Mesh, pos2};
+    use egui::{pos2, Mesh};
     fn quad(texture: TextureId, x: f32, clip: Rect) -> ClippedPrimitive {
         let mut mesh = Mesh::with_texture(texture);
         mesh.add_rect_with_uv(
@@ -149,6 +157,22 @@ mod tests {
         assert_eq!(&batch.indices[6..12], &[4, 5, 6, 6, 5, 7]);
     }
     #[test]
+    fn clear_is_clipped_and_separates_adjacent_meshes() {
+        let clip = Rect::from_min_max(pos2(0., 0.), pos2(100., 100.));
+        let clear = clip.translate(egui::vec2(50., 50.));
+        let items = prepare(vec![
+            quad(TextureId::User(1), 0., clip),
+            ClippedPrimitive {
+                clip_rect: clip,
+                primitive: Primitive::Clear(clear),
+            },
+            quad(TextureId::User(1), 1., clip),
+        ]);
+        assert!(matches!(items.as_slice(),
+            [Item::Mesh(_), Item::Clear(rect), Item::Mesh(_)] if *rect == clip.intersect(clear)));
+    }
+
+    #[test]
     fn clipping_texture_capacity_callbacks_and_index_capacity_form_barriers() {
         let clip = Rect::from_min_max(pos2(0., 0.), pos2(100., 100.));
         let mut input: Vec<_> = (0..5)
@@ -177,12 +201,10 @@ mod tests {
         for item in output {
             let Item::Mesh(batch) = item else { panic!() };
             assert!(batch.vertices.len() <= MAX_VERTICES);
-            assert!(
-                batch
-                    .indices
-                    .iter()
-                    .all(|&i| usize::from(i) < batch.vertices.len())
-            );
+            assert!(batch
+                .indices
+                .iter()
+                .all(|&i| usize::from(i) < batch.vertices.len()));
             vertices += batch.vertices.len();
             indices += batch.indices.len();
         }

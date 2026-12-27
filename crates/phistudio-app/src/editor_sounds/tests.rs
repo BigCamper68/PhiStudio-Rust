@@ -1,7 +1,7 @@
 mod gestures;
 mod manager;
 use super::*;
-use egui::{WidgetInfo, WidgetType, output::OutputEvent};
+use egui::{Role, WidgetInfo, output::OutputEvent};
 use phistudio_core::{Beat, ChartDocument, Note, NoteKind};
 
 fn app() -> Workbench {
@@ -19,7 +19,7 @@ fn dominant(app: &mut Workbench) -> Option<Event> {
 }
 #[test]
 fn widget_feedback_ignores_focus_text_and_disabled_controls() {
-    let button = WidgetInfo::new(WidgetType::Button);
+    let button = WidgetInfo::new(Role::Button);
     assert_eq!(
         widget_event(&OutputEvent::Clicked(button.clone())),
         Some(Event::Click)
@@ -32,19 +32,15 @@ fn widget_feedback_ignores_focus_text_and_disabled_controls() {
     disabled.enabled = false;
     assert_eq!(widget_event(&OutputEvent::Clicked(disabled)), None);
     assert_eq!(
-        widget_event(&OutputEvent::ValueChanged(WidgetInfo::new(
-            WidgetType::TextEdit
-        ))),
+        widget_event(&OutputEvent::ValueChanged(WidgetInfo::new(Role::TextInput))),
         None
     );
     assert_eq!(
-        widget_event(&OutputEvent::Clicked(WidgetInfo::new(WidgetType::Slider))),
+        widget_event(&OutputEvent::Clicked(WidgetInfo::new(Role::Slider))),
         None
     );
     assert_eq!(
-        widget_event(&OutputEvent::ValueChanged(WidgetInfo::new(
-            WidgetType::Slider
-        ))),
+        widget_event(&OutputEvent::ValueChanged(WidgetInfo::new(Role::Slider))),
         Some(Event::Value)
     );
 }
@@ -82,13 +78,14 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
     let ctx = egui::Context::default();
     let mut pos = egui::Pos2::ZERO;
     let render = |ctx: &egui::Context| {
-        egui::CentralPanel::default()
-            .show(ctx, |ui| ui.button("Button"))
-            .inner
-            .rect
-            .center()
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins().show(root, |ui| ui.button("Button"))
+        })
+        .inner
+        .rect
+        .center()
     };
-    let _ = ctx.run(Default::default(), |ctx| pos = render(ctx));
+    let _ = ctx.run_pass(Default::default(), |ctx| pos = render(ctx));
     let events = [true, false]
         .into_iter()
         .map(|pressed| egui::Event::PointerButton {
@@ -98,7 +95,7 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
             modifiers: Default::default(),
         })
         .collect();
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             events,
             ..Default::default()
@@ -116,7 +113,7 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
     );
     let mut app = app();
     app.sounds.emit(Event::Place);
-    let _ = ctx.run(Default::default(), |ctx| app.sound_ui(ctx, true));
+    let _ = ctx.run_pass(Default::default(), |ctx| app.sound_ui(ctx, true));
     assert_eq!(dominant(&mut app), None);
 }
 #[test]

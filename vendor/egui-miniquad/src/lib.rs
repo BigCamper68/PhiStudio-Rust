@@ -98,10 +98,10 @@
 //! }
 //! ```
 
-mod input;
-mod dpi;
-mod painter;
 mod batch;
+mod dpi;
+mod input;
+mod painter;
 
 // ----------------------------------------------------------------------------
 
@@ -131,6 +131,7 @@ use copypasta::ClipboardProvider;
 ///
 ///
 pub struct EguiMq {
+    modifiers: egui::Modifiers,
     native_dpi_scale: f32,
     viewport_insets: [f32; 4],
     egui_ctx: egui::Context,
@@ -148,15 +149,19 @@ impl EguiMq {
     }
     pub fn new(mq_ctx: &mut mq::Context) -> Self {
         let native_dpi_scale = mq_ctx.dpi_scale();
+        let egui_ctx = egui::Context::default();
+        // Editor callbacks may execute commands. Never replay them during layout.
+        egui_ctx.options_mut(|options| {
+            options.max_passes = std::num::NonZeroUsize::MIN;
+            options.zoom_with_keyboard = false;
+        });
         Self {
+            modifiers: egui::Modifiers::NONE,
             native_dpi_scale,
             viewport_insets: [0.; 4],
-            egui_ctx: egui::Context::default(),
+            egui_ctx,
             painter: painter::Painter::new(mq_ctx),
-            egui_input: egui::RawInput {
-                pixels_per_point: Some(native_dpi_scale),
-                ..Default::default()
-            },
+            egui_input: egui::RawInput::default(),
             #[cfg(target_os = "macos")]
             clipboard: init_clipboard(),
             shapes: None,
@@ -181,7 +186,7 @@ impl EguiMq {
     /// input: Context::set_pixels_per_point is deferred and recomputes bounds
     /// from the previous screen size, which may not exist on the first frame.
     pub fn set_pixels_per_point(&mut self, scale: f32) {
-        self.egui_input.pixels_per_point = Some(scale);
+        dpi::set_scale(&mut self.egui_input, scale);
     }
 
     /// PhiStudio: physical left/top/right/bottom safe-area and keyboard insets.
@@ -193,7 +198,10 @@ impl EguiMq {
     /// Effective scale for queued input and the next frame. Context reports the
     /// previous frame until run(), so it cannot convert first-frame touch input.
     pub fn pixels_per_point(&self) -> f32 {
-        dpi::pixels_per_point(&self.egui_input, &self.egui_ctx)
+        self.egui_input
+            .viewport()
+            .native_pixels_per_point
+            .unwrap_or(self.native_dpi_scale)
     }
 
     /// Run the ui code for one frame.
@@ -202,27 +210,21 @@ impl EguiMq {
         mq_ctx: &mut mq::Context,
         run_ui: impl FnOnce(&mut mq::Context, &egui::Context),
     ) {
-        if self.native_dpi_scale != mq_ctx.dpi_scale() {
-            // DPI scale change (maybe new monitor?). Tell egui to change:
-            self.native_dpi_scale = mq_ctx.dpi_scale();
-            self.egui_input
-                .pixels_per_point
-                .get_or_insert(self.native_dpi_scale);
-        }
+        self.native_dpi_scale = mq_ctx.dpi_scale();
+        let mut input = self.egui_input.take();
+        dpi::set_scale(&mut input, self.pixels_per_point());
+        input::on_frame_start(&mut input, &self.egui_ctx, mq_ctx);
+        dpi::inset_screen_rect(&mut input, &self.egui_ctx, self.viewport_insets);
 
-        input::on_frame_start(&mut self.egui_input, &self.egui_ctx, mq_ctx);
-        dpi::inset_screen_rect(&mut self.egui_input, &self.egui_ctx, self.viewport_insets);
-
-        let full_output = self
-            .egui_ctx
-            .run(self.egui_input.take(), |egui_ctx| run_ui(mq_ctx, egui_ctx));
-
+        let mut callback = Some(run_ui);
         let egui::FullOutput {
             platform_output,
-            repaint_after: _, // miniquad always runs at full framerate
             textures_delta,
             shapes,
-        } = full_output;
+            ..
+        } = self.egui_ctx.run_pass(input, |ctx| {
+            callback.take().expect("single editor pass")(mq_ctx, ctx);
+        });
 
         if self.shapes.is_some() {
             eprintln!("Egui contents not drawn. You need to call `draw` after calling `run`");
@@ -230,17 +232,16 @@ impl EguiMq {
         self.shapes = Some(shapes);
         self.textures_delta.append(textures_delta);
 
-        let egui::PlatformOutput {
-            cursor_icon,
-            open_url,
-            copied_text,
-            events: _,                    // no screen reader
-            text_cursor_pos: _,           // no IME
-            mutable_text_under_cursor: _, // no IME
-        } = platform_output;
-
-        if let Some(url) = open_url {
-            quad_url::link_open(&url.url, url.new_tab);
+        let cursor_icon = platform_output.cursor_icon;
+        for command in platform_output.commands {
+            match command {
+                egui::OutputCommand::OpenUrl(url) => {
+                    quad_url::link_open(&url.url, url.new_tab);
+                }
+                egui::OutputCommand::CopyText(text) => self.set_clipboard(mq_ctx, text),
+                egui::OutputCommand::CopyImage(_)
+                | egui::OutputCommand::TextSelectionSettled(_) => {}
+            }
         }
 
         if cursor_icon == egui::CursorIcon::None {
@@ -252,17 +253,15 @@ impl EguiMq {
             let mq_cursor_icon = mq_cursor_icon.unwrap_or(mq::CursorIcon::Default);
             mq_ctx.set_mouse_cursor(mq_cursor_icon);
         }
-
-        if !copied_text.is_empty() {
-            self.set_clipboard(mq_ctx, copied_text);
-        }
     }
 
     /// Call this when you need to draw egui.
     /// Must be called after `end_frame`.
     pub fn draw(&mut self, mq_ctx: &mut mq::Context) {
         if let Some(shapes) = self.shapes.take() {
-            let meshes = self.egui_ctx.tessellate(shapes);
+            let meshes = self
+                .egui_ctx
+                .tessellate(shapes, self.egui_ctx.pixels_per_point());
             self.painter.paint_and_update_textures(
                 mq_ctx,
                 meshes,
@@ -285,11 +284,17 @@ impl EguiMq {
     pub fn mouse_wheel_event(&mut self, dx: f32, dy: f32) {
         let delta = egui::vec2(dx, dy);
 
-        let event = if self.egui_input.modifiers.ctrl {
+        let event = if self.modifiers.ctrl {
             // Treat as zoom instead:
             egui::Event::Zoom((delta.y / 200.0).exp())
         } else {
-            egui::Event::Scroll(delta)
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                delta,
+                modifiers: self.modifiers,
+            }
         };
         self.egui_input.events.push(event);
     }
@@ -308,7 +313,7 @@ impl EguiMq {
             pos,
             button,
             pressed: true,
-            modifiers: self.egui_input.modifiers,
+            modifiers: self.modifiers,
         })
     }
 
@@ -327,16 +332,13 @@ impl EguiMq {
             pos,
             button,
             pressed: false,
-            modifiers: self.egui_input.modifiers,
+            modifiers: self.modifiers,
         })
     }
 
     /// Call from your [`miniquad::EventHandler`].
     pub fn char_event(&mut self, chr: char) {
-        if input::is_printable_char(chr)
-            && !self.egui_input.modifiers.ctrl
-            && !self.egui_input.modifiers.mac_cmd
-        {
+        if input::is_printable_char(chr) && !self.modifiers.ctrl && !self.modifiers.mac_cmd {
             self.egui_input
                 .events
                 .push(egui::Event::Text(chr.to_string()));
@@ -351,7 +353,12 @@ impl EguiMq {
         keymods: mq::KeyMods,
     ) {
         let modifiers = input::egui_modifiers_from_mq_modifiers(keymods);
-        self.egui_input.modifiers = modifiers;
+        if self.modifiers != modifiers {
+            self.modifiers = modifiers;
+            self.egui_input
+                .events
+                .push(egui::Event::ModifiersChanged(modifiers));
+        }
 
         if modifiers.command && keycode == mq::KeyCode::X {
             self.egui_input.events.push(egui::Event::Cut);
@@ -364,6 +371,7 @@ impl EguiMq {
         } else if let Some(key) = input::egui_key_from_mq_key(keycode) {
             self.egui_input.events.push(egui::Event::Key {
                 key,
+                physical_key: None,
                 pressed: true,
                 modifiers,
                 repeat: false, // egui will set this for us
@@ -374,10 +382,16 @@ impl EguiMq {
     /// Call from your [`miniquad::EventHandler`].
     pub fn key_up_event(&mut self, keycode: mq::KeyCode, keymods: mq::KeyMods) {
         let modifiers = input::egui_modifiers_from_mq_modifiers(keymods);
-        self.egui_input.modifiers = modifiers;
+        if self.modifiers != modifiers {
+            self.modifiers = modifiers;
+            self.egui_input
+                .events
+                .push(egui::Event::ModifiersChanged(modifiers));
+        }
         if let Some(key) = input::egui_key_from_mq_key(keycode) {
             self.egui_input.events.push(egui::Event::Key {
                 key,
+                physical_key: None,
                 pressed: false,
                 modifiers,
                 repeat: false, // egui will set this for us

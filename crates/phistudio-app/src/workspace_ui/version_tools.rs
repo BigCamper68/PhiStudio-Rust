@@ -16,11 +16,11 @@ impl Workbench {
         action: &mut Option<Action>,
     ) {
         let scroll = egui::ScrollArea::vertical()
-            .id_source(("history-tools", state.page))
+            .id_salt(("history-tools", state.page))
             .max_height(ui.available_height());
         scroll.touch_show_y(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.style_mut().wrap = Some(true);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             if let Some(error) = &self.error {
                 ui.colored_label(crate::theme::flick(), tr(error));
             }
@@ -146,7 +146,7 @@ fn choose(
         }
         let rect = egui::Rect::from_min_size(pos, egui::vec2(width, height - 3.));
         let v = &e.snapshot;
-        let response = ui.interact(rect, ui.id().with(&v.id), egui::Sense::click());
+        let response = ui.interact(rect, ui.scope_id().with(&v.id), egui::Sense::click());
         let painter = ui.painter_at(rect);
         let source = v.id == data.from;
         painter.rect_filled(rect, 4., ui.style().interact(&response).weak_bg_fill);

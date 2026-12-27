@@ -111,8 +111,7 @@ impl Workbench {
                 }
                 form.field(ui, "Link group", |ui| {
                     ui.add(
-                        crate::numeric::Value::new(&mut draft.event.link_group)
-                            .clamp_range(0..=i32::MAX),
+                        crate::numeric::Value::new(&mut draft.event.link_group).range(0..=i32::MAX),
                     )
                 });
             });
@@ -130,7 +129,10 @@ impl Workbench {
         }
         let curve_editor = crate::theme::rows::enabled_row(ui, "Edit custom easing…", editable);
         ui.ctx().data_mut(|d| {
-            d.insert_temp(egui::Id::new("event-custom-easing-open"), curve_editor.rect)
+            d.insert_temp(
+                egui::Id::unique("event-custom-easing-open"),
+                curve_editor.rect,
+            )
         });
         let curve_request = curve_editor
             .clicked()
@@ -144,7 +146,7 @@ impl Workbench {
         draw_curve(ui, id.kind, &draft.event);
         let apply_button = crate::theme::rows::enabled_row(ui, "Apply event", editable);
         ui.ctx()
-            .data_mut(|d| d.insert_temp(egui::Id::new("event-apply"), apply_button.rect));
+            .data_mut(|d| d.insert_temp(egui::Id::unique("event-apply"), apply_button.rect));
         let apply = apply_button.clicked();
         let delete = crate::theme::rows::enabled_row(ui, "Delete event", editable).clicked();
         if apply {

@@ -59,22 +59,26 @@ impl Workbench {
             return;
         };
         let enabled = !self.modal_open_except_projects();
-        egui::TopBottomPanel::top("application-update")
-            .frame(
-                egui::Frame::none()
-                    .fill(crate::theme::panel())
-                    .inner_margin(8.),
-            )
-            .show(ctx, |ui| {
-                ui.set_enabled(enabled);
-                ui.style_mut().wrap = Some(true);
-                ui.label(format("A new version is available: {0}", &[version]));
-                ui.horizontal_wrapped(|ui| {
-                    ui.hyperlink_to(tr("Open release"), &url);
-                    if ui.button(tr("Later")).clicked() {
-                        self.updates.dismissed = true;
-                    }
-                });
-            });
+        ctx.root_ui(|root| {
+            egui::Panel::top("application-update")
+                .frame(
+                    egui::Frame::new()
+                        .fill(crate::theme::panel())
+                        .inner_margin(8.),
+                )
+                .show(root, |ui| {
+                    if !enabled {
+                        ui.disable()
+                    };
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                    ui.label(format("A new version is available: {0}", &[version]));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.hyperlink_to(tr("Open release"), &url);
+                        if ui.button(tr("Later")).clicked() {
+                            self.updates.dismissed = true;
+                        }
+                    });
+                })
+        });
     }
 }

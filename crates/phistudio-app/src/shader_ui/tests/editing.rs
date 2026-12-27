@@ -330,7 +330,7 @@ fn both_dedicated_inspectors_show_group_actions_and_return_home_on_clear() {
         assert!(
             !out.shapes
                 .iter()
-                .any(|s| matches!(&s.1, egui::Shape::Text(t)
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t)
             if matches!(t.galley.job.text.as_str(), "Apply effect" | "Apply field")))
         );
         click(&mut app, &ctx, size, text_position(&out, "Clear selection"));

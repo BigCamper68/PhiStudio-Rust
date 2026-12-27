@@ -2,6 +2,7 @@ use super::*;
 use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
 fn key(key: Key) -> Event {
     Event::Key {
+        physical_key: None,
         key,
         pressed: true,
         repeat: false,
@@ -22,14 +23,16 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
     let before = app.editor.document().as_json().clone();
     let ctx = Context::default();
     let render = |app: &mut Workbench, events| {
-        ctx.run(
+        ctx.run_pass(
             RawInput {
                 events,
                 screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(450., 1000.))),
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| app.properties(ui));
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| app.properties(ui))
+                });
             },
         )
     };
@@ -37,7 +40,7 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
     let label = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Position X" => Some(t.pos),
             _ => None,
         })
@@ -45,7 +48,7 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
     let field = output
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t)
                 if t.galley.job.text == "0"
                     && t.pos.x > label.x
@@ -71,12 +74,14 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
         );
     }
     render(&mut app, vec![]);
-    let id = ctx.memory(|m| m.focus()).unwrap();
+    let id = ctx.memory(|m| m.focused()).unwrap();
     let mut state = egui::TextEdit::load_state(&ctx, id).unwrap();
-    state.set_ccursor_range(Some(egui::text::CCursorRange::two(
-        egui::text::CCursor::new(0),
-        egui::text::CCursor::new(100),
-    )));
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(100),
+        )));
     state.store(&ctx, id);
     render(&mut app, vec![Event::Text("675/2".into())]);
     assert_eq!(

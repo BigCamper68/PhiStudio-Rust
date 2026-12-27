@@ -91,7 +91,7 @@ impl Workbench {
     }
     pub(crate) fn macro_tick(&mut self, ctx: &egui::Context, canceled: bool) {
         let now = ctx.input(|i| i.time);
-        if canceled || !ctx.input(|i| i.raw.has_focus) || self.plugins.devtools.picking {
+        if canceled || !ctx.input(|i| i.raw.focused) || self.plugins.devtools.picking {
             self.plugins.macros.stop();
             return;
         }

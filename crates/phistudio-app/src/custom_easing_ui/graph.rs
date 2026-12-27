@@ -116,7 +116,7 @@ pub(super) fn canvas(ui: &mut egui::Ui, state: &mut State, height: f32) -> Optio
     }
     view.bounds = state.view;
     ui.ctx()
-        .data_mut(|d| d.insert_temp(egui::Id::new("custom-easing-plot"), rect));
+        .data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-plot"), rect));
     let painter = ui.painter_at(outer);
     painter.rect_filled(outer, 4., theme::base());
     let plot = ui.painter_at(rect);

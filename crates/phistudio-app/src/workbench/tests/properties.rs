@@ -20,7 +20,7 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);
         }
-        let out = ctx.run(
+        let out = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -31,7 +31,7 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
             .shapes
             .iter()
             .filter_map(|shape| {
-                let shape = &shape.1;
+                let shape = &shape.shape;
                 if let egui::Shape::Mesh(mesh) = shape {
                     (mesh.texture_id == egui::TextureId::User(42)).then_some(mesh)
                 } else {
@@ -58,17 +58,17 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
                 < 0.001
         );
         for shape in &out.shapes {
-            if let egui::Shape::Mesh(mesh) = &shape.1
+            if let egui::Shape::Mesh(mesh) = &shape.shape
                 && mesh.texture_id == egui::TextureId::User(42)
             {
-                assert!(shape.0.top() >= surface.top());
+                assert!(shape.clip_rect.top() >= surface.top());
                 assert!(mesh.vertices.iter().all(|v| surface.contains(v.pos)));
             }
         }
         let button = out
             .shapes
             .iter()
-            .find_map(|shape| match &shape.1 {
+            .find_map(|shape| match &shape.shape {
                 egui::Shape::Text(t) if t.galley.job.text == "Fullscreen Preview ↗" => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }
@@ -104,7 +104,7 @@ fn real_properties_keep_their_position_after_a_fast_fling_settles() {
             index: 0,
         }));
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let size = Vec2::new(873., 393.);
         let mut router = crate::touch::TouchRouter::default();
         for _ in 0..5 {
@@ -125,7 +125,7 @@ fn real_properties_keep_their_position_after_a_fast_fling_settles() {
                 router.event_with_context(&ctx, phase, 1, p - egui::vec2(0., delta), time);
             frame(&mut app, &ctx, size, events, canceled);
         }
-        let mut last = egui::scroll_area::State::load(&ctx, zone.id)
+        let mut last = crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y;
@@ -133,7 +133,7 @@ fn real_properties_keep_their_position_after_a_fast_fling_settles() {
             let mut events = router.frame_start();
             events.extend(router.scroll_momentum(&ctx, 1.02 + i as f64 / 60.));
             frame(&mut app, &ctx, size, events, false);
-            let current = egui::scroll_area::State::load(&ctx, zone.id)
+            let current = crate::scroll::Position::load(&ctx, zone.id)
                 .unwrap()
                 .offset
                 .y;
@@ -151,8 +151,8 @@ fn floating_preview_uses_the_maximized_body_and_releases_it_when_minimized() {
     let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
     app.preview.floating = true;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
-    let id = egui::Id::new("Preview");
+    ctx.set_global_style(crate::theme::style());
+    let id = egui::Id::unique("Preview");
     ctx.data_mut(|d| d.insert_temp(id.with("expanded"), true));
     for size in [Vec2::new(873., 393.), Vec2::new(393., 873.)] {
         for _ in 0..3 {
@@ -213,14 +213,14 @@ fn selecting_objects_opens_properties_and_floating_forms_remove_docked_content()
     let zone = crate::scroll::at(&ctx, egui::pos2(800., 180.)).unwrap();
     assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
     assert_eq!(
-        egui::scroll_area::State::load(&ctx, zone.id)
+        crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y,
         0.
     );
     let headers = |app: &mut Workbench| {
-        let out = ctx.run(
+        let out = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -230,7 +230,7 @@ fn selecting_objects_opens_properties_and_floating_forms_remove_docked_content()
         out.shapes
             .into_iter()
             .filter_map(|s| {
-                if let egui::Shape::Text(t) = s.1 {
+                if let egui::Shape::Text(t) = s.shape {
                     (t.galley.job.text == "Start").then_some(t.pos.x)
                 } else {
                     None
@@ -264,7 +264,7 @@ fn pinned_edit_keeps_the_selection_and_scroll_when_returning_from_paste() {
         note: Note::default(),
     });
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = Vec2::new(873., 393.);
     app.windows.sidebar = false;
     app.open_panel(Panel::Edit);
@@ -280,7 +280,7 @@ fn pinned_edit_keeps_the_selection_and_scroll_when_returning_from_paste() {
     assert!(crate::scroll::move_by(&ctx, zone, -50.));
     render(&mut app);
     let offset = || {
-        egui::scroll_area::State::load(&ctx, zone.id)
+        crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y

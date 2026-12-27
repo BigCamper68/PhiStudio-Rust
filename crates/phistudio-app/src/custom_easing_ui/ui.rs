@@ -28,7 +28,7 @@ impl Workbench {
         };
         let batch = matches!(&request.owner, Owner::Batch(..));
         let keyframe = matches!(&request.owner, Owner::Noise(_) | Owner::Shader(..));
-        let focused = ctx.input(|i| i.raw.has_focus);
+        let focused = ctx.input(|i| i.raw.focused);
         if blocked || state.input_canceled || !focused {
             state.cancel_gesture();
         }
@@ -40,7 +40,7 @@ impl Workbench {
         let mut import = false;
         if !blocked
             && ctx.input(|i| i.key_pressed(egui::Key::Escape))
-            && !ctx.wants_keyboard_input()
+            && !ctx.egui_wants_keyboard_input()
         {
             if state.library_view {
                 state.library_view = false;
@@ -51,7 +51,10 @@ impl Workbench {
                 open = false;
             }
         }
-        if !blocked && !ctx.wants_keyboard_input() && state.pending.is_none() && !state.library_view
+        if !blocked
+            && !ctx.egui_wants_keyboard_input()
+            && state.pending.is_none()
+            && !state.library_view
         {
             let undo = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z));
             let redo = ctx.input_mut(|i| {
@@ -71,7 +74,7 @@ impl Workbench {
                 state.delete();
             }
         }
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let title = if screen.width() < 320. {
             "Curve"
         } else if screen.height() < 480. {
@@ -81,33 +84,36 @@ impl Workbench {
         };
         let max_width = (screen.width() - 24.).max(1.);
         let max_height = (screen.height() - 52.).max(1.);
-        let window = crate::window::Window::new(tr(title), egui::Id::new("Custom easing editor"))
-            .open(&mut open)
-            .default_pos(screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }))
-            .default_width((screen.width() - 32.).clamp(1., 840.))
-            .default_height((screen.height() - 64.).clamp(1., 680.))
-            .resize(|r| {
-                r.min_size([120_f32.min(max_width), 100_f32.min(max_height)])
-                    .max_size([max_width, max_height])
-            });
+        let window =
+            crate::window::Window::new(tr(title), egui::Id::unique("Custom easing editor"))
+                .open(&mut open)
+                .default_pos(
+                    screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }),
+                )
+                .default_width((screen.width() - 32.).clamp(1., 840.))
+                .default_height((screen.height() - 64.).clamp(1., 680.))
+                .resize(|r| {
+                    r.min_size([120_f32.min(max_width), 100_f32.min(max_height)])
+                        .max_size([max_width, max_height])
+                });
         window.show(ctx, |ui| {
             self.plugin_context_menu(ui,phistudio_sdk::ContextTarget::CustomEasing);
-            let plot_id = ui.id().with("visible-curve-plot");
+            let plot_id = ui.scope_id().with("visible-curve-plot");
             let over_plot = ctx
                 .data_mut(|d| d.get_temp::<egui::Rect>(plot_id))
                 .is_some_and(|rect| !state.library_view && ui.rect_contains_pointer(rect));
             let scroll = egui::ScrollArea::vertical()
-                .id_source("custom-easing-window-scroll")
+                .id_salt("custom-easing-window-scroll")
                 .min_scrolled_width(0.)
                 .min_scrolled_height(0.)
-                .enable_scrolling(!over_plot);
+                .scroll_source(if over_plot { egui::scroll_area::ScrollSource::NONE } else { egui::scroll_area::ScrollSource::SCROLL_BAR | egui::scroll_area::ScrollSource::MOUSE_WHEEL });
             let mut plot = None;
             let output = scroll.touch_show(ui, |ui| {
                 let compact = screen.height() < 480. || ui.available_height() < 370.
                     || ui.available_width() < 320.;
-                ui.style_mut().wrap = Some(true);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 if compact { ui.spacing_mut().item_spacing.y = 3.; }
-                ui.set_enabled(!blocked);
+                if blocked { ui.disable() };
                 ui.add_enabled_ui(state.pending.is_none(), |ui| {
                     if state.library_view {
                         let reserve = if ui.available_width() < 520. { 122. } else { 82. };
@@ -164,7 +170,7 @@ impl Workbench {
                     } else {
                         button.on_hover_text(tr("Use curve updates the inspector draft. Apply the event to save it in the chart."))
                     };
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("custom-easing-use"), button.rect));
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-use"), button.rect));
                     if button.clicked() {
                         if templates {
                             if let Some(curve) = self.curve_templates.selected_curve() { state.load_template(curve); }
@@ -172,7 +178,7 @@ impl Workbench {
                     }
                     if !templates && ui.button(tr("Cancel")).clicked() { cancel = true; }
                     let switch = ui.add_enabled(state.pending.is_none(), egui::Button::new(tr(if templates { "Back to curve" } else { "Templates" })));
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("custom-easing-templates"), switch.rect));
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-templates"), switch.rect));
                     if switch.clicked() {
                         state.finish_numeric();
                         state.library_view = !templates;
@@ -221,7 +227,10 @@ fn toolbar(ui: &mut egui::Ui, state: &mut State, compact: bool) {
         ] {
             let response = ui.selectable_value(&mut state.tool, tool, tr(label));
             ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::new(("custom-easing-tool", label)), response.rect)
+                d.insert_temp(
+                    egui::Id::unique(("custom-easing-tool", label)),
+                    response.rect,
+                )
             });
         }
         if ui.button(tr("Fit")).clicked() {
@@ -277,11 +286,11 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
     let mut changed = false;
     let mut failure = None;
     egui::ScrollArea::vertical()
-        .id_source("custom-easing-point-details")
+        .id_salt("custom-easing-point-details")
         .min_scrolled_height(0.)
         .max_height(height)
         .touch_show(ui, |ui| {
-            egui::ComboBox::from_id_source("custom-easing-mode")
+            egui::ComboBox::from_id_salt("custom-easing-mode")
                 .selected_text(tr(mode.label()))
                 .touch_show_ui(ui, |ui| {
                     for value in Mode::ALL {

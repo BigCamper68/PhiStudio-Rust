@@ -170,7 +170,7 @@ fn ui_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -204,10 +204,10 @@ fn click(app: &mut Workbench, ctx: &egui::Context, label: &str) {
         .shapes
         .iter()
         .rev()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 let point = t.pos + t.galley.rect.center().to_vec2();
-                s.0.contains(point).then_some(point)
+                s.clip_rect.contains(point).then_some(point)
             }
             _ => None,
         })
@@ -252,7 +252,7 @@ fn compiled_wasm_preview_fx_accepts_real_controls_and_preserves_chart_history_on
     wait(&mut app, |a| a.plugin_preview_effects().len() == 1);
     let original = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     assert!(matches!(
         app.plugin_preview_effects()[0].pass.shader,
         PreviewShader::Preset { .. }
@@ -278,7 +278,7 @@ fn compiled_wasm_preview_fx_accepts_real_controls_and_preserves_chart_history_on
     app.plugins.open = true;
     ui_frame(&mut app, &ctx, vec![]);
     let output = ui_frame(&mut app, &ctx, vec![]);
-    assert!(output.shapes.iter().any(|s|matches!(&s.1,egui::Shape::Text(t) if t.galley.job.text.contains("Simulated driver compile failure"))));
+    assert!(output.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text.contains("Simulated driver compile failure"))));
     app.plugins.open = false;
     app.show_projects = false;
     click(&mut app, &ctx, "Enable plugin preview effect");

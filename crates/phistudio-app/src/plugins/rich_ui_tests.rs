@@ -12,16 +12,16 @@ fn raw(events: Vec<egui::Event>) -> egui::RawInput {
     }
 }
 fn text_at(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
-    out.shapes.iter().rev().find_map(|item| match &item.1 {
+    out.shapes.iter().rev().find_map(|item| match &item.shape {
         egui::Shape::Text(t) if t.galley.job.text == label => {
             let point = t.pos + t.galley.rect.center().to_vec2();
-            item.0.contains(point).then_some(point)
+            item.clip_rect.contains(point).then_some(point)
         }
         _ => None,
     })
 }
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run(raw(events), |ctx| app.ui(ctx, false))
+    ctx.run_pass(raw(events), |ctx| app.ui(ctx, false))
 }
 fn tap(app: &mut Workbench, ctx: &egui::Context, touch: &mut TouchRouter, label: &str) {
     for _ in 0..3 {
@@ -105,17 +105,19 @@ fn tables_trees_tabs_and_masked_inputs_use_real_touch_routing() {
     }];
     let mut events = vec![];
     let mut paint = |input| {
-        ctx.run(raw(input), |ctx| {
+        ctx.run_pass(raw(input), |ctx| {
             crate::scroll::begin_frame(ctx);
-            egui::CentralPanel::default().show(ctx, |ui| {
-                super::super::widgets::show(
-                    ui,
-                    "panel",
-                    &mut widgets,
-                    &mut events,
-                    &Default::default(),
-                    Default::default(),
-                )
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    super::super::widgets::show(
+                        ui,
+                        "panel",
+                        &mut widgets,
+                        &mut events,
+                        &Default::default(),
+                        Default::default(),
+                    )
+                })
             });
         })
     };
@@ -129,7 +131,7 @@ fn tables_trees_tabs_and_masked_inputs_use_real_touch_routing() {
         }
     }
     let out = paint(vec![]);
-    assert!(out.shapes.iter().all(|s|!matches!(&s.1,egui::Shape::Text(t) if t.galley.job.text.contains("canary-private-value"))));
+    assert!(out.shapes.iter().all(|s|!matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text.contains("canary-private-value"))));
     assert!(
         events
             .iter()
@@ -351,9 +353,9 @@ fn same_version_catalog_fix_replaces_active_install_and_requests_new_consent() {
     for _ in 0..3 {
         frame(&mut app, &ctx, vec![]);
     }
-    let modal = egui::Id::new("plugin-permissions-modal");
+    let modal = egui::Id::unique("plugin-permissions-modal");
     let title = text_at(&frame(&mut app, &ctx, vec![]), "Plugin permissions").unwrap();
-    let center = ctx.screen_rect().center();
+    let center = ctx.viewport_rect().center();
     assert!((title.x - center.x).abs() < 1.);
     assert_eq!(ctx.layer_id_at(center).unwrap().id, modal);
     for (phase, pos, time) in [
@@ -463,7 +465,7 @@ fn compact_catalog_keeps_search_close_and_first_row_visible() {
         for size in [egui::vec2(420., 290.), egui::vec2(1016., 480.)] {
             let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
             let render = |app: &mut Workbench| {
-                ctx.run(
+                ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(bounds),
                         ..Default::default()
@@ -476,10 +478,10 @@ fn compact_catalog_keeps_search_close_and_first_row_visible() {
             let at = |key: &str| {
                 out.shapes
                     .iter()
-                    .find_map(|s| match &s.1 {
+                    .find_map(|s| match &s.shape {
                         egui::Shape::Text(t) if t.galley.job.text == tr(key) => {
                             let point = t.pos + t.galley.rect.center().to_vec2();
-                            (bounds.contains(point) && s.0.contains(point)).then_some(point)
+                            (bounds.contains(point) && s.clip_rect.contains(point)).then_some(point)
                         }
                         _ => None,
                     })

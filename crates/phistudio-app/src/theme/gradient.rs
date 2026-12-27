@@ -11,7 +11,7 @@ const CONIC_SIDES: usize = 192;
 pub(crate) fn update_clock(ctx: &Context, gradient: &ThemeGradient) {
     let time = ctx.input(|input| input.time);
     ctx.data_mut(|data| {
-        let id = Id::new(START);
+        let id = Id::unique(START);
         if gradient.enabled && gradient.animation.enabled {
             data.get_temp_mut_or_insert_with(id, || time);
         } else {
@@ -38,7 +38,7 @@ pub(crate) fn paint(painter: &Painter, rect: Rect, gradient: &ThemeGradient) {
     let hue = if gradient.animation.enabled {
         let ctx = painter.ctx();
         let now = ctx.input(|input| input.time);
-        let start = ctx.data_mut(|data| data.get_temp::<f64>(Id::new(START)));
+        let start = ctx.data_mut(|data| data.get_temp::<f64>(Id::unique(START)));
         ctx.request_repaint_after(Duration::from_millis(33));
         hue_shift(&gradient.animation, now - start.unwrap_or(now))
     } else {
@@ -227,7 +227,7 @@ mod tests {
         };
         gradient.animation.enabled = true;
         let frame = |time, gradient: &ThemeGradient| {
-            let output = ctx.run(
+            let output = ctx.run_pass(
                 RawInput {
                     time: Some(time),
                     ..Default::default()
@@ -244,7 +244,7 @@ mod tests {
             output
                 .shapes
                 .into_iter()
-                .find_map(|shape| match shape.1 {
+                .find_map(|shape| match shape.shape {
                     Shape::Mesh(mesh) => Some(mesh.vertices[0].color),
                     _ => None,
                 })

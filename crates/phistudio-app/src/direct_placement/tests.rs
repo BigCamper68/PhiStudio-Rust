@@ -55,7 +55,7 @@ impl Workspace {
                 PlacementFlow::default(),
             ));
         }
-        self.context.run(
+        self.context.run_pass(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 550.))),
                 events,
@@ -191,7 +191,7 @@ fn canceled_touch_discards_hold_in_workspace() {
         id: TouchId(1),
         phase,
         pos,
-        force: 0.,
+        force: None,
     };
     let button = |pos, pressed| Event::PointerButton {
         pos,
@@ -259,9 +259,9 @@ fn beat_labels(rect: Rect, output: egui::FullOutput) -> Vec<(String, Rect)> {
     output
         .shapes
         .into_iter()
-        .filter_map(|shape| match shape.1 {
+        .filter_map(|shape| match shape.shape {
             egui::Shape::Text(text)
-                if shape.0 == rect && text.galley.job.text.parse::<i64>().is_ok() =>
+                if shape.clip_rect == rect && text.galley.job.text.parse::<i64>().is_ok() =>
             {
                 Some((
                     text.galley.job.text.clone(),
@@ -356,8 +356,10 @@ fn minor_grid_lines_reach_the_judgment_line_on_both_sides() {
         let frame = scene.frame(vec![]);
         let y = plane.local(scene.point(0., 2.5, false)).y;
         assert!(y.abs() < 5.);
-        let strokes = frame.shapes.iter().filter_map(|shape| match &shape.1 {
-            egui::Shape::LineSegment { points, stroke } if shape.0 == rect && stroke.width < 1. => {
+        let strokes = frame.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::LineSegment { points, stroke }
+                if shape.clip_rect == rect && stroke.width < 1. =>
+            {
                 let [a, b] = points.map(|p| plane.local(p));
                 ((a.y - b.y).abs() < 0.001 && (a.x - b.x).abs() > 10.).then_some(a.y)
             }
@@ -413,8 +415,8 @@ fn projected_holds_follow_preview_head_and_end_times() {
         let frame = scene.frame(vec![]);
         let mut sides = Vec::new();
         for shape in frame.shapes {
-            if shape.0 == rect
-                && let egui::Shape::Mesh(mesh) = shape.1
+            if shape.clip_rect == rect
+                && let egui::Shape::Mesh(mesh) = shape.shape
                 && mesh.texture_id == egui::TextureId::User(style.hold.id)
             {
                 assert_eq!(mesh.vertices.len(), quads * 4, "beat {beat}");
@@ -461,7 +463,7 @@ fn approaching_beat_labels_remain_on_their_strokes_until_the_note_disappears() {
             scene.app.transport.beat = hit.as_f64() - beats_until_hit;
             let frame = scene.frame(vec![]);
             let note_visible = frame.shapes.iter().any(|shape| {
-                shape.0 == rect && matches!(&shape.1, egui::Shape::Path(path) if path.fill == crate::theme::tap())
+                shape.clip_rect == rect && matches!(&shape.shape, egui::Shape::Path(path) if path.fill == crate::theme::tap())
             });
             assert_eq!(note_visible, beats_until_hit >= 0.);
             let labels: Vec<_> = beat_labels(rect, frame)
@@ -500,11 +502,11 @@ fn overlapping_chooser_identifies_scrollable_results_and_scrolls_by_touch() {
         output
             .shapes
             .into_iter()
-            .filter_map(|shape| match shape.1 {
+            .filter_map(|shape| match shape.shape {
                 egui::Shape::Text(text) => {
                     let center = text.pos + text.galley.size() * 0.5;
                     shape
-                        .0
+                        .clip_rect
                         .contains(center)
                         .then(|| (text.galley.job.text.clone(), center))
                 }
@@ -541,7 +543,7 @@ fn overlapping_chooser_identifies_scrollable_results_and_scrolls_by_touch() {
     scene.touch(1, TouchPhase::Start, point);
     scene.touch(1, TouchPhase::Move, finish);
     scene.touch(1, TouchPhase::End, finish);
-    let scroll = egui::scroll_area::State::load(&scene.context, zone.id).unwrap();
+    let scroll = crate::scroll::Position::load(&scene.context, zone.id).unwrap();
     assert!(scroll.offset.y >= 70., "Offset was {}", scroll.offset.y);
     let after = visible_labels(scene.frame(vec![]));
     assert_eq!(scene.app.preview.placement.choices.len(), 16);

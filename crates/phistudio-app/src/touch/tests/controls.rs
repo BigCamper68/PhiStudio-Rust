@@ -5,7 +5,7 @@ fn vertical_panel_swipes_over_fields_scroll_without_editing_values() {
     use crate::scroll::TouchScroll as _;
     for kind in 0..4 {
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let mut router = TouchRouter::default();
         let mut value = 7.;
         let mut text = "Original".to_string();
@@ -15,7 +15,7 @@ fn vertical_panel_swipes_over_fields_scroll_without_editing_values() {
         let mut time = 0.;
         let mut run = |events| {
             time += 1. / 60.;
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
@@ -27,28 +27,30 @@ fn vertical_panel_swipes_over_fields_scroll_without_editing_values() {
                 },
                 |ctx| {
                     crate::scroll::begin_frame(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        let out = egui::ScrollArea::vertical()
-                            .id_source("scroll-fields")
-                            .touch_show(ui, |ui| {
-                                for i in 0..25 {
-                                    let response = match kind {
-                                        0 => ui.add(crate::numeric::Value::new(&mut value)),
-                                        1 => ui.text_edit_singleline(&mut text),
-                                        2 => {
-                                            let response =
-                                                ui.button("Do not activate while scrolling");
-                                            clicks += usize::from(response.clicked());
-                                            response
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins().show(root, |ui| {
+                            let out = egui::ScrollArea::vertical()
+                                .id_salt("scroll-fields")
+                                .touch_show(ui, |ui| {
+                                    for i in 0..25 {
+                                        let response = match kind {
+                                            0 => ui.add(crate::numeric::Value::new(&mut value)),
+                                            1 => ui.text_edit_singleline(&mut text),
+                                            2 => {
+                                                let response =
+                                                    ui.button("Do not activate while scrolling");
+                                                clicks += usize::from(response.clicked());
+                                                response
+                                            }
+                                            _ => ui.add(egui::Slider::new(&mut value, 0. ..=20.)),
+                                        };
+                                        if i == 3 {
+                                            widget = response.rect;
                                         }
-                                        _ => ui.add(egui::Slider::new(&mut value, 0. ..=20.)),
-                                    };
-                                    if i == 3 {
-                                        widget = response.rect;
                                     }
-                                }
-                            });
-                        offset = out.state.offset.y;
+                                });
+                            offset = out.state.clamped_offset().y;
+                        })
                     });
                 },
             );
@@ -83,7 +85,7 @@ fn vertical_panel_swipes_over_fields_scroll_without_editing_values() {
         assert_eq!(text, "Original");
         assert_eq!(clicks, 0);
         assert!(
-            !ctx.wants_keyboard_input(),
+            !ctx.egui_wants_keyboard_input(),
             "Scrolling focused a text field"
         );
     }
@@ -94,7 +96,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
     use crate::scroll::TouchScroll as _;
     for floating in [false, true] {
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         let mut router = TouchRouter::default();
         let mut value = 7.;
         let mut text = "Text".to_owned();
@@ -105,7 +107,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
         let mut time = 0.;
         let mut run = |events| {
             time += 0.02;
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
@@ -119,7 +121,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
                     crate::scroll::begin_frame(ctx);
                     let mut content = |ui: &mut egui::Ui| {
                         egui::ScrollArea::vertical()
-                            .id_source("panel-controls")
+                            .id_salt("panel-controls")
                             .max_height(180.)
                             .touch_show(ui, |ui| {
                                 let r = ui.button("Activate");
@@ -137,7 +139,9 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
                             .fixed_pos(egui::pos2(50., 40.))
                             .show(ctx, &mut content);
                     } else {
-                        egui::CentralPanel::default().show(ctx, &mut content);
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, &mut content)
+                        });
                     }
                 },
             );
@@ -187,7 +191,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
             .event_with_context(&ctx, TouchPhase::End, 1, start, 0.6)
             .0);
         assert!(
-            ctx.wants_keyboard_input(),
+            ctx.egui_wants_keyboard_input(),
             "Text tap did not focus in floating={floating}"
         );
     }
@@ -197,7 +201,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
 fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
     use crate::scroll::TouchCombo as _;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let mut router = TouchRouter::default();
     let mut selected = 0;
     let mut rect = egui::Rect::NOTHING;
@@ -206,7 +210,7 @@ fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
     let mut run = |events| {
         time += 0.02;
         visible = None;
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -218,23 +222,28 @@ fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    rect = egui::ComboBox::from_id_source("long-choice")
-                        .selected_text(format!("Choice {selected}"))
-                        .touch_show_ui(ui, |ui| {
-                            for i in 0..80 {
-                                let r =
-                                    ui.selectable_value(&mut selected, i, format!("Choice {i}"));
-                                if i > 0
-                                    && ui.clip_rect().contains_rect(r.rect)
-                                    && visible.is_none()
-                                {
-                                    visible = Some((i, r.rect));
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        rect = egui::ComboBox::from_id_salt("long-choice")
+                            .selected_text(format!("Choice {selected}"))
+                            .touch_show_ui(ui, |ui| {
+                                for i in 0..80 {
+                                    let r = ui.selectable_value(
+                                        &mut selected,
+                                        i,
+                                        format!("Choice {i}"),
+                                    );
+                                    if i > 0
+                                        && ui.clip_rect().contains_rect(r.rect)
+                                        && visible.is_none()
+                                    {
+                                        visible = Some((i, r.rect));
+                                    }
                                 }
-                            }
-                        })
-                        .response
-                        .rect;
+                            })
+                            .response
+                            .rect;
+                    })
                 });
             },
         );
@@ -263,7 +272,7 @@ fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
         .0);
     assert_eq!(result.2, 0, "Popup swipe selected an entry");
     assert!(
-        egui::scroll_area::State::load(&ctx, zone.id)
+        crate::scroll::Position::load(&ctx, zone.id)
             .unwrap()
             .offset
             .y

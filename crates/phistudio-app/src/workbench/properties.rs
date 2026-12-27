@@ -64,7 +64,7 @@ impl Workbench {
                     .small()
                     .color(muted()),
             )
-            .wrap(true),
+            .wrap(),
         );
         for choices in [
             [(NoteKind::Tap, "Tap"), (NoteKind::Hold, "Hold")],
@@ -76,7 +76,7 @@ impl Workbench {
                     if ui
                         .add_sized(
                             [width, 32.],
-                            egui::SelectableLabel::new(
+                            egui::Button::selectable(
                                 draft.note.kind == kind,
                                 crate::i18n::tr(label),
                             ),
@@ -130,26 +130,26 @@ impl Workbench {
                         _ => ("Y offset", &mut draft.note.y_offset, 1.),
                     };
                     let response = form.field(ui, &app.ui_section_title(key, label), |ui| ui.add(crate::numeric::Value::new(value).speed(speed)));
-                    commit |= response.drag_released() || response.lost_focus();
+                    commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.alpha" => {
-                    let response = form.field(ui, &app.ui_section_title(id, "Alpha"), |ui| ui.add(crate::numeric::Value::new(&mut draft.note.alpha).clamp_range(0..=u16::MAX)));
-                    commit |= response.drag_released() || response.lost_focus();
+                    let response = form.field(ui, &app.ui_section_title(id, "Alpha"), |ui| ui.add(crate::numeric::Value::new(&mut draft.note.alpha).range(0..=u16::MAX)));
+                    commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.area" => {
                     let mut area = draft.note.judge_area.unwrap_or(1.);
                     let response = form.field(ui, &app.ui_section_title(id, "Judge area"), |ui| {
-                        ui.add(crate::numeric::Value::new(&mut area).speed(0.01).clamp_range(0. ..=f32::MAX as f64))
+                        ui.add(crate::numeric::Value::new(&mut area).speed(0.01).range(0. ..=f32::MAX as f64))
                             .on_hover_text(crate::i18n::tr("Hit area multiplier. 1 is the normal Phira judge area; note size is independent."))
                     });
                     if response.changed() {
                         draft.note.judge_area = Some(area);
                     }
-                    commit |= response.drag_released() || response.lost_focus();
+                    commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.volume" => {
-                    let response = form.field(ui, &app.ui_section_title(id, "Volume (%)"), |ui| ui.add(crate::numeric::Value::new(&mut draft.volume).speed(0.5).clamp_range(0. ..=100.)));
-                    volume_commit |= response.drag_released() || response.lost_focus();
+                    let response = form.field(ui, &app.ui_section_title(id, "Volume (%)"), |ui| ui.add(crate::numeric::Value::new(&mut draft.volume).speed(0.5).range(0. ..=100.)));
+                    volume_commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.hint" => {
                     ui.small(crate::i18n::tr("Volume uses a custom WAV from the current sound/skin, included in the package for Phira. 100% restores the original sound."));

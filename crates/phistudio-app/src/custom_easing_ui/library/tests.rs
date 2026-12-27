@@ -249,7 +249,7 @@ fn frame(
     events: Vec<egui::Event>,
     size: egui::Vec2,
 ) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
@@ -268,11 +268,11 @@ fn click(ctx: &egui::Context, app: &mut Workbench, label: &str) {
         .shapes
         .iter()
         .find_map(|shape| {
-            if let egui::Shape::Text(text) = &shape.1
+            if let egui::Shape::Text(text) = &shape.shape
                 && text.galley.job.text == label
             {
                 let center = text.pos + text.galley.size() * 0.5;
-                return shape.0.contains(center).then_some(center);
+                return shape.clip_rect.contains(center).then_some(center);
             }
             None
         })
@@ -328,7 +328,7 @@ fn manager_uses_the_real_file_workflow_and_keeps_chart_history_and_drafts_separa
     let mut files = FileManager::new(Some(root.path().to_owned()));
     files.update(&mut app);
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     click(&ctx, &mut app, "Templates");
     until(&mut files, &mut app, |a| {
@@ -529,15 +529,16 @@ fn localized_library_with_long_template_names_keeps_its_actions_inside_phone_vie
             app.curve_templates.ready = true;
             app.curve_templates.selected = Some(prepared.library.templates[0].id.clone());
             let ctx = egui::Context::default();
-            ctx.set_style(crate::theme::style());
+            ctx.set_global_style(crate::theme::style());
             ctx.set_fonts(crate::fonts::definitions());
             for _ in 0..5 {
                 frame(&ctx, &mut app, vec![], size);
             }
             let window =
-                crate::window::visible_rect(&ctx, egui::Id::new("Custom easing editor")).unwrap();
+                crate::window::visible_rect(&ctx, egui::Id::unique("Custom easing editor"))
+                    .unwrap();
             let use_button = ctx
-                .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::new("custom-easing-use")))
+                .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("custom-easing-use")))
                 .unwrap();
             let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
             assert!(

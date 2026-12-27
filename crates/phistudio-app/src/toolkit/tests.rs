@@ -17,7 +17,7 @@ fn localized_workspaces_and_tool_pages_do_not_leave_canonical_captions() {
         app.text_composition.spec.name = "Raw text object name".into();
         app.trajectory.name = "Raw trajectory name".into();
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         let mut leftovers = std::collections::BTreeSet::new();
         for stage in 0_usize..15 {
@@ -41,7 +41,7 @@ fn localized_workspaces_and_tool_pages_do_not_leave_canonical_captions() {
                 Page::Story,
             ][stage.saturating_sub(5).min(9)];
             for _ in 0..3 {
-                let out = ctx.run(
+                let out = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -52,7 +52,7 @@ fn localized_workspaces_and_tool_pages_do_not_leave_canonical_captions() {
                     |ctx| app.ui(ctx, false),
                 );
                 for shape in &out.shapes {
-                    if let egui::Shape::Text(t) = &shape.1 {
+                    if let egui::Shape::Text(t) = &shape.shape {
                         let text = &t.galley.job.text;
                         if catalogue
                             .get(text)
@@ -267,7 +267,7 @@ fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
     let ctx = egui::Context::default();
     let mut router = crate::touch::TouchRouter::default();
     let mut frame = |time, events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 time: Some(time),
                 events,
@@ -275,7 +275,9 @@ fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
             },
             |ctx| {
                 crate::beat_input::begin_frame(ctx, false);
-                egui::CentralPanel::default().show(ctx, |ui| app.tools_content(ui));
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| app.tools_content(ui))
+                });
             },
         )
     };
@@ -285,7 +287,7 @@ fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
         let point = output
             .shapes
             .iter()
-            .find_map(|s| match &s.1 {
+            .find_map(|s| match &s.shape {
                 egui::Shape::Text(text) if text.galley.job.text == *label => {
                     Some(text.pos + text.galley.size() * 0.5)
                 }

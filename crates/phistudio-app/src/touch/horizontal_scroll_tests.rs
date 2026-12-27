@@ -10,7 +10,7 @@ fn a_toolbar_swipe_scrolls_horizontally_without_pressing_its_buttons() {
     let mut time = 0.;
     let mut frame = |events| {
         time += 1. / 60.;
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -22,20 +22,22 @@ fn a_toolbar_swipe_scrolls_horizontally_without_pressing_its_buttons() {
             },
             |ctx| {
                 crate::scroll::begin_frame(ctx);
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let output = egui::ScrollArea::horizontal()
-                        .id_source("toolbar")
-                        .touch_show_x(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                for i in 0..20 {
-                                    if ui.button(format!("Tool {i}")).clicked() {
-                                        clicked += 1;
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let output = egui::ScrollArea::horizontal()
+                            .id_salt("toolbar")
+                            .touch_show_x(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    for i in 0..20 {
+                                        if ui.button(format!("Tool {i}")).clicked() {
+                                            clicked += 1;
+                                        }
                                     }
-                                }
+                                });
                             });
-                        });
-                    area = output.inner_rect;
-                    offset = output.state.offset.x;
+                        area = output.inner_rect;
+                        offset = output.state.clamped_offset().x;
+                    })
                 });
             },
         );

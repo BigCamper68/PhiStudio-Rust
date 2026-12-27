@@ -13,30 +13,36 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
         events,
         ..Default::default()
     };
-    let out = ctx.run(raw(vec![]), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.button("A button").request_focus();
-            rect = ui.text_edit_singleline(&mut value).rect;
+    let out = ctx.run_pass(raw(vec![]), |ctx| {
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins().show(root, |ui| {
+                ui.button("A button").request_focus();
+                rect = ui.text_edit_singleline(&mut value).rect;
+            })
         });
     });
-    assert!(ctx.wants_keyboard_input());
-    assert!(out.platform_output.text_cursor_pos.is_none());
+    assert!(ctx.egui_wants_keyboard_input());
+    assert!(out.platform_output.ime.is_none());
     assert_eq!(gate.update(false, false, false), None);
     for _ in 0..2 {
-        let _ = ctx.run(raw(vec![]), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let _ = ui.button("A button");
-                ui.text_edit_singleline(&mut value).request_focus();
+        let _ = ctx.run_pass(raw(vec![]), |ctx| {
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    let _ = ui.button("A button");
+                    ui.text_edit_singleline(&mut value).request_focus();
+                })
             });
         });
     }
-    let out = ctx.run(raw(vec![]), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let _ = ui.button("A button");
-            rect = ui.text_edit_singleline(&mut value).rect;
+    let out = ctx.run_pass(raw(vec![]), |ctx| {
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins().show(root, |ui| {
+                let _ = ui.button("A button");
+                rect = ui.text_edit_singleline(&mut value).rect;
+            })
         });
     });
-    assert!(out.platform_output.text_cursor_pos.is_some());
+    assert!(out.platform_output.ime.is_some());
     assert_eq!(gate.update(true, false, false), None);
     let events = [true, false]
         .into_iter()
@@ -47,13 +53,15 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
             modifiers: egui::Modifiers::NONE,
         })
         .collect();
-    let out = ctx.run(raw(events), |ctx| {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            let _ = ui.button("A button");
-            ui.text_edit_singleline(&mut value);
+    let out = ctx.run_pass(raw(events), |ctx| {
+        ctx.root_ui(|root| {
+            egui::CentralPanel::default_margins().show(root, |ui| {
+                let _ = ui.button("A button");
+                ui.text_edit_singleline(&mut value);
+            })
         });
     });
-    assert!(out.platform_output.text_cursor_pos.is_some());
+    assert!(out.platform_output.ime.is_some());
     assert_eq!(gate.update(true, true, false), Some(true));
     assert_eq!(gate.update(true, false, true), Some(false));
 }

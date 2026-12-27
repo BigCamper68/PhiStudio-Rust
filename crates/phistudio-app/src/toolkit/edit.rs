@@ -108,6 +108,7 @@ impl Workbench {
                         response.rect.right_center()
                             - egui::vec2(hint.size().x + 8., hint.size().y * 0.5),
                         hint,
+                        egui::Color32::WHITE,
                     );
                 }
             }

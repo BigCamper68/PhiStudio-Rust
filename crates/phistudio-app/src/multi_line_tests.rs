@@ -287,16 +287,16 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 app.multi_line.show = true;
                 let revision = app.editor.revision();
                 let ctx = egui::Context::default();
-                ctx.set_style(crate::theme::style());
+                ctx.set_global_style(crate::theme::style());
                 ctx.set_fonts(crate::fonts::definitions());
                 let input = || egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                     ..Default::default()
                 };
                 if restored {
-                    let _ = ctx.run(input(), |ctx| {
+                    let _ = ctx.run_pass(input(), |ctx| {
                         egui::Window::new("Multiple lines")
-                            .id(egui::Id::new("Multiple lines"))
+                            .id(egui::Id::unique("Multiple lines"))
                             .default_pos([48., 56.])
                             .fixed_size([410., 180.])
                             .show(ctx, |ui| {
@@ -305,11 +305,11 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                     });
                 }
                 for _ in 0..6 {
-                    let _ = ctx.run(input(), |ctx| app.ui(ctx, false));
+                    let _ = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
                 }
-                let out = ctx.run(input(), |ctx| app.ui(ctx, false));
+                let out = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
                 let rect =
-                    crate::window::visible_rect(&ctx, egui::Id::new("Multiple lines")).unwrap();
+                    crate::window::visible_rect(&ctx, egui::Id::unique("Multiple lines")).unwrap();
                 assert!(
                     rect.left() >= -1.
                         && rect.right() <= size.x + 1.
@@ -320,7 +320,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 let visible_rows = |out: &egui::FullOutput| {
                     out.shapes
                         .iter()
-                        .filter(|shape| match &shape.1 {
+                        .filter(|shape| match &shape.shape {
                             egui::Shape::Text(t)
                                 if t.galley.job.text.starts_with('L')
                                     && t.galley.job.text.contains(" · ") =>
@@ -328,7 +328,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                                 let text = Rect::from_min_size(t.pos, t.galley.size());
                                 let row =
                                     Rect::from_center_size(text.center(), vec2(text.width(), 32.));
-                                shape.0.contains_rect(row) && rect.contains_rect(row)
+                                shape.clip_rect.contains_rect(row) && rect.contains_rect(row)
                             }
                             _ => false,
                         })
@@ -344,7 +344,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 let first_row = out
                     .shapes
                     .iter()
-                    .find_map(|shape| match &shape.1 {
+                    .find_map(|shape| match &shape.shape {
                         egui::Shape::Text(t) if t.galley.job.text.starts_with("L0 · ") => {
                             Some(Rect::from_min_size(t.pos, t.galley.size()).center())
                         }
@@ -354,7 +354,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 let list = crate::scroll::at(&ctx, first_row).unwrap();
                 let controls = ctx
                     .data_mut(|d| {
-                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new(
+                        d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique(
                             "phistudio-scroll-zones",
                         ))
                     })
@@ -367,9 +367,9 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 } else {
                     assert!(size.y > 300., "Compact settings must register scrolling");
                 }
-                let out = ctx.run(input(), |ctx| app.ui(ctx, false));
+                let out = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
                 assert!(visible_rows(&out) >= minimum_rows);
-                let state = egui::scroll_area::State::load(&ctx, list.id).unwrap();
+                let state = crate::scroll::Position::load(&ctx, list.id).unwrap();
                 assert_eq!(state.offset.y, 0.);
                 assert_eq!(app.editor.document().as_json(), &raw);
                 assert_eq!(app.editor.revision(), revision);
@@ -467,10 +467,10 @@ fn touch_taps_create_in_two_columns_and_vertical_swipes_do_not_place_notes() {
     let mut app = app();
     app.set_tool(Tool::Place(NoteKind::Tap));
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let size = vec2(1194., 834.);
     let run = |app: &mut Workbench, events, canceled| {
-        let _ = ctx.run(
+        let _ = ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,

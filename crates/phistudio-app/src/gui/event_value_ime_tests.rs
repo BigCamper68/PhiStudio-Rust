@@ -11,7 +11,7 @@ fn frame(
     time: &mut f64,
 ) -> (egui::FullOutput, Option<bool>) {
     *time += 0.02;
-    let output = ctx.run(
+    let output = ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -23,20 +23,18 @@ fn frame(
         },
         |ctx| {
             crate::scroll::begin_frame(ctx);
-            egui::CentralPanel::default().show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_source("event-value-ime")
-                    .touch_show(ui, |ui| app.event_properties(ui));
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("event-value-ime")
+                        .touch_show(ui, |ui| app.event_properties(ui));
+                })
             });
         },
     );
     let tap = ctx.input(|i| i.pointer.any_click());
     collapse_focus_selection(ctx, tap || gate.pending > 0, focus);
-    let text = keyboard_text_ready(
-        ctx,
-        output.platform_output.text_cursor_pos.is_some(),
-        gate.visible,
-    );
+    let text = keyboard_text_ready(ctx, output.platform_output.ime.is_some(), gate.visible);
     let request = gate.update(text, tap, false);
     (output, request)
 }
@@ -47,7 +45,7 @@ fn real_event_value_fields_request_ime_after_separate_and_batched_phone_taps() {
         for label in ["17", "29"] {
             for batched in [false, true] {
                 let ctx = egui::Context::default();
-                ctx.set_style(crate::theme::style());
+                ctx.set_global_style(crate::theme::style());
                 let mut document = ChartDocument::empty("Event Value IME", 120.)
                     .unwrap()
                     .as_json()
@@ -78,13 +76,13 @@ fn real_event_value_fields_request_ime_after_separate_and_batched_phone_taps() {
                 let point = output
                     .shapes
                     .iter()
-                    .find_map(|shape| match &shape.1 {
+                    .find_map(|shape| match &shape.shape {
                         egui::Shape::Text(text)
                             if text.galley.job.text.parse::<f64>().ok()
                                 == Some(label.parse().unwrap()) =>
                         {
                             let point = text.pos + text.galley.rect.center().to_vec2();
-                            shape.0.contains(point).then_some(point)
+                            shape.clip_rect.contains(point).then_some(point)
                         }
                         _ => None,
                     })
@@ -119,7 +117,7 @@ fn real_event_value_fields_request_ime_after_separate_and_batched_phone_taps() {
                     "No IME request for {kind:?} Value {label}, batched={batched}"
                 );
                 assert!(
-                    ctx.memory(|m| m.focus())
+                    ctx.memory(|m| m.focused())
                         .is_some_and(|id| egui::TextEdit::load_state(&ctx, id).is_some())
                 );
                 assert_eq!(app.editor.document().as_json(), &original);

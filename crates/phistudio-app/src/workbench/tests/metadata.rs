@@ -7,9 +7,9 @@ fn chart_properties_apply_offset_as_integer_with_one_undo() {
     app.open_chart_properties();
     app.advanced.metadata.as_mut().unwrap().1.offset_ms = 150.;
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let render = |app: &mut Workbench, events| {
-        ctx.run(
+        ctx.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -25,14 +25,14 @@ fn chart_properties_apply_offset_as_integer_with_one_undo() {
         render(&mut app, vec![]);
         let zones = ctx
             .data_mut(|d| {
-                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::new("phistudio-scroll-zones"))
+                d.get_temp::<Vec<crate::scroll::Zone>>(egui::Id::unique("phistudio-scroll-zones"))
             })
             .unwrap();
         for z in zones
             .into_iter()
             .filter(|z| z.layer != egui::LayerId::background() && z.axis == 1)
         {
-            let mut state = egui::scroll_area::State::load(&ctx, z.id).unwrap();
+            let mut state = crate::scroll::Position::load(&ctx, z.id).unwrap();
             state.offset.y = z.max_offset;
             state.store(&ctx, z.id);
         }
@@ -41,10 +41,10 @@ fn chart_properties_apply_offset_as_integer_with_one_undo() {
     let point = out
         .shapes
         .iter()
-        .find_map(|s| match &s.1 {
+        .find_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == "Apply chart properties" => {
                 let p = t.pos + t.galley.size() * 0.5;
-                s.0.contains(p).then_some(p)
+                s.clip_rect.contains(p).then_some(p)
             }
             _ => None,
         })

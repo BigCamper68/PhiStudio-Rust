@@ -18,7 +18,7 @@ impl Workbench {
             return;
         }
         state.input_canceled |= ctx.input(|i| {
-            !i.raw.has_focus
+            !i.raw.focused
                 || i.events.iter().any(|e| {
                     matches!(
                         e,
@@ -31,7 +31,7 @@ impl Workbench {
         });
         if blocked
             || ctx.input(|i| {
-                !i.raw.has_focus
+                !i.raw.focused
                     || i.events.iter().any(|e| {
                         matches!(
                             e,
@@ -148,7 +148,7 @@ impl Workbench {
         let mut history = None;
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if escape && !blocked {
-            if state.dismiss_context() || state.drag.is_some() || ctx.wants_keyboard_input() {
+            if state.dismiss_context() || state.drag.is_some() || ctx.egui_wants_keyboard_input() {
                 state.cancel();
             } else {
                 open = false;
@@ -157,17 +157,19 @@ impl Workbench {
         crate::i18n::window("Note speed curve")
             .open(&mut open)
             .default_width(820.)
-            .default_height((ctx.screen_rect().height() - 110.).clamp(200., 680.))
+            .default_height((ctx.viewport_rect().height() - 110.).clamp(200., 680.))
             .default_pos([16., 32.])
             .resize(|r| {
                 r.max_size([
-                    (ctx.screen_rect().width() - 32.).max(180.),
-                    (ctx.screen_rect().height() - 80.).max(160.),
+                    (ctx.viewport_rect().width() - 32.).max(180.),
+                    (ctx.viewport_rect().height() - 80.).max(160.),
                 ])
             })
             .show(ctx, |ui| {
-                ui.style_mut().wrap = Some(true);
-                ui.set_enabled(!blocked && apply.is_none());
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                if !(!blocked && apply.is_none()) {
+                    ui.disable()
+                };
                 if id.is_none() {
                     ui.label(tr("Select exactly one note to edit its speed curve."));
                     return;
@@ -213,9 +215,9 @@ impl Workbench {
                         ui.label(tr("Layer"));
                     }
                     let old = state.layer;
-                    let wrap = ui.style().wrap;
-                    ui.style_mut().wrap = Some(false);
-                    egui::ComboBox::from_id_source("speed-curve-layer")
+                    let wrap = ui.style().wrap_mode;
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    egui::ComboBox::from_id_salt("speed-curve-layer")
                         .width(56.)
                         .selected_text(state.layer.to_string())
                         .touch_show_ui(ui, |ui| {
@@ -223,7 +225,7 @@ impl Workbench {
                                 ui.selectable_value(&mut state.layer, layer, layer.to_string());
                             }
                         });
-                    ui.style_mut().wrap = wrap;
+                    ui.style_mut().wrap_mode = wrap;
                     if old != state.layer {
                         state.selected = None;
                         if let Some(source) = &state.source {
@@ -321,7 +323,7 @@ impl Workbench {
                     }
                 });
                 let error_height = state.error.as_ref().map_or(0., |error| {
-                    ui.fonts(|fonts| {
+                    ui.fonts_mut(|fonts| {
                         fonts
                             .layout(
                                 tr(error),
@@ -365,16 +367,16 @@ impl Workbench {
         if let Some(anchor) = state.context {
             let mut context_open = true;
             crate::i18n::window("Curve actions")
-                .id(egui::Id::new("speed-curve-context"))
+                .id(egui::Id::unique("speed-curve-context"))
                 .open(&mut context_open)
                 .resizable(false)
                 .default_pos(anchor)
-                .default_width((ctx.screen_rect().width() - 56.).min(430.))
+                .default_width((ctx.viewport_rect().width() - 56.).min(430.))
                 .show(ctx, |ui| {
-                    ui.set_enabled(!blocked);
-                    ui.style_mut().wrap = Some(true);
-                    egui::ScrollArea::vertical().id_source("curve-context-scroll")
-                        .max_height((ctx.screen_rect().height() - 150.).max(100.))
+                    if blocked { ui.disable() };
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                    egui::ScrollArea::vertical().id_salt("curve-context-scroll")
+                        .max_height((ctx.viewport_rect().height() - 150.).max(100.))
                         .touch_show_y(ui, |ui| {
                             ui.small(tr("Drag empty space to pan. Pinch to zoom distance; spread horizontally to zoom time. Drag the white playhead to seek. Drag the bottom range handles to set playback bounds."));
                             curve_controls(ui, &mut state, self.transport.beat);
@@ -384,7 +386,7 @@ impl Workbench {
                 state.context = None;
             }
         }
-        if !ctx.wants_keyboard_input() && !blocked && !state.commit_pending {
+        if !ctx.egui_wants_keyboard_input() && !blocked && !state.commit_pending {
             if ctx
                 .input(|i| (i.modifiers.command || i.modifiers.ctrl) && i.key_pressed(egui::Key::Z))
             {
@@ -470,17 +472,17 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
                         preview = true;
                     }
                 }
-                commit |= filled.is_some() || r.drag_released() || r.lost_focus();
+                commit |= filled.is_some() || r.drag_stopped() || r.lost_focus();
                 ui.label(tr("Distance"));
                 let r = ui.add_enabled(
                     !fixed,
                     crate::numeric::Value::new(&mut state.points[index].distance)
                         .speed(5.)
-                        .clamp_range(-1e9..=1e9)
+                        .range(-1e9..=1e9)
                         .max_decimals(3),
                 );
                 preview |= r.changed();
-                commit |= r.drag_released() || r.lost_focus();
+                commit |= r.drag_stopped() || r.lost_focus();
                 if ui
                     .add_enabled(!fixed, egui::Button::new(tr("Delete point")))
                     .clicked()
@@ -497,7 +499,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
                     });
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.label(tr("Outgoing distance easing"));
-                    egui::ComboBox::from_id_source("speed-distance-easing")
+                    egui::ComboBox::from_id_salt("speed-distance-easing")
                         .selected_text(
                             easing
                                 .and_then(|e| crate::authoring_ui::EASINGS.get((e - 1) as usize))
@@ -547,13 +549,13 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
             ui.add(
                 crate::numeric::Value::new(&mut state.snap_step)
                     .speed(1.)
-                    .clamp_range(0.001..=1e6),
+                    .range(0.001..=1e6),
             );
             ui.label(tr("Distance range"));
             ui.add(
                 crate::numeric::Value::new(&mut state.limit)
                     .speed(50.)
-                    .clamp_range(1. ..=1e9),
+                    .range(1. ..=1e9),
             );
             if ui.button("−").clicked() {
                 state.span =

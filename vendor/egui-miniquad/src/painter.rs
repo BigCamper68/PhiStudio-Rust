@@ -107,36 +107,13 @@ impl Painter {
         tex_id: egui::TextureId,
         delta: &egui::epaint::ImageDelta,
     ) {
-        let [w, h] = delta.image.size();
-
+        let [w, h] = delta.image.resolution();
+        let egui::ImageData::Color(image) = &delta.image;
+        assert_eq!(w * h, image.pixels().len());
+        let data: &[u8] = bytemuck::cast_slice(image.pixels());
         if let Some([x, y]) = delta.pos {
-            // Partial update
             if let Some(texture) = self.textures.get(&tex_id) {
-                match &delta.image {
-                    egui::ImageData::Color(image) => {
-                        assert_eq!(
-                            image.width() * image.height(),
-                            image.pixels.len(),
-                            "Mismatch between texture size and texel count"
-                        );
-                        let data: &[u8] = bytemuck::cast_slice(image.pixels.as_ref());
-                        texture.update_texture_part(ctx, x as _, y as _, w as _, h as _, data);
-                    }
-                    egui::ImageData::Font(image) => {
-                        assert_eq!(
-                            image.width() * image.height(),
-                            image.pixels.len(),
-                            "Mismatch between texture size and texel count"
-                        );
-
-                        let data: Vec<u8> = image
-                            .srgba_pixels(None)
-                            .flat_map(|a| a.to_array())
-                            .collect();
-
-                        texture.update_texture_part(ctx, x as _, y as _, w as _, h as _, &data);
-                    }
-                }
+                texture.update_texture_part(ctx, x as _, y as _, w as _, h as _, data);
             } else {
                 eprintln!("Failed to find egui texture {tex_id:?}");
             }
@@ -150,32 +127,7 @@ impl Painter {
                 height: h as _,
             };
 
-            let texture = match &delta.image {
-                egui::ImageData::Color(image) => {
-                    assert_eq!(
-                        image.width() * image.height(),
-                        image.pixels.len(),
-                        "Mismatch between texture size and texel count"
-                    );
-                    let data: &[u8] = bytemuck::cast_slice(image.pixels.as_ref());
-                    miniquad::Texture::from_data_and_format(ctx, data, params)
-                }
-                egui::ImageData::Font(image) => {
-                    assert_eq!(
-                        image.width() * image.height(),
-                        image.pixels.len(),
-                        "Mismatch between texture size and texel count"
-                    );
-
-                    let data: Vec<u8> = image
-                        .srgba_pixels(None)
-                        .flat_map(|a| a.to_array())
-                        .collect();
-
-                    miniquad::Texture::from_data_and_format(ctx, &data, params)
-                }
-            };
-
+            let texture = miniquad::Texture::from_data_and_format(ctx, data, params);
             let previous = self.textures.insert(tex_id, texture);
             if let Some(previous) = previous {
                 previous.delete();
@@ -197,7 +149,9 @@ impl Painter {
         egui_ctx: &egui::Context,
     ) {
         for (id, image_delta) in &textures_delta.set {
-            self.set_texture(ctx, *id, image_delta);
+            for update in image_delta {
+                self.set_texture(ctx, *id, update);
+            }
         }
 
         self.paint(ctx, primtives, egui_ctx);
@@ -237,6 +191,24 @@ impl Painter {
         for item in batch::prepare(primitives) {
             match item {
                 batch::Item::Mesh(batch) => self.paint_batch(ctx, batch, egui_ctx),
+                batch::Item::Clear(rect) => {
+                    let scale = egui_ctx.pixels_per_point();
+                    let rect = rect.intersect(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(screen.0, screen.1) / scale,
+                    ));
+                    if rect.is_positive() {
+                        let min = (rect.min.to_vec2() * scale).round();
+                        let max = (rect.max.to_vec2() * scale).round();
+                        ctx.apply_scissor_rect(
+                            min.x as i32,
+                            (screen.1 - max.y) as i32,
+                            (max.x - min.x) as i32,
+                            (max.y - min.y) as i32,
+                        );
+                        ctx.clear(Some((0., 0., 0., 0.)), None, None);
+                    }
+                }
                 batch::Item::Callback {
                     clip_rect,
                     callback,

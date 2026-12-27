@@ -35,18 +35,20 @@ async fn frame(
         target = ctx.data_mut(|d| match aim {
             Aim::Grid => app.multi_line.base.map_or(Rect::NOTHING, |g| g.rect),
             Aim::Header => d
-                .get_temp(Id::new("new-note-defaults-header"))
+                .get_temp(Id::unique("new-note-defaults-header"))
                 .unwrap_or(Rect::NOTHING),
             Aim::Reset => d
-                .get_temp(Id::new("reset-new-note-defaults"))
+                .get_temp(Id::unique("reset-new-note-defaults"))
                 .unwrap_or(Rect::NOTHING),
             Aim::Field => d
-                .get_temp::<Vec<Rect>>(Id::new("new-note-default-fields"))
+                .get_temp::<Vec<Rect>>(Id::unique("new-note-default-fields"))
                 .and_then(|v| v.first().copied())
                 .unwrap_or(Rect::NOTHING),
         });
         let zones = ctx
-            .data_mut(|d| d.get_temp::<Vec<crate::scroll::Zone>>(Id::new("phistudio-scroll-zones")))
+            .data_mut(|d| {
+                d.get_temp::<Vec<crate::scroll::Zone>>(Id::unique("phistudio-scroll-zones"))
+            })
             .unwrap_or_default();
         if let Some(zone) = zones
             .into_iter()
@@ -54,7 +56,7 @@ async fn frame(
             .find(|z| z.layer != egui::LayerId::background() && z.axis == 1)
             && !matches!(aim, Aim::Grid)
             && target.is_positive()
-            && let Some(mut state) = egui::scroll_area::State::load(ctx, zone.id)
+            && let Some(mut state) = crate::scroll::Position::load(ctx, zone.id)
         {
             state.offset.y = (state.offset.y + target.center().y - zone.rect.center().y)
                 .clamp(0., zone.max_offset);

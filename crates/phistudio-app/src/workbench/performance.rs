@@ -23,7 +23,7 @@ fn shader_grid_performance() {
     app.refresh_shaders();
     let ctx = egui::Context::default();
     let draw = || {
-        black_box(ctx.run(Default::default(), |ctx| {
+        black_box(ctx.run_pass(Default::default(), |ctx| {
             let grid = crate::grid_input::geometry(
                 egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 900.)),
                 &app,

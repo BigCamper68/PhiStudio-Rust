@@ -178,7 +178,7 @@ impl Composition {
             }
         }
         self.frame.nodes.clear();
-        self.frame.viewport = ctx.screen_rect().size().into();
+        self.frame.viewport = ctx.viewport_rect().size().into();
         self.frame.pixels_per_point = ctx.pixels_per_point();
         self.sync_assets(ctx);
     }
@@ -278,7 +278,7 @@ impl Composition {
         if changed {
             let mut defs = crate::fonts::definitions();
             for (key, data) in &self.fonts {
-                defs.font_data.insert(key.clone(), data.clone());
+                defs.font_data.insert(key.clone(), data.clone().into());
                 let mut family = defs.families[&egui::FontFamily::Proportional].clone();
                 family.insert(0, key.clone());
                 defs.families
@@ -320,24 +320,26 @@ mod tests {
                 .collect();
             state.set_draft(UiPatch { priority: 0, edits });
             state.refresh(&Registry::default(), None);
-            let output = ctx.run(Default::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    let start = ui.cursor();
-                    state.handle(ui, "editor.file.projects", "example");
-                    assert_eq!(start == ui.cursor(), expected == 0);
+            let output = ctx.run_pass(Default::default(), |ctx| {
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let start = ui.cursor();
+                        state.handle(ui, "editor.file.projects", "example");
+                        assert_eq!(start == ui.cursor(), expected == 0);
+                    })
                 });
             });
             assert!(
                 !output
                     .shapes
                     .iter()
-                    .any(|s| matches!(s.1, egui::Shape::Text(_)))
+                    .any(|s| matches!(s.shape, egui::Shape::Text(_)))
             );
             assert_eq!(
                 output
                     .shapes
                     .iter()
-                    .filter(|s| matches!(s.1, egui::Shape::Circle(_)))
+                    .filter(|s| matches!(s.shape, egui::Shape::Circle(_)))
                     .count(),
                 expected
             );

@@ -33,7 +33,7 @@ fn ruler_text(
         galley = layout(galley.text().to_owned(), 11. * width / galley.size().x);
     }
     let rect = align.anchor_rect(Rect::from_min_size(anchor, galley.size()));
-    painter.galley(rect.min, galley);
+    painter.galley(rect.min, galley, egui::Color32::WHITE);
     rect
 }
 
@@ -129,7 +129,11 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         pos2(initial.event_rect.left(), frame.bottom()),
     );
     let splitter = ui
-        .interact(split_rect, ui.id().with("timeline-divider"), Sense::drag())
+        .interact(
+            split_rect,
+            ui.scope_id().with("timeline-divider"),
+            Sense::drag(),
+        )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
     if !app.modal_open()
         && splitter.dragged()
@@ -151,9 +155,11 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         pos2(grid.rect.left(), frame.top()),
         pos2(grid.rect.right(), frame.top() + NAVIGATION_HEIGHT),
     );
-    ui.allocate_ui_at_rect(notes_header, |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(notes_header), |ui| {
         ui.set_clip_rect(notes_header.intersect(ui.clip_rect()));
-        ui.set_enabled(!app.modal_open());
+        if app.modal_open() {
+            ui.disable()
+        };
         navigation_row(ui, "notes-navigation-scroll", |ui| {
             app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
                 "editor.timeline.notes.title" => {
@@ -215,9 +221,11 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         pos2(grid.event_rect.left(), frame.top()),
         pos2(grid.event_rect.right(), frame.top() + NAVIGATION_HEIGHT),
     );
-    ui.allocate_ui_at_rect(header, |ui| {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
         ui.set_clip_rect(header.intersect(ui.clip_rect()));
-        ui.set_enabled(!app.modal_open());
+        if app.modal_open() {
+            ui.disable()
+        };
         navigation_row(ui, "events-navigation-scroll", |ui| {
             use crate::advanced_ui::RightMode;
             app.ui_region(ui, "editor.timeline.events", |app, ui, id| match id {
@@ -398,7 +406,12 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 
 pub(crate) fn selection_box(p: &egui::Painter, rect: Rect, color: Color32) {
     p.rect_filled(rect, 0., color.gamma_multiply(0.12));
-    p.rect_stroke(rect, 0., Stroke::new(1_f32, color));
+    p.rect_stroke(
+        rect,
+        0.,
+        Stroke::new(1_f32, color),
+        egui::StrokeKind::Middle,
+    );
 }
 
 /// Shared controls for the shader and noise timeline cameras.
@@ -433,10 +446,10 @@ pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, widt
 pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {
     use crate::scroll::TouchScroll as _;
     ui.spacing_mut().interact_size.y = 28.;
-    ui.spacing_mut().scroll_bar_width = 3.;
-    ui.spacing_mut().scroll_bar_inner_margin = 1.;
+    ui.spacing_mut().scroll.bar_width = 3.;
+    ui.spacing_mut().scroll.bar_inner_margin = 1.;
     egui::ScrollArea::horizontal()
-        .id_source(id)
+        .id_salt(id)
         .touch_show_x(ui, |ui| {
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), 28.),

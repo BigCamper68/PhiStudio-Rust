@@ -72,7 +72,7 @@ pub(super) fn show(
                 ui.add(
                     egui::TextEdit::singleline(&mut rich::SecretBuffer(&mut value.0))
                         .password(true)
-                        .id_source(id.as_str())
+                        .id_salt(id.as_str())
                         .desired_width(ui.available_width().clamp(1., 220.)),
                 )
                 .changed()
@@ -134,7 +134,7 @@ pub(super) fn show(
                     changed = ui
                         .add(
                             egui::TextEdit::singleline(value)
-                                .id_source(id.as_str())
+                                .id_salt(id.as_str())
                                 .desired_width(ui.available_width().clamp(1., 360.)),
                         )
                         .changed();
@@ -154,7 +154,7 @@ pub(super) fn show(
                 children,
             } => {
                 egui::CollapsingHeader::new(labels.tr(title.as_str()))
-                    .id_source(id.as_str())
+                    .id_salt(id.as_str())
                     .show(ui, |ui| show(ui, panel, children, events, images, labels));
                 None
             }
@@ -235,7 +235,7 @@ fn curve(ui: &mut egui::Ui, points: &mut [[f32; 2]]) -> bool {
     for i in 0..points.len() {
         let response = ui.interact(
             egui::Rect::from_center_size(pos(points[i]), egui::Vec2::splat(28.)).intersect(rect),
-            ui.id().with(i),
+            ui.scope_id().with(i),
             egui::Sense::drag(),
         );
         if response.dragged()
@@ -248,7 +248,7 @@ fn curve(ui: &mut egui::Ui, points: &mut [[f32; 2]]) -> bool {
                 ((area.bottom() - p.y) / area.height()).clamp(0., 1.),
             ];
         }
-        changed |= response.drag_released();
+        changed |= response.drag_stopped();
         painter.circle_filled(pos(points[i]), 5., crate::theme::accent());
     }
     for p in points.windows(2) {

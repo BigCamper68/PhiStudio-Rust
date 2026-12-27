@@ -23,7 +23,7 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         app.transport.playing = true;
         let original = app.editor.document().as_json().clone();
         let draw = |app: &mut Workbench, events, canceled| {
-            ctx.run(
+            ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     events,
@@ -44,10 +44,10 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         let labeled = |out: &egui::FullOutput, label| {
             out.shapes
                 .iter()
-                .find_map(|shape| match &shape.1 {
+                .find_map(|shape| match &shape.shape {
                     egui::Shape::Text(text) if text.galley.job.text == label => {
                         let center = text.pos + text.galley.size() * 0.5;
-                        shape.0.contains(center).then_some(center)
+                        shape.clip_rect.contains(center).then_some(center)
                     }
                     _ => None,
                 })
@@ -62,7 +62,7 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
             output
                 .shapes
                 .iter()
-                .find_map(|shape| match &shape.1 {
+                .find_map(|shape| match &shape.shape {
                     egui::Shape::Text(text) if text.galley.job.text == "▣" => {
                         Some(text.galley.job.sections[0].format.color)
                     }
@@ -100,7 +100,7 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         let images = output
             .shapes
             .iter()
-            .filter(|shape| matches!(&shape.1, egui::Shape::Mesh(mesh) if mesh.texture_id == egui::TextureId::User(42)))
+            .filter(|shape| matches!(&shape.shape, egui::Shape::Mesh(mesh) if mesh.texture_id == egui::TextureId::User(42)))
             .count();
         assert_eq!(images, 1, "Only the workspace Preview image should remain");
         let exit = labeled(&output, "Exit to editor");
@@ -294,7 +294,7 @@ fn fullscreen_scrub_locks_its_axis_and_reverses_immediately_at_zero() {
             id: egui::TouchId(7),
             phase,
             pos,
-            force: 0.,
+            force: None,
         };
         let step = (app.options.scroll_speed / app.timeline.zoom) as f64;
         frame(
@@ -377,7 +377,7 @@ fn fullscreen_multitouch_cancels_only_the_scrub_and_retains_playback_intent() {
         id: egui::TouchId(id),
         phase,
         pos: start,
-        force: 0.,
+        force: None,
     };
     frame(
         &mut app,
@@ -450,7 +450,7 @@ fn fullscreen_pinch_changes_grid_scale_and_scrub_speed_without_scaling_the_image
         send(&mut app, Move, 1, center - egui::vec2(56., 0.));
         send(&mut app, Move, 2, center + egui::vec2(56., 0.));
         assert!((app.timeline.zoom - 192.).abs() < 0.001);
-        let output = context.run(
+        let output = context.run_pass(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -460,7 +460,7 @@ fn fullscreen_pinch_changes_grid_scale_and_scrub_speed_without_scaling_the_image
         let image = output
             .shapes
             .iter()
-            .find_map(|shape| match &shape.1 {
+            .find_map(|shape| match &shape.shape {
                 egui::Shape::Mesh(mesh) if mesh.texture_id == texture => Some(mesh),
                 _ => None,
             })

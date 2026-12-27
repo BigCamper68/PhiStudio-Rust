@@ -23,7 +23,7 @@ impl Workbench {
         let mut open = true;
         let busy = self.video.job.is_some();
         let configuring = !busy && self.video.completed.is_none();
-        let screen = ctx.screen_rect();
+        let screen = ctx.viewport_rect();
         let width = (screen.width() - 24.).clamp(1., 820.);
         let content_height = (screen.height() - 58.).max(1.);
         let compact_footer = width < 500.;
@@ -71,7 +71,7 @@ impl Workbench {
                 } else if self.video.completed.is_none() {
                     let available = !self.files.modal_open();
                     let pick_avatar = egui::ScrollArea::vertical()
-                        .id_source("mp4-settings-scroll")
+                        .id_salt("mp4-settings-scroll")
                         .min_scrolled_height(0.)
                         .max_height(body_height)
                         .touch_show(ui, |ui| {
@@ -102,7 +102,7 @@ impl Workbench {
                         tr(error)
                     };
                     egui::ScrollArea::vertical()
-                        .id_source("mp4-error-scroll")
+                        .id_salt("mp4-error-scroll")
                         .min_scrolled_height(0.)
                         .max_height(64.)
                         .touch_show(ui, |ui| {

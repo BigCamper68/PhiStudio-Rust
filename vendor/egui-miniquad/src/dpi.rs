@@ -1,7 +1,16 @@
-//! Effective pending DPI shared by frame bounds and physical input.
+pub(crate) fn set_scale(input: &mut egui::RawInput, scale: f32) {
+    input
+        .viewports
+        .entry(input.viewport_id)
+        .or_default()
+        .native_pixels_per_point = Some(scale);
+}
+
+/// Effective pending DPI shared by frame bounds and physical input.
 pub(crate) fn pixels_per_point(input: &egui::RawInput, ctx: &egui::Context) -> f32 {
     input
-        .pixels_per_point
+        .viewport()
+        .native_pixels_per_point
         .unwrap_or_else(|| ctx.pixels_per_point())
 }
 pub(crate) fn pointer_position(
@@ -36,10 +45,8 @@ mod density_tests {
     #[test]
     fn ipad_safe_area_and_keyboard_preserve_full_framebuffer_touch_coordinates() {
         let ctx = egui::Context::default();
-        let mut input = egui::RawInput {
-            pixels_per_point: Some(2.),
-            ..Default::default()
-        };
+        let mut input = egui::RawInput::default();
+        set_scale(&mut input, 2.);
         set_screen_size(&mut input, &ctx, (2388., 1668.));
         let full = input.screen_rect.unwrap();
         inset_screen_rect(&mut input, &ctx, [0.; 4]);
@@ -58,10 +65,8 @@ mod density_tests {
     fn first_frame_and_density_changes_use_the_same_scale_for_layout_and_pointer() {
         let ctx = egui::Context::default();
         for scale in [2.75, 3.5, 2.475, 1.] {
-            let mut input = egui::RawInput {
-                pixels_per_point: Some(scale),
-                ..Default::default()
-            };
+            let mut input = egui::RawInput::default();
+            set_scale(&mut input, scale);
             set_screen_size(&mut input, &ctx, (2400., 1080.));
             let size = egui::vec2(2400. / scale, 1080. / scale);
             assert_eq!(input.screen_rect.unwrap().size(), size);
@@ -78,10 +83,10 @@ mod density_tests {
                         modifiers: Default::default(),
                     });
                 }
-                let _ = ctx.run(input.take(), |ctx| {
+                let _ = ctx.run_ui(input.take(), |root| {
                     assert_eq!(ctx.pixels_per_point(), scale);
-                    assert_eq!(ctx.screen_rect().size(), size);
-                    egui::CentralPanel::default().show(ctx, |ui| {
+                    assert_eq!(ctx.viewport_rect().size(), size);
+                    egui::CentralPanel::default_margins().show(root, |ui| {
                         clicked |= ui
                             .put(
                                 egui::Rect::from_min_size(

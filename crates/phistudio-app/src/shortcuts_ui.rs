@@ -132,7 +132,9 @@ impl Workbench {
         super::advanced_ui::window("Keyboard shortcuts", ctx)
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 if self.advanced.shortcut_capture.is_some() {
                     ui.label(crate::i18n::tr(
                         "Press the new shortcut. Escape cancels recording.",
@@ -148,7 +150,7 @@ impl Workbench {
                     );
                 }
                 egui::ScrollArea::vertical()
-                    .id_source("shortcut-scroll")
+                    .id_salt("shortcut-scroll")
                     .max_height(ui.available_height().max(90.))
                     .touch_show(ui, |ui| {
                         for (name, key, m) in bindings() {
@@ -213,7 +215,7 @@ mod tests {
         app.advanced.shortcuts_window = true;
         app.advanced.shortcut_error = Some(("Ctrl+S".into(), "Save"));
         let ctx = egui::Context::default();
-        ctx.set_style(crate::theme::style());
+        ctx.set_global_style(crate::theme::style());
         ctx.set_fonts(crate::fonts::definitions());
         for language in phistudio_core::Language::ALL {
             app.options.language = language;
@@ -232,7 +234,7 @@ mod tests {
             let mut texts = Vec::new();
             for _ in 0..3 {
                 texts = ctx
-                    .run(
+                    .run_pass(
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,
@@ -244,7 +246,7 @@ mod tests {
                     )
                     .shapes
                     .into_iter()
-                    .filter_map(|shape| match shape.1 {
+                    .filter_map(|shape| match shape.shape {
                         egui::Shape::Text(t) => Some(t.galley.job.text.clone()),
                         _ => None,
                     })

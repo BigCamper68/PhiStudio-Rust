@@ -43,11 +43,7 @@ impl Workbench {
         ] {
             ui.vertical(|ui| {
                 ui.label(crate::i18n::tr(label));
-                ui.add(
-                    crate::numeric::Value::new(step)
-                        .speed(1.)
-                        .clamp_range(1..=20_000),
-                );
+                ui.add(crate::numeric::Value::new(step).speed(1.).range(1..=20_000));
             });
         }
         ui.small(RichText::new(crate::i18n::tr("Drag Box across either grid. Add toggles individual objects; Shift/Ctrl also toggles on desktop. The beat ruler scrolls while Box is active.")).color(muted()));

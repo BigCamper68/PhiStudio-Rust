@@ -104,7 +104,7 @@ impl DevTools {
             "Create",
             "Profiles",
         ];
-        egui::ComboBox::from_id_source("devtools-page")
+        egui::ComboBox::from_id_salt("devtools-page")
             .width(ui.available_width())
             .selected_text(rows::combo(ui, tr(pages[self.tab])))
             .touch_show_ui(ui, |ui| {
@@ -216,7 +216,7 @@ impl DevTools {
                 return;
             }
             if copy.clicked() {
-                ui.output_mut(|o| o.copied_text = id.clone());
+                ui.ctx().copy_text(id.clone());
             }
             ui.add(
                 egui::TextEdit::singleline(&mut self.caption)
@@ -293,14 +293,14 @@ impl DevTools {
         }
         let [copy_json, copy_rust] = rows::pair(ui, ("Copy JSON", true), ("Copy Rust", true));
         if copy_json.clicked() {
-            ui.output_mut(|o| o.copied_text = self.json.clone());
+            ui.ctx().copy_text(self.json.clone());
         }
         if copy_rust.clicked() {
             let snippet = format!(
                 "let patch: phistudio_sdk::UiPatch = serde_json::from_str({:?}).map_err(|e| e.to_string())?;",
                 self.json
             );
-            ui.output_mut(|o| o.copied_text = snippet);
+            ui.ctx().copy_text(snippet);
         }
         ui.add(
             egui::TextEdit::multiline(&mut self.json)
@@ -351,7 +351,7 @@ impl Workbench {
         if !self.plugins.devtools.picking {
             return;
         }
-        if canceled || self.modal_open() || !ctx.input(|i| i.raw.has_focus) {
+        if canceled || self.modal_open() || !ctx.input(|i| i.raw.focused) {
             self.plugins.devtools.picking = false;
             self.plugins.devtools.arranging = false;
             self.plugins.devtools.drag = None;
@@ -463,7 +463,7 @@ impl Workbench {
         }
         if dev.picking {
             ctx.debug_painter().text(
-                ctx.screen_rect().center_top(),
+                ctx.viewport_rect().center_top(),
                 egui::Align2::CENTER_TOP,
                 if dev.arranging {
                     tr("Rearrange")
@@ -479,24 +479,27 @@ impl Workbench {
                 .open(&mut open)
                 .min_width(220.)
                 .default_pos([
-                    ((ctx.screen_rect().width() - 362.) * 0.55).max(0.),
-                    if ctx.screen_rect().height() < 500. {
+                    ((ctx.viewport_rect().width() - 362.) * 0.55).max(0.),
+                    if ctx.viewport_rect().height() < 500. {
                         36.
                     } else {
                         72.
                     },
                 ])
-                .default_size([350., (ctx.screen_rect().height() - 112.).clamp(170., 520.)])
+                .default_size([
+                    350.,
+                    (ctx.viewport_rect().height() - 112.).clamp(170., 520.),
+                ])
                 .resize(|r| {
                     r.max_size([
-                        (ctx.screen_rect().width() - 32.).max(220.),
-                        (ctx.screen_rect().height() - 84.).max(145.),
+                        (ctx.viewport_rect().width() - 32.).max(220.),
+                        (ctx.viewport_rect().height() - 84.).max(145.),
                     ])
                 })
                 .show(ctx, |ui| {
                     dev.navigation(ui);
                     egui::ScrollArea::vertical()
-                        .id_source(("devtools", dev.tab))
+                        .id_salt(("devtools", dev.tab))
                         .auto_shrink([false, false])
                         .max_height(ui.available_height().max(48.))
                         .touch_show_y(ui, |ui| {
@@ -556,8 +559,12 @@ impl Workbench {
                     .iter()
                     .filter(|n| n.id == dev.selected)
                 {
-                    ctx.debug_painter()
-                        .rect_stroke(tree::bounds(n), 3., (2., theme::accent()));
+                    ctx.debug_painter().rect_stroke(
+                        tree::bounds(n),
+                        3.,
+                        (2., theme::accent()),
+                        egui::StrokeKind::Middle,
+                    );
                 }
             }
         }
@@ -616,14 +623,14 @@ mod tests {
     #[test]
     fn inspector_pairs_stay_side_by_side_as_width_and_language_change() {
         let ctx = egui::Context::default();
-        ctx.set_style(theme::style());
+        ctx.set_global_style(theme::style());
         let mut dev = DevTools::default();
         dev.select("editor.toolbar.tap".into());
         let mut composition = tree::Composition::default();
         for language in phistudio_core::Language::ALL {
             let _scope = crate::i18n::Scope::enter(language);
             for width in [460., 220., 320.] {
-                let out = ctx.run(
+                let out = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -632,10 +639,12 @@ mod tests {
                         ..Default::default()
                     },
                     |ctx| {
-                        egui::CentralPanel::default().show(ctx, |ui| {
-                            ui.set_width(width);
-                            dev.navigation(ui);
-                            dev.inspector(ui, &mut composition);
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                ui.set_width(width);
+                                dev.navigation(ui);
+                                dev.inspector(ui, &mut composition);
+                            })
                         });
                     },
                 );
@@ -643,10 +652,10 @@ mod tests {
                     let label = tr(key);
                     out.shapes
                         .iter()
-                        .find_map(|s| match &s.1 {
+                        .find_map(|s| match &s.shape {
                             egui::Shape::Text(t) if t.galley.job.text == label => {
                                 assert_eq!(t.galley.rows.len(), 1);
-                                assert!(s.0.right() <= width + 16.);
+                                assert!(s.clip_rect.right() <= width + 16.);
                                 Some(t.pos)
                             }
                             _ => None,

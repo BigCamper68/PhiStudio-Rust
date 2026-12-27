@@ -17,7 +17,7 @@ impl Workbench {
         let title = self.tree_caption(owner, node.style.title.as_deref().unwrap_or("Group"));
         let visible = children
             .iter()
-            .filter(|n| self.node_visible(&n.style, ui.ctx().screen_rect().size()))
+            .filter(|n| self.node_visible(&n.style, ui.ctx().viewport_rect().size()))
             .collect::<Vec<_>>();
         let draw = |ui: &mut Ui| self.ui_children(ui, tree, &node.id, menu, &mut |_, _, _| {});
         match node.style.layout.unwrap_or(match axis {
@@ -32,11 +32,11 @@ impl Workbench {
             }
             Collapse => {
                 egui::CollapsingHeader::new(title)
-                    .id_source(&node.id)
+                    .id_salt(&node.id)
                     .show(ui, draw);
             }
             Tabs => {
-                let key = ui.id().with("active-tab");
+                let key = ui.scope_id().with("active-tab");
                 let mut active = ui
                     .data_mut(|d| d.get_temp::<String>(key))
                     .unwrap_or_default();

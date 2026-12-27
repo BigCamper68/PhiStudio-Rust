@@ -11,7 +11,7 @@ pub(crate) enum Feedback {
 }
 
 fn feedback_id() -> egui::Id {
-    egui::Id::new("numeric-input-feedback")
+    egui::Id::unique("numeric-input-feedback")
 }
 
 /// Read once before drawing the status bar and the Problems window.
@@ -64,7 +64,7 @@ impl<'a> Value<'a> {
         self.speed = speed.into();
         self
     }
-    pub fn clamp_range<Num: Numeric>(mut self, range: RangeInclusive<Num>) -> Self {
+    pub fn range<Num: Numeric>(mut self, range: RangeInclusive<Num>) -> Self {
         self.range = range.start().to_f64()..=range.end().to_f64();
         self
     }
@@ -86,7 +86,12 @@ impl<'a> Value<'a> {
 }
 
 pub(crate) fn configure(ctx: &egui::Context, options: phistudio_core::NumericDragOptions) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("numeric-drag-options"), options.normalized()));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique("numeric-drag-options"),
+            options.normalized(),
+        )
+    });
 }
 
 #[derive(Clone, Copy)]
@@ -98,7 +103,7 @@ impl Widget for Value<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
         let mut options = ui
             .data_mut(|d| {
-                d.get_temp::<phistudio_core::NumericDragOptions>(egui::Id::new(
+                d.get_temp::<phistudio_core::NumericDragOptions>(egui::Id::unique(
                     "numeric-drag-options",
                 ))
             })
@@ -116,9 +121,7 @@ impl Widget for Value<'_> {
             .log10()
             .ceil()
             .clamp(0., 15.) as usize)
-            + usize::from(
-                ui.input(|i| i.modifiers.shift_only()) && ui.memory(|m| m.is_being_dragged(id)),
-            );
+            + usize::from(ui.input(|i| i.modifiers.shift_only()) && ui.ctx().is_being_dragged(id));
         let decimals = self.max_decimals.unwrap_or((auto_decimals + 2).min(15));
         let shown_decimals = auto_decimals.min(decimals);
         let result = Rc::new(Cell::new(None));
@@ -128,7 +131,7 @@ impl Widget for Value<'_> {
             // The native widget still owns focus, text editing and IME. Its
             // two-axis drag is replaced below with a horizontal-only gesture.
             .speed(if editing { self.speed } else { 0. })
-            .clamp_range(self.range.clone())
+            .range(self.range.clone())
             .prefix(&self.prefix)
             .max_decimals(decimals)
             .custom_formatter(move |v, _| {
@@ -182,7 +185,7 @@ impl Widget for Value<'_> {
                 (self.get_set)(Some(value));
                 response.mark_changed();
                 response.output_event(egui::output::OutputEvent::ValueChanged(
-                    egui::WidgetInfo::drag_value(value),
+                    egui::WidgetInfo::drag_value(ui.is_enabled(), value),
                 ));
                 ui.ctx().request_repaint();
             }

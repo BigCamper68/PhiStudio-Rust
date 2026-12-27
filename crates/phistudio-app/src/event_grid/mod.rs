@@ -46,7 +46,7 @@ mod tests {
     fn translated_event_headers_fit_resized_columns() {
         let ctx = egui::Context::default();
         ctx.set_fonts(crate::fonts::definitions());
-        let _ = ctx.run(Default::default(), |ctx| {
+        let _ = ctx.run_pass(Default::default(), |ctx| {
             let painter = ctx.debug_painter();
             for language in phistudio_core::Language::ALL {
                 let _language = crate::i18n::Scope::enter(language);
@@ -99,7 +99,7 @@ mod tests {
                         end: 456.,
                         ..Default::default()
                     };
-                    let output = ctx.run(
+                    let output = ctx.run_pass(
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 300.))),
                             ..Default::default()
@@ -108,7 +108,7 @@ mod tests {
                             let painter = ctx
                                 .layer_painter(egui::LayerId::new(
                                     egui::Order::Middle,
-                                    egui::Id::new("event-label-test"),
+                                    egui::Id::unique("event-label-test"),
                                 ))
                                 .with_clip_rect(viewport);
                             draw(
@@ -130,9 +130,9 @@ mod tests {
                     let labels: Vec<_> = output
                         .shapes
                         .iter()
-                        .filter_map(|shape| match &shape.1 {
+                        .filter_map(|shape| match &shape.shape {
                             Shape::Text(text) if text.galley.job.text == expected => {
-                                Some((&shape.0, text))
+                                Some((&shape.clip_rect, text))
                             }
                             _ => None,
                         })

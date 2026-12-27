@@ -164,12 +164,14 @@ impl Workbench {
         let mut apply = false;
         let mut cancel = false;
         crate::i18n::window("Preview")
-            .id(egui::Id::new("plugin-edit-preview"))
+            .id(egui::Id::unique("plugin-edit-preview"))
             .open(&mut open)
             .default_width(300.)
-            .resize(|r| r.max_size(ctx.screen_rect().size() * 0.9))
+            .resize(|r| r.max_size(ctx.viewport_rect().size() * 0.9))
             .show(ctx, |ui| {
-                ui.set_enabled(!self.modal_open());
+                if self.modal_open() {
+                    ui.disable()
+                };
                 ui.small(&p.owned.origin.plugin);
                 ui.strong(&transaction.label);
                 ui.horizontal_wrapped(|ui| {
@@ -239,7 +241,7 @@ impl Workbench {
                     }
                     use crate::scroll::TouchScroll as _;
                     egui::ScrollArea::vertical()
-                        .max_height((ctx.screen_rect().height() * 0.32).min(180.))
+                        .max_height((ctx.viewport_rect().height() * 0.32).min(180.))
                         .touch_show_y(ui, |ui| {
                             for path in &s.paths {
                                 ui.monospace(path);

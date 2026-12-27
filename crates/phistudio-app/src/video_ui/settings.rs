@@ -59,7 +59,7 @@ fn video_picture(ui: &mut Ui, s: &mut VideoSettings) {
     card(ui, |ui| {
         ui.strong(tr("Video"));
         ui.label(tr("Resolution"));
-        egui::ComboBox::from_id_source("mp4-resolution")
+        egui::ComboBox::from_id_salt("mp4-resolution")
             .width(ui.available_width())
             .selected_text(format!("{} × {}", s.width, s.height))
             .touch_show_ui(ui, |ui| {
@@ -83,11 +83,7 @@ fn video_picture(ui: &mut Ui, s: &mut VideoSettings) {
         ui.horizontal_wrapped(|ui| {
             for (label, value) in [("Width", &mut s.width), ("Height", &mut s.height)] {
                 ui.label(tr(label));
-                ui.add(
-                    crate::numeric::Value::new(value)
-                        .clamp_range(64..=4096)
-                        .speed(2.),
-                );
+                ui.add(crate::numeric::Value::new(value).range(64..=4096).speed(2.));
             }
         });
         ui.label(tr("FPS"));
@@ -103,7 +99,7 @@ fn video_picture(ui: &mut Ui, s: &mut VideoSettings) {
                 if ui
                     .add_sized(
                         size,
-                        egui::SelectableLabel::new(s.fps == fps, fps.to_string()),
+                        egui::Button::selectable(s.fps == fps, fps.to_string()),
                     )
                     .clicked()
                 {
@@ -130,7 +126,7 @@ fn video_range(ui: &mut Ui, s: &mut VideoSettings) {
                     ui.add(
                         crate::numeric::Value::new(value)
                             .speed(0.1)
-                            .clamp_range(0. ..=7200.),
+                            .range(0. ..=7200.),
                     );
                 });
             }
@@ -186,11 +182,7 @@ pub(super) fn setting_row(
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.set_min_width(width);
-                    ui.add(
-                        egui::Label::new(label)
-                            .wrap(true)
-                            .sense(egui::Sense::click()),
-                    )
+                    ui.add(egui::Label::new(label).wrap().sense(egui::Sense::click()))
                 },
             )
             .inner;
@@ -225,7 +217,7 @@ fn slider<Num: egui::emath::Numeric>(
             [58., ui.spacing().interact_size.y],
             egui::DragValue::new(value)
                 .speed(speed)
-                .clamp_range(range.clone())
+                .range(range.clone())
                 .max_decimals(if Num::INTEGRAL { 0 } else { 3 }),
         )
     });
@@ -260,7 +252,7 @@ pub(super) fn video_summary(ui: &mut Ui, s: &VideoSettings, song_end: Option<f64
         ("—".into(), "—".into())
     };
     ui.horizontal(|ui| {
-        ui.style_mut().wrap = Some(false);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         for (label, value) in [("Duration", duration), ("Estimated size", size)] {
             ui.vertical(|ui| {
                 ui.small(tr(label));

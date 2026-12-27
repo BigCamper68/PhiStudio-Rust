@@ -17,7 +17,7 @@ fn frame(
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
     files.update(app);
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -99,10 +99,10 @@ fn click(app: &mut Workbench, files: &mut FileManager, ctx: &egui::Context, labe
     }
 }
 fn control(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
-    out.shapes.iter().rev().find_map(|s| match &s.1 {
+    out.shapes.iter().rev().find_map(|s| match &s.shape {
         egui::Shape::Text(t) if t.galley.job.text == label => {
             let p = t.pos + t.galley.rect.center().to_vec2();
-            s.0.contains(p).then_some(p)
+            s.clip_rect.contains(p).then_some(p)
         }
         _ => None,
     })

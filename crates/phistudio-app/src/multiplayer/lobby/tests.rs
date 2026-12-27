@@ -44,7 +44,7 @@ fn room_browser_actions_fit_small_screens_and_back_returns_to_projects() {
                 (Page::Public, ["Room directory", "Join room"]),
             ] {
                 app.lobby.page = page;
-                let output = ctx.run(
+                let output = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(viewport),
                         ..Default::default()
@@ -54,9 +54,9 @@ fn room_browser_actions_fit_small_screens_and_back_returns_to_projects() {
                 for key in keys {
                     let label = tr(key);
                     assert!(
-                        output.shapes.iter().any(|item| match &item.1 {
+                        output.shapes.iter().any(|item| match &item.shape {
                             egui::Shape::Text(t) if t.galley.job.text == label => item
-                                .0
+                                .clip_rect
                                 .intersect(viewport)
                                 .contains_rect(egui::Rect::from_min_size(t.pos, t.galley.size())),
                             _ => false,
@@ -140,10 +140,10 @@ fn room_picker_reuses_the_project_card_and_opens_setup_without_management_action
     app.lobby.page = Page::Create;
     app.files.project_search = "older filter".into();
     let ctx = Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let frame = |app: &mut Workbench, events| {
-        ctx.run(
+        ctx.run_pass(
             RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
                 events,
@@ -156,7 +156,7 @@ fn room_picker_reuses_the_project_card_and_opens_setup_without_management_action
     let labels: Vec<_> = output
         .shapes
         .iter()
-        .filter_map(|s| match &s.1 {
+        .filter_map(|s| match &s.shape {
             Shape::Text(t) => Some((t.galley.job.text.as_str(), t.pos + t.galley.size() * 0.5)),
             _ => None,
         })
@@ -176,11 +176,9 @@ fn room_picker_reuses_the_project_card_and_opens_setup_without_management_action
         .find(|(s, _)| s.starts_with("Chart") && s.contains(tr("  ·  Current").as_str()))
         .unwrap();
     assert!(labels.iter().any(|(s, _)| s.contains("0 notes")));
-    assert!(
-        output.shapes.iter().any(
-            |s| matches!(&s.1,Shape::Rect(r) if r.rect.contains(*pos) && r.rect.height()==64.)
-        )
-    );
+    assert!(output.shapes.iter().any(
+        |s| matches!(&s.shape,Shape::Rect(r) if r.rect.contains(*pos) && r.rect.height()==64.)
+    ));
     let pointer = |pressed| Event::PointerButton {
         pos: *pos,
         button: PointerButton::Primary,
@@ -206,13 +204,13 @@ fn saved_room_actions_fit_beside_or_below_long_captions() {
     app.lobby.book.save_host(profile);
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for language in Language::ALL {
         let _scope = Scope::enter(language);
         app.options.language = language;
         for width in [375., 568., 873., 1194.] {
             let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 393.));
-            let out = ctx.run(
+            let out = ctx.run_pass(
                 egui::RawInput {
                     screen_rect: Some(viewport),
                     ..Default::default()
@@ -223,11 +221,11 @@ fn saved_room_actions_fit_beside_or_below_long_captions() {
                 let name = tr(key);
                 out.shapes
                     .iter()
-                    .find_map(|s| match &s.1 {
+                    .find_map(|s| match &s.shape {
                         egui::Shape::Text(t) if t.galley.job.text == name => {
                             let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
                             assert!(
-                                s.0.intersect(viewport).contains_rect(rect),
+                                s.clip_rect.intersect(viewport).contains_rect(rect),
                                 "{language:?} {width} {key} {rect:?}"
                             );
                             Some(rect)
@@ -253,7 +251,7 @@ fn room_and_project_search_precede_actions_and_share_the_title_row_when_wide() {
     app.lobby.project_query = "chart filter".into();
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     for language in Language::ALL {
         let _scope = Scope::enter(language);
         app.options.language = language;
@@ -283,7 +281,7 @@ fn room_and_project_search_precede_actions_and_share_the_title_row_when_wide() {
                 ),
             ] {
                 app.lobby.page = page;
-                let out = ctx.run(
+                let out = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(viewport),
                         ..Default::default()
@@ -293,13 +291,13 @@ fn room_and_project_search_precede_actions_and_share_the_title_row_when_wide() {
                 let rect = |name: &str| {
                     out.shapes
                         .iter()
-                        .find_map(|s| match &s.1 {
+                        .find_map(|s| match &s.shape {
                             egui::Shape::Text(t) if t.galley.job.text == name => {
                                 let rect = egui::Rect::from_min_size(t.pos, t.galley.size());
                                 assert!(
-                                    s.0.intersect(viewport).contains_rect(rect),
+                                    s.clip_rect.intersect(viewport).contains_rect(rect),
                                     "{language:?} {width} {name} {rect:?} {:?}",
-                                    s.0
+                                    s.clip_rect
                                 );
                                 Some(rect)
                             }

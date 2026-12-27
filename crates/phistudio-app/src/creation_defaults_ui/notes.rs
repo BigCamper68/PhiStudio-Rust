@@ -139,13 +139,13 @@ fn note_defaults_controls(
             ui.add(
                 crate::numeric::Value::new(value)
                     .speed(speed)
-                    .clamp_range(-1e9..=1e9),
+                    .range(-1e9..=1e9),
             )
         });
         fields.push(response.rect);
     }
     form.field(ui, "Alpha", |ui| {
-        ui.add(crate::numeric::Value::new(&mut defaults.alpha).clamp_range(0..=u16::MAX))
+        ui.add(crate::numeric::Value::new(&mut defaults.alpha).range(0..=u16::MAX))
     });
     let mut below = defaults.above != 1;
     let mut fake = defaults.is_fake != 0;
@@ -169,7 +169,7 @@ fn note_defaults_controls(
             ui.add(
                 crate::numeric::Value::new(value)
                     .speed(0.01)
-                    .clamp_range(0. ..=f32::MAX as f64),
+                    .range(0. ..=f32::MAX as f64),
             )
         });
     }
@@ -189,7 +189,7 @@ fn note_defaults_controls(
             ui.add(
                 crate::numeric::Value::new(&mut volume)
                     .speed(0.5)
-                    .clamp_range(0. ..=100.),
+                    .range(0. ..=100.),
             )
         })
         .changed()
@@ -197,9 +197,9 @@ fn note_defaults_controls(
         defaults.volume = volume / 100.;
     }
     let custom = defaults.sound.clone().filter(|s| s.project.is_some());
-    egui::ComboBox::from_id_source("new-note-sound")
+    egui::ComboBox::from_id_salt("new-note-sound")
         .width(ui.available_width().min(320.))
-        .wrap(true)
+        .wrap()
         .selected_text(crate::theme::rows::combo(
             ui,
             defaults
@@ -239,8 +239,8 @@ fn note_defaults_controls(
     ));
     let reset = crate::theme::rows::row(ui, "Reset note defaults");
     ui.ctx().data_mut(|data| {
-        data.insert_temp(egui::Id::new("new-note-default-fields"), fields);
-        data.insert_temp(egui::Id::new("reset-new-note-defaults"), reset.rect);
+        data.insert_temp(egui::Id::unique("new-note-default-fields"), fields);
+        data.insert_temp(egui::Id::unique("reset-new-note-defaults"), reset.rect);
     });
     if reset.clicked() {
         *defaults = Default::default();

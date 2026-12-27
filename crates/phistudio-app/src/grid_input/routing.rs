@@ -134,7 +134,7 @@ pub fn handle(
                     app.timeline.input.pointer_active = false;
                 }
             }
-            Event::Scroll(delta)
+            Event::MouseWheel { delta, .. }
                 if app
                     .timeline
                     .hover

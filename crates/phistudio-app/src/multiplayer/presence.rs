@@ -344,6 +344,7 @@ impl Workbench {
             painter.with_clip_rect(rect).galley(
                 rect.min + vec2(if p.playing { 14. } else { 4. }, 1.),
                 galley,
+                egui::Color32::WHITE,
             );
         }
     }
@@ -395,7 +396,7 @@ mod tests {
         let mut app = app();
         let ctx = Context::default();
         let frame = |app: &mut Workbench, time: f64| {
-            let _ = ctx.run(
+            let _ = ctx.run_pass(
                 egui::RawInput {
                     time: Some(time),
                     ..Default::default()
@@ -443,20 +444,22 @@ mod tests {
             app.advanced.right_mode = mode;
             for (beat, count) in [(2., 2), (500., 0)] {
                 app.multiplayer.peers[0].beat = beat;
-                let output = ctx.run(
+                let output = ctx.run_pass(
                     egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 420.))),
                         ..Default::default()
                     },
                     |ctx| {
                         app.update_presence(ctx);
-                        egui::CentralPanel::default().show(ctx, |ui| {
-                            crate::timeline::show(&mut app, ui, false, false);
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                crate::timeline::show(&mut app, ui, false, false);
+                            })
                         });
                     },
                 );
                 let grid = crate::grid_input::geometry(app.timeline.area, &app);
-                let lines = output.shapes.iter().filter(|s| matches!(&s.1,
+                let lines = output.shapes.iter().filter(|s| matches!(&s.shape,
                     egui::Shape::LineSegment {points,stroke} if stroke.width == 1.25 && (points[0].y - grid.y(expected)).abs() < 0.1
                 )).count();
                 assert_eq!(lines, count);

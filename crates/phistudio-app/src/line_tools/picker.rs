@@ -50,15 +50,17 @@ impl Workbench {
             .default_height(440.)
             .resize(|r| {
                 let maximum = vec2(
-                    (ctx.screen_rect().width() - 24.).max(180.),
-                    (ctx.screen_rect().height() - 80.).max(100.),
+                    (ctx.viewport_rect().width() - 24.).max(180.),
+                    (ctx.viewport_rect().height() - 80.).max(100.),
                 );
                 r.min_size([maximum.x.min(340.), maximum.y.min(240.)])
                     .max_size(maximum)
             })
             .show(ctx, |ui| {
-                ui.set_enabled(!self.files.busy && self.files.media.is_none());
-                ui.style_mut().wrap = Some(true);
+                if !(!self.files.busy && self.files.media.is_none()) {
+                    ui.disable()
+                };
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 crate::theme::rows::strip(ui, |ui| {
                     if ui.button(tr("Reload list")).clicked() {
                         self.line_tools.key = None;
@@ -86,13 +88,13 @@ impl Workbench {
                     .filter(|s| s.to_lowercase().contains(&query))
                     .collect::<Vec<_>>();
                 let height = (ui.available_height() - 78.).max(40.);
-                let tile_height = if ctx.screen_rect().height() < 320. {
+                let tile_height = if ctx.viewport_rect().height() < 320. {
                     64.
                 } else {
                     112.
                 };
                 egui::ScrollArea::vertical()
-                    .id_source("line-texture-grid")
+                    .id_salt("line-texture-grid")
                     .max_height(height)
                     .touch_show_y(ui, |ui| {
                         let columns = ((ui.available_width() + 8.) / 148.).floor().max(1.) as usize;
@@ -183,7 +185,7 @@ impl State {
                 egui::Stroke::new(2_f32, Color32::from_rgb(241, 216, 148)),
             );
         } else if let Some(image) = image {
-            let size = image.size_vec2();
+            let size = image.resolution_vec2();
             let scale = (area.width() / size.x).min(area.height() / size.y);
             painter.image(
                 image.id(),
@@ -217,7 +219,7 @@ impl State {
             ),
             response.rect.max - vec2(6., 4.),
         );
-        let galley = ui.fonts(|f| {
+        let galley = ui.fonts_mut(|f| {
             f.layout(
                 caption,
                 FontId::proportional(12.),
@@ -227,7 +229,7 @@ impl State {
         });
         painter
             .with_clip_rect(caption_rect.intersect(ui.clip_rect()))
-            .galley(caption_rect.min, galley);
+            .galley(caption_rect.min, galley, egui::Color32::WHITE);
         response.on_hover_text(name).clicked()
     }
 }

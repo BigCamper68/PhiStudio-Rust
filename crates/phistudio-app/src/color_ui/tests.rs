@@ -1,7 +1,7 @@
 use super::*;
 use phistudio_core::{Beat, ChartDocument, Command, StoryEvent, StoryKind};
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run(
+    ctx.run_pass(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
             events,
@@ -34,12 +34,12 @@ fn palette_edits_a_story_draft_until_apply_and_theme_cancel_restores_all_colors(
         a: 1.,
     };
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let mut apply = None;
     for _ in 0..3 {
         let out = frame(&mut app, &ctx, vec![]);
         for shape in out.shapes {
-            if let egui::Shape::Text(t) = shape.1
+            if let egui::Shape::Text(t) = shape.shape
                 && t.galley.job.text == "Apply color"
             {
                 apply = Some(t.pos + t.galley.size() * 0.5);
@@ -112,11 +112,11 @@ fn note_effect_palette_and_volume_reset_preserve_the_selected_note_and_undo() {
         a: 1.,
     };
     let ctx = egui::Context::default();
-    ctx.set_style(crate::theme::style());
+    ctx.set_global_style(crate::theme::style());
     let mut apply = None;
     for _ in 0..3 {
         for shape in frame(&mut app, &ctx, vec![]).shapes {
-            if let egui::Shape::Text(t) = shape.1
+            if let egui::Shape::Text(t) = shape.shape
                 && t.galley.job.text == "Apply color"
             {
                 apply = Some(t.pos + t.galley.size() * 0.5);
