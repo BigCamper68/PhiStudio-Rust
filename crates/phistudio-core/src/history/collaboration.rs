@@ -441,6 +441,79 @@ fn merge_at(base: &Value, local: &Value, host: &Value, key: &str) -> Result<Valu
     }
 }
 
+/// Guest recovery is useful only for the exact local copy saved alongside it.
+/// The invitation secret never enters the workspace.
+#[derive(Clone)]
+pub struct RoomCheckpoint {
+    pub room: [u8; 32],
+    pub base: Snapshot,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredCheckpoint {
+    room: [u8; 32],
+    chart: std::path::PathBuf,
+    local: [u8; 32],
+    base: Value,
+    base_keys: Keys,
+    local_keys: Keys,
+}
+
+fn fingerprint(document: &ChartDocument) -> Result<[u8; 32], ChartError> {
+    use sha2::Digest;
+    let mut hash = sha2::Sha256::new();
+    serde_json::to_writer(&mut hash, &document.serialization_value())?;
+    Ok(hash.finalize().into())
+}
+
+impl RoomCheckpoint {
+    pub fn save(
+        &self,
+        root: &std::path::Path,
+        chart: &std::path::Path,
+        doc: &ChartDocument,
+        local_keys: RoomKeys,
+    ) -> Result<(), ChartError> {
+        crate::storage::write_json(
+            &root.join("room-checkpoint.json"),
+            &StoredCheckpoint {
+                room: self.room,
+                chart: chart.to_owned(),
+                local: fingerprint(doc)?,
+                base: self.base.root().clone(),
+                base_keys: (*self.base.keys).clone(),
+                local_keys,
+            },
+        )
+    }
+
+    pub fn restore(
+        root: &std::path::Path,
+        chart: &std::path::Path,
+        doc: &ChartDocument,
+        room: [u8; 32],
+    ) -> Result<(Snapshot, RoomKeys), ChartError> {
+        use std::io::Read;
+        let path = root.join("room-checkpoint.json");
+        let invalid = || ChartError::Invalid("No matching room checkpoint".into());
+        if !path.is_file() || path.is_symlink() {
+            return Err(invalid());
+        }
+        let stored: StoredCheckpoint = crate::json_io::read(
+            std::fs::File::open(path)?.take(ChartDocument::MAX_JSON_BYTES as u64 * 2 + 65536),
+        )?;
+        if stored.room != room || stored.chart != chart || stored.local != fingerprint(doc)? {
+            return Err(invalid());
+        }
+        stored.base_keys.validate(&stored.base)?;
+        stored.local_keys.validate(doc.as_json())?;
+        let mut base =
+            Editor::new(ChartDocument::from_edit_value(stored.base)?).collaboration_snapshot();
+        base.keys = Arc::new(stored.base_keys);
+        Ok((base, stored.local_keys))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,78 +638,5 @@ mod tests {
         assert!(merge(&base, &note_edit, &reordered).is_err());
         theirs["judgeLineList"].as_array_mut().unwrap().remove(0);
         assert!(merge(&base, &ours, &theirs).is_err());
-    }
-}
-
-/// Guest recovery is useful only for the exact local copy saved alongside it.
-/// The invitation secret never enters the workspace.
-#[derive(Clone)]
-pub struct RoomCheckpoint {
-    pub room: [u8; 32],
-    pub base: Snapshot,
-}
-
-#[derive(serde::Serialize, serde::Deserialize)]
-struct StoredCheckpoint {
-    room: [u8; 32],
-    chart: std::path::PathBuf,
-    local: [u8; 32],
-    base: Value,
-    base_keys: Keys,
-    local_keys: Keys,
-}
-
-fn fingerprint(document: &ChartDocument) -> Result<[u8; 32], ChartError> {
-    use sha2::Digest;
-    let mut hash = sha2::Sha256::new();
-    serde_json::to_writer(&mut hash, &document.serialization_value())?;
-    Ok(hash.finalize().into())
-}
-
-impl RoomCheckpoint {
-    pub fn save(
-        &self,
-        root: &std::path::Path,
-        chart: &std::path::Path,
-        doc: &ChartDocument,
-        local_keys: RoomKeys,
-    ) -> Result<(), ChartError> {
-        crate::storage::write_json(
-            &root.join("room-checkpoint.json"),
-            &StoredCheckpoint {
-                room: self.room,
-                chart: chart.to_owned(),
-                local: fingerprint(doc)?,
-                base: self.base.root().clone(),
-                base_keys: (*self.base.keys).clone(),
-                local_keys,
-            },
-        )
-    }
-
-    pub fn restore(
-        root: &std::path::Path,
-        chart: &std::path::Path,
-        doc: &ChartDocument,
-        room: [u8; 32],
-    ) -> Result<(Snapshot, RoomKeys), ChartError> {
-        use std::io::Read;
-        let path = root.join("room-checkpoint.json");
-        let invalid = || ChartError::Invalid("No matching room checkpoint".into());
-        if !path.is_file() || path.is_symlink() {
-            return Err(invalid());
-        }
-        let stored: StoredCheckpoint = crate::json_io::read(
-            std::fs::File::open(path)?.take(ChartDocument::MAX_JSON_BYTES as u64 * 2 + 65536),
-        )?;
-        if stored.room != room || stored.chart != chart || stored.local != fingerprint(doc)? {
-            return Err(invalid());
-        }
-        stored.base_keys.validate(&stored.base)?;
-        stored.local_keys.validate(doc.as_json())?;
-        let mut base =
-            Editor::new(ChartDocument::from_edit_value(stored.base)?).collaboration_snapshot();
-        base.keys = Arc::new(stored.base_keys);
-        Ok((base, stored.local_keys))
     }
 }
