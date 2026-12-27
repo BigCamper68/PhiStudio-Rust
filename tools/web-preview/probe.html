@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PhiStudio overlay probe</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; color: #e9f0f9 }
+  main { position: absolute; inset: 0; display: grid; place-items: center;
+         overflow: hidden; pointer-events: none }
+  #preview { box-shadow: 0 0 0 200vmax #0c111d; touch-action: none; pointer-events: auto }
+  aside { position: fixed; top: 8px; left: 8px; padding: 8px; background: #141b2a;
+          display: grid; gap: 4px; max-width: calc(100vw - 32px); overflow-wrap: anywhere }
+  button { background: #1d2739; color: inherit; border: 1px solid #2d3a4e;
+           border-radius: 4px; font: inherit; padding: 6px; cursor: pointer }
+  button:hover, button:focus-visible { border-color: #73edca }
+</style>
+<main><div id="preview"></div></main>
+<aside></aside>
+<script>
+  const preview = document.querySelector('#preview');
+  let aspect = 16 / 9;
+  let active = null;
+  let generation = 0;
+
+  function layout() {
+    active = null;
+    const width = Math.min(innerWidth, innerHeight * aspect);
+    preview.style.width = width + 'px';
+    preview.style.height = width / aspect + 'px';
+    const r = preview.getBoundingClientRect();
+    const px = v => Math.round(v * devicePixelRatio);
+    window.sendToHost({generation: ++generation, viewport: [
+      px(r.left), px(innerHeight - r.bottom), px(r.width), px(r.height)
+    ]});
+  }
+  window.addEventListener('resize', layout);
+  preview.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) {
+      active = null;
+      return;
+    }
+    active = e.pointerId;
+    preview.setPointerCapture(active);
+  };
+  preview.onpointercancel = preview.onlostpointercapture = () => { active = null; };
+  window.onblur = () => { active = null; };
+  preview.onpointerup = e => {
+    if (active !== e.pointerId) return;
+    active = null;
+    if (document.elementFromPoint(e.clientX, e.clientY) !== preview) return;
+    const r = preview.getBoundingClientRect();
+    window.sendToHost({generation, pick: [
+      (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height
+    ]});
+  };
+
+  // Only the two widgets used by the Note Statistics panel.
+  function showPanel(panel) {
+    const container = document.querySelector('aside');
+    container.replaceChildren();
+    for (const widget of panel.widgets) {
+      if (!['button', 'label'].includes(widget.kind)) throw Error('Unsupported widget');
+      const node = document.createElement(widget.kind === 'button' ? 'button' : 'span');
+      node.textContent = widget.text;
+      if (widget.kind === 'button') {
+        node.disabled = widget.enabled === false;
+        node.onclick = () => window.sendToHost({
+          panel: panel.id, widget: widget.id, value: null
+        });
+      }
+      container.append(node);
+    }
+  }
+</script>
