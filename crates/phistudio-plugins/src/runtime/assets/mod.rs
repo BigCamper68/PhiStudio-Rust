@@ -119,7 +119,7 @@ impl Worker {
             assets.files.retain(|_, s| {
                 std::iter::once(&s.owner).chain(&s.required).all(|o| {
                     self.host.is_current(o)
-                        && !registry.revoked.get(&o.plugin).is_some_and(|id| *id > job)
+                        && registry.revoked.get(&o.plugin).is_none_or(|id| *id <= job)
                 }) && s.project.as_ref().is_none_or(|p| same_assets(p, &project))
             });
         }

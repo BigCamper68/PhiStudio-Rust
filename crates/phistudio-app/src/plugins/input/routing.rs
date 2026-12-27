@@ -240,18 +240,17 @@ impl Workbench {
                         );
                     }
                 }
-                Event::PointerGone => {
+                Event::PointerGone
                     if owns
                         && self
                             .plugins
                             .input
                             .capture
                             .as_ref()
-                            .is_some_and(|c| !c.ended)
-                    {
-                        self.cancel_plugin_input();
-                        consume = true;
-                    }
+                            .is_some_and(|c| !c.ended) =>
+                {
+                    self.cancel_plugin_input();
+                    consume = true;
                 }
                 Event::MouseWheel { .. } | Event::Zoom(_) if owns => self.cancel_plugin_input(),
                 Event::Key { modifiers, .. } => self.plugins.input.modifiers = modifiers,

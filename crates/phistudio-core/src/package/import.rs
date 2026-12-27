@@ -174,9 +174,9 @@ fn prepare_workspace(
         File::open(&full)?
             .take(64 * 1024)
             .read_to_end(&mut prefix)?;
-        if !declared_charts.contains(path)
-            && !crate::conversion::looks_like_chart(&prefix)
-            && !(files.len() == 1 && hints.is_empty())
+        if !(declared_charts.contains(path)
+            || crate::conversion::looks_like_chart(&prefix)
+            || files.len() == 1 && hints.is_empty())
         {
             continue;
         }

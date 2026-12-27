@@ -185,9 +185,8 @@ impl LineEvent {
         {
             return fail("Event alpha must be between -255 and 255");
         }
-        if !(1..=29).contains(&self.easing_type)
-            && !(kind == EventType::Speed && self.easing_type == 0)
-        {
+        let speed_default = kind == EventType::Speed && self.easing_type == 0;
+        if !(1..=29).contains(&self.easing_type) && !speed_default {
             return fail("Event easing must be 1–29");
         }
         if self.easing_left < 0. || self.easing_right > 1. || self.easing_left > self.easing_right {

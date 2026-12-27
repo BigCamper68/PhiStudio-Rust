@@ -277,10 +277,10 @@ impl Bundle {
                 return Err(invalid());
             }
             if existing.is_none()
-                && !file
+                && file
                     .name
                     .strip_prefix("phistudio-media/")
-                    .is_some_and(|s| !s.contains('/'))
+                    .is_none_or(|s| s.contains('/'))
             {
                 return Err(invalid());
             }

@@ -113,8 +113,8 @@ impl Workbench {
             .pending
             .as_ref()
             .is_some_and(|p| {
-                !p.current(self)
-                    && !(p.context_current(self) && self.editor_action_hook_failed(&p.expected))
+                !(p.current(self)
+                    || p.context_current(self) && self.editor_action_hook_failed(&p.expected))
             })
         {
             self.cancel_plugin_editor_action();

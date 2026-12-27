@@ -172,7 +172,7 @@ impl Workbench {
                 }
                 self.ui_region(ui, "editor.preview", |app, ui, id| match id {
                     "editor.preview.sounds" => app.hitsound_menu(ui, SIDEBAR_PREVIEW_BUTTON_SIZE),
-                    "editor.preview.float" => {
+                    "editor.preview.float"
                         if !app.options.preview_behind_grid
                             && !app.preview.floating
                             && ui
@@ -182,10 +182,9 @@ impl Workbench {
                                         .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
                                 )
                                 .on_hover_text(tr("Open in a floating window"))
-                                .clicked()
-                        {
-                            app.preview.floating = true;
-                        }
+                                .clicked() =>
+                    {
+                        app.preview.floating = true;
                     }
                     "editor.preview.mode" => {
                         let in_workspace = app.options.preview_in_workspace;

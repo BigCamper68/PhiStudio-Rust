@@ -162,16 +162,14 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         };
         navigation_row(ui, "notes-navigation-scroll", |ui| {
             app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
-                "editor.timeline.notes.title" => {
-                    if notes_header.width() >= 170. {
-                        ui.label(
-                            egui::RichText::new(crate::i18n::tr("Notes"))
-                                .size(12.)
-                                .color(muted()),
-                        );
-                    }
+                "editor.timeline.notes.title" if notes_header.width() >= 170. => {
+                    ui.label(
+                        egui::RichText::new(crate::i18n::tr("Notes"))
+                            .size(12.)
+                            .color(muted()),
+                    );
                 }
-                "editor.timeline.notes.camera" => {
+                "editor.timeline.notes.camera"
                     if ui
                         .add_sized(
                             [60., 28.],
@@ -183,10 +181,9 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                         .on_hover_text(crate::i18n::tr(
                             "Reset horizontal camera; ±675 is the standard playfield",
                         ))
-                        .clicked()
-                    {
-                        app.timeline.camera_x = 0.;
-                    }
+                        .clicked() =>
+                {
+                    app.timeline.camera_x = 0.;
                 }
                 "editor.timeline.notes.lock" => {
                     let locked = app.options.lock_horizontal;

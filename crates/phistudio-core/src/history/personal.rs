@@ -309,10 +309,8 @@ pub(super) fn keyed_track(
         let mut updates = HashMap::new();
         for (&k, &i) in &original {
             match wanted.get(&k) {
-                None => {
-                    if c[*current.get(&k)?] != a[i] {
-                        return None;
-                    }
+                None if c[*current.get(&k)?] != a[i] => {
+                    return None;
                 }
                 Some(&j) if a[i] != b[j] => {
                     let live = &c[*current.get(&k)?];

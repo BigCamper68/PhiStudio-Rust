@@ -133,7 +133,7 @@ impl Workbench {
         title: Option<&str>,
     ) {
         self.ui_region(ui, "editor.noise.toolbar", |app, ui, id| match id {
-            "editor.noise.toolbar.generate" => {
+            "editor.noise.toolbar.generate"
                 if face
                     .draw(
                         ui,
@@ -141,10 +141,9 @@ impl Workbench {
                         true,
                         false,
                     )
-                    .clicked()
-                {
-                    app.open_noise_generator();
-                }
+                    .clicked() =>
+            {
+                app.open_noise_generator();
             }
             "editor.noise.toolbar.inversion" => app.noise_inversion(ui),
             _ => {}

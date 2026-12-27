@@ -628,9 +628,8 @@ impl Host {
                 "Service caller is no longer active",
             ));
         }
-        if !self.granted(&recipient.plugin, Capability::Services)
-            && !(reply.service.provider == "host" && reply.service.id == "features")
-        {
+        let host_features = reply.service.provider == "host" && reply.service.id == "features";
+        if !self.granted(&recipient.plugin, Capability::Services) && !host_features {
             return Err(error(&recipient.plugin, "Services were not granted"));
         }
         // Replies use bounded query results rather than repeating snapshots.

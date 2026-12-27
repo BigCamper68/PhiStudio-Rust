@@ -500,9 +500,9 @@ pub(super) fn current(
     job: u64,
 ) -> Result<bool, String> {
     let registry = registry.lock().map_err(|_| "Plugin registry interrupted")?;
-    Ok(std::iter::once(origin).chain(required).all(|p| {
-        host.is_current(p) && !registry.revoked.get(&p.plugin).is_some_and(|id| *id > job)
-    }))
+    Ok(std::iter::once(origin)
+        .chain(required)
+        .all(|p| host.is_current(p) && registry.revoked.get(&p.plugin).is_none_or(|id| *id <= job)))
 }
 
 #[cfg(test)]

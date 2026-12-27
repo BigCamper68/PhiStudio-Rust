@@ -106,8 +106,8 @@ impl Workbench {
                         }
                     }
                 }
-                "editor.note.end" => {
-                    if draft.note.kind == NoteKind::Hold {
+                "editor.note.end"
+                    if draft.note.kind == NoteKind::Hold => {
                         let response = form.field(ui, &app.ui_section_title(id, "End"), |ui| ui.add(crate::form::text_field(ui, &mut draft.end)));
                         if crate::beat_input::fill(ui, &response, &mut draft.end, app.transport.beat)
                             || response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
@@ -120,7 +120,6 @@ impl Workbench {
                             }
                         }
                     }
-                }
                 key @ ("editor.note.x" | "editor.note.size" | "editor.note.speed" | "editor.note.visible" | "editor.note.offset") => {
                     let (label, value, speed) = match key {
                         "editor.note.x" => ("Position X", &mut draft.note.x, 5.),
