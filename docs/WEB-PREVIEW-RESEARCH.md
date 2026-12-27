@@ -182,12 +182,17 @@ Keep the existing editor and SDK during these tests.
 The [Android host](../tools/web-preview/android/Benchmark.java) is a standalone
 landscape app for ARM64, Android 10 or later. Package `com.phistudio.webprobe`
 can coexist with the editor. It has no network or storage permissions. It
-runs the bundled demo with audio levels at zero. No user project is opened.
+runs a bundled workload with audio levels at zero. No user project is opened.
 
 The [native example](../crates/phistudio-prpr/examples/web_preview_android.rs)
 uses the pinned Miniquad SurfaceView bridge and draws the 1280 × 720 prpr
 texture fitted to the display. The WebView is a transparent sibling above
 that SurfaceView. A Java status label stays visible in every mode.
+
+### First device run (v1)
+
+The [initial probe](https://github.com/BigCamper68/PhiStudio-Rust/tree/0f2e1cb/tools/web-preview/android)
+used the four-note demo. The four modes were
 
 1. Native Preview, before creating any WebView.
 2. Static HTML inspector.
@@ -195,12 +200,57 @@ that SurfaceView. A Java status label stays visible in every mode.
 4. Same clock with a synthetic canvas timeline. The timeline is a workload
    fixture and has no editing or input logic.
 
+The first device run reported roughly 120 native frames/s in every mode,
+with no native interval above 16.67 ms. The active HTML modes received about
+30 updates/s. Native p99 increased from 10.07 to 10.95 ms, and app PSS
+increased by about 44 MiB from baseline to the simulated editor. This is
+one fixed-order run. At 120 Hz a refresh takes 8.33 ms. The original 16.67 ms
+counter cannot establish how often the app exceeded that shorter interval.
+The web clock cadence and end-to-end gesture latency remained open questions.
+
+### Dense playback (v2)
+
+The [fixture](../crates/phistudio-prpr/examples/web_probe/mod.rs) generates
+four staggered judge lines at 150 BPM, with 600 notes per line and one
+onset every 25 ms. All modes use the same chart. Rust projects a sorted
+list of note times and lane numbers once. The HTML timeline uses binary
+search to draw a six-second window, including wraparound at the loop point.
+
+| Mode | Clock messages | Canvas redraw |
+| --- | --- | --- |
+| Native | None | No WebView |
+| Canvas 30 Hz | Requested every 33 ms | Once per clock message |
+| Interpolated 30 Hz | Requested every 33 ms | Every animation callback |
+| Interpolated 10 Hz | Requested every 100 ms | Every animation callback |
+
+Between messages the last two modes advance by elapsed browser time,
+capped at 150 ms. Compare the second and third modes to isolate the extra
+drawing load. Compare the last two to test whether fewer messages preserve
+clock agreement. Compare each with the **v2 native** baseline, since v1
+renders a much lighter chart.
+
+The JSON records native intervals above one and 1.5 refresh periods based on
+the rate at the start of each phase. Check for display rate changes at the end.
+The web object distinguishes clock messages, canvas draws and animation callbacks.
+Its RAF percentiles describe callback spacing. The clock gap is the shortest
+circular distance between the last drawn playhead and the next incoming native
+time, ignoring the first two updates. It includes clock sampling and scheduling
+effects. It does not measure physical presentation or touch latency.
+
+After all samples freeze, the panel enables play, pause, one-second steps and
+dragging the timeline. These commands only control the temporary chart. The
+local WebView blocks navigation, network, file and content access. The only
+JavaScript interface accepts a bounded playhead time and playback state after
+measurement. Do not reuse this interface for untrusted plugin content.
+
+### Running on a phone
+
 Each mode warms up for five seconds and records for 60 seconds. Keep the
 app in the foreground for about 4 min 20 s. Interrupting the test cancels
 the run. Close and reopen to restart. For comparable measurements, keep
 refresh and power settings unchanged and let the phone cool between runs.
 
-The app saves `PhiStudio-Probe-<timestamp>.json` in Downloads using MediaStore.
+The app saves `PhiStudio-Probe-v2-<timestamp>.json` in Downloads using MediaStore.
 Tap the result to open the system share sheet. If saving fails, tap to copy
 JSON. Reports include device model, OS and WebView versions, surface size,
 end-of-phase display rate, Android thermal status, frame statistics, JS tick
@@ -222,5 +272,20 @@ tools/web-preview/android/build.sh
 
 The script uses a local test key under the ignored
 `artifacts/checks/android-probe/` directory. Only distribute
-`PhiStudio-Web-Probe-arm64.apk`. Never use the probe key for releases.
+`PhiStudio-Web-Probe-v2-arm64.apk`. Never use the probe key for releases.
 The host shares QuadNative.java and bundled license notices with the editor.
+
+### Verify the panel on Linux
+
+With the Linux dependencies above, Xvfb, Chromium and Python Playwright, run
+
+```sh
+cargo build --locked -p phistudio-prpr --example web-preview
+python3 tools/web-preview/android/check.py
+```
+
+The check renders five positions with prpr, checks all 2,400 projected events,
+runs each panel mode at two viewport sizes and replays the browser's transport
+commands against prpr. It checks that frames change during playback and stay
+stable on pause. Android WebView, JNI dispatch and actual phone performance
+still require a device run.

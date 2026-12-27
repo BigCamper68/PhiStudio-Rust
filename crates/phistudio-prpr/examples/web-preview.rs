@@ -1,4 +1,5 @@
 //! Native half of tools/web-preview/native.py. Fixed 16:9 demo, one GL context.
+mod web_probe;
 use anyhow::{Result, ensure};
 use macroquad::prelude::*;
 use phistudio_core::{ProjectOptions, load_chart};
@@ -79,6 +80,45 @@ async fn present(preview: &mut Preview, time: f64) {
 async fn run() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let _guard = rt.enter();
+    if std::env::args().nth(1).as_deref() == Some("--dense-check") {
+        let (chart, timeline) = web_probe::dense_chart()?;
+        ensure!(chart.line_count() == 4 && timeline.len() == 2400);
+        for (i, &packed) in timeline.iter().enumerate() {
+            ensure!(packed >> 2 == i as i32 * 25 && packed & 3 == i as i32 % 4);
+        }
+        let mut preview =
+            pollster::block_on(Preview::new(&chart, None, &ProjectOptions::default()))?;
+        ensure!(preview.note_count() == 2400);
+        preview.set_audio_levels(0., 0.)?;
+        let mut last = None;
+        for t in [0., 12.5, 37.25, 59.975, 1.25] {
+            preview.set_playback(t, false, true)?;
+            present(&mut preview, t).await;
+            let pixels = preview.snapshot().bytes;
+            ensure!(last.as_ref() != Some(&pixels), "Stale preview at {t}");
+            last = Some(pixels);
+        }
+        // Replay the actual panel's (milliseconds, playing) commands in order.
+        if let Some(input) = std::env::args().nth(2) {
+            let controls: Vec<(u32, bool)> = serde_json::from_str(&input)?;
+            for (ms, playing) in controls {
+                ensure!(ms < 60_000);
+                let seconds = f64::from(ms) / 1000.;
+                preview.set_playback(seconds, playing, true)?;
+                present(&mut preview, seconds).await;
+                let next = if playing { seconds + 0.05 } else { seconds };
+                let original = preview.snapshot().bytes;
+                preview.set_playback(next, playing, false)?;
+                present(&mut preview, next).await;
+                ensure!(
+                    (original != preview.snapshot().bytes) == playing,
+                    "Unexpected playback at {ms} ms"
+                );
+            }
+        }
+        println!("{}", json!({"timeline": timeline}));
+        return Ok(());
+    }
     let chart = load_chart(Path::new("assets/charts/phistudio-demo.rpe.json"))?;
     let mut preview = pollster::block_on(Preview::new(&chart, None, &ProjectOptions::default()))?;
     ensure!(

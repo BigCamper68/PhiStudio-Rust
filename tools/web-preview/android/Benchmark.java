@@ -19,7 +19,10 @@ import java.util.Arrays;
 public final class Benchmark extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("web_preview_android"); }
     private static native int nativeStat(int command);
-    private static final String[] MODES = {"Native", "Static WebView", "Live WebView", "Editor simulation"};
+    private static native void nativeTransport(int ms, boolean playing);
+    private static final String[] MODES = {
+        "Native", "Canvas 30 Hz", "Interpolated 30 Hz", "Interpolated 10 Hz"
+    };
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final JSONArray runs = new JSONArray();
     private final JSONObject report = new JSONObject();
@@ -28,7 +31,9 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
     private TextView status;
     private WebView web;
     private PowerManager power;
-    private int mode = -1, warmTicks, thermal;
+    private int mode = -1, thermal;
+    private double refresh;
+    private boolean interactive, resumed, playing;
     private long started, deadline;
     private boolean done;
     private String panel;
@@ -75,7 +80,7 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
             String line;
             while ((line = reader.readLine()) != null) html.append(line).append('\n');
             panel = html.toString();
-            report.put("version", 1).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE)
+            report.put("version", 2).put("notes", nativeStat(-5)).put("lines", 4).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE)
                 .put("width", surface.getWidth()).put("height", surface.getHeight())
                 .put("target", "1280x720").put("runs", runs);
             nextMode();
@@ -89,6 +94,7 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
         if (web == null) {
             web = new WebView(this);
             web.setBackgroundColor(Color.TRANSPARENT);
+            web.addJavascriptInterface(new Controls(), "Probe");
             web.getSettings().setJavaScriptEnabled(true);
             web.getSettings().setBlockNetworkLoads(true);
             web.getSettings().setAllowFileAccess(false);
@@ -98,11 +104,18 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
                 report.put("webview", WebView.getCurrentWebViewPackage().versionName);
             } catch (Exception e) { fail(e.toString()); return; }
             web.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return true;
+                }
                 @Override public void onPageFinished(WebView view, String url) {
                     if (done || mode != 1) return;
-                    view.evaluateJavascript("typeof tick === 'function'", result -> {
+                    int length = nativeStat(-5);
+                    if (length != 2400) { fail("Unexpected chart"); return; }
+                    JSONArray notes = new JSONArray();
+                    for (int i = 0; i < length; i++) notes.put(nativeStat(30000 + i));
+                    view.evaluateJavascript("setup(" + notes + ")", result -> {
                         if (done) return;
-                        if (!"true".equals(result)) { fail("Web panel did not load"); return; }
+                        if (!Integer.toString(length).equals(result)) { fail("Web panel did not load"); return; }
                         timer.removeCallbacksAndMessages(null);
                         warmup();
                     });
@@ -113,27 +126,41 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
         } else warmup();
     }
 
+    private final class Controls {
+        @JavascriptInterface public void transport(int ms, boolean play) {
+            runOnUiThread(() -> {
+                if (!interactive || !resumed || ms < 0 || ms >= 60000) return;
+                nativeTransport(ms, play);
+                playing = play;
+                timer.removeCallbacksAndMessages(null);
+                if (play) timer.postDelayed(Benchmark.this::tick, 70);
+            });
+        }
+    }
+
     private void tick() {
-        if (done || mode < 2) return;
-        web.evaluateJavascript("tick(" + nativeStat(-1) + "," + (mode == 3) + ")", null);
-        timer.postDelayed(this::tick, 33);
+        if (done && !(interactive && resumed && playing)) return;
+        int ms = nativeStat(-1);
+        if (ms < 0) { fail("Preview stopped"); return; }
+        web.evaluateJavascript("tick(" + ms + ")", null);
+        timer.postDelayed(this::tick, mode == 3 ? 100 : 33);
     }
 
     private void warmup() {
-        tick();
-        timer.postDelayed(() -> {
-            if (web == null) begin("0");
-            else web.evaluateJavascript("count", this::begin);
-        }, 5000);
+        if (web != null) {
+            web.evaluateJavascript("configure(" + mode + ")", null);
+            tick();
+        }
+        timer.postDelayed(this::begin, 5000);
     }
 
-    private void begin(String ticks) {
+    private void begin() {
         if (done) return;
-        try { warmTicks = Integer.parseInt(ticks); }
-        catch (NumberFormatException e) { fail("WebView counter unavailable"); return; }
         thermal = power.getCurrentThermalStatus();
+        refresh = surface.getDisplay().getRefreshRate();
         nativeStat(-2);
         started = SystemClock.uptimeMillis();
+        if (web != null) web.evaluateJavascript("begin()", null);
         countdown();
     }
 
@@ -148,25 +175,41 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
         timer.removeCallbacksAndMessages(null);
         long duration = SystemClock.uptimeMillis() - started;
         if (frames < 1 || frames >= 30000) { fail("Invalid native frame count"); return; }
-        int[] us = new int[frames];
-        for (int i=0; i<frames; i++) us[i] = nativeStat(i);
-        if (web == null) record(us, duration, "0");
-        else web.evaluateJavascript("count", result -> record(us, duration, result));
+        if (web == null) record(frames, duration, "{}");
+        else {
+            timer.postDelayed(() -> fail("WebView metrics timeout"), 5000);
+            web.evaluateJavascript("finish()", result -> record(frames, duration, result));
+        }
     }
 
-    private void record(int[] us, long duration, String ticks) {
+    private void record(int frames, long duration, String metrics) {
         if (done) return;
         try {
-            int updates = Integer.parseInt(ticks) - warmTicks;
-            if (mode >= 2 && updates == 0) throw new IOException("No WebView updates");
-            int slow = 0;
-            for (int value : us) if (value > 16667) slow++;
+            timer.removeCallbacksAndMessages(null);
+            JSONObject webStats = new JSONObject(metrics);
+            int updates = webStats.optInt("updates");
+            if (mode > 0 && (updates == 0 || webStats.optInt("draws") == 0)) {
+                throw new IOException("No WebView updates");
+            }
+            int[] us = new int[frames];
+            int slow = 0, overBudget = 0, longFrames = 0;
+            double budget = 1_000_000.0 / refresh;
+            for (int i = 0; i < frames; i++) {
+                int value = nativeStat(i);
+                if (value < 0) throw new IOException("Missing sample");
+                us[i] = value;
+                if (value > 16667) slow++;
+                if (value > budget) overBudget++;
+                if (value > 1.5 * budget) longFrames++;
+            }
             Arrays.sort(us);
             int n = us.length;
             runs.put(new JSONObject().put("mode", MODES[mode]).put("duration_ms",duration)
                 .put("frames",n).put("fps",n * 1000.0 / duration)
                 .put("p50_ms",us[(n-1)/2]/1000.0).put("p95_ms",us[(95*n-1)/100]/1000.0)
                 .put("p99_ms",us[(99*n-1)/100]/1000.0).put("max_ms",us[n-1]/1000.0)
+                .put("display_hz_start", refresh).put("over_refresh_period", overBudget)
+                .put("over_1_5_periods", longFrames).put("web", webStats)
                 .put("over_16_67_ms",slow).put("web_updates",updates)
                 .put("app_pss_kib",Debug.getPss()).put("thermal_start",thermal)
                 .put("thermal_end",power.getCurrentThermalStatus())
@@ -179,7 +222,9 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
         done = true;
         nativeStat(-4);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        String name = "PhiStudio-Probe-" + System.currentTimeMillis() + ".json";
+        interactive = true;
+        web.evaluateJavascript("configure(4)", null);
+        String name = "PhiStudio-Probe-v2-" + System.currentTimeMillis() + ".json";
         ContentValues meta = new ContentValues();
         meta.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         meta.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
@@ -223,15 +268,27 @@ public final class Benchmark extends Activity implements SurfaceHolder.Callback 
         QuadNative.surfaceOnSurfaceChanged(h.getSurface(), w, height);
     }
     @Override public void surfaceDestroyed(SurfaceHolder h) { QuadNative.surfaceOnSurfaceDestroyed(h.getSurface()); }
-    @Override protected void onResume() { super.onResume(); QuadNative.activityOnResume(); }
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        QuadNative.activityOnResume();
+        if (interactive && playing) timer.postDelayed(this::tick, 100);
+    }
     @Override protected void onPause() {
+        resumed = false;
+        timer.removeCallbacksAndMessages(null);
         fail("Benchmark interrupted");
         QuadNative.activityOnPause();
         super.onPause();
     }
     @Override protected void onDestroy() {
         timer.removeCallbacksAndMessages(null);
-        if (web != null) { root.removeView(web); web.destroy(); }
+        interactive = false;
+        if (web != null) {
+            web.removeJavascriptInterface("Probe");
+            root.removeView(web);
+            web.destroy();
+        }
         QuadNative.activityOnDestroy();
         QuadNative.releaseContext();
         super.onDestroy();

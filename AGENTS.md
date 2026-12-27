@@ -38,6 +38,8 @@ Keep this section accurate when responsibilities or directories change. The othe
 
 - SDK `layout.rs` defines registered editor surfaces, owned tool buttons, the component registry, layout trees, docking helpers and permission checks. App `workbench/layout.rs` owns the activation-scoped shell and native view routing. Android `MainActivity.allowPortraitLayout` follows system rotation for shells providing a portrait tree. App `plugins/widgets/canvas.rs` owns interactive panel frames and input. See `docs/EDITOR-LAYOUT.md`, `examples/plugins/editor-shell/` and the `editor-shell` and `step-editor` graphics probes.
 
+- `tools/web-preview/android/` hosts the standalone benchmark and local timeline. `crates/phistudio-prpr/examples/web_probe/` supplies its dense fixture to the Android example and Linux WebView tests. See `docs/WEB-PREVIEW-RESEARCH.md`.
+
 ## Engineering principles
 
 - Write clean, restrained, idiomatic Rust. Optimize for clarity, consistency, and maintainability rather than cleverness or minimum line count.
