@@ -148,7 +148,8 @@ fn frame(
     events: Vec<egui::Event>,
     windows: bool,
 ) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -365,7 +366,8 @@ fn visible_view_scheduling_services_new_views_before_repeating_old_ones() {
     let ctx = context();
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

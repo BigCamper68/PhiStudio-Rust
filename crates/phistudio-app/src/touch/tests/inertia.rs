@@ -12,7 +12,8 @@ fn fling_at_a_nested_list_boundary_does_not_move_its_parent() {
     let mut child_offset = 0.;
     let mut run = |events| {
         time += 1. / 60.;
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,
@@ -97,7 +98,8 @@ fn fast_panel_fling_keeps_its_offset_after_inertia_finishes() {
             let mut time = 0.;
             let mut run = |events| {
                 time += 1. / 60.;
-                let _ = ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             Pos2::ZERO,
@@ -208,7 +210,8 @@ fn panel_scroll_inertia_stops_on_new_touch_or_suspend() {
     let mut time = 0.;
     let mut run = |events| {
         time += 0.02;
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

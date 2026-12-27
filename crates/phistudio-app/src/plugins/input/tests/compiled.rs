@@ -1,7 +1,8 @@
 use super::*;
 
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<Event>) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1280., 800.))),
             events,

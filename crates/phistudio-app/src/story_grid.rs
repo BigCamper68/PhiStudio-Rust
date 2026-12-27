@@ -521,7 +521,7 @@ mod header_tests {
             let _language = crate::i18n::Scope::enter(language);
             let ctx = egui::Context::default();
             ctx.set_fonts(crate::fonts::definitions());
-            let _ = ctx.run_pass(Default::default(), |ctx| {
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 let p = ctx.debug_painter();
                 for width in [16., 24., 42., 60., 90., 140.] {
                     for kind in StoryKind::EDITABLE {

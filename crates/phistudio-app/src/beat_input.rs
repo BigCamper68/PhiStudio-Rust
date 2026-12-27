@@ -152,7 +152,8 @@ mod tests {
             let mut value = "4".to_owned();
             let mut frame = |time: f64, events: Vec<Event>, cursor: f64| {
                 let mut pos = Pos2::ZERO;
-                let _ = ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         time: Some(time),
                         events,
@@ -218,7 +219,8 @@ mod tests {
                     }
                     _ => (vec![], false),
                 };
-                let _ = ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         time: Some([0., 0.1, 0.2, 1.][step]),
                         events,

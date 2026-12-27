@@ -43,7 +43,8 @@ fn note_size_changes_texture_width_without_changing_height_or_hold_tiling() {
     let mut skin = style();
     skin.body_texture = Some(skin.hold);
     let grid = grid();
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -97,7 +98,8 @@ fn dense_mixed_notes_form_one_ordered_mesh_and_split_safely_for_mobile() {
     let ctx = egui::Context::default();
     let skin = style();
     let grid = grid();
-    let out = ctx.run_pass(
+    let out = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -154,7 +156,8 @@ fn overlays_flush_images_without_changing_overlap_order() {
     let ctx = egui::Context::default();
     let skin = style();
     let grid = grid();
-    let out = ctx.run_pass(
+    let out = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(grid.rect),
             ..Default::default()
@@ -221,7 +224,8 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         grid: None,
     });
     let render = |app: &mut Workbench| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                 ..Default::default()
@@ -283,7 +287,7 @@ fn beat_labels_fit_the_ruler_and_playhead_at_mobile_scales() {
     for scale in [1., 1.5, 2.5, 3.] {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(scale);
-        let _ = ctx.run_pass(Default::default(), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let left = 64.;
             for beat in [-1000., 999., 1000., 9999., 10000., 99999.] {

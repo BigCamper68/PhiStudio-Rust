@@ -85,7 +85,7 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
         .rect
         .center()
     };
-    let _ = ctx.run_pass(Default::default(), |ctx| pos = render(ctx));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| pos = render(ctx));
     let events = [true, false]
         .into_iter()
         .map(|pressed| egui::Event::PointerButton {
@@ -95,7 +95,8 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
             modifiers: Default::default(),
         })
         .collect();
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             events,
             ..Default::default()
@@ -113,7 +114,7 @@ fn real_button_release_emits_feedback_and_cancel_drops_pending_actions() {
     );
     let mut app = app();
     app.sounds.emit(Event::Place);
-    let _ = ctx.run_pass(Default::default(), |ctx| app.sound_ui(ctx, true));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.sound_ui(ctx, true));
     assert_eq!(dominant(&mut app), None);
 }
 #[test]

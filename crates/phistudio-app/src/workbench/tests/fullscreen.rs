@@ -23,7 +23,8 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         app.transport.playing = true;
         let original = app.editor.document().as_json().clone();
         let draw = |app: &mut Workbench, events, canceled| {
-            ctx.run_pass(
+            crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     events,
@@ -450,7 +451,8 @@ fn fullscreen_pinch_changes_grid_scale_and_scrub_speed_without_scaling_the_image
         send(&mut app, Move, 1, center - egui::vec2(56., 0.));
         send(&mut app, Move, 2, center + egui::vec2(56., 0.));
         assert!((app.timeline.zoom - 192.).abs() < 0.001);
-        let output = context.run_pass(
+        let output = crate::gui::run_headless(
+            context.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()

@@ -32,7 +32,8 @@ fn context() -> egui::Context {
     ctx
 }
 fn frame(ctx: &egui::Context, app: &mut Workbench, events: Vec<egui::Event>, canceled: bool) {
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
             events,

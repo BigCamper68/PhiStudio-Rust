@@ -239,7 +239,8 @@ mod tests {
         let ctx = Context::default();
         let frame = |events, focus| {
             let mut out = None;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 RawInput {
                     events,
                     focused: focus,

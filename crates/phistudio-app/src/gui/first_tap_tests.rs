@@ -23,7 +23,7 @@ fn a_batched_touch_opens_a_number_on_the_next_frame_and_keeps_a_caret() {
         });
     };
     for _ in 0..2 {
-        let _ = ctx.run_pass(raw(vec![]), |ctx| show(ctx, &mut value, &mut rect));
+        let _ = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| show(ctx, &mut value, &mut rect));
     }
     let pos = rect.center();
     let events = vec![
@@ -42,13 +42,13 @@ fn a_batched_touch_opens_a_number_on_the_next_frame_and_keeps_a_caret() {
         },
         egui::Event::PointerGone,
     ];
-    let out = ctx.run_pass(raw(events), |ctx| show(ctx, &mut value, &mut rect));
+    let out = crate::gui::run_headless(ctx.clone(), raw(events), |ctx| show(ctx, &mut value, &mut rect));
     collapse_focus_selection(&ctx, true, &mut focus);
     assert_eq!(
         gate.update(out.platform_output.ime.is_some(), true, false),
         None
     );
-    let out = ctx.run_pass(raw(vec![]), |ctx| show(ctx, &mut value, &mut rect));
+    let out = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| show(ctx, &mut value, &mut rect));
     collapse_focus_selection(&ctx, true, &mut focus);
     assert_eq!(
         gate.update(out.platform_output.ime.is_some(), false, false),
@@ -87,7 +87,8 @@ fn ime_resize_keeps_the_focused_editor_open_and_button_focus_does_not_request_im
         });
     };
     for _ in 0..3 {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -98,7 +99,8 @@ fn ime_resize_keeps_the_focused_editor_open_and_button_focus_does_not_request_im
             |ctx| show(ctx, &mut value),
         );
     }
-    let out = ctx.run_pass(
+    let out = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,

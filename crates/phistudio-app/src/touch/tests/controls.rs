@@ -15,7 +15,8 @@ fn vertical_panel_swipes_over_fields_scroll_without_editing_values() {
         let mut time = 0.;
         let mut run = |events| {
             time += 1. / 60.;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
@@ -107,7 +108,8 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
         let mut time = 0.;
         let mut run = |events| {
             time += 0.02;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         Pos2::ZERO,
@@ -210,7 +212,8 @@ fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
     let mut run = |events| {
         time += 0.02;
         visible = None;
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

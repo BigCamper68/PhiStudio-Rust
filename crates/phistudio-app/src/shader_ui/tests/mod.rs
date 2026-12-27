@@ -28,7 +28,8 @@ fn frame(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,

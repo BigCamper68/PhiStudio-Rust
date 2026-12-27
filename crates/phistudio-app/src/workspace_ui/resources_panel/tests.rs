@@ -96,7 +96,8 @@ fn resource_window_fits_all_languages_and_compact_back_keeps_selection() {
                 app.workspace.browser.select("a/Light.png", detail);
                 app.workspace.browser.inspect = false;
                 for _ in 0..3 {
-                    let _ = ctx.run_pass(
+                    let _ = crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                             ..Default::default()
@@ -321,7 +322,8 @@ impl Surface {
             })
             .unwrap_or_default();
         let mut area = Rect::NOTHING;
-        let _ = self.ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            self.ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(320., 160.))),
                 time: Some(self.time),

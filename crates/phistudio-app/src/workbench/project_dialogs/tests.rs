@@ -38,7 +38,8 @@ fn confirmation_actions_remain_visible_on_short_screens_with_long_project_names(
                 let viewport =
                     egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600., height));
                 let draw = |app: &mut Workbench| {
-                    ctx.run_pass(
+                    crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(viewport),
                             ..Default::default()
@@ -78,7 +79,8 @@ fn multiplayer_and_plugins_share_the_project_header() {
         let _scope = crate::i18n::Scope::enter(language);
         for width in [375., 568., 873.] {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 320.));
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(screen),
                     ..Default::default()

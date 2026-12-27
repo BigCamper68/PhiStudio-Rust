@@ -21,7 +21,8 @@ fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
 }
 fn canvas(ctx: &egui::Context, state: &mut State, events: Vec<Event>) -> graph::View {
     let mut rect = egui::Rect::NOTHING;
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 Pos2::ZERO,
@@ -75,7 +76,8 @@ fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
     ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let mut draw = |size, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -170,7 +172,7 @@ fn finish_batch(app: &mut Workbench) {
     app.custom_easing.prepare();
     let ctx = egui::Context::default();
     for _ in 0..500 {
-        let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
             app.custom_easing_window(ctx)
         });
         if !app.custom_easing.open {
@@ -421,7 +423,7 @@ fn stale_project_and_draft_results_are_rejected() {
     app.custom_easing.prepare();
     app.session += 1;
     let ctx = egui::Context::default();
-    let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
+    let _ = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
         app.custom_easing_window(ctx)
     });
     assert!(!app.custom_easing.open);
@@ -606,7 +608,8 @@ fn graph_and_precision_views_fit_compact_screens_in_every_locale() {
             for details in [false, true] {
                 app.custom_easing.details = details;
                 for _ in 0..5 {
-                    let _ = ctx.run_pass(
+                    let _ = crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(viewport),
                             ..Default::default()

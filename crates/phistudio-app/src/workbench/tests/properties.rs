@@ -20,7 +20,8 @@ fn background_preview_uses_brightness_and_replaces_docked_and_floating_preview()
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);
         }
-        let out = ctx.run_pass(
+        let out = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -220,7 +221,8 @@ fn selecting_objects_opens_properties_and_floating_forms_remove_docked_content()
         0.
     );
     let headers = |app: &mut Workbench| {
-        let out = ctx.run_pass(
+        let out = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()

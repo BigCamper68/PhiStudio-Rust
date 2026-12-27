@@ -13,7 +13,7 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
         events,
         ..Default::default()
     };
-    let out = ctx.run_pass(raw(vec![]), |ctx| {
+    let out = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| {
         ctx.root_ui(|root| {
             egui::CentralPanel::default_margins().show(root, |ui| {
                 ui.button("A button").request_focus();
@@ -25,7 +25,7 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
     assert!(out.platform_output.ime.is_none());
     assert_eq!(gate.update(false, false, false), None);
     for _ in 0..2 {
-        let _ = ctx.run_pass(raw(vec![]), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| {
             ctx.root_ui(|root| {
                 egui::CentralPanel::default_margins().show(root, |ui| {
                     let _ = ui.button("A button");
@@ -34,7 +34,7 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
             });
         });
     }
-    let out = ctx.run_pass(raw(vec![]), |ctx| {
+    let out = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| {
         ctx.root_ui(|root| {
             egui::CentralPanel::default_margins().show(root, |ui| {
                 let _ = ui.button("A button");
@@ -53,7 +53,7 @@ fn actual_text_cursor_output_distinguishes_restored_and_button_focus_from_a_fiel
             modifiers: egui::Modifiers::NONE,
         })
         .collect();
-    let out = ctx.run_pass(raw(events), |ctx| {
+    let out = crate::gui::run_headless(ctx.clone(), raw(events), |ctx| {
         ctx.root_ui(|root| {
             egui::CentralPanel::default_margins().show(root, |ui| {
                 let _ = ui.button("A button");

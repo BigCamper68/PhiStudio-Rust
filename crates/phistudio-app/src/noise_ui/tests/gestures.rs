@@ -202,7 +202,8 @@ fn real_toolbar_and_touch_creation_work_on_first_and_repeated_drags() {
     app.windows.sidebar = true;
     let ctx = egui::Context::default();
     let frame = |app: &mut Workbench, events: Vec<Event>, canceled: bool| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1194., 834.))),
                 events,

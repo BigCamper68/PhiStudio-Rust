@@ -20,7 +20,8 @@ fn batched_android_timestamps_preserve_swipe_velocity_across_clock_epochs() {
     use crate::scroll::TouchScroll as _;
     let ctx = egui::Context::default();
     for _ in 0..3 {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

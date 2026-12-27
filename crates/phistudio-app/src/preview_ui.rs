@@ -658,7 +658,8 @@ mod noise_edit_tests {
         app.open_noise_preview_editor();
         let ctx = egui::Context::default();
         for _ in 0..2 {
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                     ..Default::default()
@@ -685,7 +686,8 @@ mod noise_edit_tests {
     fn draw_point(app: &mut Workbench) {
         let ctx = egui::Context::default();
         for _ in 0..2 {
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000., 700.))),
                     ..Default::default()

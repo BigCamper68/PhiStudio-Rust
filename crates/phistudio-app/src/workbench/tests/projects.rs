@@ -27,7 +27,8 @@ fn the_last_scrolled_project_accepts_every_more_menu_action_by_touch() {
     });
     let size = egui::vec2(873., 393.);
     let draw = |app: &mut Workbench| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -278,7 +279,8 @@ fn clicking_the_current_project_closes_the_browser_and_keeps_unsaved_state() {
     let revision = app.editor.revision();
     let ctx = egui::Context::default();
     let size = Vec2::new(700., 420.);
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
@@ -421,7 +423,8 @@ fn project_search_matches_title_and_source_then_clears_without_opening_a_chart()
     ctx.set_fonts(crate::fonts::definitions());
     let size = egui::vec2(745., 335.);
     let draw = |app: &mut Workbench, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,

@@ -46,7 +46,7 @@ mod tests {
     fn translated_event_headers_fit_resized_columns() {
         let ctx = egui::Context::default();
         ctx.set_fonts(crate::fonts::definitions());
-        let _ = ctx.run_pass(Default::default(), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
             let painter = ctx.debug_painter();
             for language in phistudio_core::Language::ALL {
                 let _language = crate::i18n::Scope::enter(language);
@@ -99,7 +99,8 @@ mod tests {
                         end: 456.,
                         ..Default::default()
                     };
-                    let output = ctx.run_pass(
+                    let output = crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 300.))),
                             ..Default::default()

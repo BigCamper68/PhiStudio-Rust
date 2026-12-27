@@ -378,7 +378,7 @@ fn neighboring_shader_curves_use_the_same_scale_until_apply() {
     app.shader_navigate(ShaderPage::Animation, Some("power".into()));
     let ctx = egui::Context::default();
     let curves = |app: &Workbench| {
-        let out = ctx.run_pass(Default::default(), |ctx| {
+        let out = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
             grid::paint(app, &ctx.debug_painter(), canvas(app))
         });
         out.shapes

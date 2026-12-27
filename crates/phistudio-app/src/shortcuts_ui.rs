@@ -233,8 +233,8 @@ mod tests {
             };
             let mut texts = Vec::new();
             for _ in 0..3 {
-                texts = ctx
-                    .run_pass(
+                texts = crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,

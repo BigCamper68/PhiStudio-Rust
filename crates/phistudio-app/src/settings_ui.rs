@@ -952,7 +952,8 @@ mod tests {
         size: egui::Vec2,
         events: Vec<Event>,
     ) -> FullOutput {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -1016,7 +1017,8 @@ mod tests {
                 ("Recovery interval (s)", 3),
             ] {
                 app.windows.settings_navigation.query = query.into();
-                let out = ctx.run_pass(
+                let out = crate::gui::run_headless(
+                    ctx.clone(),
                     RawInput {
                         screen_rect: Some(screen),
                         ..Default::default()
@@ -1072,7 +1074,8 @@ mod tests {
                     let query = tr(group.labels.last().unwrap());
                     app.windows.settings_navigation.query = query.clone();
                     let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 650.));
-                    let output = ctx.run_pass(
+                    let output = crate::gui::run_headless(
+                        ctx.clone(),
                         RawInput {
                             screen_rect: Some(screen),
                             ..Default::default()

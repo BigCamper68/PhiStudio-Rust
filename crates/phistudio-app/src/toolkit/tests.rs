@@ -41,7 +41,8 @@ fn localized_workspaces_and_tool_pages_do_not_leave_canonical_captions() {
                 Page::Story,
             ][stage.saturating_sub(5).min(9)];
             for _ in 0..3 {
-                let out = ctx.run_pass(
+                let out = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -267,7 +268,8 @@ fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
     let ctx = egui::Context::default();
     let mut router = crate::touch::TouchRouter::default();
     let mut frame = |time, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 time: Some(time),
                 events,

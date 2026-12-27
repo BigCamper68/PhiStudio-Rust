@@ -265,7 +265,7 @@ fn cancellation_preflight_rejects_an_end_result_that_is_already_waiting_for_ui()
         .next()
         .unwrap();
     let ctx = egui::Context::default();
-    let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
+    let _ = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
         app.plugin_input_preflight(ctx, true)
     });
     app.apply_plugin_effect(effect);
@@ -348,7 +348,8 @@ fn zoom_changes_and_focus_loss_revoke_results_before_the_ui_polls_them() {
             app.timeline.zoom *= 2.;
         }
         let ctx = egui::Context::default();
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 focused: !focus_lost,
                 ..Default::default()
@@ -366,7 +367,8 @@ fn zoom_changes_and_focus_loss_revoke_results_before_the_ui_polls_them() {
 }
 
 fn preview_frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<Event>) {
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(960., 640.))),
             events,
@@ -442,7 +444,8 @@ fn track_frame(
     events: Vec<Event>,
 ) -> Rect {
     let mut area = Rect::NOTHING;
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(960., 640.))),
             events,

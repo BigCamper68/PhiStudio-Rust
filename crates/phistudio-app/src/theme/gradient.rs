@@ -227,7 +227,8 @@ mod tests {
         };
         gradient.animation.enabled = true;
         let frame = |time, gradient: &ThemeGradient| {
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 RawInput {
                     time: Some(time),
                     ..Default::default()

@@ -4,7 +4,8 @@ use egui::{Context, Event, FullOutput, Pos2, Rect, Shape, Vec2, pos2, vec2};
 use phistudio_core::{ChartDocument, EventId, EventType, Language, ProjectLibrary, ProjectSummary};
 
 fn draw(app: &mut Workbench, ctx: &Context, size: Vec2, events: Vec<Event>) -> FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events,
@@ -703,7 +704,8 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
     let ctx = context();
     let mut easing = 1;
     let mut frame = |events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(393., 873.))),
                 events,

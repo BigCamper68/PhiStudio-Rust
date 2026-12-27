@@ -325,7 +325,8 @@ fn the_motion_generator_draws_a_circle_with_equal_screen_radii() {
     for _ in 0..4 {
         frame(&mut app, &ctx, size, vec![], false);
     }
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()

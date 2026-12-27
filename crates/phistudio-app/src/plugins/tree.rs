@@ -320,7 +320,7 @@ mod tests {
                 .collect();
             state.set_draft(UiPatch { priority: 0, edits });
             state.refresh(&Registry::default(), None);
-            let output = ctx.run_pass(Default::default(), |ctx| {
+            let output = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 ctx.root_ui(|root| {
                     egui::CentralPanel::default_margins().show(root, |ui| {
                         let start = ui.cursor();

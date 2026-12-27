@@ -1,7 +1,8 @@
 use super::*;
 use phistudio_core::{Beat, ChartDocument, Command, StoryEvent, StoryKind};
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
             events,

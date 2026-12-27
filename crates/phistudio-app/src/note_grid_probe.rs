@@ -213,7 +213,8 @@ pub async fn run() -> Result<()> {
                 let mut jobs = 0;
                 for pass in 0..8 {
                     let begin = Instant::now();
-                    let out = cpu_ctx.run_pass(
+                    let out = crate::gui::run_headless(
+                        cpu_ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,

@@ -232,7 +232,8 @@ impl Scene {
         scene
     }
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
-        self.ctx.run_pass(
+        crate::gui::run_headless(
+            self.ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -626,7 +627,8 @@ fn document_replacement_disable_and_focus_loss_cancel_an_action_before_handoff()
                 .app
                 .plugin_action(Action::Disable("test.actions".into())),
             "focus" => {
-                let _ = scene.ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    scene.ctx.clone(),
                     egui::RawInput {
                         focused: false,
                         ..Default::default()

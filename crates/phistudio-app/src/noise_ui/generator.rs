@@ -938,7 +938,8 @@ mod tests {
         assert_eq!(app.windows.dock.current(), Some(Panel::NoiseGenerator));
         let ctx = egui::Context::default();
         let frame = |app: &mut Workbench, events| {
-            ctx.run_pass(
+            crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(940., 780.))),
                     events,

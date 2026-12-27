@@ -21,7 +21,7 @@ mod tests {
     fn ui_and_source_editor_resolve_unicode_glyphs_instead_of_replacement_boxes() {
         let ctx = egui::Context::default();
         ctx.set_fonts(super::definitions());
-        let _ = ctx.run_pass(egui::RawInput::default(), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
             for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
                 let font = egui::FontId::new(16., family);
                 for c in "Русский ё Україна Ω Ⅱ ← ↗ ↔ ✎ ↻ ⋯ ◷ ◇ ♪ ★ ♯ ∞ 中文 日本語 한글 ไทย 😀 🎵"

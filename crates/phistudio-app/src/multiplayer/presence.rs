@@ -396,7 +396,8 @@ mod tests {
         let mut app = app();
         let ctx = Context::default();
         let frame = |app: &mut Workbench, time: f64| {
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     time: Some(time),
                     ..Default::default()
@@ -444,7 +445,8 @@ mod tests {
             app.advanced.right_mode = mode;
             for (beat, count) in [(2., 2), (500., 0)] {
                 app.multiplayer.peers[0].beat = beat;
-                let output = ctx.run_pass(
+                let output = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 420.))),
                         ..Default::default()

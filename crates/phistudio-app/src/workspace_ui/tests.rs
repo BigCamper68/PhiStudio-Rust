@@ -133,7 +133,8 @@ fn library_windows_fit_phone_and_tablet_and_back_closes_them() {
         ] {
             app.workspace.view = Some(view);
             for _ in 0..3 {
-                let _ = ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
@@ -189,7 +190,8 @@ fn repository_forms_keep_text_focus_when_status_changes_and_fit_all_locales() {
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
     let render = |app: &mut Workbench, events: Vec<egui::Event>, size: egui::Vec2| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,

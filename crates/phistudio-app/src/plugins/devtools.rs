@@ -630,7 +630,8 @@ mod tests {
         for language in phistudio_core::Language::ALL {
             let _scope = crate::i18n::Scope::enter(language);
             for width in [460., 220., 320.] {
-                let out = ctx.run_pass(
+                let out = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,

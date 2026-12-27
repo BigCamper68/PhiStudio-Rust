@@ -3,7 +3,8 @@ use egui::{Context, Event, Key, Modifiers, RawInput, Rect, pos2, vec2};
 
 fn frame(ctx: &Context, value: &mut f64, events: Vec<Event>) -> (Response, egui::FullOutput) {
     let mut response = None;
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         RawInput {
             events,
             screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(600., 300.))),
@@ -87,7 +88,8 @@ fn reset_appears_in_problems_alongside_existing_warnings_until_corrected() {
     );
     app.resource_warning = Some("Existing warning".into());
     let draw = |app: &mut crate::workbench::Workbench| {
-        let out = ctx.run_pass(
+        let out = crate::gui::run_headless(
+            ctx.clone(),
             RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
                 ..Default::default()
@@ -131,7 +133,7 @@ fn numeric_types_and_ranges_keep_native_semantics() {
     // focus, the IME adapter and existing per-field Undo commit paths survive.
     let (response, _) = frame(&ctx, &mut value, vec![]);
     let mut native = None;
-    let _ = ctx.run_pass(RawInput::default(), |ctx| {
+    let _ = crate::gui::run_headless(ctx.clone(), RawInput::default(), |ctx| {
         ctx.root_ui(|root| {
             egui::CentralPanel::default_margins().show(root, |ui| {
                 native = Some(ui.add(DragValue::new(&mut value).speed(0.2)).id);

@@ -8,7 +8,8 @@ fn language_selector_updates_open_ui_persists_and_preserves_chart_state() {
         size: Vec2,
         events: Vec<egui::Event>,
     ) -> Vec<(egui::Pos2, String)> {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,
@@ -180,7 +181,8 @@ fn line_state_popup_localizes_every_item_and_only_changes_the_filter() {
         size: Vec2,
         events: Vec<egui::Event>,
     ) -> Vec<(egui::Pos2, String)> {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 events,

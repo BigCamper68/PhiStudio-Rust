@@ -9,7 +9,8 @@ fn render(
     floating: bool,
     event: bool,
 ) -> FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 1000.))),
             ..Default::default()

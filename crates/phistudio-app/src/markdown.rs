@@ -293,7 +293,8 @@ mod tests {
         ));
         let ctx = egui::Context::default();
         ctx.set_global_style(crate::theme::style());
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

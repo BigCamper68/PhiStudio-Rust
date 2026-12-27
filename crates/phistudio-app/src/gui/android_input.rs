@@ -87,7 +87,7 @@ mod tests {
             for edit in edits {
                 composition.apply(edit, |event| input.events.push(event));
             }
-            let _ = ctx.run_pass(input, |ctx| {
+            let _ = crate::gui::run_headless(ctx.clone(), input, |ctx| {
                 ctx.root_ui(|root| {
                     egui::CentralPanel::default_margins().show(root, |ui| {
                         let field = crate::form::text_field(ui, &mut value);

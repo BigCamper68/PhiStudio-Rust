@@ -16,7 +16,8 @@ fn app() -> Workbench {
     Workbench::new(ChartDocument::from_value(raw).unwrap(), None)
 }
 fn frame(app: &mut Workbench, ctx: &Context, size: egui::Vec2) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             ..Default::default()
@@ -45,7 +46,8 @@ fn tap_text(app: &mut Workbench, ctx: &Context, size: egui::Vec2, text: &str, ti
     ] {
         let (events, canceled) = router.event_with_context(ctx, phase, 1, point, time);
         assert!(!canceled);
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,
@@ -178,7 +180,8 @@ fn touching_a_visual_texture_tile_stages_it_without_editing_the_chart() {
     for (phase, time) in [(egui::TouchPhase::Start, 1.), (egui::TouchPhase::End, 1.02)] {
         let (events, canceled) = router.event_with_context(&ctx, phase, 1, tile, time);
         assert!(!canceled);
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,

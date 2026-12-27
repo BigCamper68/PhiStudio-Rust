@@ -117,7 +117,8 @@ fn update_settings_fit_a_phone_and_the_banner_does_not_interrupt_playback() {
         app.updates.finish(Ok(release()));
         app.transport.playing = true;
         let document = app.editor.document().as_json().clone();
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -157,7 +158,7 @@ fn first_install_and_upgrade_show_notes_once_and_save_acknowledgement() {
         assert!(app.updates.notes.requested);
         let before = app.editor.document().as_json().clone();
         let ctx = egui::Context::default();
-        let _ = ctx.run_pass(Default::default(), |ctx| app.ui(ctx, false));
+        let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.ui(ctx, false));
         assert!(app.release_notes_open());
         assert!(app.modal_open());
         app.back();
@@ -185,11 +186,11 @@ fn release_notes_wait_for_recovery_and_offline_close_does_not_acknowledge() {
     app.updates.notes.requested = true;
     app.files.busy = true;
     let ctx = egui::Context::default();
-    let _ = ctx.run_pass(Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.release_notes_window(ctx));
     assert!(!app.release_notes_open());
     assert!(app.updates.notes.requested);
     app.files.busy = false;
-    let _ = ctx.run_pass(Default::default(), |ctx| app.release_notes_window(ctx));
+    let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.release_notes_window(ctx));
     assert!(app.release_notes_open());
     app.back();
     assert_eq!(app.options.release_notes_seen, None);
@@ -205,7 +206,8 @@ fn about_cards_fit_phone_width_and_load_bundled_images() {
         current.version = semver::Version::parse(service::installed_version()).unwrap();
         app.updates.notes.content = notes::Content::ready(current);
         let ctx = egui::Context::default();
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

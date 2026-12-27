@@ -309,7 +309,7 @@ mod tests {
                     events,
                     ..Default::default()
                 };
-                let _ = ctx.run_pass(raw(vec![]), |ctx| app.ui(ctx, false));
+                let _ = crate::gui::run_headless(ctx.clone(), raw(vec![]), |ctx| app.ui(ctx, false));
                 let mut events = vec![];
                 let mut pointer_canceled = false;
                 for id in 1..=fingers {
@@ -327,7 +327,7 @@ mod tests {
                     pointer_canceled,
                     "This is the editor's second-finger pointer cancellation"
                 );
-                let _ = ctx.run_pass(raw(events), |ctx| app.ui(ctx, pointer_canceled));
+                let _ = crate::gui::run_headless(ctx.clone(), raw(events), |ctx| app.ui(ctx, pointer_canceled));
                 assert!(
                     app.transport.playing,
                     "A {fingers}-finger chord paused Playtest"
@@ -348,7 +348,7 @@ mod tests {
                         egui::pos2(size.x * 0.5, size.y * 0.65),
                         0.1,
                     );
-                    let _ = ctx.run_pass(raw(e), |ctx| app.ui(ctx, c));
+                    let _ = crate::gui::run_headless(ctx.clone(), raw(e), |ctx| app.ui(ctx, c));
                     assert!(app.transport.playing);
                 }
                 let (e, c) = router.event_with_context(
@@ -358,7 +358,7 @@ mod tests {
                     egui::pos2(size.x * 0.54, size.y * 0.65),
                     0.2,
                 );
-                let _ = ctx.run_pass(raw(e), |ctx| app.ui(ctx, c));
+                let _ = crate::gui::run_headless(ctx.clone(), raw(e), |ctx| app.ui(ctx, c));
                 assert!(
                     !app.transport.playing,
                     "OS touch cancellation must still pause"
@@ -380,7 +380,8 @@ mod tests {
                 app.playtest.session.as_mut().unwrap().phase = phase;
                 let ctx = egui::Context::default();
                 for _ in 0..3 {
-                    let output = ctx.run_pass(
+                    let output = crate::gui::run_headless(
+                        ctx.clone(),
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                             ..Default::default()

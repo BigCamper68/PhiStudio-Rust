@@ -294,7 +294,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                     ..Default::default()
                 };
                 if restored {
-                    let _ = ctx.run_pass(input(), |ctx| {
+                    let _ = crate::gui::run_headless(ctx.clone(), input(), |ctx| {
                         egui::Window::new("Multiple lines")
                             .id(egui::Id::unique("Multiple lines"))
                             .default_pos([48., 56.])
@@ -305,9 +305,9 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                     });
                 }
                 for _ in 0..6 {
-                    let _ = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
+                    let _ = crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
                 }
-                let out = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
+                let out = crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
                 let rect =
                     crate::window::visible_rect(&ctx, egui::Id::unique("Multiple lines")).unwrap();
                 assert!(
@@ -367,7 +367,7 @@ fn multi_line_window_shows_full_height_list_in_every_language_and_saved_geometry
                 } else {
                     assert!(size.y > 300., "Compact settings must register scrolling");
                 }
-                let out = ctx.run_pass(input(), |ctx| app.ui(ctx, false));
+                let out = crate::gui::run_headless(ctx.clone(), input(), |ctx| app.ui(ctx, false));
                 assert!(visible_rows(&out) >= minimum_rows);
                 let state = crate::scroll::Position::load(&ctx, list.id).unwrap();
                 assert_eq!(state.offset.y, 0.);
@@ -470,7 +470,8 @@ fn touch_taps_create_in_two_columns_and_vertical_swipes_do_not_place_notes() {
     ctx.set_global_style(crate::theme::style());
     let size = vec2(1194., 834.);
     let run = |app: &mut Workbench, events, canceled| {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                 events,

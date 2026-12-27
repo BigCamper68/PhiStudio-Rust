@@ -3,7 +3,8 @@ use egui::{Align2, ScrollArea, TextEdit, pos2, vec2};
 
 fn draw(ctx: &Context, viewport: Vec2, restored: bool, anchored: bool) -> Rect {
     let mut rect = Rect::NOTHING;
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
             ..Default::default()
@@ -138,7 +139,8 @@ fn title_bar_close_accepts_taps_around_the_icon_only() {
         let mut open = true;
         let mut frame = |events| {
             let mut rect = Rect::NOTHING;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(873., 393.))),
                     events,
@@ -181,7 +183,8 @@ fn right_hand_title_controls_preserve_geometry_and_hide_only_the_body() {
         let mut frame = |events| {
             let mut bounds = Rect::NOTHING;
             let mut body = false;
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
                     events,

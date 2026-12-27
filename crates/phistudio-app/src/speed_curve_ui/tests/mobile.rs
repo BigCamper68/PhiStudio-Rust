@@ -30,7 +30,8 @@ impl Phone {
             canceled = true;
         }
         let time = self.ctx.input(|i| i.time) + 1. / 60.;
-        let _ = self.ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            self.ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, self.size)),
                 viewports: [(

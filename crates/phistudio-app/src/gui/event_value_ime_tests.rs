@@ -11,7 +11,8 @@ fn frame(
     time: &mut f64,
 ) -> (egui::FullOutput, Option<bool>) {
     *time += 0.02;
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,

@@ -85,7 +85,8 @@ fn worker_preview_is_passive_insert_is_one_undo_and_repetition_skips_existing_no
     app.multi_line.enabled = true;
     let ctx = egui::Context::default();
     for _ in 0..3 {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -97,7 +98,8 @@ fn worker_preview_is_passive_insert_is_one_undo_and_repetition_skips_existing_no
         );
     }
     app.focus_audio_note_preview();
-    let _ = ctx.run_pass(
+    let _ = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -193,7 +195,8 @@ fn generation_window_actions_fit_phone_in_all_languages_and_scales_without_edits
         for scale in [1., 1.5] {
             let size = egui::vec2(873. / scale, 393. / scale);
             for _ in 0..4 {
-                let _ = ctx.run_pass(
+                let _ = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                         ..Default::default()
@@ -201,7 +204,8 @@ fn generation_window_actions_fit_phone_in_all_languages_and_scales_without_edits
                     |ctx| app.ui(ctx, false),
                 );
             }
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -251,7 +255,7 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
             ctx.set_global_style(crate::theme::style());
             let mut measured = 0.;
             for _ in 0..3 {
-                let _=ctx.run_pass(egui::RawInput {screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(800.,1600.))),..Default::default()},|ctx|{
+                let _=crate::gui::run_headless(ctx.clone(), egui::RawInput {screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(800.,1600.))),..Default::default()},|ctx|{
                     ctx.root_ui(|root| egui::CentralPanel::default_margins().show(root,|ui|{
                         ui.allocate_ui_with_layout(egui::vec2(width,1500.),egui::Layout::top_down(egui::Align::Min),|ui|{
                             ui.set_max_width(width);ui.style_mut().wrap_mode=Some(egui::TextWrapMode::Wrap);
@@ -285,7 +289,8 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
         ctx: &egui::Context,
         events: Vec<egui::Event>,
     ) -> egui::FullOutput {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -373,7 +378,8 @@ fn input_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,

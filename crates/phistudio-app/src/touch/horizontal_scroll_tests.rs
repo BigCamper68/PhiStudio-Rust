@@ -10,7 +10,8 @@ fn a_toolbar_swipe_scrolls_horizontally_without_pressing_its_buttons() {
     let mut time = 0.;
     let mut frame = |events| {
         time += 1. / 60.;
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

@@ -83,7 +83,7 @@ mod density_tests {
                         modifiers: Default::default(),
                     });
                 }
-                let _ = ctx.run_ui(input.take(), |root| {
+                ctx.run_ui(input.take(), |root| {
                     assert_eq!(ctx.pixels_per_point(), scale);
                     assert_eq!(ctx.viewport_rect().size(), size);
                     egui::CentralPanel::default_margins().show(root, |ui| {
@@ -97,7 +97,8 @@ mod density_tests {
                             )
                             .clicked();
                     });
-                });
+                })
+                .drop_without_applying_deltas();
                 set_screen_size(&mut input, &ctx, (2400., 1080.));
             }
             assert!(clicked, "Pointer missed after density changed to {scale}");

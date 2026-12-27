@@ -138,7 +138,8 @@ mod tests {
         ctx.set_fonts(crate::fonts::definitions());
         let mut router = crate::touch::TouchRouter::default();
         let frame = |app: &mut Workbench, events, canceled| {
-            ctx.run_pass(
+            crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,

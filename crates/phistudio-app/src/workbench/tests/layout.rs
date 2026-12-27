@@ -13,7 +13,8 @@ fn paired_timeline_cursor_covers_the_divider_in_both_modes() {
     let size = Vec2::new(873., 393.);
     for mode in [RightMode::Shaders, RightMode::NoiseFields] {
         app.advanced.right_mode = mode;
-        let out = ctx.run_pass(
+        let out = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -150,7 +151,8 @@ fn ruler_labels_remain_in_the_draw_list_while_their_glyphs_cross_either_edge() {
     for edge in [grid.rect.top(), grid.rect.bottom()] {
         for offset in [-2., 2.] {
             app.transport.beat = 10. - (grid.baseline() - edge - offset) as f64 / grid.zoom as f64;
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -185,7 +187,8 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
     let size = Vec2::new(873., 393.);
     let mut labels = std::collections::BTreeMap::new();
     for _ in 0..3 {
-        let output = ctx.run_pass(
+        let output = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()
@@ -222,7 +225,8 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
         vec![pointer(events, true), pointer(events, false)],
         false,
     );
-    let output = ctx.run_pass(
+    let output = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             ..Default::default()
@@ -268,7 +272,8 @@ fn shader_workspace_selector_and_effect_picker_share_the_event_header_baseline()
             for _ in 0..4 {
                 frame(&mut app, &ctx, size, vec![], false);
             }
-            let out = ctx.run_pass(
+            let out = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -389,7 +394,8 @@ fn compact_save_button_is_reachable_and_does_not_clear_dirty_state_before_io() {
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(495., 223.);
         frame(&mut app, &ctx, size, vec![], false);
-        let output = ctx.run_pass(
+        let output = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()

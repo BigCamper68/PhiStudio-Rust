@@ -456,7 +456,7 @@ mod tests {
             let _language = crate::i18n::Scope::enter(language);
             let ctx = egui::Context::default();
             ctx.set_fonts(crate::fonts::definitions());
-            let _ = ctx.run_pass(Default::default(), |ctx| {
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 for format in [Format::Native, Format::Next] {
                     for width in [16., 22., 32., 48., 64., 90.] {
                         for track in Track::all(format) {

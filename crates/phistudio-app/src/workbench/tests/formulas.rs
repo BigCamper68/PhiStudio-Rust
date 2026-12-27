@@ -23,7 +23,8 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
     let before = app.editor.document().as_json().clone();
     let ctx = Context::default();
     let render = |app: &mut Workbench, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             RawInput {
                 events,
                 screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(450., 1000.))),

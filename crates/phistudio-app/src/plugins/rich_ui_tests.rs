@@ -21,7 +21,7 @@ fn text_at(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
     })
 }
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run_pass(raw(events), |ctx| app.ui(ctx, false))
+    crate::gui::run_headless(ctx.clone(), raw(events), |ctx| app.ui(ctx, false))
 }
 fn tap(app: &mut Workbench, ctx: &egui::Context, touch: &mut TouchRouter, label: &str) {
     for _ in 0..3 {
@@ -105,7 +105,7 @@ fn tables_trees_tabs_and_masked_inputs_use_real_touch_routing() {
     }];
     let mut events = vec![];
     let mut paint = |input| {
-        ctx.run_pass(raw(input), |ctx| {
+        crate::gui::run_headless(ctx.clone(), raw(input), |ctx| {
             crate::scroll::begin_frame(ctx);
             ctx.root_ui(|root| {
                 egui::CentralPanel::default_margins().show(root, |ui| {
@@ -465,7 +465,8 @@ fn compact_catalog_keeps_search_close_and_first_row_visible() {
         for size in [egui::vec2(420., 290.), egui::vec2(1016., 480.)] {
             let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
             let render = |app: &mut Workbench| {
-                ctx.run_pass(
+                crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(bounds),
                         ..Default::default()

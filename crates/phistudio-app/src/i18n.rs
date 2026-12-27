@@ -239,7 +239,7 @@ mod tests {
         }
         let ctx = egui::Context::default();
         ctx.set_fonts(crate::fonts::definitions());
-        let _ = ctx.run_pass(Default::default(), |ctx| {
+        let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
             ctx.fonts_mut(|fonts| {
                 let font = egui::FontId::proportional(16.);
                 for glyph in &glyphs {
@@ -299,7 +299,7 @@ mod tests {
         let mut ids = Vec::new();
         for language in Language::ALL {
             let _language = Scope::enter(language);
-            let _ = ctx.run_pass(Default::default(), |ctx| {
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 ids.push(
                     window("Settings")
                         .show(ctx, |ui| ui.label(tr("Language")))

@@ -299,3 +299,19 @@ mod first_tap_tests;
 
 #[cfg(test)]
 mod event_value_ime_tests;
+
+/// Exercise the same single-pass editor callbacks without an OpenGL painter.
+/// Tests and CPU probes inspect shapes and platform output, never GPU uploads.
+pub(crate) fn run_headless(
+    ctx: egui::Context,
+    input: egui::RawInput,
+    paint: impl FnMut(&egui::Context),
+) -> egui::FullOutput {
+    ctx.options_mut(|options| {
+        options.max_passes = std::num::NonZeroUsize::MIN;
+        options.zoom_with_keyboard = false;
+    });
+    let mut output = ctx.run_pass(input, paint);
+    output.textures_delta.clear();
+    output
+}

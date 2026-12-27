@@ -102,7 +102,8 @@ fn color_curve_returns_to_the_keyframe_draft_and_applies_once() {
     let original = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
     let frame = |app: &mut Workbench, events| {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1200., 960.))),
                 events,
@@ -225,7 +226,8 @@ fn noise_workspace_draws_on_phone_and_tablet_without_note_grid_or_shader_navigat
         let ctx = egui::Context::default();
         let mut output = None;
         for _ in 0..3 {
-            output = Some(ctx.run_pass(
+            output = Some(crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -365,7 +367,8 @@ fn visiting_next_anchor_properties_keeps_implicit_defaults_and_cancel_restores_g
     let source = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
     for _ in 0..3 {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1194., 834.))),
                 ..Default::default()
@@ -649,7 +652,8 @@ fn field_picker_clicks_jump_even_when_reselecting_the_current_field() {
     let source = app.editor.document().as_json().clone();
     let ctx = egui::Context::default();
     let frame = |app: &mut Workbench, events: Vec<Event>| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1194., 834.))),
                 events,
@@ -883,7 +887,7 @@ fn dense_native_animation_captions_follow_events_and_do_not_overlap() {
                 &app,
             );
             let ctx = egui::Context::default();
-            let out = ctx.run_pass(Default::default(), |ctx| {
+            let out = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 grid::paint(&app, &ctx.debug_painter(), g)
             });
             let texts: Vec<_> = out
@@ -1040,7 +1044,8 @@ fn miniature_captures_vertical_swipes_but_the_rest_of_the_inspector_scrolls() {
         let mut frame = |events| {
             let mut canvas = Rect::NOTHING;
             let mut offset = 0.;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(260., 340.))),
                     events,
@@ -1113,7 +1118,8 @@ fn full_screen_field_toolbar_only_covers_the_two_actions() {
     let ctx = egui::Context::default();
     for size in [vec2(873., 393.), vec2(393., 873.)] {
         let draw = |app: &mut Workbench| {
-            ctx.run_pass(
+            crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -1149,7 +1155,7 @@ fn field_and_key_inspector_changes_reach_the_grid_only_after_apply() {
     let paint = |app: &Workbench| {
         let grid =
             crate::grid_input::geometry(Rect::from_min_max(pos2(0., 80.), pos2(900., 700.)), app);
-        ctx.run_pass(Default::default(), |ctx| {
+        crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
             grid::paint(app, &ctx.debug_painter(), grid)
         })
         .shapes

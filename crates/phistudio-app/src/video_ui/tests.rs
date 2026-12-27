@@ -42,7 +42,8 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
             ctx.set_fonts(crate::fonts::definitions());
             let screen = Rect::from_min_size(Pos2::ZERO, size);
             let mut draw = |events| {
-                ctx.run_pass(
+                crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(screen),
                         events,

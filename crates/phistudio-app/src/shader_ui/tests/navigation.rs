@@ -9,7 +9,8 @@ fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
     ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(190., 820.));
-    let out = ctx.run_pass(
+    let out = crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(screen),
             ..Default::default()

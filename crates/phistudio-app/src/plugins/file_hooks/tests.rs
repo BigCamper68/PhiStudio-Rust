@@ -153,7 +153,8 @@ impl Scene {
     }
     fn render(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         self.files.update(&mut self.app);
-        self.ctx.run_pass(
+        crate::gui::run_headless(
+            self.ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

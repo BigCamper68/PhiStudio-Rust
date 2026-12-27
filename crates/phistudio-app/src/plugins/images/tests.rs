@@ -14,7 +14,7 @@ fn image_geometry_clips_destination_and_uv_coordinates_in_each_space() {
         (DrawSpace::Normalized, [-0.25, -0.25], [1.25, 1.25]),
         (DrawSpace::Timeline, [-150., -1.], [150., 2.]),
     ] {
-        let output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+        let output = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
             let painter = ctx
                 .layer_painter(egui::LayerId::background())
                 .with_clip_rect(rect);
@@ -65,7 +65,8 @@ fn area() -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(650., 450.), egui::vec2(400., 200.))
 }
 fn frame(app: &mut Workbench, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
-    ctx.run_pass(
+    crate::gui::run_headless(
+        ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,

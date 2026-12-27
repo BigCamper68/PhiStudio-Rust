@@ -232,7 +232,8 @@ fn header_seek_preserves_playback_intent_and_uses_the_release_position() {
         let ctx = egui::Context::default();
         let render = |app: &mut Workbench, events| {
             let mut rect = egui::Rect::NOTHING;
-            let _ = ctx.run_pass(
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -317,7 +318,8 @@ fn header_notes_button_switches_full_music_and_note_ranges_without_editing() {
         for _ in 0..3 {
             frame(&mut app, &ctx, size, vec![], false);
         }
-        let out = ctx.run_pass(
+        let out = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 ..Default::default()

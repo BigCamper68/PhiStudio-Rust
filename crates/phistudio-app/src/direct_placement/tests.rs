@@ -55,7 +55,8 @@ impl Workspace {
                 PlacementFlow::default(),
             ));
         }
-        self.context.run_pass(
+        crate::gui::run_headless(
+            self.context.clone(),
             RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 550.))),
                 events,

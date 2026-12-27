@@ -348,7 +348,7 @@ mod tests {
         ctx.set_fonts(crate::fonts::definitions());
         let target = egui::Rect::from_min_size(egui::pos2(10., 10.), egui::vec2(42., 34.));
         for count in [0, 1, 25, 100] {
-            let frame = ctx.run_pass(Default::default(), |ctx| {
+            let frame = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 paint_chat_icon(&ctx.debug_painter(), target, count, false);
             });
             let mut labels = vec![];
@@ -394,7 +394,7 @@ mod tests {
         }
         let ctx = Context::default();
         let draw = |app: &mut Workbench| {
-            let _ = ctx.run_pass(Default::default(), |ctx| app.chat_window(ctx));
+            let _ = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| app.chat_window(ctx));
         };
         draw(&mut host);
         draw(&mut host);

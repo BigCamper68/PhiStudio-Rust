@@ -44,7 +44,8 @@ fn room_browser_actions_fit_small_screens_and_back_returns_to_projects() {
                 (Page::Public, ["Room directory", "Join room"]),
             ] {
                 app.lobby.page = page;
-                let output = ctx.run_pass(
+                let output = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(viewport),
                         ..Default::default()
@@ -143,7 +144,8 @@ fn room_picker_reuses_the_project_card_and_opens_setup_without_management_action
     ctx.set_global_style(crate::theme::style());
     ctx.set_fonts(crate::fonts::definitions());
     let frame = |app: &mut Workbench, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(873., 393.))),
                 events,
@@ -210,7 +212,8 @@ fn saved_room_actions_fit_beside_or_below_long_captions() {
         app.options.language = language;
         for width in [375., 568., 873., 1194.] {
             let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 393.));
-            let out = ctx.run_pass(
+            let out = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(viewport),
                     ..Default::default()
@@ -281,7 +284,8 @@ fn room_and_project_search_precede_actions_and_share_the_title_row_when_wide() {
                 ),
             ] {
                 app.lobby.page = page;
-                let out = ctx.run_pass(
+                let out = crate::gui::run_headless(
+                    ctx.clone(),
                     egui::RawInput {
                         screen_rect: Some(viewport),
                         ..Default::default()

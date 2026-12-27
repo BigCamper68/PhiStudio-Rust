@@ -232,7 +232,8 @@ mod tests {
         let data = serde_json::to_vec(draft).unwrap();
         let received: Draft = serde_json::from_slice(&data).unwrap();
         assert!(received.valid());
-        let output = ctx.run_pass(
+        let output = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(grid.full_rect().expand(60.)),
                 ..Default::default()
@@ -280,7 +281,8 @@ mod tests {
         app.multiplayer.peers = vec![peer];
         let ctx = Context::default();
         let heads = |app: &mut Workbench| {
-            let output = ctx.run_pass(
+            let output = crate::gui::run_headless(
+                ctx.clone(),
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(900., 720.))),
                     ..Default::default()
@@ -353,7 +355,7 @@ mod tests {
             let captured = Draft::capture(&app).unwrap();
             let remote = draw(&app, grid, &captured);
             let ctx = Context::default();
-            let output = ctx.run_pass(Default::default(), |ctx| {
+            let output = crate::gui::run_headless(ctx.clone(), Default::default(), |ctx| {
                 let p = ctx.debug_painter();
                 let mut batch = NoteBatch::new(&p);
                 timeline::draw_note(&mut batch, &grid, &note, true, false, None);

@@ -34,7 +34,8 @@ fn canceling_touch_cannot_click_an_egui_button() {
     let mut clicked = false;
     let mut rect = egui::Rect::NOTHING;
     let mut run = |events: Vec<Event>| {
-        let _ = ctx.run_pass(
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

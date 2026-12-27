@@ -183,7 +183,7 @@ fn markers_follow_piecewise_bpm_and_signed_audio_offset_without_touching_the_cha
     };
     for (offset, beat) in [(0.01, 0.18), (-0.01, 0.26), (0.03, 0.1)] {
         let ctx = egui::Context::default();
-        let out = ctx.run_pass(egui::RawInput::default(), |ctx| {
+        let out = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
             ctx.root_ui(|root| {
                 egui::CentralPanel::default_margins().show(root, |ui| {
                     guide.paint_markers(ui.painter(), grid, doc.tempo(), offset, &options, 2.75)

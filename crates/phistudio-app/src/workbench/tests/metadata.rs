@@ -9,7 +9,8 @@ fn chart_properties_apply_offset_as_integer_with_one_undo() {
     let ctx = egui::Context::default();
     ctx.set_global_style(crate::theme::style());
     let render = |app: &mut Workbench, events| {
-        ctx.run_pass(
+        crate::gui::run_headless(
+            ctx.clone(),
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
