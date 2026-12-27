@@ -1,5 +1,29 @@
 # PhiStudio workspace study
 
+## Current study · Editing Move X on a phone
+
+![Selected Move X interval and its properties](event-inspector.png)
+
+Static design review at 2670 × 1200, based on the
+[Inkline reference](https://github.com/kclg-YSJ/rpe-next/blob/main/screenshots/editor-inkline.png).
+The example shows one X interval from beat 42 to 46, moving from −160 to 0
+with quadratic easing. The two grids use the same time axis.
+
+- Playback, current line and project actions occupy the top row.
+- Note tools, snapping and zoom sit directly above their grids.
+- The active inspector tab has an underline. Aligned fields keep the beat
+  range, values and easing visible together. Event operations live in this panel.
+- The bottom strip groups history, clipboard and selection actions.
+  Preview is available at the right.
+
+This is a visual proposal. The phone's actual WebView scale, hit areas and
+keyboard behavior still need testing. It changes no app code. The note images
+use the project's [Phigros Official pack by PigeonGames](../../THIRD_PARTY.md#phigros-official-resource-pack).
+
+## Archived study · Three layout presets
+
+The downloadable HTML below only contains the earlier, superseded sketches.
+
 [Download the offline study](https://raw.githubusercontent.com/BigCamper68/PhiStudio-Rust/design/workspace-study/docs/workspace-study/PhiStudio-Study.zip) · [Single HTML source](index.html)
 
 Extract the ZIP and open `index.html` in a browser in landscape. The upper-right
