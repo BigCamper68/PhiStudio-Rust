@@ -3695,6 +3695,7 @@ dependencies = [
  "fastblur",
  "glyph_brush",
  "image",
+ "jni 0.21.1",
  "macroquad",
  "phistudio-core",
  "phistudio-sdk",

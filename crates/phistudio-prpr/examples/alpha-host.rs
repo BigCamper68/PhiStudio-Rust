@@ -1,0 +1,62 @@
+//! Linux test host for the same editor protocol as the Android activity.
+mod alpha;
+#[path = "alpha/render.rs"]
+mod render;
+mod web_probe;
+use anyhow::{Result, ensure};
+use macroquad::prelude::*;
+use serde_json::json;
+use std::io::{self, BufRead};
+
+fn main() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = std::env::args_os()
+        .nth(1)
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| temp.path().into());
+    let mut session = alpha::Session::new(&root)?;
+    if std::env::args().nth(2).as_deref() == Some("--render") {
+        macroquad::Window::from_config(
+            Conf {
+                window_width: 960,
+                window_height: 540,
+                ..Default::default()
+            },
+            async move {
+                if let Err(e) = replay(&mut session).await {
+                    eprintln!("{e:#}");
+                    std::process::exit(1);
+                }
+            },
+        );
+    } else {
+        for line in io::stdin().lock().lines() {
+            let response = session
+                .request(&line?)
+                .unwrap_or_else(|e| json!({"error":e.to_string()}));
+            println!("{response}");
+        }
+    }
+    Ok(())
+}
+
+async fn replay(session: &mut alpha::Session) -> Result<()> {
+    let rt = tokio::runtime::Runtime::new()?;
+    let _guard = rt.enter();
+    let mut player = render::Player::new(session.editor.document())?;
+    let area: [f32; 4] = std::env::args()
+        .nth(3)
+        .map(|s| serde_json::from_str(&s))
+        .transpose()?
+        .unwrap_or([0., 0., 1., 1.]);
+    for line in io::stdin().lock().lines() {
+        let state = session.request(&line?)?;
+        player.replace(session.editor.document_snapshot())?;
+        player.transport(300, false);
+        player.draw(area)?;
+        next_frame().await;
+        ensure!(state["revision"] == session.revision);
+        println!("{}", json!({"ok":session.revision}));
+    }
+    Ok(())
+}

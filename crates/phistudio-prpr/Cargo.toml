@@ -31,3 +31,10 @@ tokio = { version = "1", features = ["rt-multi-thread"] }
 [[example]]
 name = "web_preview_android"
 crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dev-dependencies]
+jni = "0.21.1"
+
+[[example]]
+name = "phi_alpha"
+crate-type = ["cdylib"]
