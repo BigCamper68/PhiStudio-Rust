@@ -1,6 +1,30 @@
 # PhiStudio workspace study
 
-## Current study · Editing Move X on a phone
+## Current study · PhiStudio Rust workspace
+
+![PhiStudio workspace with the Move X interval selected](phistudio-move-x.png)
+
+This static mockup adapts the [PhiStudio Rust 1.35 event inspector](https://github.com/BigCamper68/PhiStudio-Rust-Guide/blob/d349a1917a2422fe7d34fcf1e2c83dd0c269ae3d/images/move-x-properties.png).
+It shows the same Meridian passage as the previous study, with Move X selected
+from beat 42 to 46, from −160 to 0 with quadratic easing.
+
+- File, Windows, playback, save and history sit above the work area.
+- Notes take 43% of the width, event channels 33% and the inspector 24%.
+  Both grids share the beat ruler and playhead.
+- The selected event retains its channel color. An outline and two endpoint
+  handles distinguish the editable interval. The inspector aligns numeric values
+  and shows the easing curve immediately below its selector.
+- Placement tools and workspace menus share a bottom strip. The right edge
+  keeps Preview, line selection, properties and sidebar controls together.
+  A separate status row shows time, beat, tempo, selection and grid settings.
+
+The PNG was captured at 2670 × 1200. Layout bounds were checked in Chromium at
+1068 × 480 and 890 × 400 CSS pixels. This is a visual review only. Touch targets
+and on-device behavior have not been tested. The mockup uses the project's
+[Phigros Official note textures by PigeonGames](../../THIRD_PARTY.md#phigros-official-resource-pack)
+and [bundled Ubuntu typeface](../../assets/fonts/SOURCE.json).
+
+## Previous study · Editing Move X on a phone
 
 ![Selected Move X interval and its properties](event-inspector.png)
 
