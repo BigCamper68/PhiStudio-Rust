@@ -132,6 +132,14 @@ display frames. Audio drift cannot be measured with this silent chart.
 
 ### Linux measurements
 
+[Raw 60-second measurements](web-preview/measurements-60s.json) ·
+[Native frame](web-preview/native.png) · [Frame with HTML panel](web-preview/overlay.png)
+
+![Paused Phira demo with the HTML Note Statistics panel](web-preview/overlay.png)
+
+The screenshots show the paused input check from the final smoke test.
+The JSON contains the separate one-minute runs.
+
 One run per mode, two CPU cores of quota, software GL, Xvfb, xcompmgr,
 Rust 1.95 dev profile, PyQt6-WebEngine 6.140.1. Use `--mode native`,
 `--mode live` or `--mode static` to repeat one path. A single-mode run writes
