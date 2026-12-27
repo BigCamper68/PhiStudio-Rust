@@ -43,10 +43,6 @@ pub(super) enum Draft {
 }
 
 impl Draft {
-    pub fn moves_note(&self, key: u64) -> bool {
-        matches!(self, Self::Note {key: Some(moved), ..} if *moved == key)
-    }
-
     pub fn capture(app: &Workbench) -> Option<Self> {
         let draft = match app.timeline.drag.as_ref()? {
             Gesture::Create { .. } => Self::Note {
@@ -254,6 +250,72 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_remote_drag_replaces_only_the_moved_note_until_release() {
+        let (mut app, _) = super::super::tests::room();
+        app.multiplayer.open = false;
+        app.skin = None;
+        let note = Note {
+            kind: NoteKind::Hold,
+            start_time: Beat::ONE,
+            end_time: Beat::new(2, 0, 1).unwrap(),
+            ..Default::default()
+        };
+        app.execute(phistudio_core::Command::AddNote {
+            line: 0,
+            note: note.clone(),
+        });
+        let id = NoteId { line: 0, index: 0 };
+        let mut peer = app.peer();
+        peer.draft = Some(Draft::Note {
+            line: 0,
+            note: Note { x: 360., ..note },
+            key: Some(app.editor.note_key(id).unwrap()),
+            highlighted: false,
+        });
+        app.multiplayer.peers = vec![peer];
+        let ctx = Context::default();
+        let heads = |app: &mut Workbench| {
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(900., 720.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| timeline::show(app, ui, false, false));
+                },
+            );
+            let grid = grid_input::geometry(app.timeline.area, app);
+            output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.1 {
+                    Shape::Rect(r)
+                        if r.rect.size() == vec2(38., 9.)
+                            && (r.rect.center().y - grid.y(1.)).abs() < 0.01 =>
+                    {
+                        Some(
+                            grid.x_delta(r.rect.center().x - grid.rect.center().x)
+                                .round() as i32,
+                        )
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let revision = app.editor.revision();
+        assert_eq!(heads(&mut app), [360]);
+        app.options.presence.selections = false;
+        assert_eq!(heads(&mut app), [360]);
+        app.options.presence.previews = false;
+        assert_eq!(heads(&mut app), [0]);
+        app.options.presence.previews = true;
+        app.multiplayer.peers[0].draft = None;
+        assert_eq!(heads(&mut app), [0]);
+        assert_eq!(app.editor.revision(), revision);
     }
 
     #[test]

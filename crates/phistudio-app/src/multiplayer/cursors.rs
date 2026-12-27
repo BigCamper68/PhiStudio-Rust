@@ -81,9 +81,32 @@ impl Workbench {
             .find(|peer| {
                 !self.multiplayer.presence.hidden.contains(&peer.id)
                     && peer.selection.binary_search(&key).is_ok()
-                    && !(opt.previews && peer.draft.as_ref().is_some_and(|d| d.moves_note(key)))
             })
             .map(super::Peer::color)
+    }
+
+    // Existing notes are painted by the draft overlay for the duration of a
+    // move or resize. A newly drawn Hold has no source key to hide.
+    pub(crate) fn peer_moved_notes(&self, line: usize) -> Vec<u64> {
+        let opt = &self.options.presence;
+        if !self.multiplayer.active()
+            || !opt.enabled
+            || !opt.previews
+            || (opt.hide_playing && self.transport.playing)
+        {
+            return Vec::new();
+        }
+        self.multiplayer
+            .peers
+            .iter()
+            .filter(|peer| !self.multiplayer.presence.hidden.contains(&peer.id))
+            .filter_map(|peer| match peer.draft.as_ref()? {
+                super::draft::Draft::Note {
+                    line: source, key, ..
+                } if *source == line => *key,
+                _ => None,
+            })
+            .collect()
     }
 
     fn surface(&self, right: bool) -> u8 {
@@ -188,7 +211,17 @@ impl Workbench {
                     a.2.distance_sq_to_pos(pos)
                         .total_cmp(&b.2.distance_sq_to_pos(pos))
                 })?;
-            (line, pane, right, visible.clamp(pos))
+            let mut point = visible.clamp(pos);
+            // Vertical scrolling uses the full finger displacement, even over
+            // the toolbar. Clamping Y would move the shared beat with the viewport.
+            if captured
+                && gesture
+                && matches!(self.timeline.drag, Some(Gesture::Tap { .. }))
+                && self.timeline.navigation_axis == Some(false)
+            {
+                point.y = pos.y;
+            }
+            (line, pane, right, point)
         };
         let surface = self.surface(right);
         let rect = if right { pane.event_rect } else { pane.rect };
@@ -344,8 +377,8 @@ impl Workbench {
                         crate::timeline::selection_box(&ui.painter_at(grid.full_rect()), r, color);
                     }
                 }
-                // Capture is bounded on the sender. A different viewport must
-                // never turn a distant beat into a touch on its own edge.
+                // A different viewport must never turn a distant beat into
+                // a touch on its own edge.
                 if !clip.is_positive() || !clip.contains(pos) {
                     continue;
                 }
@@ -438,10 +471,11 @@ mod tests {
     }
 
     #[test]
-    fn scrub_touch_stays_visible_at_the_edge_until_canceled() {
+    fn scrub_touch_tracks_the_chart_past_both_edges_until_canceled() {
         let (mut host, _) = super::super::tests::room();
         host.multiplayer.open = false;
         host.transport.playing = true;
+        host.transport.beat = 50.;
         let ctx = Context::default();
         let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
         let grid = geometry(area, &host);
@@ -479,8 +513,18 @@ mod tests {
         let finger = peer.cursor.unwrap();
         assert!(peer.beat > first.beat);
         let current = geometry(area, &host);
-        assert!((current.y(finger.beat) - current.rect.bottom()).abs() < 0.01);
+        let anchor = first.cursor.unwrap().beat;
+        assert!((finger.beat - anchor).abs() < 0.001);
+        assert!((current.y(finger.beat) - outside.y).abs() < 0.01);
         assert!((current.x(finger.x) - current.rect.left()).abs() < 0.01);
+        for y in [
+            outside.y + 60.,
+            grid.rect.top() - 70.,
+            grid.rect.top() - 100.,
+        ] {
+            let moved = frame(&mut host, TouchPhase::Move, pos2(start.x, y));
+            assert!((moved.cursor.unwrap().beat - anchor).abs() < 0.001);
+        }
         let back = frame(&mut host, TouchPhase::Move, grid.rect.center());
         assert!((current.x(back.cursor.unwrap().x) - current.rect.center().x).abs() < 0.01);
         assert!(

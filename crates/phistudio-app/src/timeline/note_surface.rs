@@ -131,6 +131,7 @@ pub(super) fn paint(
             .skin
             .as_ref()
             .map(|s| s.grid.as_ref().map_or(&s.normal, |g| &g.normal));
+        let moved = app.peer_moved_notes(line);
         let mut batch = NoteBatch::new(&clipped);
         for candidate in candidates {
             let Some((index, note)) = notes.get(candidate) else {
@@ -140,6 +141,14 @@ pub(super) fn paint(
                 line: app.line,
                 index: *index,
             };
+            if !moved.is_empty()
+                && app
+                    .editor
+                    .note_key(id)
+                    .is_some_and(|key| moved.contains(&key))
+            {
+                continue;
+            }
             let skin = if app.options.preview_double_hint && app.note_highlights.contains(&id) {
                 app.skin
                     .as_ref()
