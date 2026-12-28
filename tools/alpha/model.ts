@@ -28,7 +28,17 @@ export type LineProperties = {
   zOrder: number;
   attachUI: string | null;
 };
+export type MediaReport = { generation: number; duration: number; peaks: number[]; warning: string | null };
+export type Picker = {
+  key: string;
+  suggested: number | null;
+  choices: { name: string; notes: number; events: number; source: string; format: string }[];
+};
 export type State = {
+  generation: number;
+  packages: { key: string; name: string; notes: number; events: number | null }[];
+  media: { music: string | null; image: string | null; offset: number };
+  origin: { key: string; index: number } | null;
   focus: number | null;
   chart: {
     groups: string[] | null;
@@ -69,11 +79,13 @@ declare global {
     noteSkin: string[];
     Phi: {
       post: (json: string) => void;
+      volume: (music: number, hits: number) => void;
       move: (ms: number, playing: boolean, rate: number) => void;
       viewport: (x: number, y: number, w: number, h: number) => void;
       close: () => void;
     };
     receive: (json: string) => void;
+    mediaReady: (raw: string) => void;
     clockTick: (ms: number) => void;
     suspendPlayback: () => void;
     back: () => void;

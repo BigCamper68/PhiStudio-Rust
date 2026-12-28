@@ -44,6 +44,7 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let _guard = rt.enter();
     let mut player = render::Player::new(session.editor.document())?;
+    player.levels(0., 0.)?;
     let area: [f32; 4] = std::env::args()
         .nth(3)
         .map(|s| serde_json::from_str(&s))
@@ -51,7 +52,14 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
         .unwrap_or([0., 0., 1., 1.]);
     for line in io::stdin().lock().lines() {
         let state = session.request(&line?)?;
-        player.replace(session.editor.document_snapshot())?;
+        let media = player.replace(session.snapshot())?;
+        if media
+            .as_ref()
+            .is_some_and(|report| report["duration"].as_f64().unwrap_or_default() > 0.)
+        {
+            player.transport(300, true, 0.75);
+            ensure!(player.draw(area)? >= 300);
+        }
         player.transport(
             if state["title"] == "Meridian" {
                 18000
@@ -64,7 +72,17 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
         player.draw(area)?;
         next_frame().await;
         ensure!(state["revision"] == session.revision);
-        println!("{}", json!({"ok":session.revision}));
+        let duration = media
+            .as_ref()
+            .and_then(|report| report["duration"].as_f64());
+        let bins = media
+            .as_ref()
+            .and_then(|report| report["peaks"].as_array())
+            .map(Vec::len);
+        println!(
+            "{}",
+            json!({"ok":session.revision,"duration":duration,"bins":bins})
+        );
     }
     Ok(())
 }

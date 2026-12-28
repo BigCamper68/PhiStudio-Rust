@@ -143,12 +143,12 @@ impl Edit {
     }
 }
 
-pub(super) fn project(editor: &Editor) -> Value {
+pub(super) fn project(editor: &Editor, options: &ProjectOptions) -> Value {
     let doc = editor.document();
     let mut keys = doc.bpm_changes();
     keys.sort_by_key(|(_, change)| change.start);
     json!({
-        "metadata":ChartMetadata::read(doc,&ProjectOptions::default()),
+        "metadata":ChartMetadata::read(doc,options),
         "groups":doc.group_names().ok(),
         "keys":keys.into_iter().map(|(index,c)|json!({"index":index,"beat":c.start.as_f64(),"bpm":c.bpm})).collect::<Vec<_>>(),
         "undo":editor.undo_label(),"history":editor.history_rows(),"cursor":editor.history_cursor(),

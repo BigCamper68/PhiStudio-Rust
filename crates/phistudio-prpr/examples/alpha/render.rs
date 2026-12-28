@@ -1,13 +1,13 @@
+use crate::alpha::Snapshot;
 use anyhow::Result;
 use macroquad::prelude::*;
 use phistudio_core::{ChartDocument, ProjectOptions};
 use phistudio_prpr::Preview;
-use std::sync::Arc;
-use std::time::Instant;
+use serde_json::{Value, json};
 
 pub struct Player {
     preview: Preview,
-    origin: Instant,
+    generation: Option<u64>,
     offset: f64,
     playing: bool,
     rate: f64,
@@ -19,10 +19,10 @@ impl Player {
     pub fn new(chart: &ChartDocument) -> Result<Self> {
         let mut preview =
             pollster::block_on(Preview::new(chart, None, &ProjectOptions::default()))?;
-        preview.set_audio_levels(0., 0.)?;
+        preview.set_audio_levels(0.8, 0.6)?;
         Ok(Self {
             preview,
-            origin: Instant::now(),
+            generation: None,
             offset: 0.,
             playing: false,
             rate: 1.,
@@ -31,20 +31,56 @@ impl Player {
         })
     }
 
-    pub fn replace(&mut self, chart: Arc<ChartDocument>) -> Result<()> {
+    pub fn replace(&mut self, snapshot: Snapshot) -> Result<Option<Value>> {
         self.available = false;
-        pollster::block_on(
-            self.preview
-                .replace_chart(&chart, None, &ProjectOptions::default()),
-        )?;
+        self.preview.set_playback(self.offset, false, true)?;
+        pollster::block_on(self.preview.replace_chart(
+            &snapshot.doc,
+            snapshot.assets.as_deref(),
+            &snapshot.options,
+        ))?;
         self.available = true;
         self.seek = true;
-        Ok(())
+        if self.generation == Some(snapshot.generation) {
+            return Ok(None);
+        }
+        self.generation = Some(snapshot.generation);
+        // Share native decoded PCM. At most 48k peak samples cross the bridge,
+        // once per loaded project, independent of subsequent chart edits.
+        let mut peaks = Vec::new();
+        let mut duration = 0.;
+        if let Some(clip) = self.preview.analysis_music() {
+            duration = clip.length();
+            let step = clip
+                .frames()
+                .len()
+                .div_ceil(48000)
+                .max(clip.sample_rate() as usize / 100)
+                .max(1);
+            peaks = clip
+                .frames()
+                .chunks(step)
+                .map(|slice| {
+                    let peak = slice
+                        .iter()
+                        .map(|f| f.0.abs().max(f.1.abs()))
+                        .fold(0f32, f32::max);
+                    (peak * 255.) as u8
+                })
+                .collect()
+        }
+        Ok(Some(
+            json!({"generation":snapshot.generation,"peaks":peaks,"duration":duration,"warning":self.preview.resource_warning()}),
+        ))
+    }
+
+    pub fn levels(&mut self, music: f32, hits: f32) -> Result<()> {
+        self.preview.set_audio_levels(music, hits)
     }
 
     pub fn transport(&mut self, ms: i32, playing: bool, rate: f64) {
         self.rate = rate;
-        self.origin = Instant::now();
+
         self.offset = f64::from(ms.max(0)) / 1000.;
         self.playing = playing;
         self.seek = true;
@@ -55,16 +91,17 @@ impl Player {
         if !self.playing && !self.seek {
             std::thread::sleep(std::time::Duration::from_millis(16));
         }
-        let seconds = self.offset
-            + if self.playing {
-                self.origin.elapsed().as_secs_f64() * self.rate
-            } else {
-                0.
-            };
+        let mut seconds = self.offset;
         if self.available && (self.playing || self.seek) {
-            self.preview
-                .set_playback(seconds, self.playing, self.seek)?;
-            self.seek = false;
+            if self.seek {
+                self.preview.set_playback_rate(self.rate)?;
+                self.preview.set_playback(self.offset, self.playing, true)?;
+                self.seek = false;
+            }
+            if self.playing {
+                seconds = self.preview.advance_transport()?;
+                self.offset = seconds;
+            }
             self.preview.render(seconds, self.preview.target_viewport());
             // SAFETY: this is the GL thread after prpr has flushed the offscreen pass.
             unsafe { get_internal_gl() }.quad_gl.viewport(None);

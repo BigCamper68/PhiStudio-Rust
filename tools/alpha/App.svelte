@@ -23,8 +23,16 @@
     segment,
     endBeat,
     type State,
+    type MediaReport,
+    type Picker,
     type Action,
   } from './model';
+  let picker = $state.raw<Picker>();
+  let receivedMedia = $state.raw<MediaReport>();
+  let showWave = $state(true),
+    musicVolume = $state(80),
+    hitsVolume = $state(60);
+  $effect(() => window.Phi.volume(musicVolume / 100, hitsVolume / 100));
   let doc = $state.raw<State>();
   let line = $state(0),
     selection = $state<Selection>(null),
@@ -72,7 +80,12 @@
   let lineName = $derived('L' + (line + 1) + ' · ' + (doc?.lines[line]?.name || 'Line ' + (line + 1)));
   let beat = $derived(doc ? position(doc, sec) : 0);
   let limit = $derived(doc ? endBeat(doc) : 16);
-  let length = $derived(doc ? seconds(doc, limit) : 10);
+  const media = $derived(
+    receivedMedia && receivedMedia.generation === doc?.generation ? receivedMedia : undefined
+  );
+  let length = $derived(
+    doc ? Math.max(seconds(doc, limit), media?.duration ? media.duration - doc.media.offset : 0) : 10
+  );
   let tempo = $derived(doc ? segment(doc, beat, 0)[2] : 150);
   const history = $derived(
     doc?.chart.history.map(([label, applied], i) => ({ label, applied, cursor: i + 1 })).reverse() ?? []
@@ -91,6 +104,7 @@
   // Shared geometry and handlers keep both timelines in sync.
   let panels = $derived({
     doc: doc!,
+    wave: showWave ? media : undefined,
     line,
     tracks,
     beat,
@@ -114,7 +128,7 @@
     commit,
     group,
   });
-  const opens = ['blank', 'meridian', 'demo', 'dense', 'import', 'open'];
+  const opens = ['blank', 'meridian', 'demo', 'dense', 'import', 'open', 'activate'];
   function notify(message: string) {
     toast = message;
     clearTimeout(timer);
@@ -241,6 +255,12 @@
       return;
     }
     if (!action) return;
+    if (data.picker && doc) {
+      doc = { ...doc, packages: data.packages };
+      picker = data.picker;
+      modal = 'Choose chart';
+      return;
+    }
     if (modal === 'Bezier' && action.op === 'event') modal = '';
     const beforeBeat = beat;
     doc = data as State;
@@ -303,9 +323,15 @@
         if (Number.isFinite(at) && (at < beat - 0.155 * zoom || at > beat + 0.845 * zoom)) seek(at);
         else move(sec);
       } else move(sec);
-    } else if (action.op === 'save' || action.op === 'export') {
+    } else if (action.op === 'save' || action.op === 'export' || action.op === 'pack') {
       modal = '';
-      notify(action.op === 'save' ? 'Copy saved in File' : 'RPE JSON exported to Downloads');
+      notify(
+        action.op === 'save'
+          ? 'Copy saved in File'
+          : action.op === 'pack'
+            ? 'ZIP exported to Downloads'
+            : 'RPE JSON exported to Downloads'
+      );
     } else {
       select(
         doc.event
@@ -392,6 +418,9 @@
   });
   onMount(() => {
     window.receive = receive;
+    window.mediaReady = (raw) => {
+      receivedMedia = JSON.parse(raw);
+    };
     window.back = back;
     window.suspendPlayback = () => {
       playing = false;
@@ -433,7 +462,7 @@
           move(sec, playing);
         }}
       >
-        {#each [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2] as n}<option value={n}>{n}×</option>{/each}
+        {#each [0.25, 0.5, 0.75, 1, 1.5] as n}<option value={n}>{n}×</option>{/each}
       </select>
       <button class="play" aria-label={playing ? 'Pause' : 'Play'} disabled={previewError} onclick={play}
         ><Icon name={playing ? 'pause' : 'play'} /></button
@@ -675,6 +704,15 @@
                 if (at !== undefined) seek(at);
               }}
             />
+          {:else if modal === 'Choose chart' && picker}
+            {#each picker.choices as c, index}
+              <button class="entry" onclick={() => send({ op: 'activate', key: picker!.key, index })}>
+                <b>{c.name}</b>
+                <div class="fill"></div>
+                <small>{c.format} · {c.notes} notes · {c.events} events</small>
+              </button>
+              <p>{c.source}{picker.suggested === index ? ' · Suggested' : ''}</p>
+            {/each}
           {:else if modal === 'File'}
             <div class="row new">
               <input aria-label="Chart title" maxlength="48" bind:value={title} />
@@ -683,18 +721,28 @@
                 >Create</button
               >
             </div>
-            <div class="row">
-              <button onclick={() => send({ op: 'import' })}>Import RPE JSON</button>
-              <button aria-label="Export JSON" disabled={busy} onclick={() => send({ op: 'export' })}
-                ><Icon name="export" />Export JSON</button
-              >
+            <div class="pair">
+              <button onclick={() => send({ op: 'import' })}>Import JSON / PEC</button>
+              <button onclick={() => send({ op: 'archive' })}>Import ZIP / PEZ</button>
+              <button onclick={() => send({ op: 'export' })}><Icon name="export" />Export JSON</button>
+              <button onclick={() => send({ op: 'pack' })}><Icon name="export" />Export ZIP</button>
             </div>
-            <p>Chart JSON only · Silent preview · Save a copy before closing.</p>
+            <p>Save keeps a local copy. ZIP includes project resources.</p>
             <div class="row">
               <button onclick={() => send({ op: 'meridian' })}>Meridian</button>
               <button onclick={() => send({ op: 'demo' })}>Demo</button>
               <button onclick={() => send({ op: 'dense' })}>2,400 notes</button>
             </div>
+            {#if doc.packages.length}
+              <h3>Imported packages</h3>
+              {#each doc.packages as p}
+                <button class="entry" onclick={() => send({ op: 'browse', key: p.key })}>
+                  <Icon name="folder" /><b>{p.name}</b>
+                  <div class="fill"></div>
+                  <small>{p.notes} notes</small>
+                </button>
+              {/each}
+            {/if}
             <h3>Saved on this device</h3>
             {#each doc.library as key}
               <button class="entry" onclick={() => send({ op: 'open', key })}
@@ -725,6 +773,7 @@
           {:else if modal === 'Windows'}
             <div class="pair">
               <button onclick={() => open('History')}>History</button>
+              <button onclick={() => open('Audio')}>Audio</button>
               <button onclick={() => open('Chart')}>Chart settings</button>
               <button
                 onclick={() => {
@@ -819,6 +868,33 @@
               >
             </div>
             <p>Use Windows to hide the whole event grid.</p>
+          {:else if modal === 'Audio'}
+            <p>
+              {doc.media.music || 'No music'}{#if media?.duration}
+                · {timecode(media.duration)}{/if}
+            </p>
+            <label class="field"
+              >Music {musicVolume}%<input
+                aria-label="Music volume"
+                type="range"
+                min="0"
+                max="100"
+                bind:value={musicVolume}
+              /></label
+            >
+            <label class="field"
+              >Hits {hitsVolume}%<input
+                aria-label="Hits volume"
+                type="range"
+                min="0"
+                max="100"
+                bind:value={hitsVolume}
+              /></label
+            >
+            <label class="track"><input type="checkbox" bind:checked={showWave} />Waveform on note grid</label
+            >
+            <p>Music offset {fmt(doc.media.offset * 1000)} ms · Background {doc.media.image || 'none'}</p>
+            {#if media?.warning}<p>{media.warning}</p>{/if}
           {:else if modal === 'Transport'}
             <div class="row">
               <button onclick={() => move(0)}><Icon name="start" />Start</button>
@@ -832,6 +908,7 @@
             </div>
             <div class="pair">
               <button onclick={() => open('Grid')}>Grid & zoom</button>
+              <button onclick={() => open('Audio')}>Audio</button>
               <button
                 onclick={() => {
                   choose('Select');

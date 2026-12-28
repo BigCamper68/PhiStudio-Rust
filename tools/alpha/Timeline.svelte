@@ -6,6 +6,7 @@
     position,
     seconds,
     type State,
+    type MediaReport,
     type Selection,
     type Group,
     eventSet,
@@ -16,6 +17,7 @@
   } from './model';
   let {
     events = false,
+    wave,
     doc,
     line,
     tracks,
@@ -41,6 +43,7 @@
     group,
   }: {
     events?: boolean;
+    wave?: MediaReport;
     doc: State;
     line: number;
     tracks: Interval[][];
@@ -190,6 +193,26 @@
     fill(0, 0, w, h, dark);
     if (!events) {
       fill(0, 0, left, h, light ? '#edf1f4' : '#1d1e20');
+      if (wave?.duration && wave.peaks.length) {
+        // Use the time at each row, so BPM changes and signed audio offsets
+        // remain aligned with the same clip used by native playback.
+        const bin = (y: number) =>
+          Math.floor(
+            ((seconds(doc, beat + (head - y) / step) + doc.media.offset) * wave!.peaks.length) /
+              wave!.duration
+          );
+        let last = bin(0);
+        g.fillStyle = light ? '#dce4ec' : '#23292e';
+        for (let y = 0; y < h; y++) {
+          const first = bin(y + 1);
+          let peak = 0;
+          for (let i = Math.max(first, 0); i <= Math.min(last, wave.peaks.length - 1); i++)
+            peak = Math.max(peak, wave.peaks[i]);
+          const width = (span * 0.85 * peak) / 255;
+          if (width) g.fillRect(left + (span - width) / 2, y, width, 1);
+          last = first;
+        }
+      }
       for (let i = 0; i < 21; i++) {
         const px = X(camera + (i - 10) * 67.5);
         stroke(px, 0, px, h, i === 10 ? major : base);

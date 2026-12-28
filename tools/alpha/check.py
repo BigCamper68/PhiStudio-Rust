@@ -1,5 +1,8 @@
 """Drive the compiled WebView UI against the actual editor, then replay edits in prpr."""
+import io
 import json
+import wave
+import zipfile
 from pathlib import Path
 from shutil import which
 import subprocess
@@ -130,6 +133,80 @@ def check_chart(page, tap, states):
     assert states[-1]['chart']['cursor']==cursor and len(states[-1]['lines'])==2
 
 
+def check_package(page, root, tap, ready, states, send):
+    chart = json.loads((ROOT / 'assets/charts/phistudio-demo.rpe.json').read_text())
+    audio = io.BytesIO()
+    with wave.open(audio, 'wb') as wav:
+        wav.setparams((2, 2, 44100, 0, 'NONE', ''))
+        wav.writeframes(bytes(44100 * 4 * 2))
+    image=(ROOT / 'assets/skins/phigros/click.png').read_bytes()
+    with zipfile.ZipFile(root / 'incoming.zip','w') as package:
+        package.writestr('folder/silence.wav', audio.getvalue())
+        package.writestr('folder/art.png', image)
+        package.writestr('folder/info.yml', 'name: Packaged chart\nchart: hard.json\nmusic: silence.wav\nillustration: art.png\noffset: -0.125\n')
+        package.writestr('folder/easy.json', json.dumps(chart))
+        chart['META']['offset']=25
+        package.writestr('folder/hard.json', json.dumps(chart))
+
+    tap('File')
+    tap('Import ZIP / PEZ')
+    picker=states[-1]['picker']
+    assert len(picker['choices'])==2 and picker['suggested']==1, picker
+    page.locator('article .entry').nth(1).tap()
+    ready()
+    if page.get_by_role('button',name='Discard',exact=True).count():
+        tap('Discard')
+    assert states[-1]['title']=='Packaged chart'
+    expected=states[-1]['media']
+    assert expected['music']=='silence.wav' and expected['image']=='art.png' and abs(expected['offset']+.1)<1e-6, expected
+    page.evaluate('generation => window.mediaReady(JSON.stringify({generation,duration:2,peaks:[0,25,100,150,230,200,100,20]}))',states[-1]['generation'])
+    tap('Windows')
+    tap('Audio')
+    assert page.get_by_text('silence.wav',exact=False).count()==1
+    page.get_by_label('Music volume').fill('40')
+    page.get_by_label('Hits volume').fill('20')
+    assert page.evaluate('() => window.volume')==[.4,.2]
+    page.get_by_label('Waveform on note grid').uncheck()
+    tap('Close menu')
+    tap('Tools')
+    tap('Add Flick')
+    tap('Save copy')
+    key=states[-1]['library'][0]
+    tap('File')
+    tap('Demo')
+    assert states[-1]['media']['music'] is None
+    tap('File')
+    page.locator('article .entry').filter(has_text='PhiStudio demo').last.tap()
+    ready()
+    assert states[-1]['media']==expected
+    tap('File')
+    tap('Export ZIP')
+    with zipfile.ZipFile(root/'outgoing.zip') as package:
+        assert package.read('silence.wav')==audio.getvalue() and package.read('art.png')==image
+        assert len(json.loads(package.read('hard.json'))['judgeLineList'][0]['notes'])==5
+        assert len(json.loads(package.read('easy.json'))['judgeLineList'][0]['notes'])==4
+    tap('File')
+    page.locator('article .entry').first.tap()
+    ready()
+    assert len(states[-1]['picker']['choices'])==2
+    tap('Close menu')
+    rev=json.loads(send('{"op":"state","revision":0}'))['revision']
+    with zipfile.ZipFile(root/'incoming.zip','w') as package:
+        package.writestr('../outside',b'invalid')
+    for invalid in [dict(op='archive'),dict(op='browse',key='../'),
+                    dict(op='activate',key=picker['key'],index=2)]:
+        assert 'error' in json.loads(send(json.dumps(dict(revision=rev,**invalid))))
+    assert json.loads(send('{"op":"state","revision":0}'))['media']==expected
+    assert not (root/'outside').exists()
+    # A new process reloads the copy with resources, decodes audio and seeks.
+    run=subprocess.run(['xvfb-run','-a',HOST,root,'--render'],text=True,cwd=ROOT,
+                       timeout=45,check=True,
+                       input=json.dumps(dict(op='open',revision=0,key=key))+'\n',stdout=subprocess.PIPE)
+    report=next(json.loads(line) for line in run.stdout.splitlines() if line.startswith("{") and '"ok"' in line)
+    assert report["ok"]==1 and report["duration"]>1.99 and report["bins"]>100, report
+    print('ZIP selection, native audio, packaged save, reload, export and rejection OK')
+
+
 def test(page, root, host):
     errors, history, states = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -146,6 +223,7 @@ def test(page, root, host):
     page.expose_function('hostPost', send)
     page.evaluate("""() => {
         window.Phi = {
+            volume: (...values) => window.volume=values,
             post: async raw => window.receive(await window.hostPost(raw)),
             move: (ms, play, rate) => { window.transport = [ms,play]; window.rate = rate },
             viewport: (...box) => window.area = box, close: () => {}
@@ -488,7 +566,7 @@ def test(page, root, host):
     fixture['judgeLineList'].append(fixture['judgeLineList'][0])
     (root / 'incoming.json').write_text(json.dumps(fixture))
     tap('File')
-    tap('Import RPE JSON')
+    tap('Import JSON / PEC')
     assert states[-1]['tempo'][1] == [2, .8, 120]
     page.touchscreen.tap(center, y - .5*unit)
     field('End value', 72)
@@ -512,6 +590,7 @@ def test(page, root, host):
         (root / 'incoming.json').write_text('invalid')
         assert 'error' in json.loads(send(json.dumps(dict({'revision': rev}, **action))))
     assert json.loads(send('{"op":"state","revision":0}'))['revision'] == rev
+    check_package(page,root,tap,ready,states,send)
     print('UI, edit history, library, import, export and invalid commands OK')
     return replay
 
@@ -529,5 +608,5 @@ if __name__ == '__main__':
         run = subprocess.run(['xvfb-run', '-a', HOST, root, '--render'], text=True, cwd=ROOT,
                              input='\n'.join(commands)+'\n', stdout=subprocess.PIPE,
                              timeout=90, check=True)
-        assert run.stdout.count('{"ok":') == len(commands), run.stdout
+        assert run.stdout.count('"ok":') == len(commands), run.stdout
         print(f'prpr rendered {len(commands)} editor states')

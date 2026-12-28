@@ -4,10 +4,12 @@ mod chart;
 mod events;
 mod meridian;
 mod notes;
+mod projects;
+pub use projects::Snapshot;
 mod selection;
 use anyhow::{Context, Result, ensure};
 use phistudio_core::{
-    Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, load_chart, save_chart,
+    Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, decode_chart, save_chart,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -39,6 +41,14 @@ enum Action {
         bpm: f64,
     },
     Import,
+    Archive {
+        name: Option<String>,
+    },
+    Browse {
+        key: String,
+    },
+    Activate(projects::Origin),
+    Pack,
     Open {
         key: String,
     },
@@ -66,6 +76,9 @@ enum Action {
 
 pub struct Session {
     root: PathBuf,
+    project: projects::Project,
+    generation: u64,
+    packages: Vec<Value>,
     pub editor: Editor,
     pub revision: u64,
     clipboard: selection::Clipboard,
@@ -97,7 +110,17 @@ fn check_x(x: f64) -> Result<f64> {
 impl Session {
     pub fn new(root: &Path) -> Result<Self> {
         std::fs::create_dir_all(root)?;
+        #[cfg(target_os = "android")]
+        {
+            let temp = root.join("staging");
+            std::fs::create_dir_all(&temp)?;
+            tempfile::env::override_temp_dir(&temp)
+                .map_err(|_| anyhow::anyhow!("Cannot set private temporary directory"))?;
+        }
         Ok(Self {
+            project: Default::default(),
+            generation: 0,
+            packages: projects::packages(root)?,
             root: root.into(),
             editor: Editor::new(meridian::chart()?),
             revision: 0,
@@ -112,6 +135,8 @@ impl Session {
             "Alpha supports 1–128 lines and up to 20,000 notes"
         );
         events::check(&chart)?;
+        self.project = Default::default();
+        self.generation += 1;
         self.editor = Editor::new(chart);
         self.line_history.clear();
         self.revision += 1;
@@ -151,7 +176,15 @@ impl Session {
             .collect();
         let path = self.root.join(format!("chart-{now}-{name}.json"));
         ensure!(!path.exists(), "Try saving again");
-        save_chart(self.editor.document(), &path)?;
+        let origin = path.with_extension("origin");
+        ensure!(!origin.exists(), "Try saving again");
+        if let Some(source) = &self.project.origin {
+            std::fs::write(&origin, serde_json::to_vec(source)?)?;
+        }
+        if let Err(e) = save_chart(self.editor.document(), &path) {
+            let _ = std::fs::remove_file(origin);
+            return Err(e.into());
+        }
         self.editor.mark_saved();
         Ok(())
     }
@@ -223,10 +256,20 @@ impl Session {
             }
             Action::Demo => self.replace(demo()?)?,
             Action::Dense => self.replace(super::web_probe::dense_chart()?.0)?,
-            Action::Import => self.replace(load_chart(&self.root.join("incoming.json"))?)?,
+            Action::Import => self.replace(
+                decode_chart(&std::fs::read_to_string(self.root.join("incoming.json"))?)?.document,
+            )?,
+            Action::Archive { name } => {
+                return Ok(json!({"picker":self.browse(None,name)?,"packages":self.packages}));
+            }
+            Action::Browse { key } => {
+                return Ok(json!({"picker":self.browse(Some(key),None)?,"packages":self.packages}));
+            }
+            Action::Activate(origin) => self.activate(origin)?,
+            Action::Pack => self.export_zip()?,
             Action::Open { key } => {
                 ensure!(self.library()?.contains(&key), "Unknown project");
-                self.replace(load_chart(&self.root.join(key))?)?;
+                self.reopen(&self.root.join(key))?;
             }
             Action::Save => self.save_copy()?,
             Action::Export => save_chart(self.editor.document(), &self.root.join("outgoing.json"))?,
@@ -314,7 +357,9 @@ impl Session {
             lines.push(json!({"name": name,"properties":doc.line_properties(line).ok(), "notes": notes, "layers":events::layers(doc,line)?}));
         }
         Ok(json!({
-            "chart":chart::project(&self.editor),"focus":focus,"title": doc.name(), "tempo": tempo, "lines": lines, "revision": self.revision,
+            "packages":self.packages,"origin":self.project.origin, "generation":self.generation,
+            "media":{"music":self.project.options.music,"image":self.project.options.illustration,"offset":self.project.options.music_offset_seconds(doc)},
+            "chart":chart::project(&self.editor,&self.project.options),"focus":focus,"title": self.project.options.display_field(doc,"name"), "tempo": tempo, "lines": lines, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),
             "redo": self.editor.can_redo(), "selected": selected,"event":event,
             "group":group,"clipboard":self.clipboard.summary(),

@@ -2,6 +2,8 @@ package com.phistudio.alpha;
 
 import android.app.Activity;
 import android.content.*;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
@@ -21,6 +23,9 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     private static native void transport(int ms, boolean play, float rate);
     private static native void layout(float x, float y, float width, float height);
     private static native int clock();
+    private static native String media();
+    private static native void levels(float music, float hits);
+    private static native void suspend();
 
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -110,7 +115,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             if (message.length() > 320 * 1024) { error("Command too long"); return; }
             try {
                 String op = new JSONObject(message).getString("op");
-                if ("import".equals(op)) {
+                if ("import".equals(op) || "archive".equals(op)) {
                     runOnUiThread(() -> {
                         if (pendingImport != null) return;
                         pendingImport = message;
@@ -123,7 +128,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                         }
                     });
                 } else {
-                    execute(message, null, "export".equals(op));
+                    execute(message, null);
                 }
             } catch (Exception e) { error("Invalid editor command"); }
         }
@@ -142,6 +147,10 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             });
         }
 
+        @JavascriptInterface public void volume(float music, float hits) {
+            levels(music, hits);
+        }
+
         @JavascriptInterface public void close() {
             runOnUiThread(() -> finish());
         }
@@ -156,38 +165,62 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             error("Import cancelled");
             return;
         }
-        execute(action, data.getData(), false);
+        execute(action, data.getData());
     }
 
-    private void execute(String json, Uri input, boolean export) {
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+        } catch (RuntimeException ignored) { /* Generic name on providers without metadata. */ }
+        return null;
+    }
+
+    private void execute(String json, Uri input) {
         worker.execute(() -> {
-            File incoming = new File(getFilesDir(), "incoming.json");
-            File outgoing = new File(getFilesDir(), "outgoing.json");
+            File incoming = null, outgoing = null;
             try {
+                JSONObject request = new JSONObject(json);
+                String op = request.getString("op");
                 if (input != null) {
                     if (!"content".equals(input.getScheme())) throw new IOException("Choose a local document");
+                    boolean zip = "archive".equals(op);
+                    if (zip) request.put("name", displayName(input));
+                    incoming = new File(getFilesDir(), zip ? "incoming.zip" : "incoming.json");
+                    int remaining = (zip ? 256 : 8) * 1024 * 1024;
                     try (InputStream stream = getContentResolver().openInputStream(input);
                          FileOutputStream out = new FileOutputStream(incoming)) {
-                        out.write(read(stream, 8 * 1024 * 1024));
+                        if (stream == null) throw new IOException("Cannot read document");
+                        byte[] block = new byte[65536];
+                        int n;
+                        while ((n = stream.read(block)) != -1) {
+                            if (n > remaining) throw new IOException(zip ? "Package exceeds 256 MiB" : "Chart exceeds 8 MiB");
+                            out.write(block, 0, n);
+                            remaining -= n;
+                        }
                     }
                 }
-                String result = command(getFilesDir().getAbsolutePath(), json);
+                boolean pack = "pack".equals(op);
+                if (pack || "export".equals(op)) {
+                    outgoing = new File(getFilesDir(), pack ? "outgoing.zip" : "outgoing.json");
+                }
+                String result = command(getFilesDir().getAbsolutePath(), input == null ? json : request.toString());
                 if (result == null) throw new IOException("Editor unavailable");
-                if (export && !new JSONObject(result).has("error")) publish(outgoing);
+                if (outgoing != null && !new JSONObject(result).has("error")) publish(outgoing, pack);
                 reply(result);
             } catch (Exception e) {
                 error("Could not complete action: " + e.getMessage());
             } finally {
-                if (input != null) incoming.delete();
-                if (export) outgoing.delete();
+                if (incoming != null) incoming.delete();
+                if (outgoing != null) outgoing.delete();
             }
         });
     }
 
-    private void publish(File file) throws IOException {
+    private void publish(File file, boolean pack) throws IOException {
         ContentValues meta = new ContentValues();
-        meta.put(MediaStore.MediaColumns.DISPLAY_NAME, "PhiStudio-" + System.currentTimeMillis() + ".rpe.json");
-        meta.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+        meta.put(MediaStore.MediaColumns.DISPLAY_NAME, "PhiStudio-" + System.currentTimeMillis() + (pack ? ".zip" : ".rpe.json"));
+        meta.put(MediaStore.MediaColumns.MIME_TYPE, pack ? "application/zip" : "application/json");
         meta.put(MediaStore.MediaColumns.IS_PENDING, 1);
         ContentResolver resolver = getContentResolver();
         Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, meta);
@@ -218,6 +251,8 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     private void tick() {
         if (!resumed) return;
         int ms = clock();
+        String report = media();
+        if (report != null) script("window.mediaReady?.(" + JSONObject.quote(report) + ")");
         if (lastTime != ms) {
             script("window.clockTick?.(" + ms + ")");
             lastTime = ms;
@@ -241,6 +276,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         timer.removeCallbacksAndMessages(null);
         int ms = clock();
         transport(Math.max(ms,0), false, 1f);
+        suspend();
         script("window.suspendPlayback?.()");
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         QuadNative.activityOnPause();

@@ -13,19 +13,21 @@ use jni::{
     sys::jstring,
 };
 use macroquad::prelude::*;
-use phistudio_core::ChartDocument;
+
 use serde_json::json;
 use std::{
     path::Path,
     sync::{
-        Arc, Mutex,
+        Mutex,
         atomic::{AtomicI32, Ordering},
     },
 };
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
-static NEXT: Mutex<Option<Arc<ChartDocument>>> = Mutex::new(None);
+static NEXT: Mutex<Option<alpha::Snapshot>> = Mutex::new(None);
 static MOVE: Mutex<Option<(i32, bool, f32)>> = Mutex::new(None);
+static LEVELS: Mutex<Option<(f32, f32)>> = Mutex::new(None);
+static MEDIA: Mutex<Option<String>> = Mutex::new(None);
 static AREA: Mutex<[f32; 4]> = Mutex::new([0.; 4]);
 static CLOCK: AtomicI32 = AtomicI32::new(-1);
 static ERROR: AtomicI32 = AtomicI32::new(0);
@@ -39,9 +41,8 @@ fn handle(root: &str, input: &str) -> Result<String> {
     let session = slot.as_mut().ok_or_else(|| anyhow!("Cannot open editor"))?;
     let before = session.revision;
     let state = session.request(input)?;
-    if init || session.revision != before || state["revision"] == 0 {
-        *NEXT.lock().map_err(|_| anyhow!("Preview unavailable"))? =
-            Some(session.editor.document_snapshot());
+    if init || session.revision != before {
+        *NEXT.lock().map_err(|_| anyhow!("Preview unavailable"))? = Some(session.snapshot());
     }
     Ok(state.to_string())
 }
@@ -88,12 +89,43 @@ pub extern "system" fn Java_com_phistudio_alpha_Studio_transport(
     playing: u8,
     rate: f32,
 ) {
-    if !(0.25..=2.).contains(&rate) {
+    if !phistudio_core::PLAYBACK_RATES.contains(&f64::from(rate)) {
         return;
     }
     if let Ok(mut request) = MOVE.lock() {
         *request = Some((time, playing != 0, rate));
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_alpha_Studio_suspend(_: JNIEnv, _: JClass) {
+    phistudio_prpr::suspend_audio();
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_alpha_Studio_levels(
+    _: JNIEnv,
+    _: JClass,
+    music: f32,
+    hits: f32,
+) {
+    if music.is_finite()
+        && hits.is_finite()
+        && let Ok(mut slot) = LEVELS.lock()
+    {
+        *slot = Some((music, hits));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_phistudio_alpha_Studio_media(env: JNIEnv, _: JClass) -> jstring {
+    MEDIA
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+        .and_then(|s| env.new_string(s).ok())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
@@ -112,7 +144,7 @@ pub extern "C" fn quad_main() {
         && let Some(s) = state.as_mut()
         && let Ok(mut next) = NEXT.lock()
     {
-        *next = Some(s.editor.document_snapshot());
+        *next = Some(s.snapshot());
     }
     macroquad::Window::from_config(
         Conf {
@@ -140,13 +172,34 @@ async fn run() -> Result<()> {
     loop {
         let next = NEXT.lock().ok().and_then(|mut slot| slot.take());
         if let Some(chart) = next {
-            ERROR.store(i32::from(player.replace(chart).is_err()), Ordering::Release);
+            match player.replace(chart) {
+                Ok(media) => {
+                    if let Some(media) = media
+                        && let Ok(mut slot) = MEDIA.lock()
+                    {
+                        *slot = Some(media.to_string());
+                    }
+                    ERROR.store(0, Ordering::Release);
+                }
+                Err(_) => ERROR.store(1, Ordering::Release),
+            }
+        }
+        if let Some((music, hits)) = LEVELS.lock().ok().and_then(|mut slot| slot.take()) {
+            player.levels(music, hits)?;
         }
         if let Some((ms, playing, rate)) = MOVE.lock().ok().and_then(|mut slot| slot.take()) {
             player.transport(ms, playing, rate.into());
         }
         let area = AREA.lock().map(|area| *area).unwrap_or_default();
-        let ms = player.draw(area)?;
+        let ms = match player.draw(area) {
+            Ok(ms) => ms,
+            Err(_) => {
+                phistudio_prpr::suspend_audio();
+                player.transport(CLOCK.load(Ordering::Acquire), false, 1.);
+                ERROR.store(1, Ordering::Release);
+                -2
+            }
+        };
         next_frame().await;
         CLOCK.store(ms, Ordering::Release);
     }
