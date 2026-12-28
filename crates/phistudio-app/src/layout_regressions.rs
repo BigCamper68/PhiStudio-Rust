@@ -929,3 +929,35 @@ fn choice_lists_use_the_space_below_and_only_scroll_when_needed() {
         egui::Popup::close_all(&ctx);
     }
 }
+
+#[test]
+fn scrolled_content_stays_inside_both_faded_edges() {
+    use crate::scroll::TouchScroll as _;
+    for density in [1., 1.25, 2.75] {
+        let ctx = context();
+        ctx.set_pixels_per_point(density);
+        for _ in 0..3 {
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(480., 320.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    ctx.root_ui(|ui| {
+                        ui.label("Release notes");
+                        let body = egui::ScrollArea::vertical()
+                            .max_height(90.)
+                            .vertical_scroll_offset(45.)
+                            .touch_show_y(ui, |ui| {
+                                ui.add_space(240.);
+                                ui.clip_rect()
+                            });
+                        assert!(body.state.clamped_offset().y > 0.);
+                        assert_eq!(body.inner.y_range(), body.inner_rect.y_range());
+                    });
+                },
+            );
+        }
+    }
+}

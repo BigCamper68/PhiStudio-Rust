@@ -295,6 +295,11 @@ impl Workbench {
         let mut target = None;
         let scroll = egui::ScrollArea::vertical()
             .id_salt(("context-scroll", in_workspace))
+            // Reserve space for the first row's strokes inside the viewport.
+            .content_margin(egui::Margin {
+                top: 2,
+                ..Default::default()
+            })
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .max_width(ui.available_width())
             .min_scrolled_height(0.)
