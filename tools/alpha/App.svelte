@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Tools from './Tools.svelte';
   import Icon from './Icon.svelte';
   import Timeline from './Timeline.svelte';
   import Inspector from './Inspector.svelte';
@@ -8,6 +9,11 @@
     channels,
     fmt,
     type Selection,
+    type Group,
+    type ToolCommand,
+    emptyGroup,
+    describe,
+    eventSet,
     kinds,
     seconds,
     position,
@@ -41,7 +47,7 @@
   let notes = $derived(doc?.lines[line]?.notes ?? []);
   let layer = $state(0),
     tool = $state('Select'),
-    box = $state<number[]>([]),
+    box = $state.raw<Group>(emptyGroup()),
     speed = $state(1);
   let lock = $state(false),
     camera = $state(0),
@@ -55,6 +61,12 @@
   let channel = $derived(selection?.channel ?? -1);
   let pick = $derived(selection && channel < 0 ? notes[selection.id] : undefined);
   let event = $derived(selection && channel >= 0 ? tracks[channel]?.[selection.id] : undefined);
+  const marked = $derived<Group>(
+    selection
+      ? { notes: channel < 0 ? [selection.id] : [], events: channel < 0 ? [] : [[channel, selection.id]] }
+      : box
+  );
+  const batchLabel = $derived(describe(box));
   let lineName = $derived('L' + (line + 1) + ' · ' + (doc?.lines[line]?.name || 'Line ' + (line + 1)));
   let beat = $derived(doc ? position(doc, sec) : 0);
   let limit = $derived(doc ? endBeat(doc) : 16);
@@ -79,6 +91,7 @@
     beat,
     selection,
     box,
+    marked,
     grid,
     zoom,
     light,
@@ -122,12 +135,36 @@
 
   function select(s: Selection) {
     selection = s;
-    box = [];
+    box = emptyGroup();
   }
-  function group(ids: number[]) {
+  function group(ids: Group) {
     selection = null;
     box = ids;
-    if (ids.length) sidebar = true;
+    if (ids.notes.length || ids.events.length) sidebar = true;
+  }
+  function selectScope(scope: string) {
+    const invert = scope === 'invert';
+    const oldNotes = new Set(marked.notes);
+    const oldEvents = eventSet(marked);
+    const ids = emptyGroup();
+    if (scope !== 'events') ids.notes = notes.filter((n) => !invert || !oldNotes.has(n.id)).map((n) => n.id);
+    if (scope !== 'notes' && events)
+      for (const ch of visible) {
+        for (const item of tracks[ch] ?? [])
+          if (!invert || !oldEvents[ch].has(item.id)) ids.events.push([ch, item.id]);
+      }
+    modal = '';
+    tool = 'Select';
+    additive = false;
+    group(ids);
+  }
+  function apply(command: ToolCommand) {
+    commit({ op: 'tool', ...marked, command });
+  }
+  function clipboard(name: string) {
+    if (name === 'paste') {
+      if (doc?.clipboard.length) apply({ name, slot: 0, beat, original: false, mirrored: false });
+    } else if (selection || batchLabel) apply({ name });
   }
   function pan(value: number) {
     camera = Math.max(-9325, Math.min(9325, Math.round(value)));
@@ -136,6 +173,7 @@
     if (visible.includes(id)) {
       if (visible.length === 1) return;
       if (channel === id) select(null);
+      if (box.events.length) box = { ...box, events: box.events.filter(([ch]) => ch !== id) };
       visible = visible.filter((n) => n !== id);
     } else visible = [...visible, id].sort((a, b) => a - b);
   }
@@ -164,13 +202,14 @@
     events = !events;
     if (!events) {
       if (event) select(null);
+      if (box.events.length) box = { ...box, events: [] };
       if (tool === 'Event') tool = 'Select';
     }
   }
   function remove() {
     if (event) commit({ op: 'event', channel, index: event.id, remove: true });
     else if (pick) commit({ op: 'delete', index: pick.id });
-    else if (box.length) commit({ op: 'erase', indices: box });
+    else if (batchLabel) apply({ name: 'delete' });
   }
   function send(action: Action, force = false) {
     if (busy) return;
@@ -218,8 +257,37 @@
         select(doc.lines[0].notes.length ? { channel: -1, id: 0 } : null);
         move(action.op === 'demo' ? 0.3 : 0);
       }
-    } else if (action.op === 'mirror') {
-      group(action.indices as number[]);
+    } else if (action.op === 'tool' && doc.group) {
+      modal = '';
+      const result = doc.group;
+      const name = (action.command as ToolCommand).name;
+      if (name === 'copy') {
+        notify('Copied ' + describe(marked));
+        return;
+      }
+      if (name === 'cut') notify('Cut ' + describe(marked));
+      line = result.line ?? line;
+      layer = result.layer ?? layer;
+      if (result.events.length) {
+        events = true;
+        const show = new Set(visible);
+        for (const [ch] of result.events) show.add(ch);
+        visible = [...show].sort((a, b) => a - b);
+      }
+      if (result.notes.length + result.events.length === 1) {
+        const [ch, id] = result.events[0] ?? [-1, result.notes[0]];
+        select({ channel: ch, id });
+      } else group({ notes: result.notes, events: result.events });
+      if (!action.gesture) {
+        tool = 'Select';
+        additive = false;
+        const at = Math.min(
+          ...result.notes.map((i) => notes[i].beat),
+          ...result.events.map(([ch, i]) => tracks[ch][i].beat)
+        );
+        if (Number.isFinite(at) && (at < beat - 0.155 * zoom || at > beat + 0.845 * zoom)) seek(at);
+        else move(sec);
+      } else move(sec);
     } else if (action.op === 'save' || action.op === 'export') {
       modal = '';
       notify(action.op === 'save' ? 'Copy saved in File' : 'RPE JSON exported to Downloads');
@@ -264,7 +332,20 @@
     if (expanded) return;
     if (e.key === 'Delete') remove();
     if (e.ctrlKey || e.metaKey) {
-      const op = e.key === 's' ? 'save' : e.key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : null;
+      const key = e.key.toLowerCase();
+      const names: Record<string, string> = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate' };
+      if (key === 'a') {
+        e.preventDefault();
+        selectScope('both');
+        return;
+      }
+      if (names[key]) {
+        e.preventDefault();
+        clipboard(names[key]);
+        return;
+      }
+      const op =
+        key === 's' ? 'save' : key === 'y' ? 'redo' : key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : null;
       if (op) {
         e.preventDefault();
         send({ op });
@@ -439,7 +520,9 @@
             {channel}
             {lineName}
             {tool}
-            {box}
+            {batchLabel}
+            {apply}
+            {open}
             {grid}
             {busy}
             {commit}
@@ -479,7 +562,7 @@
           {/each}
           <button
             aria-label="Add"
-            title="Add or remove notes from selection"
+            title="Add or remove objects from selection"
             aria-pressed={additive}
             class={{ active: additive }}
             onclick={() => {
@@ -487,8 +570,7 @@
               additive = !additive;
               if (additive) {
                 tool = 'Select';
-                if (event) select(null);
-                notify('Tap notes to add or remove them from selection');
+                notify('Tap notes or events to toggle selection');
               }
             }}>Add</button
           >
@@ -542,8 +624,8 @@
             fmt(event.until)
           : pick
             ? 'Selected  L' + (line + 1) + ' · ' + kinds[pick.kind - 1] + ' ' + (pick.id + 1)
-            : box.length
-              ? box.length + ' notes selected'
+            : batchLabel
+              ? batchLabel + ' selected'
               : tool}</span
       >
       <div class="fill"></div>
@@ -551,7 +633,7 @@
     </div>
     {#if modal}
       <div class="cover" inert={!!discard}>
-        <article>
+        <article inert={busy}>
           <div class="row">
             <h2>{modal === 'File' ? 'Projects' : modal}</h2>
             <div class="fill"></div>
@@ -641,66 +723,28 @@
               <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
             </div>
             <p>{fmt(zoom)} beats visible · 21 columns</p>
-          {:else if modal === 'Edit'}
-            <div class="pair">
-              <button
-                disabled={!doc.undo}
-                onclick={() => {
-                  modal = '';
-                  send({ op: 'undo' });
-                }}>Undo</button
-              >
-              <button
-                disabled={!doc.redo}
-                onclick={() => {
-                  modal = '';
-                  send({ op: 'redo' });
-                }}>Redo</button
-              >
-              <button
-                onclick={() => {
-                  select(null);
-                  modal = '';
-                }}>Deselect</button
-              >
-              <button
-                disabled={!selection && !box.length}
-                onclick={() => {
-                  modal = '';
-                  remove();
-                }}>Delete</button
-              >
-            </div>
-          {:else if modal === 'Tools'}
-            <div class="pair">
-              <button
-                disabled={!notes.length}
-                onclick={() => {
-                  modal = '';
-                  tool = 'Select';
-                  group(notes.map((n) => n.id));
-                }}>Select all notes</button
-              >
-              <button
-                disabled={(!pick && !box.length) || busy}
-                onclick={() => {
-                  modal = '';
-                  commit({ op: 'mirror', indices: pick ? [pick.id] : box });
-                }}>Mirror X</button
-              >
-            </div>
-            <h3>Place at playhead</h3>
-            <p>Beat {fmt(beat)} · X {camera}</p>
-            <div class="pair">
-              {#each kinds as k, i}
-                <button
-                  onclick={() => {
-                    modal = '';
-                    commit({ op: 'add', beat, kind: i + 1, x: camera });
-                  }}>Add {k}</button
-                >
-              {/each}
-            </div>
+          {:else if modal === 'Edit' || modal === 'Tools'}
+            <Tools
+              edit={modal === 'Edit'}
+              {doc}
+              {marked}
+              {beat}
+              {grid}
+              {line}
+              {layer}
+              {camera}
+              {apply}
+              {selectScope}
+              close={() => (modal = '')}
+              clear={() => {
+                select(null);
+                modal = '';
+              }}
+              act={(action) => {
+                modal = '';
+                commit(action);
+              }}
+            />
           {:else if modal === 'Visible tracks'}
             <div class="pair">
               {#each channels as name, i}

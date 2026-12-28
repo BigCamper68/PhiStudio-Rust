@@ -1,6 +1,15 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { channels, easings, fmt, kinds, type Note, type Interval, type Action } from './model';
+  import {
+    channels,
+    easings,
+    fmt,
+    kinds,
+    type Note,
+    type Interval,
+    type Action,
+    type ToolCommand,
+  } from './model';
   let {
     note,
     event,
@@ -8,7 +17,9 @@
     grid,
     lineName,
     tool,
-    box,
+    batchLabel,
+    apply,
+    open,
     commit,
     remove,
     clear,
@@ -23,7 +34,9 @@
     grid: number;
     lineName: string;
     tool: string;
-    box: number[];
+    batchLabel: string;
+    apply: (c: ToolCommand) => void;
+    open: (name: string) => void;
     commit: (a: Action) => void;
     clear: () => void;
     remove: () => void;
@@ -68,11 +81,11 @@
 <aside>
   <div class="head">
     <button aria-label="Hide inspector" onclick={hide}><Icon name="left" /></button>
-    {event ? 'Event properties' : note ? 'Note properties' : box.length ? 'Selection' : 'Placement'}
+    {event ? 'Event properties' : note ? 'Note properties' : batchLabel ? 'Selection' : 'Placement'}
     <button aria-label="Resize inspector" onclick={focus}><Icon name={large ? 'restore' : 'detach'} /></button
     >
   </div>
-  {#key event ? 'e' + channel + ':' + event.id : note ? 'n' + note.id : box}
+  {#key event ? 'e' + channel + ':' + event.id : note ? 'n' + note.id : batchLabel}
     <div class="form" inert={busy}>
       <div class="focus">
         <span style:color="var(--hi)">{event ? channels[channel] : note ? kinds[note.kind - 1] : tool}</span>
@@ -135,19 +148,22 @@
             <option value={1}>Above</option><option value={2}>Below</option></select
           ></label
         >
-      {:else if box.length}
-        <p>
-          {box.length}
-          {box.length === 1 ? 'note' : 'notes'} selected. Use Tools to mirror or Delete to remove in one step.
-        </p>
+      {:else if batchLabel}
+        <p>{batchLabel} selected</p>
+        <div class="pair">
+          <button onclick={() => apply({ name: 'copy' })}>Copy</button>
+          <button onclick={() => apply({ name: 'cut' })}>Cut</button>
+          <button onclick={() => apply({ name: 'duplicate' })}>Duplicate</button>
+          <button onclick={() => open('Tools')}>Tools…</button>
+        </div>
       {:else}
         <p>
           {tool === 'Select'
             ? 'Select a note or interval to edit it. Drag empty space to scroll. Tap to seek.'
             : tool === 'Box'
-              ? 'Drag a rectangle across notes to select them.'
+              ? 'Drag across notes or events. Enable Add to extend the selection.'
               : tool === 'Erase'
-                ? 'Tap a note or interval to erase it.'
+                ? 'Tap or swipe across notes or intervals to erase in one step.'
                 : tool === 'Event'
                   ? 'Drag upward in an event channel. Intervals on the same track cannot overlap.'
                   : tool === 'Hold'
@@ -156,7 +172,7 @@
         </p>
         <p>Drag the ruler to scroll in time. Drag empty note space sideways to pan X.</p>
       {/if}
-      {#if event || note || box.length}
+      {#if event || note || batchLabel}
         <div class="pair">
           <button onclick={clear}>Deselect</button><button onclick={remove}
             ><Icon name="trash" />Delete</button

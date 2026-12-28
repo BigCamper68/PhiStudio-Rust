@@ -95,7 +95,10 @@ def test(page, root, host):
         assert 'error' not in states[-1], states[-1]
 
     def tap(name):
-        page.get_by_role('button', name=name, exact=True).tap()
+        scope = page.locator('article').last if page.locator('article').count() else page
+        if scope is page and name == 'Tools':
+            scope = page.locator('footer')
+        scope.get_by_role('button', name=name, exact=True).tap()
         ready()
 
     def move_x():
@@ -281,6 +284,74 @@ def test(page, root, host):
     assert len(states[-1]['lines'][0]['notes']) < 4
     tap('Undo')
     assert len(states[-1]['lines'][0]['notes']) == 5
+    # Mixed groups retain channel/index identity and move by one history entry.
+    tap('Select')
+    tap('Add')
+    page.touchscreen.tap(x, y-unit*.25)
+    page.touchscreen.tap(center, y+unit*.25)
+    assert '1 note · 1 event selected' in page.locator('aside').inner_text()
+    tap('Add')
+    tap('Copy')
+    assert states[-1]['clipboard'][0]['notes'] == states[-1]['clipboard'][0]['events'] == 1
+    rev = states[-1]['revision']
+    drag(x,y-unit*.25,16,-unit)
+    moved = states[-1]['lines'][0]
+    assert states[-1]['revision']==rev+1
+    assert moved['layers'][0][0][0]['beat']==1 and any(n['beat']==2 and n['x']<-200 for n in moved['notes'])
+    tap('Undo')
+    assert states[-1]['lines'][0]['layers'][0][0][0]['beat']==0
+    tap('Box')
+    drag(events['x']+8,y+unit*.6,events['width']*.75,-unit*.78)
+    assert 'events selected' in page.locator('aside').inner_text()
+    tap('Edit')
+    tap('Duplicate')
+    assert states[-1]['lines'][0]['layers'][0][0][-1]['beat']==4
+    tap('Undo')
+    tap('Select')
+    page.touchscreen.tap(box['x']+46,y-unit*4.25)
+    page.keyboard.press('Control+v')
+    ready()
+    pasted=states[-1]['lines'][0]
+    assert len(pasted['notes'])==6 and pasted['layers'][0][0][-1]['beat']==5
+    tap('Cut')
+    assert len(states[-1]['lines'][0]['notes'])==5
+    tap('Edit')
+    tap('Paste options…')
+    page.get_by_label('Clipboard history').select_option(index=1)
+    tap('Paste mirrored')
+    assert states[-1]['lines'][0]['notes'][-1]['x']==300
+    tap('Undo')
+    tap('Undo')
+    tap('Undo')
+    assert len(states[-1]['lines'][0]['notes'])==5
+    tap('Tools')
+    page.get_by_label('Tool page').select_option(label='Selection')
+    tap('Select all notes')
+    tap('Tools')
+    page.get_by_label('Tool page').select_option(label='Batch values')
+    page.get_by_label('Batch property').select_option('X')
+    page.get_by_label('Values',exact=True).fill('111')
+    tap('Apply values')
+    assert all(n['x']==111 for n in states[-1]['lines'][0]['notes'])
+    tap('Undo')
+    tap('Transport controls')
+    tap('Start')
+    tap('Close menu')
+    tap('Erase')
+    drag(x,y-unit,66,-unit)
+    assert len(states[-1]['lines'][0]['notes'])<=3
+    tap('Undo')
+    assert len(states[-1]['lines'][0]['notes'])==5
+    tap('Select')
+    page.touchscreen.tap(center,y-.5*unit)
+    tap('Tools')
+    page.get_by_label('Tool page').select_option(label='Events')
+    tap('Subdivide')
+    assert len(states[-1]['lines'][0]['layers'][0][0])==2
+    tap('Tools')
+    page.get_by_label('Tool page').select_option(label='Events')
+    tap('Join linear events')
+    assert len(states[-1]['lines'][0]['layers'][0][0])==1
     tap('File')
     tap('2,400 notes')
     tap('Cancel')

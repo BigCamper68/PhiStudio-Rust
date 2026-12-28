@@ -2,6 +2,7 @@
 //! command worker. The renderer only receives immutable document snapshots.
 mod events;
 mod meridian;
+mod selection;
 use anyhow::{Context, Result, ensure};
 use phistudio_core::{
     Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, load_chart, save_chart,
@@ -25,14 +26,7 @@ enum Action {
     Dense,
     Meridian,
     Event(events::Change),
-    Mirror {
-        line: usize,
-        indices: Vec<usize>,
-    },
-    Erase {
-        line: usize,
-        indices: Vec<usize>,
-    },
+    Tool(selection::Request),
     Blank {
         title: String,
         bpm: f64,
@@ -74,6 +68,7 @@ pub struct Session {
     root: PathBuf,
     pub editor: Editor,
     pub revision: u64,
+    clipboard: selection::Clipboard,
 }
 
 pub fn demo() -> Result<ChartDocument> {
@@ -105,6 +100,7 @@ impl Session {
             root: root.into(),
             editor: Editor::new(meridian::chart()?),
             revision: 0,
+            clipboard: selection::Clipboard::default(),
         })
     }
 
@@ -165,6 +161,7 @@ impl Session {
         );
         let mut selected = None;
         let mut event = None;
+        let mut group = None;
         let old = self.editor.revision();
         let previous = self.revision;
         match msg.action {
@@ -178,29 +175,10 @@ impl Session {
             }
             Action::Meridian => self.replace(meridian::chart()?)?,
             Action::Event(change) => event = change.apply(&mut self.editor)?,
-            Action::Mirror { line, mut indices } => {
-                indices.sort_unstable();
-                indices.dedup();
-                let mut commands = Vec::with_capacity(indices.len());
-                for index in indices {
-                    let mut note = self.editor.document().note(line, index)?;
-                    note.x = -note.x;
-                    commands.push(Command::UpdateNote {
-                        id: NoteId { line, index },
-                        note,
-                    });
-                }
-                self.editor.execute_batch("Mirror notes", commands)?;
-            }
-            Action::Erase { line, mut indices } => {
-                indices.sort_unstable();
-                indices.dedup();
-                let commands = indices
-                    .into_iter()
-                    .rev()
-                    .map(|index| Command::DeleteNote(NoteId { line, index }))
-                    .collect();
-                self.editor.execute_batch("Erase notes", commands)?;
+            Action::Tool(request) => {
+                group = Some(selection::project(
+                    &request.apply(&mut self.editor, &mut self.clipboard)?,
+                ));
             }
             Action::Demo => self.replace(demo()?)?,
             Action::Dense => self.replace(super::web_probe::dense_chart()?.0)?,
@@ -314,10 +292,15 @@ impl Session {
         if self.revision == previous && old != self.editor.revision() {
             self.revision += 1;
         }
-        self.state(selected, event)
+        self.state(selected, event, group)
     }
 
-    fn state(&self, selected: Option<usize>, event: Option<(usize, usize)>) -> Result<Value> {
+    fn state(
+        &self,
+        selected: Option<usize>,
+        event: Option<(usize, usize)>,
+        group: Option<Value>,
+    ) -> Result<Value> {
         let doc = self.editor.document();
         let tempo: Vec<_> = doc
             .tempo()
@@ -345,6 +328,7 @@ impl Session {
             "title": doc.name(), "tempo": tempo, "lines": lines, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),
             "redo": self.editor.can_redo(), "selected": selected,"event":event,
+            "group":group,"clipboard":self.clipboard.summary(),
             "library": self.library().context("Read projects")?
         }))
     }

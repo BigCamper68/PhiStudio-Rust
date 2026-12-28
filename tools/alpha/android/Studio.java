@@ -106,8 +106,8 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
 
     private final class Bridge {
         @JavascriptInterface public void post(String message) {
-            // A box selection can contain 20,000 comma-separated note indices.
-            if (message.length() > 128 * 1024) { error("Command too long"); return; }
+            // Mixed selections can contain up to 20,000 note indices and channel/event pairs.
+            if (message.length() > 320 * 1024) { error("Command too long"); return; }
             try {
                 String op = new JSONObject(message).getString("op");
                 if ("import".equals(op)) {

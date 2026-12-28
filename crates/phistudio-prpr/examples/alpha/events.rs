@@ -5,7 +5,7 @@ use phistudio_prpr::EventCurve;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-const LIMIT: usize = 10000;
+pub(super) const LIMIT: usize = 10000;
 
 #[derive(Deserialize)]
 pub(super) struct Change {
@@ -23,7 +23,7 @@ pub(super) struct Change {
     remove: Option<bool>,
 }
 
-fn count(doc: &ChartDocument) -> Result<usize> {
+pub(super) fn count(doc: &ChartDocument) -> Result<usize> {
     let mut total = 0;
     for line in 0..doc.line_count() {
         for layer in 0..doc.event_layer_count(line).min(4) {

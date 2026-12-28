@@ -1,6 +1,8 @@
 export type Note = { id: number; beat: number; end: number; x: number; above: number; kind: number };
 export type State = {
   title: string;
+  clipboard: { notes: number; events: number; first: number; last: number }[];
+  group: (Group & { line: number | null; layer: number | null }) | null;
   lines: { name?: string; notes: Note[]; layers: Interval[][][] }[];
   tempo: [number, number, number][];
   revision: number;
@@ -116,3 +118,19 @@ export const easings = [
 ];
 export const fmt = (n: number) => String(Number(n.toFixed(4)));
 export type Selection = { channel: number; id: number } | null;
+
+export type Group = { notes: number[]; events: [number, number][] };
+export type ToolCommand = { name: string; [key: string]: unknown };
+export const emptyGroup = (): Group => ({ notes: [], events: [] });
+export function describe(group: Group) {
+  const n = group.notes.length,
+    e = group.events.length;
+  return [n ? n + (n === 1 ? ' note' : ' notes') : '', e ? e + (e === 1 ? ' event' : ' events') : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+export function eventSet(group: Group) {
+  const result = channels.map(() => new Set<number>());
+  for (const [ch, id] of group.events) result[ch].add(id);
+  return result;
+}

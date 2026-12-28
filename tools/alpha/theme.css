@@ -723,3 +723,32 @@ p {
     gap: 0;
   }
 }
+.toolhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 9px 0;
+}
+.toolhead select {
+  height: 32px;
+  min-width: 45%;
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.toolhead small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+article .pair button {
+  min-width: 0;
+  padding: 0 6px;
+}
+article > .row:first-child {
+  position: sticky;
+  top: -15px;
+  background: var(--bar);
+  z-index: 2;
+  padding: 4px 0;
+}

@@ -7,6 +7,9 @@
     seconds,
     type State,
     type Selection,
+    type Group,
+    eventSet,
+    emptyGroup,
     type Action,
     type Note,
     type Interval,
@@ -19,6 +22,7 @@
     beat,
     selection,
     box,
+    marked,
     grid,
     zoom,
     light,
@@ -42,7 +46,8 @@
     tracks: Interval[][];
     beat: number;
     selection: Selection;
-    box: number[];
+    box: Group;
+    marked: Group;
     grid: number;
     zoom: number;
     light: boolean;
@@ -58,7 +63,7 @@
     seek: (beat: number) => void;
     pause: () => void;
     commit: (a: Action) => void;
-    group: (ids: number[]) => void;
+    group: (ids: Group) => void;
   } = $props();
   function commit(action: Action) {
     send({ ...action, gesture: true });
@@ -102,6 +107,45 @@
     revision: number;
   };
   let gesture: Gesture | undefined;
+  const noteIds = $derived(new Set(box.notes));
+  const eventIds = $derived(eventSet(box));
+  let shift = $state.raw<{ beats: number; x: number } | null>(null);
+  let erasing = $state.raw<Group | null>(null);
+  const erasedNotes = $derived(new Set(erasing?.notes));
+  const erasedEvents = $derived(eventSet(erasing ?? emptyGroup()));
+  function sweep(x1: number, y1: number, x2: number, y2: number) {
+    const hits = erasing ?? emptyGroup();
+    const min = Math.min(y1, y2) - 6,
+      max = Math.max(y1, y2) + 6;
+    // Intersect the whole stroke segment, including fast swipes between pointer events.
+    function crosses(left: number, right: number, top: number, bottom: number) {
+      if (top > max || bottom < min) return false;
+      const t = (x: number) => clip((x - x1) / (x2 - x1), 0, 1);
+      if (Math.max(x1, x2) < left || Math.min(x1, x2) > right) return false;
+      if (x1 === x2) return true;
+      const a = y1 + t(left) * (y2 - y1),
+        b = y1 + t(right) * (y2 - y1);
+      return Math.min(a, b) <= bottom + 6 && Math.max(a, b) >= top - 6;
+    }
+    if (events) {
+      const ids = eventSet(hits);
+      visible.forEach((ch, i) => {
+        const l = 7 + i * cell;
+        for (const n of tracks[ch] ?? []) if (crosses(l, l + cell, Y(n.until), Y(n.beat))) ids[ch].add(n.id);
+      });
+      erasing = {
+        notes: [],
+        events: ids.flatMap((set, ch) => [...set].map((id) => [ch, id] as [number, number])),
+      };
+    } else {
+      const ids = new Set(hits.notes);
+      for (const n of notes) {
+        const x = X(n.x);
+        if (crosses(x - nw / 2 - 3, x + nw / 2 + 3, Y(n.end), Y(n.beat))) ids.add(n.id);
+      }
+      erasing = { notes: [...ids], events: [] };
+    }
+  }
   let ghost = $state.raw<Note | null>(null),
     shadow = $state.raw<Interval | null>(null);
   let rect = $state<number[] | null>(null),
@@ -111,6 +155,8 @@
     if (!busy && !gesture) {
       ghost = null;
       shadow = null;
+      shift = null;
+      erasing = null;
     }
   });
   function paint() {
@@ -160,7 +206,9 @@
       if (!events && whole && b % stride === 0) text(left - 5, y + 4, String(b), 'right', 31);
     }
     stroke(events ? 0 : left, head, w, head, fg, 1.3);
-    function drawNote(n: Note, active = false) {
+    function drawNote(n: Note, active = false, grouped = false) {
+      if (grouped && shift)
+        n = { ...n, beat: n.beat + shift.beats, end: n.end + shift.beats, x: n.x + shift.x };
       const bottom = Y(n.beat),
         top = Y(n.end),
         px = X(n.x),
@@ -183,6 +231,9 @@
       }
     }
     function drawEvent(n: Interval, ch: number, active: boolean) {
+      const grouped = eventIds[ch].has(n.id);
+      if (grouped && shift) n = { ...n, beat: n.beat + shift.beats, until: n.until + shift.beats };
+      active ||= grouped;
       const top = Y(n.until),
         bottom = Y(n.beat);
       if (top > h + 12 || bottom < -12) return;
@@ -245,12 +296,13 @@
     if (events) {
       visible.forEach((ch) => {
         for (const n of tracks[ch] ?? [])
-          if (selection?.channel !== ch || selection.id !== n.id) drawEvent(n, ch, false);
+          if (!erasedEvents[ch].has(n.id) && (selection?.channel !== ch || selection.id !== n.id))
+            drawEvent(n, ch, false);
       });
       if (shadow && visible.includes(ghostChannel)) drawEvent(shadow, ghostChannel, true);
       else if (selection && visible.includes(selection.channel)) {
         const n = tracks[selection.channel]?.[selection.id];
-        if (n) drawEvent(n, selection.channel, true);
+        if (n && !erasedEvents[selection.channel].has(n.id)) drawEvent(n, selection.channel, true);
       }
     } else {
       g.save();
@@ -264,18 +316,20 @@
         });
         g.globalAlpha = 1;
       }
-      const ids = new Set(box);
+
       // Keep the dragged note above all overlapping notes before and after the acknowledgement.
       const foreground = ghost ?? (selection?.channel === -1 ? notes[selection.id] : undefined);
-      for (const n of notes) if (n.id !== foreground?.id) drawNote(n, ids.has(n.id));
-      if (foreground) drawNote(foreground, true);
-      if (rect) {
-        const [a, b, c, d] = rect;
-        fill(a, b, c - a, d - b, '#79bbdf24');
-        g.strokeStyle = fg;
-        g.strokeRect(a, b, c - a, d - b);
-      }
+      for (const n of notes)
+        if (n.id !== foreground?.id && !erasedNotes.has(n.id))
+          drawNote(n, noteIds.has(n.id), noteIds.has(n.id));
+      if (foreground && !erasedNotes.has(foreground.id)) drawNote(foreground, true);
       g.restore();
+    }
+    if (rect) {
+      const [a, b, c, d] = rect;
+      fill(a, b, c - a, d - b, '#79bbdf24');
+      g.strokeStyle = fg;
+      g.strokeRect(a, b, c - a, d - b);
     }
     // A continuous beat readout belongs to the playhead, independent of ruler ticks.
     if (!events) {
@@ -331,8 +385,11 @@
     if (events && tool === 'Event') {
       g.mode = 'event';
       ghostChannel = ch;
-    } else if (!events && a > left && tool === 'Box') {
+    } else if ((events || a > left) && tool === 'Box') {
       g.mode = 'box';
+    } else if ((events || a > left) && tool === 'Erase') {
+      g.mode = 'erase';
+      sweep(a, b, a, b);
     } else if (!events && a > left && kinds.includes(tool)) {
       g.mode = 'add';
     } else if (events || a > left) {
@@ -371,18 +428,18 @@
           bottom = Y(hit.beat);
         const edge = Math.min(11, (bottom - top) * 0.34);
         const resize = g.ev || g.note?.kind === 2;
-        g.mode =
-          tool === 'Erase'
-            ? 'erase'
-            : g.note && g.additive
-              ? 'toggle'
-              : resize && b <= top + edge
-                ? 'end'
-                : resize && b >= bottom - edge
-                  ? 'start'
-                  : 'move';
+        const inGroup = g.note ? noteIds.has(hit.id) : eventIds[ch].has(hit.id);
+        g.mode = g.additive
+          ? 'toggle'
+          : inGroup
+            ? 'shift'
+            : resize && b <= top + edge
+              ? 'end'
+              : resize && b >= bottom - edge
+                ? 'start'
+                : 'move';
         ghostChannel = ch;
-        if (g.mode !== 'toggle') select({ id: hit.id, channel: ch });
+        if (!inGroup && g.mode !== 'toggle') select({ id: hit.id, channel: ch });
       }
     }
     gesture = g;
@@ -395,6 +452,7 @@
       dy = e.offsetY - g.oy;
     if (!g.moved && Math.hypot(dx, dy) < 5) return;
     g.moved = true;
+    if (g.mode === 'erase') sweep(g.px, g.py, e.offsetX, e.offsetY);
     g.px = e.offsetX;
     g.py = e.offsetY;
     if (g.mode === 'scroll') {
@@ -404,7 +462,12 @@
       } else seek(g.origin + dy / step);
     } else if (g.mode === 'box') rect = [g.ox, g.oy, g.px, g.py];
     else if (g.mode === 'erase' || g.mode === 'toggle') return;
-    else if (g.mode === 'add') {
+    else if (g.mode === 'shift') {
+      shift = {
+        beats: Math.round((-dy / step) * grid) / grid,
+        x: events || Math.abs(dx) < 5 ? 0 : Math.round((dx / span) * 1350),
+      };
+    } else if (g.mode === 'add') {
       const kind = kinds.indexOf(tool) + 1;
       const target = shot(g.py);
       ghost = {
@@ -474,6 +537,8 @@
     if (e.type !== 'pointerup' || busy || doc.revision !== g.revision) {
       ghost = null;
       shadow = null;
+      shift = null;
+      erasing = null;
     }
     rect = null;
     if (busy || doc.revision !== g.revision) return;
@@ -484,11 +549,25 @@
       }
       return;
     }
-    const ids = new Set(g.additive ? box : []);
-    if (g.additive && selection?.channel === -1) ids.add(selection.id);
-    if (g.mode === 'toggle' && g.note && !g.moved) {
-      if (!ids.delete(g.note.id)) ids.add(g.note.id);
-      group([...ids]);
+    const ids = new Set(g.additive ? marked.notes : []);
+    const rows = eventSet(g.additive ? marked : emptyGroup());
+    const finish = () =>
+      group({
+        notes: [...ids],
+        events: rows.flatMap((set, ch) => [...set].map((id) => [ch, id] as [number, number])),
+      });
+    if (g.mode === 'toggle' && !g.moved) {
+      const item = g.note ?? g.ev!;
+      const set = g.note ? ids : rows[g.channel];
+      if (!set.delete(item.id)) set.add(item.id);
+      finish();
+    } else if (g.mode === 'shift') {
+      if (shift && (shift.beats || shift.x))
+        commit({ op: 'tool', ...box, command: { name: 'shift', ...shift } });
+      else {
+        shift = null;
+        if (!g.moved) select({ channel: g.channel, id: (g.note ?? g.ev!).id });
+      }
     } else if (g.mode === 'scroll') {
       if (!g.moved) {
         select(null);
@@ -504,23 +583,26 @@
       });
     } else if (g.mode === 'event') {
       commit({ op: 'event', channel: g.channel, beat: g.at, until: v?.until ?? g.at + 1 });
-    } else if (g.mode === 'erase' && !g.moved) {
-      commit(
-        g.ev
-          ? { op: 'event', channel: g.channel, index: g.ev.id, remove: true }
-          : { op: 'delete', index: g.note!.id }
-      );
+    } else if (g.mode === 'erase') {
+      if (erasing && (erasing.notes.length || erasing.events.length))
+        commit({ op: 'tool', ...erasing, command: { name: 'delete' } });
+      else erasing = null;
     } else if (g.mode === 'box') {
-      const matches = notes
-        .filter(
-          (n) =>
-            X(n.x) >= Math.min(g.ox, g.px) &&
-            X(n.x) <= Math.max(g.ox, g.px) &&
-            Y(n.end) <= Math.max(g.oy, g.py) &&
-            Y(n.beat) >= Math.min(g.oy, g.py)
-        )
-        .map((n) => n.id);
-      group(g.additive ? [...new Set([...ids, ...matches])] : matches);
+      const l = Math.min(g.ox, g.px),
+        r = Math.max(g.ox, g.px),
+        t = Math.min(g.oy, g.py),
+        b = Math.max(g.oy, g.py);
+      if (events) {
+        visible.forEach((ch, i) => {
+          const left = 7 + i * cell;
+          if (left + cell < l || left > r) return;
+          for (const n of tracks[ch] ?? []) if (Y(n.until) <= b && Y(n.beat) >= t) rows[ch].add(n.id);
+        });
+      } else {
+        for (const n of notes)
+          if (X(n.x) >= l && X(n.x) <= r && Y(n.end) <= b && Y(n.beat) >= t) ids.add(n.id);
+      }
+      finish();
     } else if (n && g.note) {
       const patch: Action = { op: 'edit', index: n.id };
       if (n.x !== g.note.x) patch.x = n.x;
