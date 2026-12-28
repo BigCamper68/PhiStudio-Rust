@@ -99,6 +99,16 @@ impl Player {
         ))
     }
 
+    pub fn configure(
+        &mut self,
+        options: &phistudio_core::EditorOptions,
+        line: usize,
+    ) -> Result<()> {
+        self.preview.set_editor_options(options, line)?;
+        self.seek = true;
+        Ok(())
+    }
+
     pub fn levels(&mut self, music: f32, hits: f32) -> Result<()> {
         self.preview.set_audio_levels(music, hits)
     }

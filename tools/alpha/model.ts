@@ -83,12 +83,14 @@ declare global {
     noteSkin: string[];
     Phi: {
       post: (json: string) => void;
+      configure: (raw: string) => void;
       volume: (music: number, hits: number) => void;
       move: (ms: number, playing: boolean, rate: number) => void;
       viewport: (x: number, y: number, w: number, h: number) => void;
       close: () => void;
     };
     receive: (json: string) => void;
+    preferenceError: () => void;
     mediaReady: (raw: string) => void;
     clockTick: (ms: number) => void;
     suspendPlayback: () => void;
@@ -241,3 +243,30 @@ export function updateLines(previous: State | undefined, delta: Delta) {
   }
   return lines;
 }
+
+export type Controls = {
+  width: number;
+  minor: boolean;
+  labels: boolean;
+  scale: number;
+  hud: boolean;
+  style: 'phira' | 'phigros';
+  combo: 'autoplay' | 'combo' | 'record';
+  particles: boolean;
+  accuracy: boolean;
+  doubleHint: boolean;
+  highlight: boolean;
+  mark: boolean;
+  shaders: boolean;
+  delays: number[];
+  note: {
+    above: number;
+    is_fake: number;
+    alpha: number;
+    size: number;
+    speed: number;
+    visible_time: number;
+    y_offset: number;
+  };
+  line: { x: number; y: number; rotation: number; alpha: number; speed: number };
+};

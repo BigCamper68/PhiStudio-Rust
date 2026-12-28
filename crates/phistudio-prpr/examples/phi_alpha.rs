@@ -26,6 +26,7 @@ use std::{
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static NEXT: Mutex<Option<alpha::Snapshot>> = Mutex::new(None);
 static MOVE: Mutex<Option<(i32, bool, f32)>> = Mutex::new(None);
+static CONFIG: Mutex<Option<(phistudio_core::EditorOptions, usize)>> = Mutex::new(None);
 static LEVELS: Mutex<Option<(f32, f32)>> = Mutex::new(None);
 static MEDIA: Mutex<Option<String>> = Mutex::new(None);
 static AREA: Mutex<[f32; 4]> = Mutex::new([0.; 4]);
@@ -41,6 +42,12 @@ fn handle(root: &str, input: &str) -> Result<String> {
     let session = slot.as_mut().ok_or_else(|| anyhow!("Cannot open editor"))?;
     let before = session.revision;
     let state = session.request(input)?;
+    if init || state["configured"] == true {
+        *CONFIG
+            .lock()
+            .map_err(|_| anyhow!("Preferences unavailable"))? =
+            Some((session.preferences.options(), session.active));
+    }
     if init || session.revision != before {
         *NEXT.lock().map_err(|_| anyhow!("Preview unavailable"))? = Some(session.snapshot());
     }
@@ -145,6 +152,9 @@ pub extern "C" fn quad_main() {
         && let Ok(mut next) = NEXT.lock()
     {
         *next = Some(s.snapshot());
+        if let Ok(mut config) = CONFIG.lock() {
+            *config = Some((s.preferences.options(), s.active));
+        }
     }
     macroquad::Window::from_config(
         Conf {
@@ -193,6 +203,11 @@ async fn run() -> Result<()> {
                 }
                 Err(_) => ERROR.store(1, Ordering::Release),
             }
+        }
+        if let Some((options, line)) = CONFIG.lock().ok().and_then(|mut slot| slot.take())
+            && player.configure(&options, line).is_err()
+        {
+            ERROR.store(1, Ordering::Release);
         }
         if let Some((music, hits)) = LEVELS.lock().ok().and_then(|mut slot| slot.take()) {
             player.levels(music, hits)?;

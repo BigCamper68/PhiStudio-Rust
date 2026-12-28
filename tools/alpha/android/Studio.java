@@ -148,6 +148,19 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             });
         }
 
+        @JavascriptInterface public void configure(String settings) {
+            if (settings.length() > 16384) return;
+            worker.execute(() -> {
+                try {
+                    JSONObject action = new JSONObject(settings);
+                    action.put("op", "configure").put("revision", 0);
+                    String result = command(getFilesDir().getAbsolutePath(), action.toString());
+                    if (result != null && new JSONObject(result).optBoolean("configured")) return;
+                } catch (Exception ignored) { /* Report independently of any edit in flight. */ }
+                runOnUiThread(() -> script("window.preferenceError?.()"));
+            });
+        }
+
         @JavascriptInterface public void volume(float music, float hits) {
             levels(music, hits);
         }

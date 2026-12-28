@@ -45,6 +45,7 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
     let _guard = rt.enter();
     let mut player = render::Player::new(session.editor.document())?;
     player.levels(0., 0.)?;
+    player.configure(&session.preferences.options(), session.active)?;
     let area: [f32; 4] = std::env::args()
         .nth(3)
         .map(|s| serde_json::from_str(&s))
@@ -52,6 +53,10 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
         .unwrap_or([0., 0., 1., 1.]);
     for line in io::stdin().lock().lines() {
         let state = session.request(&line?)?;
+        if state["configured"] == true {
+            player.configure(&session.preferences.options(), session.active)?;
+            continue;
+        }
         let snapshot = session.snapshot();
         let incremental = player.try_update(&snapshot, &session.editor);
         let media = if incremental {

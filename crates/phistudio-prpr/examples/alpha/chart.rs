@@ -57,7 +57,13 @@ pub(super) enum Edit {
 }
 
 impl Edit {
-    pub fn apply(self, editor: &mut Editor, line: usize, grid: i32) -> Result<usize> {
+    pub fn apply(
+        self,
+        editor: &mut Editor,
+        line: usize,
+        grid: i32,
+        defaults: &phistudio_core::LineCreationDefaults,
+    ) -> Result<usize> {
         let doc = editor.document();
         let size = doc.line_count();
         ensure!(line < size, "Unknown judge line");
@@ -138,7 +144,7 @@ impl Edit {
                 Command::EditGroups(GroupAction::Assign { lines, group })
             }
         };
-        editor.execute(command)?;
+        editor.execute_with_line_defaults(command, defaults)?;
         Ok(focus)
     }
 }

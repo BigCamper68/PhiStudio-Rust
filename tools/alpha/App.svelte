@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Bezier from './Bezier.svelte';
   import Chart from './Chart.svelte';
+  import Settings from './Settings.svelte';
   import Tools from './Tools.svelte';
   import Files from './Files.svelte';
   import Icon from './Icon.svelte';
@@ -26,6 +27,7 @@
     endBeat,
     updateLines,
     type State,
+    type Controls,
     type MediaReport,
     type Picker,
     type Action,
@@ -71,6 +73,35 @@
     sidebar = $state(true),
     events = $state(true),
     large = $state(false);
+  let editor = $state<Controls>();
+  let sent = '';
+  const preferences = $derived({
+    grid,
+    columns,
+    zoom,
+    scrollSpeed,
+    lock,
+    snapX,
+    light,
+    showWave,
+    musicVolume,
+    hitsVolume,
+    editor,
+  });
+  function flushSettings() {
+    if (!editor) return;
+    const raw = JSON.stringify({ preferences, active: line });
+    if (raw === sent) return;
+    window.Phi.configure(raw);
+    sent = raw;
+  }
+  $effect(() => {
+    if (!editor) return;
+    const raw = JSON.stringify({ preferences, active: line });
+    if (raw === sent) return;
+    const id = setTimeout(flushSettings, 130);
+    return () => clearTimeout(id);
+  });
   let tracks = $derived(doc?.lines[line]?.layers[layer] ?? []);
   let channel = $derived(selection?.channel ?? -1);
   let pick = $derived(selection && channel < 0 ? notes[selection.id] : undefined);
@@ -130,6 +161,7 @@
   // Shared geometry and handlers keep both timelines in sync.
   let panels = $derived({
     doc: doc!,
+    editor: editor!,
     viewControls,
     columns,
     snapX,
@@ -262,6 +294,7 @@
   }
   function send(action: Action, force = false) {
     if (busy) return;
+    flushSettings();
     pause();
     if (!force && doc?.dirty && (opens.includes(action.op) || action.op === 'close')) {
       discard = action;
@@ -312,6 +345,11 @@
         return;
       }
       delete data.delta;
+    }
+    if (data.preferences) {
+      ({ grid, columns, zoom, scrollSpeed, lock, snapX, light, showWave, musicVolume, hitsVolume, editor } =
+        data.preferences);
+      delete data.preferences;
     }
     doc = data as State;
     if (line >= doc.lines.length) switchLine(doc.lines.length - 1);
@@ -474,12 +512,17 @@
   });
   onMount(() => {
     window.receive = receive;
+    window.preferenceError = () => {
+      sent = '';
+      notify('Could not save settings');
+    };
     window.mediaReady = (raw) => {
       receivedMedia = JSON.parse(raw);
     };
     window.back = back;
     window.suspendPlayback = () => {
       suspendId++;
+      flushSettings();
       playing = false;
     };
     window.clockTick = (ms) => {
@@ -505,7 +548,7 @@
 
 <svelte:window onkeydown={shortcuts} onresize={bounds} />
 <main class={{ light, expanded }} aria-busy={busy}>
-  {#if doc}
+  {#if doc && editor}
     <header inert={!!(modal || discard)}>
       <button onclick={() => open('File')}>File</button><button onclick={() => open('Windows')}
         >Windows</button
@@ -790,9 +833,13 @@
               disabled={!doc.chart.cursor}
               onclick={() => send({ op: 'history', cursor: 0 })}>Start of history</button
             >
+          {:else if modal === 'Creation defaults' || modal === 'Preview settings'}
+            <Settings bind:editor page={modal} />
           {:else if modal === 'Windows'}
             <div class="pair">
               <button onclick={() => open('History')}>History</button>
+              <button onclick={() => open('Preview settings')}>Preview settings</button>
+              <button onclick={() => open('Creation defaults')}>Creation defaults</button>
               <button onclick={() => open('Audio')}>Audio</button>
               <button onclick={() => open('Chart')}>Chart settings</button>
               <button
@@ -864,6 +911,7 @@
               <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button>
               <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
             </div>
+            <Settings bind:editor page={modal} />
             <p>{fmt(zoom)} beats visible · {columns} columns</p>
           {:else if modal === 'Edit' || modal === 'Tools'}
             <Tools
@@ -931,6 +979,7 @@
             <label class="track"><input type="checkbox" bind:checked={showWave} />Waveform on note grid</label
             >
             <p>Music offset {fmt(doc.media.offset * 1000)} ms · Background {doc.media.image || 'none'}</p>
+            <Settings bind:editor page={modal} />
             {#if media?.warning}<p>{media.warning}</p>{/if}
           {:else if modal === 'Transport'}
             <div class="row">

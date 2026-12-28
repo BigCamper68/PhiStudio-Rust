@@ -7,6 +7,7 @@
     position,
     seconds,
     type State,
+    type Controls,
     type MediaReport,
     type Selection,
     type Group,
@@ -19,6 +20,7 @@
   let {
     events = false,
     viewControls,
+    editor,
     columns,
     snapX,
     scrollSpeed,
@@ -49,6 +51,7 @@
   }: {
     events?: boolean;
     viewControls: () => ViewControls;
+    editor: Controls;
     columns: number;
     snapX: boolean;
     scrollSpeed: number;
@@ -90,7 +93,7 @@
     head = $derived(h * 0.845),
     step = $derived(h / zoom);
   const span = $derived(Math.max(1, w - left - 9)),
-    baseWidth = $derived(Math.max(26, span * 0.149)),
+    baseWidth = $derived((Math.max(26, span * 0.149) * editor.width) / 46),
     cell = $derived((w - 14) / visible.length);
   const noteWidth = (n: Note) => Math.min(w * 8, Math.max(2, Math.abs(n.size) * baseWidth));
   const clip = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -229,7 +232,7 @@
         stroke(px, 0, px, h, i === (columns - 1) / 2 ? major : base);
       }
     } else for (let i = 0; i <= visible.length; i++) stroke(7 + cell * i, 0, 7 + cell * i, h, major, 0.7);
-    const div = step / grid >= 5 ? grid : 1;
+    const div = editor.minor && step / grid >= 5 ? grid : 1;
     const stride = 2 ** Math.max(0, Math.ceil(Math.log2(16 / step)));
     // Keep glyphs in the draw list until the canvas has clipped their last pixels.
     const first = Math.max(0, Math.floor((beat - (h + 12 - head) / step) * div));
@@ -239,7 +242,8 @@
         y = Y(b),
         whole = i % div === 0;
       stroke(events ? 7 : left, y, w - (events ? 7 : 9), y, whole ? major : base, whole ? 1 : 0.75);
-      if (!events && whole && b % stride === 0) text(left - 5, y + 4, String(b), 'right', 31);
+      if (!events && editor.labels && whole && b % stride === 0)
+        text(left - 5, y + 4, String(b), 'right', 31);
     }
     stroke(events ? 0 : left, head, w, head, fg, 1.3);
     function drawNote(n: Note, active = false, grouped = false) {
@@ -554,17 +558,17 @@
         kind,
         begin: '',
         finish: '',
-        size: 1,
-        speed: 1,
-        alpha: 255,
-        fake: false,
-        visible: 999999,
-        offset: 0,
+        size: editor.note.size,
+        speed: editor.note.speed,
+        alpha: editor.note.alpha,
+        fake: !!editor.note.is_fake,
+        visible: editor.note.visible_time,
+        offset: editor.note.y_offset,
         area: null,
         tint: null,
         x: column(g.px),
         beat: kind === 2 ? Math.min(g.at, target) : target,
-        above: 1,
+        above: editor.note.above,
         end: kind === 2 ? (g.at === target ? g.at + 1 / grid : Math.max(g.at, target)) : target,
       };
     } else if (g.mode === 'event') {

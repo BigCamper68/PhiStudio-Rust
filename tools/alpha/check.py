@@ -283,9 +283,16 @@ def test(page, root, host):
         history.append(raw)
         return result
 
+    def configure(raw):
+        host.stdin.write(json.dumps(dict(**json.loads(raw),op='configure',revision=0))+'\n')
+        host.stdin.flush()
+        result=json.loads(host.stdout.readline())
+        assert result=={'configured':True},result
+    page.expose_function('hostConfigure',configure)
     page.expose_function('hostPost', send)
     page.evaluate("""() => {
         window.Phi = {
+            configure: raw=>window.hostConfigure(raw),
             volume: (...values) => window.volume=values,
             post: async raw => window.receive(await window.hostPost(raw)),
             move: (ms, play, rate) => { window.transport = [ms,play]; window.rate = rate },
@@ -688,6 +695,37 @@ def test(page, root, host):
         assert 'error' in json.loads(send(json.dumps(dict({'revision': rev}, **action))))
     assert json.loads(send('{"op":"state","revision":0}'))['revision'] == rev
     check_package(page,root,tap,ready,states,send)
+    tap('Windows')
+    tap('Creation defaults')
+    field('New note Size',1.25)
+    page.get_by_text('New lines',exact=True).tap()
+    field('New line Speed',7.75)
+    tap('Close menu')
+    tap('Grid')
+    page.get_by_label('Columns',exact=True).select_option('13')
+    page.get_by_label('Snap',exact=True).select_option('48')
+    tap('Close menu')
+    tap('Windows')
+    tap('Preview settings')
+    page.get_by_label('HUD style').select_option('phigros')
+    page.get_by_label('Accuracy',exact=True).check()
+    tap('Close menu')
+    tap('File')
+    tap('Create')
+    assert states[-1]['lines'][0]['layers'][0][4][0]['start']==7.75
+    tap('Tools')
+    tap('Add Tap')
+    assert states[-1]['lines'][0]['notes'][0]['size']==1.25
+    tap('Save copy')
+    reopened=json.loads(subprocess.run([HOST,root],input='{"op":"state","revision":0}\n',text=True,
+                                      stdout=subprocess.PIPE,timeout=10,check=True).stdout)
+    prefs=reopened['preferences']
+    assert prefs['columns']==13 and prefs['grid']==48 and prefs['editor']['style']=='phigros'
+    assert prefs['editor']['accuracy'] and prefs['editor']['note']['size']==1.25
+    run=subprocess.run(['xvfb-run','-a',HOST,root,'--render'],text=True,cwd=ROOT,
+                       timeout=40,check=True,input='{"op":"demo","revision":0}\n',stdout=subprocess.PIPE)
+    assert '"ok":1' in run.stdout
+    print('New note and line defaults, grid and native HUD settings OK')
     print('UI, edit history, library, import, export and invalid commands OK')
     return replay
 

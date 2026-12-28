@@ -4,6 +4,7 @@ mod chart;
 mod events;
 mod meridian;
 mod notes;
+mod preferences;
 mod projects;
 pub use projects::Snapshot;
 mod selection;
@@ -29,6 +30,10 @@ struct Message {
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Action {
     State,
+    Configure {
+        preferences: Box<preferences::Preferences>,
+        active: usize,
+    },
     Discard,
     Audio {
         name: String,
@@ -88,6 +93,8 @@ enum Action {
 }
 
 pub struct Session {
+    pub preferences: preferences::Preferences,
+    pub active: usize,
     inputs: projects::Inputs,
     restored: Option<projects::View>,
     checkpoint_warning: Option<String>,
@@ -137,6 +144,8 @@ impl Session {
             let _ = std::fs::remove_file(root.join(file));
         }
         let mut session = Self {
+            preferences: preferences::Preferences::load(root),
+            active: 0,
             inputs: Default::default(),
             restored: None,
             checkpoint_warning: None,
@@ -247,6 +256,19 @@ impl Session {
 
     pub fn request(&mut self, raw: &str) -> Result<Value> {
         let msg: Message = serde_json::from_str(raw)?;
+        if let Action::Configure {
+            preferences,
+            active,
+        } = msg.action
+        {
+            let next = preferences.normalized();
+            if next != self.preferences {
+                next.save(&self.root)?;
+                self.preferences = next;
+            }
+            self.active = active.min(self.editor.document().line_count() - 1);
+            return Ok(json!({"configured":true}));
+        }
         ensure!(
             matches!(msg.action, Action::State) || msg.revision == self.revision,
             "The chart changed. Refresh before editing."
@@ -259,10 +281,12 @@ impl Session {
         let previous = self.revision;
         let incremental = msg.incremental && !matches!(msg.action, Action::State);
         let generation = self.generation;
+        let initial = matches!(msg.action, Action::State);
         let saved = matches!(msg.action, Action::Save);
         let discard = matches!(msg.action, Action::Discard);
         match msg.action {
             Action::State => {}
+            Action::Configure { .. } => unreachable!(),
             Action::Discard => {
                 phistudio_core::clear_recovery(&self.root)?;
                 self.replace(meridian::chart()?)?;
@@ -275,7 +299,11 @@ impl Session {
                     !title.trim().is_empty() && title.len() <= 180 && (1.0..=1000.).contains(&bpm),
                     "Check the name and BPM"
                 );
-                let chart = ChartDocument::empty(title.trim(), bpm)?;
+                let chart = ChartDocument::empty_with_line_defaults(
+                    title.trim(),
+                    bpm,
+                    &self.preferences.editor.line,
+                )?;
                 if media {
                     self.create_with_media(Some(chart))?;
                 } else {
@@ -285,7 +313,8 @@ impl Session {
             Action::Meridian => self.replace(meridian::chart()?)?,
             Action::Event(change) => event = change.apply(&mut self.editor)?,
             Action::Manage { line, grid, edit } => {
-                let target = edit.apply(&mut self.editor, line, grid)?;
+                let target =
+                    edit.apply(&mut self.editor, line, grid, &self.preferences.editor.line)?;
                 if old != self.editor.revision()
                     && let Some(id) = self.editor.action_id(false)
                 {
@@ -355,13 +384,17 @@ impl Session {
                 } else {
                     start_time
                 };
-                let note = Note {
+                let mut note = Note {
                     start_time,
                     end_time,
                     kind,
                     x: check_x(x)?,
                     ..Note::default()
                 };
+                self.preferences
+                    .editor
+                    .note
+                    .apply_style(&mut note, phistudio_core::NoteCreationPolicy::Regular);
                 self.editor.execute(Command::AddNote { line, note })?;
                 selected = self.editor.document().as_json()["judgeLineList"][line]["notes"]
                     .as_array()
@@ -388,7 +421,11 @@ impl Session {
         } else {
             None
         };
-        self.state(selected, event, group, focus, delta)
+        let mut state = self.state(selected, event, group, focus, delta)?;
+        if initial {
+            state["preferences"] = serde_json::to_value(&self.preferences)?;
+        }
+        Ok(state)
     }
 
     /// Keep adjacent note responses proportional to the edit. The original
