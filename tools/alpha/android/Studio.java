@@ -115,12 +115,13 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             if (message.length() > 320 * 1024) { error("Command too long"); return; }
             try {
                 String op = new JSONObject(message).getString("op");
-                if ("import".equals(op) || "archive".equals(op)) {
+                if ("import".equals(op) || "archive".equals(op) || "audio".equals(op) || "image".equals(op)) {
                     runOnUiThread(() -> {
                         if (pendingImport != null) return;
                         pendingImport = message;
                         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("audio".equals(op) ? "audio/*" : "image".equals(op) ? "image/*" : "*/*");
                         try { startActivityForResult(picker, 14); }
                         catch (ActivityNotFoundException e) {
                             pendingImport = null;
@@ -185,16 +186,18 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                 if (input != null) {
                     if (!"content".equals(input.getScheme())) throw new IOException("Choose a local document");
                     boolean zip = "archive".equals(op);
-                    if (zip) request.put("name", displayName(input));
-                    incoming = new File(getFilesDir(), zip ? "incoming.zip" : "incoming.json");
-                    int remaining = (zip ? 256 : 8) * 1024 * 1024;
+                    boolean audio = "audio".equals(op), picture = "image".equals(op);
+                    if (zip || audio || picture) request.put("name", displayName(input));
+                    incoming = new File(getFilesDir(), audio || picture ? "incoming.media" : zip ? "incoming.zip" : "incoming.json");
+                    int limit = audio ? 64 : picture ? 32 : zip ? 256 : 8;
+                    int remaining = limit * 1024 * 1024;
                     try (InputStream stream = getContentResolver().openInputStream(input);
                          FileOutputStream out = new FileOutputStream(incoming)) {
                         if (stream == null) throw new IOException("Cannot read document");
                         byte[] block = new byte[65536];
                         int n;
                         while ((n = stream.read(block)) != -1) {
-                            if (n > remaining) throw new IOException(zip ? "Package exceeds 256 MiB" : "Chart exceeds 8 MiB");
+                            if (n > remaining) throw new IOException("File exceeds " + limit + " MiB");
                             out.write(block, 0, n);
                             remaining -= n;
                         }

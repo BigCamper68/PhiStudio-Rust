@@ -3,6 +3,7 @@
   import Bezier from './Bezier.svelte';
   import Chart from './Chart.svelte';
   import Tools from './Tools.svelte';
+  import Files from './Files.svelte';
   import Icon from './Icon.svelte';
   import Timeline from './Timeline.svelte';
   import Inspector from './Inspector.svelte';
@@ -47,9 +48,7 @@
     pending = $state<Action | null>(null),
     discard = $state<Action | null>(null);
   let toast = $state(''),
-    previewError = $state(false),
-    title = $state('Untitled'),
-    bpm = $state(150);
+    previewError = $state(false);
   let viewport = $state<HTMLElement>();
   let last = 0,
     timer = 0,
@@ -261,6 +260,10 @@
       return;
     }
     if (data.checkpointWarning) queueMicrotask(() => notify(data.checkpointWarning));
+    if ((action.op === 'audio' || action.op === 'image') && doc) {
+      doc = { ...doc, inputs: data.inputs };
+      return;
+    }
     if (data.picker && doc) {
       doc = { ...doc, packages: data.packages };
       picker = data.picker;
@@ -272,7 +275,7 @@
     doc = data as State;
     if (line >= doc.lines.length) switchLine(doc.lines.length - 1);
     if (doc.lines.length === 1) overlay = false;
-    if (opens.includes(action.op) || action.op === 'state') {
+    if (opens.includes(action.op) || action.op === 'state' || action.op === 'attach') {
       switchLine(0);
       camera = 0;
       additive = false;
@@ -724,44 +727,7 @@
               <p>{c.source}{picker.suggested === index ? ' · Suggested' : ''}</p>
             {/each}
           {:else if modal === 'File'}
-            <div class="row new">
-              <input aria-label="Chart title" maxlength="48" bind:value={title} />
-              <input aria-label="BPM" type="number" min="1" max="1000" bind:value={bpm} /> BPM
-              <button class="primary" disabled={busy} onclick={() => send({ op: 'blank', title, bpm })}
-                >Create</button
-              >
-            </div>
-            <div class="pair">
-              <button onclick={() => send({ op: 'import' })}>Import JSON / PEC</button>
-              <button onclick={() => send({ op: 'archive' })}>Import ZIP / PEZ</button>
-              <button onclick={() => send({ op: 'export' })}><Icon name="export" />Export JSON</button>
-              <button onclick={() => send({ op: 'pack' })}><Icon name="export" />Export ZIP</button>
-            </div>
-            <p>Save keeps a local copy. ZIP includes project resources.</p>
-            <div class="row">
-              <button onclick={() => send({ op: 'meridian' })}>Meridian</button>
-              <button onclick={() => send({ op: 'demo' })}>Demo</button>
-              <button onclick={() => send({ op: 'dense' })}>2,400 notes</button>
-            </div>
-            {#if doc.packages.length}
-              <h3>Imported packages</h3>
-              {#each doc.packages as p}
-                <button class="entry" onclick={() => send({ op: 'browse', key: p.key })}>
-                  <Icon name="folder" /><b>{p.name}</b>
-                  <div class="fill"></div>
-                  <small>{p.notes} notes</small>
-                </button>
-              {/each}
-            {/if}
-            <h3>Saved on this device</h3>
-            {#each doc.library as key}
-              <button class="entry" onclick={() => send({ op: 'open', key })}
-                ><Icon name="folder" />
-                <b>{key.slice(key.indexOf('-', 6) + 1, -5)}</b>
-                <div class="fill"></div>
-                <small>{new Date(Number(key.split('-')[1])).toLocaleString()}</small>
-              </button>
-            {:else}<p>Use Save to keep a new copy here.</p>{/each}
+            <Files {doc} {send} />
           {:else if modal === 'History'}
             <p>{doc.chart.cursor} / {doc.chart.history.length} · Select a step to return to its state.</p>
             {#each history as { label, applied, cursor }}

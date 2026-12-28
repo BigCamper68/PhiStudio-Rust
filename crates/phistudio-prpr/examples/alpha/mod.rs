@@ -28,6 +28,13 @@ struct Message {
 enum Action {
     State,
     Discard,
+    Audio {
+        name: String,
+    },
+    Image {
+        name: String,
+    },
+    Attach,
     Demo,
     Dense,
     Meridian,
@@ -39,6 +46,8 @@ enum Action {
         edit: chart::Edit,
     },
     Blank {
+        #[serde(default)]
+        media: bool,
         title: String,
         bpm: f64,
     },
@@ -77,6 +86,7 @@ enum Action {
 }
 
 pub struct Session {
+    inputs: projects::Inputs,
     restored: Option<projects::View>,
     checkpoint_warning: Option<String>,
     root: PathBuf,
@@ -121,7 +131,11 @@ impl Session {
             tempfile::env::override_temp_dir(&temp)
                 .map_err(|_| anyhow::anyhow!("Cannot set private temporary directory"))?;
         }
+        for file in ["new.audio", "new.image"] {
+            let _ = std::fs::remove_file(root.join(file));
+        }
         let mut session = Self {
+            inputs: Default::default(),
             restored: None,
             checkpoint_warning: None,
             project: Default::default(),
@@ -249,12 +263,20 @@ impl Session {
                 phistudio_core::clear_recovery(&self.root)?;
                 self.replace(meridian::chart()?)?;
             }
-            Action::Blank { title, bpm } => {
+            Action::Audio { name } => return self.stage(true, name),
+            Action::Image { name } => return self.stage(false, name),
+            Action::Attach => self.create_with_media(None)?,
+            Action::Blank { title, bpm, media } => {
                 ensure!(
                     !title.trim().is_empty() && title.len() <= 180 && (1.0..=1000.).contains(&bpm),
                     "Check the name and BPM"
                 );
-                self.replace(ChartDocument::empty(title.trim(), bpm)?)?;
+                let chart = ChartDocument::empty(title.trim(), bpm)?;
+                if media {
+                    self.create_with_media(Some(chart))?;
+                } else {
+                    self.replace(chart)?;
+                }
             }
             Action::Meridian => self.replace(meridian::chart()?)?,
             Action::Event(change) => event = change.apply(&mut self.editor)?,
@@ -390,7 +412,7 @@ impl Session {
         }
         Ok(json!({
             "restored":self.restored, "checkpointWarning":self.checkpoint_warning,
-            "packages":self.packages,"origin":self.project.origin, "generation":self.generation,
+            "inputs":self.inputs, "packages":self.packages,"origin":self.project.origin, "generation":self.generation,
             "media":{"music":self.project.options.music,"image":self.project.options.illustration,"offset":self.project.options.music_offset_seconds(doc)},
             "chart":chart::project(&self.editor,&self.project.options),"focus":focus,"title": self.project.options.display_field(doc,"name"), "tempo": tempo, "lines": lines, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),

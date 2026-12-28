@@ -128,7 +128,7 @@ def check_chart(page, tap, states):
     assert states[-1]['chart']['cursor']==0 and len(states[-1]['lines'])==1
     tap('Windows')
     tap('History')
-    page.locator('article .entry').first.tap()
+    page.locator('article .entry:visible').first.tap()
     page.wait_for_function('() => !document.querySelector("article")')
     assert states[-1]['chart']['cursor']==cursor and len(states[-1]['lines'])==2
 
@@ -179,7 +179,7 @@ def check_package(page, root, tap, ready, states, send):
     tap('Import ZIP / PEZ')
     picker=states[-1]['picker']
     assert len(picker['choices'])==2 and picker['suggested']==1, picker
-    page.locator('article .entry').nth(1).tap()
+    page.locator('article .entry:visible').nth(1).tap()
     ready()
     if page.get_by_role('button',name='Discard',exact=True).count():
         tap('Discard')
@@ -206,7 +206,7 @@ def check_package(page, root, tap, ready, states, send):
     tap('Demo')
     assert states[-1]['media']['music'] is None
     tap('File')
-    page.locator('article .entry').filter(has_text='PhiStudio demo').last.tap()
+    page.locator('article .entry:visible').filter(has_text='PhiStudio demo').last.tap()
     ready()
     assert states[-1]['media']==expected
     tap('File')
@@ -216,7 +216,7 @@ def check_package(page, root, tap, ready, states, send):
         assert len(json.loads(package.read('hard.json'))['judgeLineList'][0]['notes'])==5
         assert len(json.loads(package.read('easy.json'))['judgeLineList'][0]['notes'])==4
     tap('File')
-    page.locator('article .entry').first.tap()
+    page.locator('article .entry:visible').first.tap()
     ready()
     assert len(states[-1]['picker']['choices'])==2
     tap('Close menu')
@@ -234,6 +234,25 @@ def check_package(page, root, tap, ready, states, send):
                        input=json.dumps(dict(op='open',revision=0,key=key))+'\n',stdout=subprocess.PIPE)
     report=next(json.loads(line) for line in run.stdout.splitlines() if line.startswith("{") and '"ok"' in line)
     assert report["ok"]==1 and report["duration"]>1.99 and report["bins"]>100, report
+    tap('File')
+    tap('Demo')
+    tap('Tools')
+    tap('Add Tap')
+    tap('File')
+    page.get_by_text('Project with music and artwork',exact=True).tap()
+    (root/'incoming.media').write_bytes(audio.getvalue())
+    tap('Choose music Up to 64 MiB')
+    assert states[-1]['inputs']['audio']['details']=='2.000 seconds'
+    (root/'incoming.media').write_bytes(image)
+    tap('Choose image Up to 32 MiB')
+    tap('Use current chart')
+    assert not states[-1]['dirty'] and len(states[-1]['lines'][0]['notes'])==5
+    assert states[-1]['media']['music']=='audio.wav' and states[-1]['media']['image']=='illustration.png'
+    assert not (root/'new.audio').exists() and not (root/'new.image').exists()
+    tap('File')
+    tap('Export ZIP')
+    with zipfile.ZipFile(root/'outgoing.zip') as package:
+        assert package.read('audio.wav')==audio.getvalue() and package.read('illustration.png')==image
     print('ZIP selection, native audio, packaged save, reload, export and rejection OK')
 
 
@@ -243,6 +262,10 @@ def test(page, root, host):
     page.set_default_timeout(4000)
 
     def send(raw):
+        request=json.loads(raw)
+        if request['op'] in ('audio','image'):
+            request['name']='song.wav' if request['op']=='audio' else 'cover.png'
+            raw=json.dumps(request)
         host.stdin.write(raw + '\n')
         host.stdin.flush()
         result = host.stdout.readline()
@@ -582,7 +605,7 @@ def test(page, root, host):
     tap('File')
     tap('Demo')
     tap('File')
-    page.locator('.entry').tap()
+    page.locator('.entry:visible').tap()
     ready()
     assert states[-1]['title'] == 'Test α' and states[-1]['lines'][0]['notes'][0]['kind'] == 3
 

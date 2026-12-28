@@ -34,7 +34,9 @@ export type Picker = {
   suggested: number | null;
   choices: { name: string; notes: number; events: number; source: string; format: string }[];
 };
+export type MediaInput = { name: string; details: string } | null;
 export type State = {
+  inputs: { audio: MediaInput; image: MediaInput };
   restored: { beat: number; line: number } | null;
   checkpointWarning: string | null;
   generation: number;

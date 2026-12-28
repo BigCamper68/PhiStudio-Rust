@@ -217,3 +217,83 @@ impl Session {
         Ok(())
     }
 }
+
+#[derive(Serialize)]
+struct Input {
+    name: String,
+    details: String,
+}
+
+#[derive(Default, Serialize)]
+pub(super) struct Inputs {
+    audio: Option<Input>,
+    image: Option<Input>,
+}
+impl Session {
+    pub(super) fn stage(&mut self, audio: bool, name: String) -> Result<Value> {
+        ensure!(
+            !name.trim().is_empty() && name.len() <= 1024,
+            "Missing file name"
+        );
+        let incoming = self.root.join("incoming.media");
+        ensure!(
+            incoming.metadata()?.len() <= if audio { 64 } else { 32 } * 1024 * 1024,
+            "File exceeds the preview limit"
+        );
+        let info = phistudio_prpr::inspect_media(&incoming, &name)?;
+        ensure!(
+            if audio {
+                info.audio.is_some()
+            } else {
+                info.image.is_some()
+            },
+            "Choose a supported music or illustration file"
+        );
+        let input = Some(Input {
+            name,
+            details: info.details,
+        });
+        if audio {
+            std::fs::rename(incoming, self.root.join("new.audio"))?;
+            self.inputs.audio = input;
+        } else {
+            std::fs::rename(incoming, self.root.join("new.image"))?;
+            self.inputs.image = input;
+        }
+        Ok(json!({"inputs":self.inputs}))
+    }
+    pub(super) fn create_with_media(&mut self, blank: Option<ChartDocument>) -> Result<()> {
+        ensure!(
+            blank.is_some() || self.project.origin.is_none(),
+            "Use a standalone chart or create a blank project"
+        );
+        let (Some(audio), Some(image)) = (&self.inputs.audio, &self.inputs.image) else {
+            anyhow::bail!("Choose music and an illustration first")
+        };
+        let media = phistudio_core::NewProjectMedia {
+            audio: self.root.join("new.audio"),
+            audio_name: audio.name.clone(),
+            illustration: self.root.join("new.image"),
+            illustration_name: image.name.clone(),
+        };
+        let location = phistudio_core::create_project_with_media(
+            &self.root,
+            blank.as_ref().unwrap_or_else(|| self.editor.document()),
+            &media,
+        )?;
+        let workspace = location
+            .assets
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Missing project resources"))?;
+        self.packages = packages(&self.root)?;
+        self.activate(Origin {
+            key: key(workspace),
+            index: 0,
+        })?;
+        self.inputs = Default::default();
+        for path in [media.audio, media.illustration] {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
+    }
+}
