@@ -23,6 +23,7 @@
     timecode,
     segment,
     endBeat,
+    updateLines,
     type State,
     type MediaReport,
     type Picker,
@@ -243,7 +244,9 @@
       return;
     }
     pending = action;
-    window.Phi.post(JSON.stringify({ ...action, view: { beat, line }, revision: doc?.revision ?? 0 }));
+    window.Phi.post(
+      JSON.stringify({ ...action, incremental: !!doc, view: { beat, line }, revision: doc?.revision ?? 0 })
+    );
   }
   function receive(raw: string) {
     const action = pending;
@@ -272,6 +275,14 @@
     }
     if (modal === 'Bezier' && action.op === 'event') modal = '';
     const beforeBeat = beat;
+    if (data.delta) {
+      data.lines = updateLines(doc, data.delta);
+      if (!data.lines) {
+        send({ op: 'state' });
+        return;
+      }
+      delete data.delta;
+    }
     doc = data as State;
     if (line >= doc.lines.length) switchLine(doc.lines.length - 1);
     if (doc.lines.length === 1) overlay = false;

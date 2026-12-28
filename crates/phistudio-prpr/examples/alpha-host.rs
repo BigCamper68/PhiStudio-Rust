@@ -52,7 +52,13 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
         .unwrap_or([0., 0., 1., 1.]);
     for line in io::stdin().lock().lines() {
         let state = session.request(&line?)?;
-        let media = player.replace(session.snapshot())?;
+        let snapshot = session.snapshot();
+        let incremental = player.try_update(&snapshot, &session.editor);
+        let media = if incremental {
+            None
+        } else {
+            player.replace(snapshot)?
+        };
         if media
             .as_ref()
             .is_some_and(|report| report["duration"].as_f64().unwrap_or_default() > 0.)
@@ -81,7 +87,7 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
             .map(Vec::len);
         println!(
             "{}",
-            json!({"ok":session.revision,"duration":duration,"bins":bins})
+            json!({"ok":session.revision,"incremental":incremental,"duration":duration,"bins":bins})
         );
     }
     Ok(())

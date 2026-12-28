@@ -25,6 +25,7 @@ pub(super) struct Project {
 }
 
 pub struct Snapshot {
+    pub revision: u64,
     pub doc: Arc<ChartDocument>,
     pub assets: Option<PathBuf>,
     pub options: ProjectOptions,
@@ -53,6 +54,7 @@ pub(super) fn packages(root: &Path) -> Result<Vec<Value>> {
 impl Session {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
+            revision: self.editor.revision(),
             doc: self.editor.document_snapshot(),
             assets: self.project.assets.clone(),
             options: self.project.options.clone(),

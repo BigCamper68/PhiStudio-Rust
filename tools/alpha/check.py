@@ -261,6 +261,7 @@ def test(page, root, host):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
 
+    sizes=[]
     def send(raw):
         request=json.loads(raw)
         if request['op'] in ('audio','image'):
@@ -269,7 +270,16 @@ def test(page, root, host):
         host.stdin.write(raw + '\n')
         host.stdin.flush()
         result = host.stdout.readline()
-        states.append(json.loads(result))
+        sizes.append(len(result.encode()))
+        state=json.loads(result)
+        if 'delta' in state:
+            assert 'lines' not in state
+            host.stdin.write('{"op":"state","revision":0}\n')
+            host.stdin.flush()
+            complete=json.loads(host.stdout.readline())
+            state['lines']=complete['lines']
+            assert complete['revision']==state['revision']
+        states.append(state)
         history.append(raw)
         return result
 
@@ -578,6 +588,14 @@ def test(page, root, host):
     tap('2,400 notes')
     tap('Discard')
     assert sum(len(line['notes']) for line in states[-1]['lines']) == 2400
+    full=sizes[-1]
+    tap('Tools')
+    tap('Add Tap')
+    assert sum(len(line['notes']) for line in states[-1]['lines']) == 2401
+    assert sizes[-1] < full/20, (full,sizes[-1])
+    print(f'Dense chart reply {full} B, add one note {sizes[-1]} B')
+    tap('Undo')
+    assert sum(len(line['notes']) for line in states[-1]['lines']) == 2400
     tap('File')
     page.get_by_label('Chart title').fill('Test α')
     page.get_by_label('BPM', exact=True).fill('120')
@@ -663,4 +681,6 @@ if __name__ == '__main__':
                              input='\n'.join(commands)+'\n', stdout=subprocess.PIPE,
                              timeout=90, check=True)
         assert run.stdout.count('"ok":') == len(commands), run.stdout
-        print(f'prpr rendered {len(commands)} editor states')
+        updates=run.stdout.count('"incremental":true')
+        assert updates>10, updates
+        print(f'prpr rendered {len(commands)} editor states, {updates} incremental')

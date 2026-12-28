@@ -204,3 +204,40 @@ export function eventSet(group: Group) {
   for (const [ch, id] of group.events) result[ch].add(id);
   return result;
 }
+
+type Delta = {
+  base: number;
+  line?: number;
+  layers?: Interval[][][];
+  remove?: number | null;
+  note?: Note | null;
+};
+
+// A document generation always starts from a full snapshot. Adjacent Rust
+// history steps can instead replace one note or one line's event tracks.
+export function updateLines(previous: State | undefined, delta: Delta) {
+  if (!previous || previous.revision !== delta.base) return;
+  if (delta.line === undefined) return previous.lines;
+  const lines = previous.lines.slice();
+  const original = lines[delta.line];
+  if (!original) return;
+  const row = (lines[delta.line] = { ...original });
+  if (delta.layers) row.layers = delta.layers;
+  else {
+    const notes = (row.notes = original.notes.slice());
+    let from = notes.length;
+    if (delta.remove != null) {
+      if (!notes[delta.remove]) return;
+      notes.splice(delta.remove, 1);
+      from = delta.remove;
+    }
+    if (delta.note) {
+      if (delta.note.id > notes.length) return;
+      notes.splice(delta.note.id, 0, delta.note);
+      from = Math.min(from, delta.note.id);
+    }
+    const end = delta.note && delta.remove != null ? Math.max(delta.remove, delta.note.id) + 1 : notes.length;
+    for (let i = from; i < end; i++) if (notes[i].id !== i) notes[i] = { ...notes[i], id: i };
+  }
+  return lines;
+}

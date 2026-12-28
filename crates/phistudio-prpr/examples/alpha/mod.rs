@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
 struct Message {
+    #[serde(default)]
+    incremental: bool,
     view: Option<projects::View>,
     revision: u64,
     #[serde(flatten)]
@@ -255,6 +257,8 @@ impl Session {
         let mut focus = None;
         let old = self.editor.revision();
         let previous = self.revision;
+        let incremental = msg.incremental && !matches!(msg.action, Action::State);
+        let generation = self.generation;
         let saved = matches!(msg.action, Action::Save);
         let discard = matches!(msg.action, Action::Discard);
         match msg.action {
@@ -359,12 +363,9 @@ impl Session {
                     ..Note::default()
                 };
                 self.editor.execute(Command::AddNote { line, note })?;
-                selected = self
-                    .editor
-                    .document()
-                    .iter_notes(line)
-                    .last()
-                    .map(|(i, _)| i);
+                selected = self.editor.document().as_json()["judgeLineList"][line]["notes"]
+                    .as_array()
+                    .and_then(|a| a.len().checked_sub(1));
             }
             Action::Edit(change) => selected = Some(change.apply(&mut self.editor)?),
         }
@@ -382,7 +383,42 @@ impl Session {
                 .err()
                 .map(|e| format!("Could not update recovery: {e}"));
         }
-        self.state(selected, event, group, focus)
+        let delta = if incremental && generation == self.generation {
+            self.delta(old, previous)?
+        } else {
+            None
+        };
+        self.state(selected, event, group, focus, delta)
+    }
+
+    /// Keep adjacent note responses proportional to the edit. The original
+    /// IDs are array indices, so the client also renumbers the shifted tail.
+    fn delta(&self, old: u64, base: u64) -> Result<Option<Value>> {
+        use phistudio_core::tools::Track;
+        if old == self.editor.revision() {
+            return Ok(Some(json!({"base":base})));
+        }
+        let Some(changes) = self.editor.track_changes_since(old) else {
+            return Ok(None);
+        };
+        let [change] = changes.as_slice() else {
+            return Ok(None);
+        };
+        let doc = self.editor.document();
+        Ok(Some(match change.track {
+            Track::Notes(line) => {
+                let note = if let Some((id, _)) = change.after {
+                    Some(notes::project(id, &doc.note(line, id)?))
+                } else {
+                    None
+                };
+                json!({"base":base,"line":line,"remove":change.before.map(|(i,_)|i),"note":note})
+            }
+            // Timing edits may reorder an entire track or create new layers.
+            Track::Events(line, _, _) => {
+                json!({"base":base,"line":line,"layers":events::layers(doc,line)?})
+            }
+        }))
     }
 
     fn state(
@@ -391,6 +427,7 @@ impl Session {
         event: Option<(usize, usize)>,
         group: Option<Value>,
         focus: Option<usize>,
+        delta: Option<Value>,
     ) -> Result<Value> {
         let doc = self.editor.document();
         let tempo: Vec<_> = doc
@@ -401,24 +438,31 @@ impl Session {
                 [beat, doc.tempo().seconds_at(beat), key.bpm]
             })
             .collect();
-        let mut lines = Vec::with_capacity(doc.line_count());
-        for line in 0..doc.line_count() {
-            let notes: Vec<_> = doc
-                .iter_notes(line)
-                .map(|(index, n)| notes::project(index, &n))
-                .collect();
-            let name = &doc.as_json()["judgeLineList"][line]["Name"];
-            lines.push(json!({"name": name,"properties":doc.line_properties(line).ok(), "notes": notes, "layers":events::layers(doc,line)?}));
-        }
-        Ok(json!({
+        let mut response = json!({
             "restored":self.restored, "checkpointWarning":self.checkpoint_warning,
             "inputs":self.inputs, "packages":self.packages,"origin":self.project.origin, "generation":self.generation,
             "media":{"music":self.project.options.music,"image":self.project.options.illustration,"offset":self.project.options.music_offset_seconds(doc)},
-            "chart":chart::project(&self.editor,&self.project.options),"focus":focus,"title": self.project.options.display_field(doc,"name"), "tempo": tempo, "lines": lines, "revision": self.revision,
+            "chart":chart::project(&self.editor,&self.project.options),"focus":focus,"title": self.project.options.display_field(doc,"name"), "tempo": tempo, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),
             "redo": self.editor.can_redo(), "selected": selected,"event":event,
             "group":group,"clipboard":self.clipboard.summary(),
             "library": self.library().context("Read projects")?
-        }))
+        });
+        if let Some(delta) = delta {
+            response["delta"] = delta;
+        } else {
+            let mut lines = Vec::with_capacity(doc.line_count());
+            for line in 0..doc.line_count() {
+                let notes = doc
+                    .iter_notes(line)
+                    .map(|(index, n)| notes::project(index, &n))
+                    .collect();
+                let mut row = json!({"name":doc.as_json()["judgeLineList"][line]["Name"],"properties":doc.line_properties(line).ok(),"layers":events::layers(doc,line)?});
+                row["notes"] = Value::Array(notes);
+                lines.push(row);
+            }
+            response["lines"] = Value::Array(lines);
+        }
+        Ok(response)
     }
 }

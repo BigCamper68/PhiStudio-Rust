@@ -172,7 +172,17 @@ async fn run() -> Result<()> {
     loop {
         let next = NEXT.lock().ok().and_then(|mut slot| slot.take());
         if let Some(chart) = next {
-            match player.replace(chart) {
+            let updated = SESSION.try_lock().ok().is_some_and(|guard| {
+                guard
+                    .as_ref()
+                    .is_some_and(|s| player.try_update(&chart, &s.editor))
+            });
+            let result = if updated {
+                Ok(None)
+            } else {
+                player.replace(chart)
+            };
+            match result {
                 Ok(media) => {
                     if let Some(media) = media
                         && let Ok(mut slot) = MEDIA.lock()

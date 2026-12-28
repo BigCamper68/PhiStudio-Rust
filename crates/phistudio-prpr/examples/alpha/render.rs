@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub struct Player {
     preview: Preview,
     generation: Option<u64>,
+    revision: u64,
     offset: f64,
     playing: bool,
     rate: f64,
@@ -23,12 +24,35 @@ impl Player {
         Ok(Self {
             preview,
             generation: None,
+            revision: 0,
             offset: 0.,
             playing: false,
             rate: 1.,
             seek: true,
             available: true,
         })
+    }
+
+    // The GL thread can borrow the change history if the worker has
+    // finished. Never wait for the worker or apply changes across projects.
+    pub fn try_update(&mut self, snapshot: &Snapshot, editor: &phistudio_core::Editor) -> bool {
+        if self.available
+            && self.generation == Some(snapshot.generation)
+            && self.revision.checked_add(1) == Some(snapshot.revision)
+            && editor.revision() == snapshot.revision
+            && std::sync::Arc::ptr_eq(&snapshot.doc, &editor.document_snapshot())
+            && pollster::block_on(self.preview.try_apply_edit(
+                editor,
+                self.revision,
+                &snapshot.options,
+            ))
+            .is_some()
+        {
+            self.revision = snapshot.revision;
+            self.seek = true;
+            return true;
+        }
+        false
     }
 
     pub fn replace(&mut self, snapshot: Snapshot) -> Result<Option<Value>> {
@@ -39,6 +63,7 @@ impl Player {
             snapshot.assets.as_deref(),
             &snapshot.options,
         ))?;
+        self.revision = snapshot.revision;
         self.available = true;
         self.seek = true;
         if self.generation == Some(snapshot.generation) {
