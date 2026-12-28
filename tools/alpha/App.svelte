@@ -238,12 +238,13 @@
       return;
     }
     discard = null;
+    if (action.op === 'close' && doc?.dirty) action = { op: 'discard' };
     if (action.op === 'close') {
       window.Phi.close();
       return;
     }
     pending = action;
-    window.Phi.post(JSON.stringify({ ...action, revision: doc?.revision ?? 0 }));
+    window.Phi.post(JSON.stringify({ ...action, view: { beat, line }, revision: doc?.revision ?? 0 }));
   }
   function receive(raw: string) {
     const action = pending;
@@ -255,6 +256,11 @@
       return;
     }
     if (!action) return;
+    if (action.op === 'discard') {
+      window.Phi.close();
+      return;
+    }
+    if (data.checkpointWarning) queueMicrotask(() => notify(data.checkpointWarning));
     if (data.picker && doc) {
       doc = { ...doc, packages: data.packages };
       picker = data.picker;
@@ -279,7 +285,11 @@
       events = true;
       sidebar = true;
       const sample = action.op === 'meridian' || (action.op === 'state' && doc.revision === 0);
-      if (sample) {
+      if (action.op === 'state' && doc.restored) {
+        switchLine(doc.restored.line);
+        seek(doc.restored.beat);
+        notify('Recovered unsaved work · Save to keep a copy');
+      } else if (sample) {
         select({ channel: 0, id: 2 });
         move(18);
       } else {

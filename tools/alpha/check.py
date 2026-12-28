@@ -133,6 +133,33 @@ def check_chart(page, tap, states):
     assert states[-1]['chart']['cursor']==cursor and len(states[-1]['lines'])==2
 
 
+def check_recovery():
+    def run(root, *actions):
+        result=subprocess.run([HOST,root],input=''.join(json.dumps(a)+'\n' for a in actions),text=True,
+                              stdout=subprocess.PIPE,timeout=10,check=True)
+        return [json.loads(row) for row in result.stdout.splitlines()]
+    with TemporaryDirectory() as root:
+        state=dict(op='state',revision=0)
+        edit=dict(op='add',revision=1,line=0,grid=4,beat=12,x=0,kind=1,view=dict(beat=10.125,line=0))
+        first=run(root,dict(op='blank',title='Crash test',bpm=135,revision=0),edit)
+        assert first[-1]['dirty'] and first[-1]['checkpointWarning'] is None
+        restored=run(root,state)[0]
+        assert restored['title']=='Crash test' and restored['dirty'] and not restored['undo']
+        assert restored['restored']==dict(beat=10.125,line=0)
+        assert restored['lines'][0]['notes'][0]['beat']==12
+        rev=restored['revision']
+        assert 'error' in run(root,dict(op='open',revision=rev,key='../missing'))[0]
+        assert run(root,state)[0]['dirty']
+        saved=run(root,dict(op='save',revision=rev))[0]
+        assert not saved['dirty']
+        assert run(root,state)[0]['title']=='Meridian'
+        run(root,dict(op='blank',title='Discard',bpm=135,revision=0),edit,dict(op='discard',revision=2))
+        assert not run(root,state)[0]['dirty']
+        run(root,dict(op='blank',title='Undo',bpm=135,revision=0),edit,dict(op='undo',revision=2))
+        assert not run(root,state)[0]['dirty']
+        print('Crash recovery, explicit save, undo and discard OK')
+
+
 def check_package(page, root, tap, ready, states, send):
     chart = json.loads((ROOT / 'assets/charts/phistudio-demo.rpe.json').read_text())
     audio = io.BytesIO()
@@ -170,6 +197,9 @@ def check_package(page, root, tap, ready, states, send):
     tap('Close menu')
     tap('Tools')
     tap('Add Flick')
+    restored=json.loads(subprocess.run([HOST,root],input='{"op":"state","revision":0}\n',text=True,
+                                      stdout=subprocess.PIPE,timeout=10,check=True).stdout)
+    assert restored['dirty'] and restored['media']==expected and restored['origin']==states[-1]['origin']
     tap('Save copy')
     key=states[-1]['library'][0]
     tap('File')
@@ -596,6 +626,7 @@ def test(page, root, host):
 
 
 if __name__ == '__main__':
+    check_recovery()
     OUT.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory() as root, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which('chromium'))

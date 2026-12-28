@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
 struct Message {
+    view: Option<projects::View>,
     revision: u64,
     #[serde(flatten)]
     action: Action,
@@ -26,6 +27,7 @@ struct Message {
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Action {
     State,
+    Discard,
     Demo,
     Dense,
     Meridian,
@@ -75,6 +77,8 @@ enum Action {
 }
 
 pub struct Session {
+    restored: Option<projects::View>,
+    checkpoint_warning: Option<String>,
     root: PathBuf,
     project: projects::Project,
     generation: u64,
@@ -117,7 +121,9 @@ impl Session {
             tempfile::env::override_temp_dir(&temp)
                 .map_err(|_| anyhow::anyhow!("Cannot set private temporary directory"))?;
         }
-        Ok(Self {
+        let mut session = Self {
+            restored: None,
+            checkpoint_warning: None,
             project: Default::default(),
             generation: 0,
             packages: projects::packages(root)?,
@@ -126,15 +132,24 @@ impl Session {
             revision: 0,
             clipboard: selection::Clipboard::default(),
             line_history: Default::default(),
-        })
+        };
+        if let Err(e) = session.restore() {
+            session.checkpoint_warning = Some(format!("Recovery unavailable: {e}"));
+        }
+        Ok(session)
     }
 
-    fn replace(&mut self, chart: ChartDocument) -> Result<()> {
+    fn validate(chart: &ChartDocument) -> Result<()> {
         ensure!(
             (1..=128).contains(&chart.line_count()) && chart.note_count() <= 20000,
             "Alpha supports 1–128 lines and up to 20,000 notes"
         );
-        events::check(&chart)?;
+        events::check(chart)
+    }
+
+    fn replace(&mut self, chart: ChartDocument) -> Result<()> {
+        Self::validate(&chart)?;
+        self.restored = None;
         self.project = Default::default();
         self.generation += 1;
         self.editor = Editor::new(chart);
@@ -226,8 +241,14 @@ impl Session {
         let mut focus = None;
         let old = self.editor.revision();
         let previous = self.revision;
+        let saved = matches!(msg.action, Action::Save);
+        let discard = matches!(msg.action, Action::Discard);
         match msg.action {
             Action::State => {}
+            Action::Discard => {
+                phistudio_core::clear_recovery(&self.root)?;
+                self.replace(meridian::chart()?)?;
+            }
             Action::Blank { title, bpm } => {
                 ensure!(
                     !title.trim().is_empty() && title.len() <= 180 && (1.0..=1000.).contains(&bpm),
@@ -328,6 +349,17 @@ impl Session {
         if self.revision == previous && old != self.editor.revision() {
             self.revision += 1;
         }
+        if !discard && (saved || self.revision != previous) {
+            let mut view = msg.view.unwrap_or_default();
+            if let Some(target) = focus {
+                view.line = target;
+            }
+            self.restored = None;
+            self.checkpoint_warning = self
+                .checkpoint(view)
+                .err()
+                .map(|e| format!("Could not update recovery: {e}"));
+        }
         self.state(selected, event, group, focus)
     }
 
@@ -357,6 +389,7 @@ impl Session {
             lines.push(json!({"name": name,"properties":doc.line_properties(line).ok(), "notes": notes, "layers":events::layers(doc,line)?}));
         }
         Ok(json!({
+            "restored":self.restored, "checkpointWarning":self.checkpoint_warning,
             "packages":self.packages,"origin":self.project.origin, "generation":self.generation,
             "media":{"music":self.project.options.music,"image":self.project.options.illustration,"offset":self.project.options.music_offset_seconds(doc)},
             "chart":chart::project(&self.editor,&self.project.options),"focus":focus,"title": self.project.options.display_field(doc,"name"), "tempo": tempo, "lines": lines, "revision": self.revision,

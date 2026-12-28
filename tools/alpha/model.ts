@@ -35,6 +35,8 @@ export type Picker = {
   choices: { name: string; notes: number; events: number; source: string; format: string }[];
 };
 export type State = {
+  restored: { beat: number; line: number } | null;
+  checkpointWarning: string | null;
   generation: number;
   packages: { key: string; name: string; notes: number; events: number | null }[];
   media: { music: string | null; image: string | null; offset: number };

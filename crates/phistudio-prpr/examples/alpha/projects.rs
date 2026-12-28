@@ -154,3 +154,66 @@ impl Session {
         Ok(())
     }
 }
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+pub(super) struct View {
+    pub beat: f64,
+    pub line: usize,
+}
+
+impl Session {
+    // All writes run on the command worker. An edit remains usable when a
+    // checkpoint fails (for example on a full disk), with a visible warning.
+    pub(super) fn checkpoint(&self, view: View) -> Result<()> {
+        if self.editor.is_dirty() {
+            let location = self.project.chart.as_ref().map(|chart| ProjectLocation {
+                chart: chart.clone(),
+                assets: self.project.assets.clone(),
+            });
+            phistudio_core::save_recovery_view(
+                &self.root,
+                self.editor.document(),
+                location,
+                view.beat,
+                view.line,
+            )?;
+        } else {
+            phistudio_core::clear_recovery(&self.root)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn restore(&mut self) -> Result<()> {
+        let Some(data) = phistudio_core::load_recovery(&self.root)? else {
+            return Ok(());
+        };
+        let project = if let Some(location) = data.location {
+            let root = self.root.join("projects").canonicalize()?;
+            let relative = location.chart.strip_prefix(root)?;
+            let workspace = relative
+                .iter()
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("Missing project"))?;
+            let id = workspace.to_string_lossy().to_string();
+            let package = self.fetch(&id)?;
+            let index = package
+                .charts
+                .iter()
+                .position(|c| c.path == location.chart)
+                .ok_or_else(|| anyhow::anyhow!("Missing chart"))?;
+            self.resolve(Origin { key: id, index })?
+        } else {
+            Project::default()
+        };
+        Self::validate(&data.document)?;
+        self.editor = phistudio_core::Editor::recovered(data.document);
+        self.project = project;
+        self.generation += 1;
+        self.revision += 1;
+        self.restored = Some(View {
+            beat: data.beat,
+            line: data.line,
+        });
+        Ok(())
+    }
+}
