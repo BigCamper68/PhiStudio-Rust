@@ -1,6 +1,6 @@
 //! VUI-1 plugin controls. Share the editor's width and touch rules with Tools.
 use super::Labels;
-use crate::{scroll::TouchCombo as _, theme::rows};
+use crate::{scroll::TouchCombo, theme::rows};
 use phistudio_sdk::Widget;
 
 pub(super) fn action_row(
@@ -42,7 +42,7 @@ pub(super) fn choice(
     } else {
         ui.available_width().clamp(1., 360.)
     };
-    egui::ComboBox::from_id_salt(id)
+    TouchCombo::from_id_salt(id)
         .width(width)
         .selected_text(rows::combo(ui, &caption))
         .touch_show_ui(ui, |ui| {

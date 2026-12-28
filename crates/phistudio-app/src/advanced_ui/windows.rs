@@ -27,7 +27,7 @@ pub(crate) fn chart_appearance(ui: &mut egui::Ui, dim: &mut f32, aspect: &mut Op
             .clone()
             .find(|(value, _)| *value == ratio)
             .map_or_else(|| format!("{ratio:.3}:1"), |(_, name)| name.to_owned());
-        egui::ComboBox::from_id_salt("chart-aspect-ratio")
+        TouchCombo::from_id_salt("chart-aspect-ratio")
             .selected_text(current)
             .touch_show_ui(ui, |ui| {
                 for (value, name) in presets {

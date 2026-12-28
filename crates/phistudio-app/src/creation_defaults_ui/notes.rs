@@ -1,4 +1,4 @@
-use crate::{i18n::tr, scroll::TouchCombo as _, workbench::Workbench};
+use crate::{i18n::tr, scroll::TouchCombo, workbench::Workbench};
 use phistudio_core::{DefaultNoteSound, NoteCreationDefaults};
 
 impl Workbench {
@@ -197,7 +197,7 @@ fn note_defaults_controls(
         defaults.volume = volume / 100.;
     }
     let custom = defaults.sound.clone().filter(|s| s.project.is_some());
-    egui::ComboBox::from_id_salt("new-note-sound")
+    TouchCombo::from_id_salt("new-note-sound")
         .width(ui.available_width().min(320.))
         .wrap()
         .selected_text(crate::theme::rows::combo(

@@ -188,9 +188,8 @@ fn touch_area<R>(
     axis: usize,
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
     let layer = ui.layer_id();
-    // Non-scrollable X in egui 0.21 expands to its widest child even with
-    // max_width. A bounded viewport keeps oversized fields reachable.
-    let output = show_area(area.hscroll(true).auto_shrink([false, true]), ui, content);
+    // Respect the builder's axes. Only code editors opt into both directions.
+    let output = show_area(area.auto_shrink([false, true]), ui, content);
     register(ui, layer, &output, axis);
     output
 }
@@ -214,52 +213,5 @@ fn register<R>(
     }
 }
 
-pub trait TouchCombo: Sized {
-    fn touch_show_ui<R>(
-        self,
-        ui: &mut Ui,
-        content: impl FnOnce(&mut Ui) -> R,
-    ) -> egui::InnerResponse<Option<R>> {
-        self.touch_show_list(ui, 0., content)
-    }
-
-    /// Set a minimum width for the popup without widening the closed field.
-    fn touch_show_list<R>(
-        self,
-        ui: &mut Ui,
-        min_width: f32,
-        content: impl FnOnce(&mut Ui) -> R,
-    ) -> egui::InnerResponse<Option<R>>;
-}
-impl TouchCombo for egui::ComboBox<'_> {
-    fn touch_show_list<R>(
-        self,
-        ui: &mut Ui,
-        min_width: f32,
-        content: impl FnOnce(&mut Ui) -> R,
-    ) -> egui::InnerResponse<Option<R>> {
-        let screen = ui.ctx().viewport_rect().height();
-        let height = (screen - 96.)
-            .clamp(120., 360.)
-            .min((screen - 28.).max(36.));
-        let previous = ui.spacing().combo_height;
-        ui.spacing_mut().combo_height = height;
-        let response = self
-            .wrap_mode(ui.style().wrap_mode.unwrap_or(egui::TextWrapMode::Extend))
-            .show_ui(ui, |ui| {
-                if min_width > 0. {
-                    ui.set_min_width(
-                        min_width.min((ui.ctx().viewport_rect().width() - 24.).max(1.)),
-                    );
-                }
-                ScrollArea::vertical()
-                    .id_salt("combo-touch-list")
-                    .min_scrolled_height(0.)
-                    .max_height(height)
-                    .touch_show(ui, content)
-                    .inner
-            });
-        ui.spacing_mut().combo_height = previous;
-        response
-    }
-}
+mod combo;
+pub(crate) use combo::{TouchCombo, menu, placement};

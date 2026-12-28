@@ -1,7 +1,7 @@
 //! Storyboard uses the same sparse authoring history and touch-safe forms.
 use crate::{
     advanced_ui::StoryId,
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
 use phistudio_core::{
@@ -332,7 +332,7 @@ impl Workbench {
                 });
                 ui.separator();
                 ui.strong(crate::i18n::tr("Clone / move"));
-                egui::ComboBox::from_id_salt("story-clone-line")
+                TouchCombo::from_id_salt("story-clone-line")
                     .selected_text(crate::theme::rows::combo(ui, {
                         let __i18n_arg_0 = &(self.story_tools.destination);
                         crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])

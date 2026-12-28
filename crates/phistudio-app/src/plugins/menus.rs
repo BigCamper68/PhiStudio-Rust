@@ -1,6 +1,6 @@
 //! Editor entry points for enabled plugins; the loader owns only lifecycle UI.
 use super::*;
-use crate::scroll::TouchCombo as _;
+use crate::scroll::TouchCombo;
 use phistudio_sdk::{EditorMenu, Setting};
 #[cfg(test)]
 mod tests;
@@ -377,7 +377,7 @@ fn setting_ui(
             let mut v = value.as_str().unwrap_or("").to_owned();
             let old = v.clone();
             ui.label(crate::i18n::tr(title));
-            egui::ComboBox::from_id_salt(("setting", key))
+            TouchCombo::from_id_salt(("setting", key))
                 .selected_text(options.get(&v).map_or(v.as_str(), String::as_str))
                 .touch_show_ui(ui, |ui| {
                     for (key, title) in options {

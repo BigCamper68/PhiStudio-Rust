@@ -4,7 +4,7 @@ mod worker;
 use super::worker::Source;
 use crate::{
     i18n::{format, tr},
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
 };
 use phistudio_audio::{
     Control,
@@ -294,7 +294,7 @@ impl Separation {
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
         ui.strong(tr("Stem separation"));
         let old_mode = *mode;
-        let model = egui::ComboBox::from_id_salt("stem-separation-model")
+        let model = TouchCombo::from_id_salt("stem-separation-model")
             .width(ui.available_width())
             .selected_text(tr(model_name(*mode)))
             .touch_show_ui(ui, |ui| {
@@ -410,7 +410,7 @@ impl Separation {
         let mut selected = current.to_vec();
         let mut remove = None;
         ui.add_enabled_ui(!self.pending, |ui| {
-            let source = egui::ComboBox::from_id_salt("stem-playback-source")
+            let source = TouchCombo::from_id_salt("stem-playback-source")
                 .width(ui.available_width())
                 .selected_text(tr(self.selection_label()))
                 .touch_show_ui(ui, |ui| {

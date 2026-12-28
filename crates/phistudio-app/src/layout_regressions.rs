@@ -163,6 +163,18 @@ fn sidebar_buttons_have_room_to_paint_their_full_strokes() {
             draw(&mut app, &ctx, size, vec![]);
         }
         let output = draw(&mut app, &ctx, size, vec![]);
+        let row = button(&output, "Line properties");
+        for name in ["All line groups", "All line states"] {
+            let field = button(&output, name);
+            assert!(
+                (field.left() - row.left()).abs() < 1.,
+                "{name} {field:?} {row:?}"
+            );
+            assert!(
+                (field.right() - row.right()).abs() < 1.,
+                "{name} {field:?} {row:?}"
+            );
+        }
         for caption in ["▣", "↗", "♪", "+", "Line properties", "Line monitor", "BPM"] {
             let rect = button(&output, caption);
             let (clip, stroke) = output
@@ -700,7 +712,7 @@ fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
 
 #[test]
 fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
-    use crate::scroll::TouchCombo as _;
+    use crate::scroll::TouchCombo;
     let ctx = context();
     let mut easing = 1;
     let mut frame = |events| {
@@ -715,7 +727,7 @@ fn narrow_easing_picker_keeps_the_curve_and_label_tappable() {
                 egui::Area::new(egui::Id::unique("picker"))
                     .fixed_pos(pos2(260., 20.))
                     .show(ctx, |ui| {
-                        egui::ComboBox::from_id_salt("ease")
+                        TouchCombo::from_id_salt("ease")
                             .width(120.)
                             .selected_text("Linear")
                             .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
@@ -810,5 +822,110 @@ fn motion_modes_share_one_row_in_every_language_at_phone_widths() {
             assert!(left.right() < right.left());
             assert!((left.center().y - right.center().y).abs() < 1.);
         }
+    }
+}
+
+#[test]
+fn header_menus_are_compact_and_start_below_the_button() {
+    let size = vec2(1280., 800.);
+    for (title, first) in [("File", "Projects…"), ("Windows", "Sidebar")] {
+        let ctx = context();
+        let mut app = Workbench::new(ChartDocument::empty("Menus", 120.).unwrap(), None);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let anchor = button(&draw(&mut app, &ctx, size, vec![]), title);
+        tap_label(&mut app, &ctx, size, title);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let (clip, text) = texts(&output)
+            .find(|(_, t)| t.galley.job.text == first)
+            .unwrap_or_else(|| panic!("Missing {first}"));
+        assert!(text.pos.y >= anchor.bottom() && text.pos.y < anchor.bottom() + 60.);
+        assert!(
+            clip.width() <= 170. && (clip.left() - anchor.left()).abs() < 14.,
+            "{title}: {clip:?}, {anchor:?}"
+        );
+    }
+}
+
+#[test]
+fn choice_lists_use_the_space_below_and_only_scroll_when_needed() {
+    use crate::scroll::TouchCombo;
+    let ctx = context();
+    let style = ctx.global_style();
+    assert_eq!(style.visuals.window_shadow, egui::epaint::Shadow::NONE);
+    assert_eq!(style.visuals.popup_shadow, egui::epaint::Shadow::NONE);
+    for (index, (top, count)) in [(140., 2), (140., 40), (320., 40)].into_iter().enumerate() {
+        let frame = |events| {
+            let mut field = Rect::NOTHING;
+            let mut item = Rect::NOTHING;
+            let _ = crate::gui::run_headless(
+                ctx.clone(),
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(720., 380.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    crate::scroll::begin_frame(ctx);
+                    egui::Area::new(egui::Id::unique(("choices", index)))
+                        .fixed_pos(pos2(280., top))
+                        .default_size(vec2(160., 36.))
+                        .show(ctx, |ui| {
+                            field = TouchCombo::from_id_salt("choice")
+                                .width(160.)
+                                .selected_text("Pick")
+                                .touch_show_ui(ui, |ui| {
+                                    for i in 0..count {
+                                        let row = ui.button(format!("Item {i}"));
+                                        if i == 0 {
+                                            item = row.rect;
+                                        }
+                                    }
+                                })
+                                .response
+                                .rect;
+                        });
+                },
+            );
+            (field, item)
+        };
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        let pos = frame(vec![]).0.center();
+        for pressed in [true, false] {
+            frame(vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                },
+            ]);
+        }
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        let (button, first) = frame(vec![]);
+        assert!(
+            first.is_positive() && (first.left() - button.left()).abs() < 14.,
+            "{button:?} {first:?}"
+        );
+        if top < 300. {
+            assert!(
+                (0. ..=14.).contains(&(first.top() - button.bottom())),
+                "{button:?} {first:?}"
+            );
+        } else {
+            assert!(first.bottom() <= button.top());
+        }
+        let zone = crate::scroll::at(&ctx, first.center());
+        assert_eq!(zone.map(|z| z.axis), (count > 2).then_some(1));
+        egui::Popup::close_all(&ctx);
     }
 }

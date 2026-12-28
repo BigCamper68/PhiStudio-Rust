@@ -32,7 +32,7 @@ impl Workbench {
         }
 
         let mut next = a.index;
-        egui::ComboBox::from_id_salt("shader-keyframe")
+        TouchCombo::from_id_salt("shader-keyframe")
             .selected_text(crate::theme::rows::combo(ui, {
                 let __i18n_arg_0 = &(a.index + 1);
                 let __i18n_arg_1 = &(rows.len());

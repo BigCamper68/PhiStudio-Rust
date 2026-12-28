@@ -340,7 +340,7 @@ impl Workbench {
             } {
                 let mut ease = d.raw[*key].as_u64().unwrap_or(0) as usize;
                 let old = ease;
-                egui::ComboBox::from_id_salt(key)
+                TouchCombo::from_id_salt(key)
                     .width(ui.available_width())
                     .selected_text(crate::theme::rows::combo(
                         ui,

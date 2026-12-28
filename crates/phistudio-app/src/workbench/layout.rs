@@ -543,18 +543,20 @@ impl Workbench {
             Menu { title, buttons } => {
                 ui.painter().rect_filled(rect, 0., panel());
                 ui.add_space(4.);
-                ui.menu_button(self.plugin_caption(owner, title), |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height((ui.ctx().viewport_rect().height() - 72.).max(40.))
-                        .touch_show(ui, |ui| {
-                            for button in buttons {
-                                if self.layout_button(ui, owner, button) {
-                                    self.layout_target(owner, &button.target);
-                                    ui.close();
-                                }
+                crate::scroll::menu(
+                    ui,
+                    self.plugin_caption(owner, title),
+                    200.,
+                    egui::PopupCloseBehavior::CloseOnClick,
+                    |ui| {
+                        for button in buttons {
+                            if self.layout_button(ui, owner, button) {
+                                self.layout_target(owner, &button.target);
+                                ui.close();
                             }
-                        });
-                });
+                        }
+                    },
+                );
             }
             Bar { buttons } => {
                 ui.painter().rect_filled(rect, 0., panel());

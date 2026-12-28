@@ -793,7 +793,7 @@ fn generator_controls(
             "Center outward",
             "Random",
         ];
-        egui::ComboBox::from_id_salt("pattern-order")
+        TouchCombo::from_id_salt("pattern-order")
             .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(ui, tr(orders[data.order])))
             .touch_show_ui(ui, |ui| {
@@ -851,7 +851,7 @@ fn line_picker(ui: &mut egui::Ui, selected: &mut usize, lines: &[LineSummary]) {
     );
     job.wrap.max_rows = 1;
     let caption = ui.fonts_mut(|fonts| fonts.layout_job(job));
-    egui::ComboBox::from_id_salt("noise-tracking-line")
+    TouchCombo::from_id_salt("noise-tracking-line")
         .width(width)
         .selected_text(caption)
         .touch_show_ui(ui, |ui| {

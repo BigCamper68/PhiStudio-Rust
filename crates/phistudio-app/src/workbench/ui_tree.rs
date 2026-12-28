@@ -277,9 +277,15 @@ impl Workbench {
                 self.group(ui, tree, node, menu, *axis);
             }
             UiContent::Menu { title: label } => {
-                ui.menu_button(self.tree_caption(owner, title.unwrap_or(label)), |ui| {
-                    self.ui_children(ui, tree, &node.id, true, &mut |_, _, _| {});
-                });
+                crate::scroll::menu(
+                    ui,
+                    self.tree_caption(owner, title.unwrap_or(label)),
+                    200.,
+                    egui::PopupCloseBehavior::CloseOnClick,
+                    |ui| {
+                        self.ui_children(ui, tree, &node.id, true, &mut |_, _, _| {});
+                    },
+                );
             }
             UiContent::Separator => {
                 ui.separator();

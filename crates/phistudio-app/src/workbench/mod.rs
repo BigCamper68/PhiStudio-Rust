@@ -17,7 +17,7 @@ mod summaries;
 mod toolbar;
 mod transport;
 pub(crate) mod ui_tree;
-use crate::scroll::{TouchCombo as _, TouchScroll as _};
+use crate::scroll::{TouchCombo, TouchScroll as _};
 use crate::theme::*;
 #[cfg(test)]
 use crate::timeline;

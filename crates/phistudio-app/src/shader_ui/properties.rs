@@ -113,7 +113,7 @@ impl Workbench {
         });
         ui.small(crate::i18n::tr("Local effects run before the HUD; global effects include it. Order is significant within each pass."));
         let mut shader = d.raw["shader"].as_str().unwrap_or("grayscale").to_owned();
-        egui::ComboBox::from_id_salt("effect-shader")
+        TouchCombo::from_id_salt("effect-shader")
             .selected_text(crate::theme::rows::combo(
                 ui,
                 shader.trim_start_matches('/'),

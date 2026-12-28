@@ -40,7 +40,7 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
         }
         duration(ui, &mut results.seconds, RESULTS_MIN_SECONDS);
         let label = ui.label(tr("Result music"));
-        egui::ComboBox::from_id_salt("mp4-results-music")
+        TouchCombo::from_id_salt("mp4-results-music")
             .width(ui.available_width())
             .selected_text(results.music_track.label())
             .touch_show_ui(ui, |ui| {
@@ -76,7 +76,7 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
                     .speed(1.),
             );
             let label = ui.label(tr("Color"));
-            egui::ComboBox::from_id_salt("mp4-challenge-color")
+            TouchCombo::from_id_salt("mp4-challenge-color")
                 .width(ui.available_width())
                 .selected_text(tr(color_name(results.challenge_color)))
                 .touch_show_ui(ui, |ui| {

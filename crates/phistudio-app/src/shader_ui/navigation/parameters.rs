@@ -178,7 +178,7 @@ impl Workbench {
     pub(in super::super) fn shader_add_uniform_ui(&mut self, ui: &mut egui::Ui) {
         ui.collapsing(crate::i18n::tr("Add uniform"), |ui| {
             ui.text_edit_singleline(&mut self.shaders.new_uniform);
-            egui::ComboBox::from_id_salt("uniform-kind")
+            TouchCombo::from_id_salt("uniform-kind")
                 .selected_text(crate::theme::rows::combo(
                     ui,
                     crate::i18n::tr(["Float", "Vec2", "RGBA"][self.shaders.uniform_kind]),

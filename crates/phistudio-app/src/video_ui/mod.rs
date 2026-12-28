@@ -8,7 +8,7 @@ mod generation;
 mod presentation;
 use crate::{
     i18n::{format as fmt, tr},
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
 use anyhow::{Context, Result};

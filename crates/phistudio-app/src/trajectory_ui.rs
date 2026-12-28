@@ -1,4 +1,4 @@
-use crate::{scroll::TouchCombo as _, theme::*, workbench::Workbench};
+use crate::{scroll::TouchCombo, theme::*, workbench::Workbench};
 use phistudio_core::{
     EventType, LineEvent,
     trajectories::{self, Shape, Spec},
@@ -41,7 +41,7 @@ fn number(ui: &mut egui::Ui, key: &str, value: &mut f64) {
     });
 }
 fn easing(ui: &mut egui::Ui, key: &str, value: &mut i32) {
-    egui::ComboBox::from_id_salt(key)
+    TouchCombo::from_id_salt(key)
         .selected_text(format!(
             "{}: {}",
             crate::i18n::tr(key),
@@ -115,7 +115,7 @@ impl Workbench {
             state.preview = None;
         }
         let mut load = None;
-        egui::ComboBox::from_id_salt("trajectory-recipes")
+        TouchCombo::from_id_salt("trajectory-recipes")
             .selected_text(if state.selected.is_some() {
                 state.name.clone()
             } else {
@@ -165,7 +165,7 @@ impl Workbench {
             ui.label(crate::i18n::tr("Name"));
             ui.text_edit_singleline(&mut state.name);
         });
-        egui::ComboBox::from_id_salt("trajectory-shape")
+        TouchCombo::from_id_salt("trajectory-shape")
             .selected_text(crate::i18n::tr(state.spec.shape.label()))
             .touch_show_ui(ui, |ui| {
                 for shape in Shape::ALL {

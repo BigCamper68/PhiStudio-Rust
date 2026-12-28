@@ -219,7 +219,7 @@ impl Workbench {
 
     pub fn event_layer_picker(&mut self, ui: &mut egui::Ui) {
         let before = self.events.layer;
-        egui::ComboBox::from_id_salt("event-layer")
+        TouchCombo::from_id_salt("event-layer")
             .width(85.)
             .selected_text({
                 let __i18n_arg_0 = &(self.events.layer);

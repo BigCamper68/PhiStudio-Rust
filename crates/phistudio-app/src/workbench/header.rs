@@ -101,83 +101,78 @@ impl Workbench {
         });
     }
     pub(super) fn editor_menus(&mut self, ui: &mut egui::Ui, compact: bool, dismiss: bool) {
-        let ctx = ui.ctx().clone();
+        use egui::PopupCloseBehavior::{CloseOnClick, CloseOnClickOutside};
         let narrow = ui.available_width() < 440.;
         self.ui_region(ui, "editor.menus", |app, ui, id| match id {
             "editor.menus.file" => {
-                use egui::containers::menu::{MenuButton, MenuConfig};
-                let config =
-                    MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-                let menu = MenuButton::new(app.ui_section_title(id, "File")).config(config);
-                menu.ui(ui, |ui| {
-                    if dismiss {
-                        ui.close();
-                        return;
-                    }
-                    app.windows.header_menu = state::HeaderMenu::Open;
-                    ui.set_max_height((ctx.viewport_rect().height() - 60.).max(60.));
-                    egui::ScrollArea::vertical()
-                        .id_salt("file-menu-scroll")
-                        .touch_show(ui, |ui| {
-                            app.ui_region(ui, "editor.file", |app, ui, id| match id {
-                                "editor.file.first-divider" | "editor.file.save-divider" => {
-                                    ui.separator();
-                                }
-                                "editor.file.plugins" => {
-                                    app.plugin_editor_menu(ui, phistudio_sdk::EditorMenu::File)
-                                }
-                                _ => {}
-                            });
+                crate::scroll::menu(
+                    ui,
+                    app.ui_section_title(id, "File"),
+                    150.,
+                    CloseOnClickOutside,
+                    |ui| {
+                        if dismiss {
+                            ui.close();
+                            return;
+                        }
+                        app.windows.header_menu = state::HeaderMenu::Open;
+                        app.ui_region(ui, "editor.file", |app, ui, id| match id {
+                            "editor.file.first-divider" | "editor.file.save-divider" => {
+                                ui.separator();
+                            }
+                            "editor.file.plugins" => {
+                                app.plugin_editor_menu(ui, phistudio_sdk::EditorMenu::File)
+                            }
+                            _ => {}
                         });
-                });
+                    },
+                );
             }
             "editor.menus.windows" => {
-                ui.menu_button(app.ui_section_title(id, "Windows"), |ui| {
-                    if dismiss {
-                        ui.close();
-                        return;
-                    }
-                    app.windows.header_menu = state::HeaderMenu::Open;
-                    if compact {
-                        ui.set_min_width((ctx.viewport_rect().width() - 24.).min(260.));
-                    }
-                    ui.set_max_height((ctx.viewport_rect().height() - 60.).max(60.));
-                    egui::ScrollArea::vertical()
-                        .id_salt("windows-menu-scroll")
-                        .touch_show(ui, |ui| {
-                            app.ui_region(ui, "editor.windows", |app, ui, id| match id {
-                                "editor.windows.plugins" => {
-                                    app.plugin_editor_menu(ui, phistudio_sdk::EditorMenu::Windows)
+                crate::scroll::menu(
+                    ui,
+                    app.ui_section_title(id, "Windows"),
+                    if compact { 260. } else { 150. },
+                    CloseOnClick,
+                    |ui| {
+                        if dismiss {
+                            ui.close();
+                            return;
+                        }
+                        app.windows.header_menu = state::HeaderMenu::Open;
+                        app.ui_region(ui, "editor.windows", |app, ui, id| match id {
+                            "editor.windows.plugins" => {
+                                app.plugin_editor_menu(ui, phistudio_sdk::EditorMenu::Windows)
+                            }
+                            "editor.windows.compact" => {
+                                if narrow {
+                                    ui.checkbox(
+                                        &mut app.options.seek_notes_only,
+                                        crate::i18n::tr("Notes range"),
+                                    );
                                 }
-                                "editor.windows.compact" => {
-                                    if narrow {
-                                        ui.checkbox(
-                                            &mut app.options.seek_notes_only,
-                                            crate::i18n::tr("Notes range"),
-                                        );
-                                    }
-                                    if compact {
-                                        ui.separator();
-                                        ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
-                                            ui.label(crate::i18n::tr("Playback speed"));
-                                        });
-                                        ui.horizontal_wrapped(|ui| {
-                                            ui.spacing_mut().button_padding.x = 4.;
-                                            ui.spacing_mut().item_spacing.x = 4.;
-                                            for rate in phistudio_core::PLAYBACK_RATES {
-                                                ui.selectable_value(
-                                                    &mut app.advanced.playback_rate,
-                                                    rate,
-                                                    format!("{rate}×"),
-                                                );
-                                            }
-                                        });
-                                    }
+                                if compact {
+                                    ui.separator();
+                                    ui.with_layout(egui::Layout::top_down(Align::Min), |ui| {
+                                        ui.label(crate::i18n::tr("Playback speed"));
+                                    });
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().button_padding.x = 4.;
+                                        ui.spacing_mut().item_spacing.x = 4.;
+                                        for rate in phistudio_core::PLAYBACK_RATES {
+                                            ui.selectable_value(
+                                                &mut app.advanced.playback_rate,
+                                                rate,
+                                                format!("{rate}×"),
+                                            );
+                                        }
+                                    });
                                 }
-                                _ => {}
-                            });
+                            }
+                            _ => {}
                         });
-                });
+                    },
+                );
             }
             _ => {}
         });
@@ -185,7 +180,7 @@ impl Workbench {
 }
 
 fn playback_rate(ui: &mut egui::Ui, selected: &mut f64, id: &str) {
-    egui::ComboBox::from_id_salt(id)
+    TouchCombo::from_id_salt(id)
         .width(70.)
         .selected_text(format!("{selected}×"))
         .touch_show_ui(ui, |ui| {

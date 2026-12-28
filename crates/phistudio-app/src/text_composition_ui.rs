@@ -2,7 +2,7 @@ use crate::{
     i18n::tr,
     media::{MediaFile, MediaKind},
 };
-use crate::{scroll::TouchCombo as _, theme::*, workbench::Workbench};
+use crate::{scroll::TouchCombo, theme::*, workbench::Workbench};
 use phistudio_core::text_composition::{self, Font, Mode, Plan, Spec};
 use std::{borrow::Cow, io::Read, sync::mpsc};
 
@@ -29,7 +29,7 @@ impl ImportedFont {
                 .map(|f| f.name().to_owned())
                 .unwrap_or_default(),
         };
-        egui::ComboBox::from_id_salt("generator-font")
+        TouchCombo::from_id_salt("generator-font")
             .selected_text(crate::theme::rows::combo(ui, caption))
             .touch_show_ui(ui, |ui| {
                 ui.selectable_value(&mut choice, Some(Font::Phira), tr("Phira font"));
@@ -148,7 +148,7 @@ impl Workbench {
             (Mode::Drag, "Fake Drag"),
             (Mode::Flick, "Fake Flick"),
         ];
-        egui::ComboBox::from_id_salt("text-composition-mode")
+        TouchCombo::from_id_salt("text-composition-mode")
             .selected_text(crate::theme::rows::combo(
                 ui,
                 crate::i18n::tr(modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1),

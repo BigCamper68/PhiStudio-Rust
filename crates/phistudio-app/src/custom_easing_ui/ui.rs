@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     i18n::tr,
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     theme,
 };
 
@@ -290,7 +290,7 @@ fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
         .min_scrolled_height(0.)
         .max_height(height)
         .touch_show(ui, |ui| {
-            egui::ComboBox::from_id_salt("custom-easing-mode")
+            TouchCombo::from_id_salt("custom-easing-mode")
                 .selected_text(tr(mode.label()))
                 .touch_show_ui(ui, |ui| {
                     for value in Mode::ALL {

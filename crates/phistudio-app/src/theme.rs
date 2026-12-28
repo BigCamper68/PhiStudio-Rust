@@ -117,6 +117,7 @@ pub fn style() -> Style {
     // A one-point frame stroke is included in the window's outer size.
     style.spacing.window_margin = egui::Margin::same(5);
     style.spacing.scroll = egui::style::ScrollStyle::solid();
+    style.spacing.scroll.kinetic.rubber_band = false;
     style.spacing.scroll.bar_width = 6.;
     style.spacing.scroll.bar_inner_margin = 3.;
     // Widget foregrounds below supply the text color. A global override also
@@ -127,6 +128,8 @@ pub fn style() -> Style {
     style.visuals.hyperlink_color = accent();
     style.visuals.panel_fill = panel();
     style.visuals.window_fill = panel();
+    style.visuals.window_shadow = egui::epaint::Shadow::NONE;
+    style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
     style.visuals.window_corner_radius = CornerRadius::same(5);
     style.visuals.window_stroke = Stroke::new(1_f32, border());
     style.visuals.widgets.noninteractive.bg_fill = panel();

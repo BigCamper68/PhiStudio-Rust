@@ -1,6 +1,6 @@
 use crate::{
     i18n::tr,
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
 use phistudio_core::{ComboLabel, HudStyle};
@@ -10,7 +10,7 @@ use phistudio_core::{ComboLabel, HudStyle};
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.horizontal_wrapped(|ui| {
         let label = ui.label(tr("HUD style"));
-        egui::ComboBox::from_id_salt("hud-style")
+        TouchCombo::from_id_salt("hud-style")
             .selected_text(tr(style.label()))
             .touch_show_ui(ui, |ui| {
                 for choice in HudStyle::ALL {
@@ -395,7 +395,7 @@ impl Workbench {
         ui.separator();
         if !split {
             let previous = nav.category;
-            egui::ComboBox::from_id_salt("settings-category")
+            TouchCombo::from_id_salt("settings-category")
                 .width(ui.available_width())
                 .selected_text(tr(nav.category.label()))
                 .touch_show_ui(ui, |ui| {
@@ -637,7 +637,7 @@ impl Workbench {
     fn settings_language(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.label(crate::i18n::tr("Language"));
-            egui::ComboBox::from_id_salt("interface-language")
+            TouchCombo::from_id_salt("interface-language")
                 .selected_text(self.options.language.native_name())
                 .touch_show_ui(ui, |ui| {
                     for language in phistudio_core::Language::ALL {
@@ -665,7 +665,7 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Use the whole display, including the camera cutout area on Android.",
         ));
-        egui::ComboBox::from_id_salt("editor-ui-scale")
+        TouchCombo::from_id_salt("editor-ui-scale")
             .selected_text({
                 let __i18n_arg_0 = &(self.options.ui_scale * 100.);
                 crate::i18n::format("Interface size: {0}%", &[format!("{:.0}", __i18n_arg_0)])
@@ -737,7 +737,7 @@ impl Workbench {
         ui.add_enabled_ui(phira, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Combo label"));
-                egui::ComboBox::from_id_salt("combo-label")
+                TouchCombo::from_id_salt("combo-label")
                     .selected_text(self.options.combo_label.text())
                     .touch_show_ui(ui, |ui| {
                         for label in ComboLabel::ALL {

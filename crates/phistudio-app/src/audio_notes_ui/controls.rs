@@ -26,7 +26,7 @@ fn choice<T: Copy + PartialEq>(
         .find(|(v, _)| v == value)
         .map_or("", |(_, s)| *s);
     ui.label(crate::i18n::tr(label));
-    egui::ComboBox::from_id_salt(label)
+    TouchCombo::from_id_salt(label)
         .wrap()
         .width(ui.available_width().min(320.))
         .selected_text(crate::i18n::tr(selected))
@@ -108,7 +108,7 @@ impl Workbench {
             ));
         } else {
             ui.label(tr("Destination line"));
-            egui::ComboBox::from_id_salt("audio-note-line")
+            TouchCombo::from_id_salt("audio-note-line")
                 .wrap()
                 .width(ui.available_width().min(350.))
                 .selected_text(lines.get(state.line).map_or_else(

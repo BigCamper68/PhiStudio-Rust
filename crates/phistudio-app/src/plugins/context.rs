@@ -81,33 +81,39 @@ impl Workbench {
         });
         let response = ui
             .push_id(key, |ui| {
-                ui.menu_button(crate::i18n::tr("Plugin actions…"), |ui| {
-                    for (origin, title, command) in &snapshot.entries {
-                        let current = self
-                            .plugins
-                            .runtime
-                            .as_ref()
-                            .is_some_and(|r| r.is_current(origin));
-                        if ui
-                            .add_enabled(
-                                current
-                                    && snapshot.arguments.version == self.plugin_version()
-                                    && !self.plugins.busy(),
-                                egui::Button::new(self.plugin_caption(origin, title)),
-                            )
-                            .clicked()
-                        {
-                            if snapshot.arguments.version == self.plugin_version() {
-                                self.plugin_command(
-                                    &origin.plugin,
-                                    command,
-                                    json!(snapshot.arguments),
-                                );
+                crate::scroll::menu(
+                    ui,
+                    crate::i18n::tr("Plugin actions…"),
+                    200.,
+                    egui::PopupCloseBehavior::CloseOnClick,
+                    |ui| {
+                        for (origin, title, command) in &snapshot.entries {
+                            let current = self
+                                .plugins
+                                .runtime
+                                .as_ref()
+                                .is_some_and(|r| r.is_current(origin));
+                            if ui
+                                .add_enabled(
+                                    current
+                                        && snapshot.arguments.version == self.plugin_version()
+                                        && !self.plugins.busy(),
+                                    egui::Button::new(self.plugin_caption(origin, title)),
+                                )
+                                .clicked()
+                            {
+                                if snapshot.arguments.version == self.plugin_version() {
+                                    self.plugin_command(
+                                        &origin.plugin,
+                                        command,
+                                        json!(snapshot.arguments),
+                                    );
+                                }
+                                ui.close();
                             }
-                            ui.close();
                         }
-                    }
-                })
+                    },
+                )
             })
             .inner;
         if response.inner.is_none() {

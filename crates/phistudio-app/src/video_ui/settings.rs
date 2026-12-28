@@ -59,7 +59,7 @@ fn video_picture(ui: &mut Ui, s: &mut VideoSettings) {
     card(ui, |ui| {
         ui.strong(tr("Video"));
         ui.label(tr("Resolution"));
-        egui::ComboBox::from_id_salt("mp4-resolution")
+        TouchCombo::from_id_salt("mp4-resolution")
             .width(ui.available_width())
             .selected_text(format!("{} × {}", s.width, s.height))
             .touch_show_ui(ui, |ui| {

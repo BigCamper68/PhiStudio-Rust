@@ -2,7 +2,7 @@
 use crate::{
     files::FileRequest,
     media::{MediaFile, MediaKind},
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
     workbench::Workbench,
 };
 use phistudio_core::{Command, ControlKind, ControlPoint, GroupAction, NoteId, NoteKind};
@@ -192,7 +192,7 @@ impl Workbench {
                     &[__i18n_arg_0.to_string()],
                 )
             });
-            egui::ComboBox::from_id_salt("control-kind")
+            TouchCombo::from_id_salt("control-kind")
                 .selected_text(crate::theme::rows::combo(
                     ui,
                     crate::i18n::tr(draft.kind.label()),
@@ -222,7 +222,7 @@ impl Workbench {
                             remove = Some(i);
                         }
                     });
-                    egui::ComboBox::from_id_salt("incoming-easing")
+                    TouchCombo::from_id_salt("incoming-easing")
                         .selected_text(crate::theme::rows::combo(ui, {
                             let __i18n_arg_0 = &(crate::i18n::tr(
                                 crate::authoring_ui::EASINGS
@@ -401,7 +401,7 @@ impl Workbench {
                 let __i18n_arg_0 = &(draft.target.ids.len());
                 crate::i18n::format("{0} selected notes", &[__i18n_arg_0.to_string()])
             });
-            egui::ComboBox::from_id_salt("sound-choice")
+            TouchCombo::from_id_salt("sound-choice")
                 .selected_text(crate::theme::rows::combo(
                     ui,
                     if draft.reference.is_empty() {

@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     i18n::{format, tr},
     media::{MediaFile, MediaKind},
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
 };
 use phistudio_core::{EditorSoundCategory as Category, EditorSoundPack, EditorSoundTone};
 
@@ -125,7 +125,7 @@ impl Workbench {
                 ui.disable()
             };
             ui.label(tr("Built-in sound palette"));
-            egui::ComboBox::from_id_salt("sound-pack-palette")
+            TouchCombo::from_id_salt("sound-pack-palette")
                 .selected_text(tr(pack.style.label()))
                 .touch_show_ui(ui, |ui| {
                     for style in EditorSoundStyle::ALL {
@@ -301,7 +301,7 @@ impl Workbench {
             ui.checkbox(&mut rule.enabled, tr("Enable this action sound"));
             volume(ui, &mut rule.volume, "Action sound volume");
             ui.label(tr("Action sound pitch")); ui.add(egui::Slider::new(&mut rule.pitch,0.5..=2.));
-            egui::ComboBox::from_id_salt("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
+            TouchCombo::from_id_salt("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
                 ui.selectable_value(&mut rule.tone, None, tr("Default sound"));
                 for tone in EditorSoundTone::ALL { ui.selectable_value(&mut rule.tone, Some(tone), tr(tone.label())); }
             });
@@ -415,7 +415,7 @@ fn pack_selector(ui: &mut egui::Ui, options: &mut EditorSoundOptions) {
         pack.name.clone()
     };
     ui.label(tr("Sound pack"));
-    egui::ComboBox::from_id_salt("editor-sound-pack")
+    TouchCombo::from_id_salt("editor-sound-pack")
         .width(ui.available_width().min(300.))
         .wrap()
         .selected_text(name)

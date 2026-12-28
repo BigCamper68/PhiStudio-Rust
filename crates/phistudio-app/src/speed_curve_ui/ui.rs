@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     i18n::{format, tr},
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
 };
 use phistudio_core::Command;
 impl Workbench {
@@ -217,7 +217,7 @@ impl Workbench {
                     let old = state.layer;
                     let wrap = ui.style().wrap_mode;
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    egui::ComboBox::from_id_salt("speed-curve-layer")
+                    TouchCombo::from_id_salt("speed-curve-layer")
                         .width(56.)
                         .selected_text(state.layer.to_string())
                         .touch_show_ui(ui, |ui| {
@@ -499,7 +499,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
                     });
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.label(tr("Outgoing distance easing"));
-                    egui::ComboBox::from_id_salt("speed-distance-easing")
+                    TouchCombo::from_id_salt("speed-distance-easing")
                         .selected_text(
                             easing
                                 .and_then(|e| crate::authoring_ui::EASINGS.get((e - 1) as usize))

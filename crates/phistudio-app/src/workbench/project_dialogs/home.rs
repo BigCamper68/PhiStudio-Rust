@@ -665,21 +665,17 @@ fn project_actions(
     }
     let mut action = None;
     if ui.is_enabled() && ui.is_rect_visible(more.rect) {
-        let screen = ui.ctx().viewport_rect();
-        let side = if more.rect.center().y < screen.center().y {
-            egui::RectAlign::BOTTOM_START
-        } else {
-            egui::RectAlign::TOP_START
-        };
+        let (side, space) = crate::scroll::placement(&more);
         egui::Popup::from_response(&more)
             .id(popup)
             .open_memory(None)
             .align(side)
+            .align_alternatives(&[])
             .show(|ui| {
                 ui.set_width(210.);
                 egui::ScrollArea::vertical()
                     .id_salt("project-menu")
-                    .max_height((screen.height() - 32.).max(36.))
+                    .max_height(space)
                     .min_scrolled_height(0.)
                     .touch_show_y(ui, |ui| {
                         ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {

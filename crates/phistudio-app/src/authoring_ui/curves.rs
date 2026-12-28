@@ -190,7 +190,7 @@ pub(crate) fn easing_options(ui: &mut egui::Ui, easing: &mut i32, numbered: bool
 
 fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) {
     form.field(ui, "Easing", |ui| {
-        egui::ComboBox::from_id_salt("easing")
+        TouchCombo::from_id_salt("easing")
             .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(
                 ui,

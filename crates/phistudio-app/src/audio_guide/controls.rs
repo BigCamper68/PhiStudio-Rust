@@ -1,5 +1,5 @@
 use super::{Guide, Status};
-use crate::scroll::{TouchCombo as _, TouchScroll as _};
+use crate::scroll::{TouchCombo, TouchScroll as _};
 use phistudio_core::AudioGuideOptions;
 use std::sync::atomic::Ordering;
 
@@ -86,7 +86,7 @@ impl Guide {
         ui.label(tr("Minimum attack gap (ms)"));
         ui.add(egui::Slider::new(&mut options.min_gap_ms, 20..=500));
         ui.label(tr("Frequency focus"));
-        egui::ComboBox::from_id_salt("audio-guide-band")
+        TouchCombo::from_id_salt("audio-guide-band")
             .width(ui.available_width())
             .selected_text(tr(band_name(options.band)))
             .touch_show_ui(ui, |ui| {

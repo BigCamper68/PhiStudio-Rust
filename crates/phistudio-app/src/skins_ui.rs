@@ -1,7 +1,7 @@
 use crate::{
     files::FileRequest,
     media::{MediaFile, MediaKind},
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
     workbench::Workbench,
 };
 #[derive(Default)]
@@ -22,7 +22,7 @@ impl Workbench {
             .skin
             .as_ref()
             .and_then(|id| self.skins.entries.iter().find(|e| &e.id == id));
-        egui::ComboBox::from_id_salt("resource-skin")
+        TouchCombo::from_id_salt("resource-skin")
             .wrap()
             .width(ui.available_width().min(330.))
             .selected_text(selected.map_or_else(

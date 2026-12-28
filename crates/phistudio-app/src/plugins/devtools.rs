@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     i18n::tr,
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     theme::{self, rows},
 };
 mod actions;
@@ -104,7 +104,7 @@ impl DevTools {
             "Create",
             "Profiles",
         ];
-        egui::ComboBox::from_id_salt("devtools-page")
+        TouchCombo::from_id_salt("devtools-page")
             .width(ui.available_width())
             .selected_text(rows::combo(ui, tr(pages[self.tab])))
             .touch_show_ui(ui, |ui| {

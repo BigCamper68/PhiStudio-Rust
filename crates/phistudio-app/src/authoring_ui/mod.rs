@@ -10,7 +10,7 @@ mod properties;
 mod tempo;
 
 use crate::{
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     theme::*,
     workbench::Workbench,
 };

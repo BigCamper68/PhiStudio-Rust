@@ -130,26 +130,18 @@ impl Workbench {
             }
             return;
         }
-        let screen = ui.ctx().viewport_rect();
-        let below = more.rect.center().y < screen.center().y;
-        let (side, space) = if below {
-            (
-                egui::RectAlign::BOTTOM_START,
-                screen.bottom() - more.rect.bottom(),
-            )
-        } else {
-            (egui::RectAlign::TOP_START, more.rect.top() - screen.top())
-        };
+        let (side, space) = crate::scroll::placement(&more);
         egui::Popup::from_response(&more)
             .id(id)
             .open_memory(None)
             .align(side)
+            .align_alternatives(&[])
             .show(|ui| {
                 ui.set_width(210.);
                 egui::ScrollArea::vertical()
                     .id_salt("actions")
                     .min_scrolled_height(0.)
-                    .max_height((space - 20.).max(40.))
+                    .max_height(space)
                     .touch_show_y(ui, |ui| {
                         ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                             if ui.button(tr("About plugin")).clicked() {

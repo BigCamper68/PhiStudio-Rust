@@ -9,7 +9,7 @@ pub(crate) use preview::Preview;
 use super::*;
 use crate::{
     i18n::{format as translate, tr},
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
     theme::{self, rows},
 };
 use egui::{Color32, FontId, Rect, ScrollArea, Ui, pos2, vec2};
@@ -486,7 +486,7 @@ fn choices(ui: &mut Ui, state: &mut Browser) -> bool {
             FontId::proportional(13.),
             theme::text(),
         );
-        egui::ComboBox::from_id_salt(id)
+        TouchCombo::from_id_salt(id)
             .width(width)
             .selected_text(text)
             .touch_show_ui(ui, |ui| {

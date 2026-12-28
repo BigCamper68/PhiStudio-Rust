@@ -70,15 +70,19 @@ impl Workbench {
                     ));
                 } else if self.video.completed.is_none() {
                     let available = !self.files.modal_open();
+                    // Keep the footer independent of the settings' measured width,
+                    // including fractional changes while the scrollbar appears.
+                    let mut body = ui.new_child(egui::UiBuilder::new());
                     let pick_avatar = egui::ScrollArea::vertical()
                         .id_salt("mp4-settings-scroll")
                         .min_scrolled_height(0.)
                         .max_height(body_height)
-                        .touch_show(ui, |ui| {
+                        .touch_show_y(&mut body, |ui| {
                             ui.add_enabled_ui(available, |ui| video_settings(ui, &mut self.video))
                                 .inner
                         })
                         .inner;
+                    ui.allocate_space(egui::vec2(width, body.min_size().y));
                     if pick_avatar {
                         self.video.error = None;
                         self.open_media_picker(crate::media::MediaKind::MovieAvatar);

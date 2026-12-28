@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     i18n::{format, tr},
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
     theme,
 };
 impl Workbench {
@@ -49,7 +49,7 @@ impl Workbench {
                 crate::beat_input::edit(ui, &mut state.end, self.transport.beat)
             });
             form.field(ui, "Destination", |ui| {
-                egui::ComboBox::from_id_salt("note-trace-destination")
+                TouchCombo::from_id_salt("note-trace-destination")
                     .selected_text(
                         state
                             .destination

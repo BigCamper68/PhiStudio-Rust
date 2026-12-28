@@ -68,6 +68,8 @@ impl Workbench {
             egui::Popup::toggle_id(ui.ctx(), popup);
         }
         egui::Popup::from_response(&response)
+            .align(crate::scroll::placement(&response).0)
+            .align_alternatives(&[])
             .id(popup)
             .open_memory(None)
             .show(|ui| {

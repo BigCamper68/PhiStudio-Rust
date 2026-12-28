@@ -1,7 +1,7 @@
 //! Shared color palette: controls on the left, visual color space on the right.
 use crate::{
     advanced_ui::StoryId,
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
 use egui::{Color32, Rect, Sense, Stroke, ecolor::HsvaGamma as Hsva, pos2, vec2};
@@ -160,7 +160,7 @@ impl Workbench {
             self.open_color(Target::Theme(None), c);
         }
         ui.vertical(|ui| {
-            egui::ComboBox::from_id_salt("theme-role")
+            TouchCombo::from_id_salt("theme-role")
                 .width(130.)
                 .selected_text(crate::i18n::tr(ROLES[self.theme_role]))
                 .touch_show_ui(ui, |ui| {

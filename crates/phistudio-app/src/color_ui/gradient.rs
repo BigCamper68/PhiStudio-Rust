@@ -1,5 +1,5 @@
 use super::{Target, Workbench};
-use crate::scroll::TouchCombo as _;
+use crate::scroll::TouchCombo;
 use crate::{
     i18n::{format, tr},
     theme::gradient,
@@ -37,7 +37,7 @@ impl Workbench {
                 gradient::update_clock(ui.ctx(), options);
             }
             ui.label(tr("Gradient fill"));
-            egui::ComboBox::from_id_salt("gradient-fill")
+            TouchCombo::from_id_salt("gradient-fill")
                 .selected_text(tr(fill_name(options.fill)))
                 .touch_show_ui(ui, |ui| {
                     for fill in [
@@ -129,7 +129,7 @@ impl Workbench {
 
             let animation = &mut options.animation;
             ui.label(tr("Color animation"));
-            egui::ComboBox::from_id_salt("gradient-animation-mode")
+            TouchCombo::from_id_salt("gradient-animation-mode")
                 .selected_text(tr(animation_name(animation.mode)))
                 .touch_show_ui(ui, |ui| {
                     for mode in [

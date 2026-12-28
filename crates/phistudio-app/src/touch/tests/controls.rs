@@ -201,7 +201,7 @@ fn panel_taps_and_horizontal_editing_still_reach_controls() {
 
 #[test]
 fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
-    use crate::scroll::TouchCombo as _;
+    use crate::scroll::TouchCombo;
     let ctx = egui::Context::default();
     ctx.set_global_style(crate::theme::style());
     let mut router = TouchRouter::default();
@@ -227,7 +227,7 @@ fn long_combo_popup_scrolls_by_touch_then_accepts_a_tap() {
                 crate::scroll::begin_frame(ctx);
                 ctx.root_ui(|root| {
                     egui::CentralPanel::default_margins().show(root, |ui| {
-                        rect = egui::ComboBox::from_id_salt("long-choice")
+                        rect = TouchCombo::from_id_salt("long-choice")
                             .selected_text(format!("Choice {selected}"))
                             .touch_show_ui(ui, |ui| {
                                 for i in 0..80 {

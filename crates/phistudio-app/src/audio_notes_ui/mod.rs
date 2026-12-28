@@ -3,7 +3,7 @@ mod audio;
 mod controls;
 mod worker;
 use crate::{
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
 use phistudio_core::{

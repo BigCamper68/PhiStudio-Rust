@@ -4,7 +4,7 @@ impl Workbench {
     pub(crate) fn workspace_selector(&mut self, ui: &mut egui::Ui) {
         let before = self.advanced.right_mode;
         let mut next = before;
-        egui::ComboBox::from_id_salt("right-grid-mode")
+        TouchCombo::from_id_salt("right-grid-mode")
             .width(104.)
             .selected_text(crate::i18n::tr(match before {
                 RightMode::Events => "Events",

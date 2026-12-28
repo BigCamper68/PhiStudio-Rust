@@ -10,7 +10,7 @@ mod sample;
 pub(crate) mod timeline;
 use crate::{
     advanced_ui::RightMode,
-    scroll::TouchCombo as _,
+    scroll::TouchCombo,
     theme::*,
     workbench::{Tool, Workbench},
 };

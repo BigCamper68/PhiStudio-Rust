@@ -1,6 +1,6 @@
 //! Provider dialogs retain one operation from picker/preparation through publication.
 use super::*;
-use crate::scroll::TouchCombo as _;
+use crate::scroll::TouchCombo;
 use phistudio_plugins::{Artifact, Operation, Provider};
 use phistudio_sdk::{FormatOperation, PluginDataExport};
 
@@ -355,7 +355,7 @@ impl Workbench {
                     };
                     if encode {
                         ui.label(crate::i18n::tr("Plugin data in export"));
-                        egui::ComboBox::from_id_salt("provider-plugin-data")
+                        TouchCombo::from_id_salt("provider-plugin-data")
                             .selected_text(crate::i18n::tr(plugin_data_label(dialog.plugin_data)))
                             .touch_show_ui(ui, |ui| {
                                 for mode in [

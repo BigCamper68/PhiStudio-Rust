@@ -32,7 +32,7 @@ impl Workbench {
                 } else {
                     self.ui_region(ui, "editor.timeline.noise.left", |app, ui, id| match id {
                         "editor.timeline.noise.left.format" => {
-                            egui::ComboBox::from_id_salt("noise-format")
+                            TouchCombo::from_id_salt("noise-format")
                                 .width(90.)
                                 .selected_text(match app.noise.format {
                                     Format::Native => "Phigros",
@@ -80,7 +80,7 @@ impl Workbench {
         let mut job = egui::text::LayoutJob::simple(label, font, ui.visuals().text_color(), 74.);
         job.wrap.max_rows = 1;
         let label = ui.fonts_mut(|fonts| fonts.layout_job(job));
-        egui::ComboBox::from_id_salt("noise-field-list")
+        TouchCombo::from_id_salt("noise-field-list")
             .width(104.)
             .selected_text(label)
             .touch_show_ui(ui, |ui| {

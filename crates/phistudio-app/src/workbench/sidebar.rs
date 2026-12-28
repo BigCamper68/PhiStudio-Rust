@@ -150,7 +150,7 @@ impl Workbench {
                 Vec2::new(combo_width, add_width),
                 egui::Layout::top_down(Align::Min),
                 |ui| {
-                    egui::ComboBox::from_id_salt("line-selector")
+                    TouchCombo::from_id_salt("line-selector")
                         .width(combo_width)
                         .selected_text(crate::theme::rows::combo(
                             ui,
@@ -323,7 +323,7 @@ impl Workbench {
                             })
                             .color(muted()),
                         );
-                        egui::ComboBox::from_id_salt("line-group-filter")
+                        TouchCombo::from_id_salt("line-group-filter")
                             .selected_text(crate::theme::rows::combo(
                                 ui,
                                 app.inspector
@@ -348,7 +348,7 @@ impl Workbench {
                                     );
                                 }
                             });
-                        egui::ComboBox::from_id_salt("line-state-filter")
+                        TouchCombo::from_id_salt("line-state-filter")
                             .selected_text(crate::theme::rows::combo(
                                 ui,
                                 crate::i18n::tr(

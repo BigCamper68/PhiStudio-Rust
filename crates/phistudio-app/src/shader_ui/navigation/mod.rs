@@ -140,7 +140,7 @@ impl Workbench {
         let mut selected = self.shaders.placement().to_owned();
         let caption = crate::i18n::format("New: {0}", &[short_shader_name(&selected).to_owned()]);
         let width = ui.available_width().clamp(138., 220.);
-        egui::ComboBox::from_id_salt("shader-placement-preset")
+        TouchCombo::from_id_salt("shader-placement-preset")
             .width(width)
             .selected_text(combo_label(ui, caption, width))
             .touch_show_ui(ui, |ui| self.shaders.shader_choices(ui, &mut selected));
@@ -159,7 +159,7 @@ impl Workbench {
             ShaderPage::Animation => "Animation",
             ShaderPage::Tempo => "FX BPM",
         };
-        egui::ComboBox::from_id_salt("shader-inspector-page")
+        TouchCombo::from_id_salt("shader-inspector-page")
             .width(90.)
             .selected_text(crate::i18n::tr(label(page)))
             .touch_show_ui(ui, |ui| {
@@ -228,7 +228,7 @@ impl Workbench {
         };
         let effect_width = remaining.clamp(56., 160.);
         let mut jump = false;
-        egui::ComboBox::from_id_salt("shader-effect-list")
+        TouchCombo::from_id_salt("shader-effect-list")
             .width(effect_width)
             .selected_text(combo_label(ui, label, effect_width))
             .touch_show_ui(ui, |ui| {
@@ -265,7 +265,7 @@ impl Workbench {
             .clone()
             .unwrap_or_else(|| self.shaders.parameters[0].name.clone());
         let mut chosen = false;
-        egui::ComboBox::from_id_salt("shader-parameter-choice")
+        TouchCombo::from_id_salt("shader-parameter-choice")
             .width(parameter_width)
             .selected_text(combo_label(ui, name.clone(), parameter_width))
             .touch_show_ui(ui, |ui| {

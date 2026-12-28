@@ -17,7 +17,7 @@ mod toolbar;
 use crate::{
     advanced_ui::RightMode,
     media::{MediaFile, MediaKind},
-    scroll::{TouchCombo as _, TouchScroll as _},
+    scroll::{TouchCombo, TouchScroll as _},
     theme::*,
     workbench::Workbench,
 };
