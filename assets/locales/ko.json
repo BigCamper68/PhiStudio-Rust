@@ -475,6 +475,7 @@
   "Right to left": "오른쪽에서 왼쪽으로",
   "Samples per beat": "박당 샘플 수",
   "Show complete pattern": "전체 패턴 표시",
+  "Show note textures instead of text on the toolbar": "도구 모음에 텍스트 대신 노트 텍스처 표시",
   "Show stem spectrograms": "스템 스펙트로그램 표시",
   "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "노이즈 필드 효과를 단순화해 성능을 개선합니다. 터치 차단과 플레이 규칙은 그대로 유지됩니다.",
   "End": "끝",

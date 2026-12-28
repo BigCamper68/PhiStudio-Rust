@@ -657,10 +657,11 @@ impl Workbench {
             }
             if host && let Some(s) = &self.multiplayer.session {
                 let mut policy = s.policy();
-                let locked = ui.checkbox(&mut policy.locked, tr("Lock room")).changed();
-                let viewers = ui
-                    .checkbox(&mut policy.viewers, tr("New guests are viewers"))
-                    .changed();
+                let locked =
+                    crate::theme::checkbox(ui, &mut policy.locked, tr("Lock room")).changed();
+                let viewers =
+                    crate::theme::checkbox(ui, &mut policy.viewers, tr("New guests are viewers"))
+                        .changed();
                 if locked || viewers {
                     s.set_policy(policy);
                 }
@@ -764,7 +765,7 @@ impl Workbench {
         self.peer_navigation(ui, peer);
         let muted = &mut self.multiplayer.chat.muted;
         let mut mute = muted.contains(&peer.id);
-        if ui.checkbox(&mut mute, tr("Mute chat")).changed() {
+        if crate::theme::checkbox(ui, &mut mute, tr("Mute chat")).changed() {
             if mute {
                 muted.insert(peer.id);
             } else {
@@ -785,10 +786,7 @@ impl Workbench {
         };
         if peer.role == Role::Editor && self.asset_root().is_some() {
             let mut allow = room.upload_enabled(peer.id);
-            if ui
-                .checkbox(&mut allow, tr("Allow resource uploads"))
-                .changed()
-            {
+            if crate::theme::checkbox(ui, &mut allow, tr("Allow resource uploads")).changed() {
                 room.set_upload(peer.id, allow);
             }
         }
@@ -848,13 +846,13 @@ impl Workbench {
                 ui.label(tr("TCP relay (IP:port, optional)"));
                 ui.text_edit_singleline(&mut s.relay);
                 if !s.relay.trim().is_empty(){s.p2p=false;return;}
-                ui.checkbox(&mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
+                crate::theme::checkbox(ui, &mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
                 ui.label(tr("Port (blank for automatic)"));
                 ui.text_edit_singleline(&mut s.port);
                 if s.p2p {
                     ui.label(tr("The invitation includes your local address when available. Guests try LAN automatically."));
                 } else {
-                    ui.checkbox(&mut s.ipv6, "IPv6");
+                    crate::theme::checkbox(ui, &mut s.ipv6, "IPv6");
                     ui.label(tr("Public or local IP (optional)"));
                     ui.text_edit_singleline(&mut s.external);
                     if !s.ipv6 {
@@ -863,7 +861,8 @@ impl Workbench {
                     }
                 }
             });
-            ui.checkbox(
+            crate::theme::checkbox(
+                ui,
                 &mut self.multiplayer.policy.viewers,
                 tr("New guests are viewers"),
             );
@@ -936,12 +935,9 @@ impl Workbench {
 }
 
 fn room_button(ui: &mut egui::Ui, key: &str, enabled: bool) -> bool {
-    ui.add_enabled(
-        enabled,
-        egui::Button::new(egui::RichText::new(tr(key)).color(crate::theme::accent()))
-            .min_size(egui::vec2(ui.available_width(), 32.)),
-    )
-    .clicked()
+    crate::theme::ButtonKind::Primary
+        .sized(ui, key, egui::vec2(ui.available_width(), 32.), enabled)
+        .clicked()
 }
 
 #[cfg(test)]

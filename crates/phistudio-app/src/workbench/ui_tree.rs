@@ -393,12 +393,30 @@ impl Workbench {
                 // node tint replaces a tool's semantic color.
                 let color = face.tint.unwrap_or(default_color).linear_multiply(alpha);
                 let enabled = shaders || tool != Tool::Event || self.events.layer < 4;
-                let response = if face.stock()
-                    && !menu
-                    && tool != Tool::Event
+                let stock = face.stock() && !menu;
+                let response = if stock
+                    && self.options.toolbar_note_textures
+                    && let Tool::Place(kind) = tool
+                    && let Some(skin) = self.skin.as_ref()
+                {
+                    let icon = icons::note_icon(kind, skin);
+                    let response =
+                        ui.add_enabled(enabled, egui::Button::selectable(selected, icon));
+                    let caption = tr(label);
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::Button,
+                            ui.is_enabled() && enabled,
+                            selected,
+                            &caption,
+                        )
+                    });
+                    response.on_hover_text(caption)
+                } else if stock
+                    && matches!(tool, Tool::BoxSelect | Tool::Erase)
                     && ui.ctx().viewport_rect().width() >= 960.
                 {
-                    let icon = icons::tool_icon(tool, self.skin.as_ref(), color);
+                    let icon = icons::tool_icon(tool == Tool::Erase, color);
                     let text = RichText::new(tr(label)).color(color);
                     ui.add_enabled(enabled, egui::Button::selectable(selected, (icon, text)))
                 } else {

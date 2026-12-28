@@ -147,7 +147,9 @@ impl Workbench {
                                     if ui
                                         .add_enabled(
                                             !blocked,
-                                            egui::Button::new("×").min_size(egui::vec2(36., 32.)),
+                                            egui::Button::new("×")
+                                                .frame_when_inactive(false)
+                                                .min_size(egui::vec2(36., 32.)),
                                         )
                                         .on_hover_text(crate::i18n::tr("Return to editor"))
                                         .clicked()
@@ -158,6 +160,7 @@ impl Workbench {
                                         .add_enabled(
                                             !blocked,
                                             egui::Button::new(crate::i18n::tr("Plugins"))
+                                                .frame_when_inactive(false)
                                                 .min_size(egui::vec2(76., 32.)),
                                         )
                                         .clicked()
@@ -168,6 +171,7 @@ impl Workbench {
                                         .add_enabled(
                                             !blocked && !self.files.recovery_loading,
                                             egui::Button::new(crate::i18n::tr("Multiplayer"))
+                                                .frame_when_inactive(false)
                                                 .min_size(egui::vec2(76., 32.)),
                                         )
                                         .clicked()
@@ -193,13 +197,12 @@ impl Workbench {
                                 egui::vec2(content_width, height),
                                 layout,
                                 |ui| {
-                                    if ui
-                                        .add_sized(
-                                            [action_widths[0], 32.],
-                                            egui::Button::new(
-                                                RichText::new(crate::i18n::tr(labels[0]))
-                                                    .color(accent()),
-                                            ),
+                                    if ButtonKind::Primary
+                                        .sized(
+                                            ui,
+                                            labels[0],
+                                            egui::vec2(action_widths[0], 32.),
+                                            true,
                                         )
                                         .clicked()
                                     {
@@ -704,11 +707,8 @@ fn project_actions(
         egui::Popup::close_all(ui.ctx());
     }
     if let Some(width) = delete_width
-        && ui
-            .add_sized(
-                [width, 64.],
-                egui::Button::new(RichText::new(tr("Delete")).color(flick())),
-            )
+        && ButtonKind::Danger
+            .sized(ui, "Delete", egui::vec2(width, 64.), true)
             .clicked()
     {
         action = Some(ProjectAction::Delete);

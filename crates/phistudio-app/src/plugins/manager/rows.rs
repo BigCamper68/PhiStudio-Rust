@@ -92,14 +92,13 @@ impl Workbench {
             _ if enabled => "Disable plugin",
             _ => "Enable plugin",
         };
-        let color = if enabled && !install {
-            theme::text()
+        let role = if enabled && !install {
+            theme::ButtonKind::Secondary
         } else {
-            theme::accent()
+            theme::ButtonKind::Primary
         };
-        let button = egui::Button::new(RichText::new(tr(title)).color(color)).min_size(size);
         let ready = !self.plugins.busy() && (online.is_none() || !community.busy());
-        if ui.add_enabled(ready, button).clicked() {
+        if role.sized(ui, title, size, ready).clicked() {
             if let Some(online) = online {
                 self.plugins
                     .community
@@ -149,7 +148,7 @@ impl Workbench {
                                 ui.close();
                             }
                             if compact {
-                                self.plugin_primary(ui, m, info, vec2(0., 32.));
+                                self.plugin_primary(ui, m, info, vec2(ui.available_width(), 32.));
                             }
                             if let Some(info) =
                                 info.filter(|p| !matches!(p.manifest.backend, Backend::Builtin))

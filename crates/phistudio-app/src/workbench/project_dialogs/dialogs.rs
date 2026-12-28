@@ -42,7 +42,8 @@ impl Workbench {
                         if columns[0].add_sized([columns[0].available_width(), 36.], egui::Button::new(crate::i18n::tr("Cancel"))).clicked() {
                             self.files.delete_project = None;
                         }
-                        if columns[1].add_sized([columns[1].available_width(), 36.], egui::Button::new(RichText::new(crate::i18n::tr("Delete")).color(flick()))).clicked() {
+                        let delete_width = columns[1].available_width();
+                        if ButtonKind::Danger.sized(&mut columns[1], "Delete", egui::vec2(delete_width, 36.), true).clicked() {
                             self.files.request = Some(FileRequest::TrashProject { workspace, name });
                             self.files.delete_project = None;
                         }
@@ -152,15 +153,14 @@ impl Workbench {
                             }
                         });
                     ui.separator();
-                    create = ui
-                        .add_enabled_ui(draft.ready(), |ui| {
-                            ui.add_sized(
-                                [ui.available_width(), 36.],
-                                egui::Button::new(crate::i18n::tr("Create chart")),
-                            )
-                            .clicked()
-                        })
-                        .inner;
+                    create = ButtonKind::Primary
+                        .sized(
+                            ui,
+                            "Create chart",
+                            egui::vec2(ui.available_width(), 36.),
+                            draft.ready(),
+                        )
+                        .clicked();
                 });
             if create && let Some(media) = draft.media() {
                 let document = ChartDocument::empty_with_line_defaults(

@@ -292,17 +292,21 @@ impl Workbench {
                         ui.label(tr("Horizontal grid lines per beat"));
                         grid_choices(ui, &mut self.timeline.division, &[1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64]);
                         ui.separator();
-                        ui.checkbox(&mut self.options.snap_time, tr("Snap time to grid"));
-                        ui.checkbox(&mut self.options.snap_x, tr(match mode {
+                        crate::theme::checkbox(ui, &mut self.options.snap_time, tr("Snap time to grid"));
+                        crate::theme::checkbox(ui, &mut self.options.snap_x, tr(match mode {
                             RightMode::Shaders => "Snap shader X to grid",
                             RightMode::NoiseFields => "Snap field X to grid",
                             _ => "Snap note X to lanes",
                         }));
                         if mode == RightMode::NoiseFields {
-                            ui.checkbox(&mut self.options.noise_preview_grid, tr("Field preview grid"));
+                            crate::theme::checkbox(ui, &mut self.options.noise_preview_grid, tr("Field preview grid"));
                         }
                         ui.separator();
-                        ui.add(egui::Slider::new(&mut self.timeline.zoom, 24. ..=280.).text(tr("px / beat")));
+                        ui.label(tr("px / beat"));
+                        ui.scope(|ui| {
+                            ui.spacing_mut().slider_width = (ui.available_width() - 64.).max(64.);
+                            ui.add(egui::Slider::new(&mut self.timeline.zoom, 24. ..=280.));
+                        });
                         if crate::theme::rows::row(ui,"Reset zoom").clicked() {
                             self.timeline.zoom = 96.;
                         }

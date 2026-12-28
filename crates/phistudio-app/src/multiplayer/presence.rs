@@ -210,9 +210,7 @@ impl Workbench {
         let hidden = &mut self.multiplayer.presence.hidden;
         if self.options.presence.enabled {
             let mut show = !hidden.contains(&p.id);
-            if ui
-                .checkbox(&mut show, crate::i18n::tr("Show on timeline"))
-                .changed()
+            if crate::theme::checkbox(ui, &mut show, crate::i18n::tr("Show on timeline")).changed()
             {
                 if show {
                     hidden.remove(&p.id);

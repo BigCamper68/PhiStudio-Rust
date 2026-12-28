@@ -445,7 +445,13 @@ fn typing_partial_custom_beats_keeps_the_same_field_focused() {
         input_frame(&mut app, &ctx, vec![]);
     }
     let out = input_frame(&mut app, &ctx, vec![]);
+    // The centered first beat can be below the fold on a phone. Bring the
+    // whole field into view before testing focus across partial expressions.
+    let zone = crate::scroll::at(&ctx, text_position(&out, "Generation range")).unwrap();
+    assert!(crate::scroll::move_by(&ctx, zone, -80.));
+    let out = input_frame(&mut app, &ctx, vec![]);
     let pos = text_position(&out, "123");
+    assert!(zone.rect.contains(pos));
     input_click(&mut app, &ctx, pos);
     input_frame(&mut app, &ctx, vec![]);
     let focused = ctx

@@ -146,6 +146,12 @@ pub(super) async fn run(
         )
         .await?;
     }
+    app.windows.settings = false;
+    app.options.toolbar_note_textures = true;
+    app.windows.grid = true;
+    app.windows.floating_properties = true;
+    app.select(Some(id));
+    capture(gui, app, preview, out, "grid-and-textures", Some(0.)).await?;
     ensure!(
         app.editor.document().as_json() == &original,
         "Viewing properties changed the chart"

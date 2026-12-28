@@ -475,6 +475,7 @@
   "Right to left": "De derecha a izquierda",
   "Samples per beat": "Muestras por pulso",
   "Show complete pattern": "Mostrar el patrón completo",
+  "Show note textures instead of text on the toolbar": "Mostrar texturas de notas en lugar de texto en la barra de herramientas",
   "Show stem spectrograms": "Mostrar espectrogramas de las pistas",
   "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "Simplifica los efectos de los campos de ruido para mejorar el rendimiento. Se conservan el bloqueo de toques y las reglas de juego.",
   "End": "Fin",

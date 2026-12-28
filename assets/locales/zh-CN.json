@@ -475,6 +475,7 @@
   "Right to left": "从右到左",
   "Samples per beat": "每拍采样数",
   "Show complete pattern": "显示完整图案",
+  "Show note textures instead of text on the toolbar": "在工具栏上用音符纹理替代文字",
   "Show stem spectrograms": "显示声部频谱",
   "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "简化噪声场的视觉效果以提升性能。触摸阻挡和游玩规则保持不变。",
   "End": "结束",

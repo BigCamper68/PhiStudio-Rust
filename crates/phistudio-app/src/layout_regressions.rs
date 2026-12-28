@@ -38,7 +38,17 @@ fn button(output: &FullOutput, caption: &str) -> Rect {
         .shapes
         .iter()
         .filter_map(|s| match &s.shape {
-            Shape::Rect(r) if r.rect.contains(center) && r.fill == crate::theme::raised() => {
+            Shape::Rect(r)
+                if r.rect.contains(center)
+                    && (r.fill == crate::theme::raised()
+                        || r.fill == crate::theme::text()
+                        || r.fill
+                            == crate::theme::blend(
+                                crate::theme::raised(),
+                                crate::theme::flick(),
+                                0.04,
+                            )) =>
+            {
                 Some(r.rect)
             }
             _ => None,
@@ -611,6 +621,9 @@ fn opening_grid_settings_dismisses_the_windows_menu() {
     let output = draw(&mut app, &ctx, size, vec![]);
     assert!(texts(&output).any(|(_, t)| t.galley.job.text == "Vertical grid lines"));
     assert!(!texts(&output).any(|(_, t)| t.galley.job.text == "Grid settings"));
+    assert!(output.shapes.iter().any(|s| matches!(&s.shape, Shape::Rect(r)
+        if r.rect.height() == 16. && r.rect.width() > 180. && r.fill == crate::theme::raised()
+    )), "Grid zoom should use the wide rail");
 }
 
 #[test]
@@ -992,7 +1005,7 @@ fn scrolled_content_stays_inside_both_faded_edges() {
 }
 
 #[test]
-fn wide_toolbar_uses_active_note_textures_and_atlas_coordinates() {
+fn toolbar_note_textures_replace_labels_only_when_enabled() {
     let mut app = Workbench::new(ChartDocument::empty("Tools", 120.).unwrap(), None);
     let ctx = context();
     let mut skin = crate::timeline::tests::style();
@@ -1007,23 +1020,88 @@ fn wide_toolbar_uses_active_note_textures_and_atlas_coordinates() {
         highlighted: skin,
         grid: None,
     });
-    let size = vec2(1280., 800.);
-    for _ in 0..3 {
-        draw(&mut app, &ctx, size, vec![]);
+    assert!(!app.options.toolbar_note_textures);
+    for size in [vec2(1280., 800.), vec2(873., 393.)] {
+        for enabled in [false, true] {
+            app.options.toolbar_note_textures = enabled;
+            for _ in 0..3 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let out = draw(&mut app, &ctx, size, vec![]);
+            let visible = |key: &str| {
+                texts(&out).any(|(_, t)| t.pos.y > size.y - 70. && t.galley.job.text == key)
+            };
+            assert!(visible("Select"));
+            for (id, label) in [(71, "Tap"), (72, "Hold"), (73, "Flick"), (74, "Drag")] {
+                assert_eq!(visible(label), !enabled, "{label} at {size:?}");
+                let texture = out.shapes.iter().find_map(|s| {
+                    let Shape::Mesh(mesh) = &s.shape else {
+                        return None;
+                    };
+                    (mesh.texture_id == egui::TextureId::User(id)
+                        && mesh.vertices.iter().all(|v| v.pos.y > size.y - 70.))
+                    .then_some(mesh)
+                });
+                assert_eq!(texture.is_some(), enabled, "{label} at {size:?}");
+                if let Some(mesh) = texture {
+                    assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2)));
+                    assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8)));
+                    let width = mesh.calc_bounds().width();
+                    assert!((width - if id == 72 { 18.7 } else { 22. }).abs() < 0.1);
+                }
+            }
+        }
     }
-    let out = draw(&mut app, &ctx, size, vec![]);
-    for id in 71..=74 {
-        assert!(
-            out.shapes.iter().any(|s| {
-                let Shape::Mesh(mesh) = &s.shape else {
-                    return false;
-                };
-                mesh.texture_id == egui::TextureId::User(id)
-                    && mesh.vertices.iter().all(|v| v.pos.y > size.y - 70.)
-                    && mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2))
-                    && mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8))
-            }),
-            "Missing toolbar texture {id}"
-        );
+}
+
+#[test]
+fn fields_match_in_height_and_center_text_before_and_during_numeric_editing() {
+    let ctx = context();
+    crate::theme::apply(&ctx, &Default::default());
+    let mut number = 246;
+    let mut value = "sample".to_owned();
+    let mut other = "ordinary".to_owned();
+    for frame in 0..4 {
+        let output = crate::gui::run_headless(ctx.clone(), egui::RawInput::default(), |ctx| {
+            ctx.root_ui(|root| {
+                egui::CentralPanel::default_margins().show(root, |ui| {
+                    ui.text_edit_singleline(&mut other);
+                    ui.add(crate::form::text_field(ui, &mut value));
+                    let r = ui.add(crate::numeric::Value::field(&mut number));
+                    if frame == 1 {
+                        r.request_focus();
+                    }
+                    if frame >= 2 {
+                        assert!(r.has_focus());
+                    }
+                })
+            });
+        });
+        if frame == 0 {
+            continue;
+        }
+        for label in ["sample", "ordinary", "246"] {
+            let (_, text) = texts(&output)
+                .find(|(_, t)| t.galley.job.text == label)
+                .unwrap();
+            let center = text.pos + text.galley.size() * 0.5;
+            let rect = output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Rect(r)
+                        if r.rect.contains(center) && r.fill == crate::theme::field() =>
+                    {
+                        Some(r.rect)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            assert!((rect.height() - 28.).abs() <= 0.5, "{label}: {rect:?}");
+            assert!(
+                (center.y - rect.center().y).abs() <= 1.,
+                "{label}: {center:?} {rect:?}"
+            );
+        }
     }
 }

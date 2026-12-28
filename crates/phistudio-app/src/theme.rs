@@ -1,7 +1,7 @@
 //! Shared editor palette and typography. Start new VUI-2 actions in `theme/rows.rs`.
 mod actions;
 mod controls;
-pub(crate) use controls::{ButtonKind, checkbox, chevron};
+pub(crate) use controls::{ButtonKind, checkbox, chevron, tab};
 pub(crate) mod rows;
 pub(crate) use actions::Action;
 pub(crate) mod gradient;
@@ -12,24 +12,17 @@ thread_local! {
     static COLORS: std::cell::Cell<phistudio_core::ThemeColors> = std::cell::Cell::new(phistudio_core::ThemeColors::default());
 }
 pub fn apply(ctx: &egui::Context, colors: &phistudio_core::ThemeColors) {
-    apply_for_screen(ctx, colors, false);
-}
-
-pub(crate) fn apply_for_screen(
-    ctx: &egui::Context,
-    colors: &phistudio_core::ThemeColors,
-    projects: bool,
-) {
     COLORS.with(|current| current.set(*colors));
     let key = egui::Id::unique("applied-theme");
     let changed = ctx.data_mut(|d| {
-        let changed =
-            d.get_temp::<(phistudio_core::ThemeColors, bool)>(key) != Some((*colors, projects));
-        d.insert_temp(key, (*colors, projects));
+        let changed = d.get_temp::<phistudio_core::ThemeColors>(key) != Some(*colors);
+        d.insert_temp(key, *colors);
         changed
     });
     if changed {
-        ctx.set_global_style(if projects { base_style() } else { style() });
+        ctx.set_global_style(style());
+        ctx.replace_widget_theme::<egui::widget_style::TextEditStyle>(controls::Fields);
+        ctx.replace_widget_theme::<egui::widget_style::ButtonStyle>(controls::Fields);
     }
 }
 pub fn base() -> Color32 {
@@ -118,9 +111,7 @@ pub(crate) fn caption() -> Color32 {
 
 pub fn style() -> Style {
     let mut style = base_style();
-    style.spacing.slider_rail_height = 5.;
     let v = &mut style.visuals;
-    v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(muted());
     v.text_edit_bg_color = Some(field());
     v.menu_corner_radius = CornerRadius::same(4);
@@ -152,7 +143,6 @@ pub fn style() -> Style {
     style
 }
 
-// Keep the Projects page on its original metrics and widget treatments.
 fn base_style() -> Style {
     let mut style = Style {
         visuals: Visuals::dark(),
@@ -223,7 +213,7 @@ fn base_style() -> Style {
     style
 }
 
-fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
+pub(crate) fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(
         (a.r() as f32 * (1. - t) + b.r() as f32 * t) as u8,
         (a.g() as f32 * (1. - t) + b.g() as f32 * t) as u8,

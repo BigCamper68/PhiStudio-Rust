@@ -136,10 +136,7 @@ pub(crate) fn search(ui: &mut Ui, id: &str, query: &mut String, hint: &str, widt
 
 /// Center single-line fields vertically in the same touch target as numeric controls.
 pub(crate) fn text_field<'a>(ui: &Ui, value: &'a mut String) -> egui::TextEdit<'a> {
-    let line = ui.text_style_height(&egui::TextStyle::Body);
-    let margin = vec2(
-        ui.spacing().button_padding.x,
-        (ui.spacing().interact_size.y - line).max(0.) * 0.5,
-    );
-    egui::TextEdit::singleline(value).margin(margin)
+    egui::TextEdit::singleline(value)
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(vec2(ui.spacing().button_padding.x, 3.))
 }

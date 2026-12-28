@@ -475,6 +475,7 @@
   "Right to left": "右から左へ",
   "Samples per beat": "1 拍あたりのサンプル数",
   "Show complete pattern": "パターン全体を表示",
+  "Show note textures instead of text on the toolbar": "ツールバーの文字の代わりにノーツのテクスチャを表示",
   "Show stem spectrograms": "ステムのスペクトログラムを表示",
   "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "ノイズフィールドの描画を簡略化して動作を軽くします。タッチの遮断やプレイのルールはそのままです。",
   "End": "終了",

@@ -83,7 +83,11 @@ impl Category {
                 },
                 Group {
                     draw: Workbench::settings_interface,
-                    labels: &["Fullscreen application", "Interface size: {0}%"],
+                    labels: &[
+                        "Fullscreen application",
+                        "Interface size: {0}%",
+                        "Show note textures instead of text on the toolbar",
+                    ],
                 },
                 Group {
                     draw: Workbench::settings_reset,
@@ -671,6 +675,11 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Use the whole display, including the camera cutout area on Android.",
         ));
+        crate::theme::checkbox(
+            ui,
+            &mut self.options.toolbar_note_textures,
+            tr("Show note textures instead of text on the toolbar"),
+        );
         TouchCombo::from_id_salt("editor-ui-scale")
             .selected_text({
                 let __i18n_arg_0 = &(self.options.ui_scale * 100.);
@@ -1021,6 +1030,29 @@ mod tests {
     }
 
     #[test]
+    fn note_toolbar_setting_is_searchable_and_persists() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Toolbar", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        app.windows.settings_navigation.query = "note textures".into();
+        let ctx = Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(873., 580.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let point = label(&output, "Show note textures instead of text on the toolbar").unwrap();
+        click(&mut app, &ctx, size, point);
+        let bytes = serde_json::to_vec(&app.preferences()).unwrap();
+        let restored: phistudio_core::EditorPreferences = serde_json::from_slice(&bytes).unwrap();
+        assert!(restored.options.toolbar_note_textures);
+        assert!(!app.editor.is_dirty());
+    }
+
+    #[test]
     fn settings_sliders_match_multiplayer_on_narrow_and_wide_screens() {
         let mut app = Workbench::new(
             phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
@@ -1064,7 +1096,7 @@ mod tests {
                     .shapes
                     .iter()
                     .filter_map(|s| match &s.shape {
-                        Shape::Rect(r) if r.rect.height() == 5. && r.rect.width() >= 36. => {
+                        Shape::Rect(r) if r.rect.height() == 16. && r.rect.width() >= 36. => {
                             Some(r.rect)
                         }
                         _ => None,

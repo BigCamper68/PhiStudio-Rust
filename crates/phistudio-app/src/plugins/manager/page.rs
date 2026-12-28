@@ -1,5 +1,5 @@
 use super::*;
-use egui::{RichText, Ui, vec2};
+use egui::{Ui, vec2};
 
 impl Workbench {
     pub(super) fn plugin_profile(&mut self, ui: &mut Ui, id: &str) {
@@ -108,12 +108,8 @@ impl Workbench {
         let busy = self.plugins.busy();
         if self.plugins.manager.removing {
             ui.label(format!("{} · {}?", tr("Remove plugin"), m.name));
-            if ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(RichText::new(tr("Confirm")).color(theme::flick()))
-                        .min_size(size),
-                )
+            if theme::ButtonKind::Danger
+                .sized(ui, "Confirm", size, !busy)
                 .clicked()
             {
                 self.plugin_action(Action::Remove(m.id.clone()));
@@ -158,12 +154,8 @@ impl Workbench {
             {
                 self.review_plugin_permissions(info);
             }
-            if ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(RichText::new(tr("Remove plugin")).color(theme::flick()))
-                        .min_size(size),
-                )
+            if theme::ButtonKind::Danger
+                .sized(ui, "Remove plugin", size, !busy)
                 .clicked()
             {
                 self.plugins.manager.removing = true;

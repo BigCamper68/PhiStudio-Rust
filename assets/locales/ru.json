@@ -475,6 +475,7 @@
   "Right to left": "Справа налево",
   "Samples per beat": "Замеров на долю",
   "Show complete pattern": "Показать весь узор",
+  "Show note textures instead of text on the toolbar": "Показывать текстуры нот вместо текста на панели инструментов",
   "Show stem spectrograms": "Показать спектрограммы стемов",
   "Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same.": "Упрощает эффекты шумовых полей для повышения производительности. Блокировка касаний и правила игры сохраняются.",
   "End": "Конец",

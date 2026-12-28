@@ -337,7 +337,7 @@ fn setting_ui(
     ui.add_enabled_ui(enabled, |ui| match setting {
         Setting::Bool { title, .. } => {
             let mut v = value.as_bool().unwrap_or(false);
-            if ui.checkbox(&mut v, crate::i18n::tr(title)).changed() {
+            if crate::theme::checkbox(ui, &mut v, crate::i18n::tr(title)).changed() {
                 *value = json!(v);
                 changed = true;
             }

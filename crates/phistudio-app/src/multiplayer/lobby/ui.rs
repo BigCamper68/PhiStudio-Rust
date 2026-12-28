@@ -7,14 +7,6 @@ use crate::{
 };
 use egui::{RichText, Ui, vec2};
 
-fn action(ui: &mut Ui, label: &str, width: f32, primary: bool) -> egui::Response {
-    let mut text = RichText::new(tr(label));
-    if primary {
-        text = text.color(theme::accent());
-    }
-    ui.add_sized([width, 32.], egui::Button::new(text))
-}
-
 // Keep the same 64-point rhythm and single-line clipping as Projects.
 fn room_row(
     ui: &mut Ui,
@@ -86,13 +78,12 @@ fn room_row(
                     .clicked()
             })
             .inner;
-        let mut label = RichText::new(tr(right));
-        if right == "Confirm delete" {
-            label = label.color(theme::flick());
-        }
-        let secondary = ui
-            .add_sized([b, height], egui::Button::new(label))
-            .clicked();
+        let role = if right == "Confirm delete" {
+            theme::ButtonKind::Danger
+        } else {
+            theme::ButtonKind::Secondary
+        };
+        let secondary = role.sized(ui, right, vec2(b, height), true).clicked();
         (primary, secondary)
     })
     .inner
@@ -212,13 +203,19 @@ impl Workbench {
         ui.add_enabled_ui(ready, |ui| {
             let half = (width - ui.spacing().item_spacing.x) * 0.5;
             ui.horizontal(|ui| {
-                if action(ui, "Create room", half, true).clicked() {
+                if theme::ButtonKind::Primary
+                    .sized(ui, "Create room", vec2(half, 32.), true)
+                    .clicked()
+                {
                     self.lobby.page = Page::Create;
                     self.lobby.project_query.clear();
                     self.lobby.error = None;
                     self.lobby.forget = None;
                 }
-                if action(ui, "Join room", half, false).clicked() {
+                if theme::ButtonKind::Secondary
+                    .sized(ui, "Join room", vec2(half, 32.), true)
+                    .clicked()
+                {
                     self.join_dialog(String::new());
                 }
             });
@@ -226,10 +223,7 @@ impl Workbench {
         ui.add_space(if short { 2. } else { 12. });
         rows::strip(ui, |ui| {
             for page in [Page::Mine, Page::Public, Page::Recent, Page::Favorites] {
-                if ui
-                    .selectable_label(self.lobby.page == page, tr(page.title()))
-                    .clicked()
-                {
+                if theme::tab(ui, tr(page.title()), 0., self.lobby.page == page).clicked() {
                     self.lobby.query.clear();
                     self.lobby.error = None;
                     self.lobby.forget = None;
@@ -299,21 +293,35 @@ impl Workbench {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if picking {
                     if ui
-                        .add_sized([button, 32.], egui::Button::new(action))
+                        .add_sized(
+                            [button, 32.],
+                            egui::Button::new(action).frame_when_inactive(false),
+                        )
                         .clicked()
                     {
                         self.lobby.back();
                     }
                     return;
                 }
-                if ui.add_sized([36., 32.], egui::Button::new("×")).clicked() {
+                if ui
+                    .add_sized(
+                        [36., 32.],
+                        egui::Button::new("×").frame_when_inactive(false),
+                    )
+                    .clicked()
+                {
                     self.lobby.back();
                 }
                 if settings {
                     return;
                 }
                 if ui
-                    .add_enabled(ready, egui::Button::new(action).min_size(vec2(button, 32.)))
+                    .add_enabled(
+                        ready,
+                        egui::Button::new(action)
+                            .frame_when_inactive(false)
+                            .min_size(vec2(button, 32.)),
+                    )
                     .on_hover_text(tr("Room directory"))
                     .clicked()
                 {
@@ -323,7 +331,12 @@ impl Workbench {
                 }
                 if refresh
                     && ui
-                        .add_enabled(ready, egui::Button::new("↻").min_size(vec2(36., 32.)))
+                        .add_enabled(
+                            ready,
+                            egui::Button::new("↻")
+                                .frame_when_inactive(false)
+                                .min_size(vec2(36., 32.)),
+                        )
                         .on_hover_text(tr("Reload list"))
                         .clicked()
                 {
@@ -357,7 +370,10 @@ impl Workbench {
     pub(crate) fn room_picker_header(&mut self, ui: &mut Ui, width: f32, short: bool) -> bool {
         let changed = self.room_header(ui, width);
         ui.add_space(if short { 2. } else { 12. });
-        if action(ui, "+ Create chart", width, true).clicked() {
+        if theme::ButtonKind::Primary
+            .sized(ui, "+ Create chart", vec2(width, 32.), true)
+            .clicked()
+        {
             self.lobby.requested = Some((None, None));
             self.files.new_chart = Some(Default::default());
         }
@@ -396,7 +412,7 @@ impl Workbench {
                 }
                 return;
             }
-            ui.checkbox(&mut lobby.available_only, tr("Open rooms only"));
+            crate::theme::checkbox(ui, &mut lobby.available_only, tr("Open rooms only"));
         }
         let records: Vec<_> = match lobby.page {
             Page::Mine => lobby
@@ -576,9 +592,13 @@ impl Workbench {
                 text.truncate(end);
             }
         }
-        ui.checkbox(&mut p.allow_copies, tr("Allow guests to save local copies"));
+        crate::theme::checkbox(
+            ui,
+            &mut p.allow_copies,
+            tr("Allow guests to save local copies"),
+        );
         if managed && p.owner.is_empty() {
-            ui.checkbox(&mut setup.save, tr("Save in My rooms"));
+            crate::theme::checkbox(ui, &mut setup.save, tr("Save in My rooms"));
         }
         ui.horizontal(|ui| {
             ui.label(tr("Participants"));
@@ -614,7 +634,7 @@ impl Workbench {
         ui.small(&self.lobby.book.endpoint);
         ui.small(tr("Joining shares your network address and project resources. Public rooms are visible to everyone."));
         let mut protected = info.protected != 0;
-        ui.checkbox(&mut protected, tr("Room password"));
+        crate::theme::checkbox(ui, &mut protected, tr("Room password"));
         info.protected = u8::from(protected);
         if protected {
             ui.add(

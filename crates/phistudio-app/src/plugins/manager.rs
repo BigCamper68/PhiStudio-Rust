@@ -257,19 +257,7 @@ impl Workbench {
             let cell = (width - 2. * gap) / 3.;
             for (tab, label) in labels {
                 let active = manager.tab == tab;
-                let button = egui::Button::new(label)
-                    .wrap()
-                    .fill(if active {
-                        ui.visuals().selection.bg_fill
-                    } else {
-                        theme::raised()
-                    })
-                    .stroke(if active {
-                        ui.visuals().selection.stroke
-                    } else {
-                        ui.visuals().widgets.inactive.bg_stroke
-                    });
-                if ui.add_sized([cell, 32.], button).clicked() && !active {
+                if theme::tab(ui, label, cell, active).clicked() && !active {
                     manager.tab = tab;
                     manager.search.clear();
                     reset = true;
@@ -294,7 +282,9 @@ impl Workbench {
         if ui
             .add_enabled(
                 !busy,
-                egui::Button::new(tr("Reload plugins")).min_size(egui::vec2(widths[1], 32.)),
+                egui::Button::new(tr("Reload plugins"))
+                    .frame_when_inactive(false)
+                    .min_size(egui::vec2(widths[1], 32.)),
             )
             .clicked()
         {
@@ -304,7 +294,9 @@ impl Workbench {
         if ui
             .add_enabled(
                 !busy,
-                egui::Button::new(tr("Import…")).min_size(egui::vec2(widths[0], 32.)),
+                egui::Button::new(tr("Import…"))
+                    .frame_when_inactive(false)
+                    .min_size(egui::vec2(widths[0], 32.)),
             )
             .clicked()
         {
@@ -494,7 +486,10 @@ fn button_width(ui: &egui::Ui, key: &str) -> f32 {
 }
 
 pub(super) fn close_button(ui: &mut egui::Ui) -> bool {
-    ui.add_sized([36., 32.], egui::Button::new("×"))
-        .on_hover_text(tr("Close"))
-        .clicked()
+    ui.add_sized(
+        [36., 32.],
+        egui::Button::new("×").frame_when_inactive(false),
+    )
+    .on_hover_text(tr("Close"))
+    .clicked()
 }
