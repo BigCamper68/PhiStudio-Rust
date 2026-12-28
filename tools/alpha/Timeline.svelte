@@ -3,7 +3,6 @@
   import {
     hues,
     kinds,
-    fmt,
     position,
     seconds,
     type State,
@@ -150,23 +149,17 @@
     } else for (let i = 0; i <= visible.length; i++) stroke(7 + cell * i, 0, 7 + cell * i, h, major, 0.7);
     const div = step / grid >= 5 ? grid : 1;
     const stride = 2 ** Math.max(0, Math.ceil(Math.log2(16 / step)));
-    const first = Math.max(0, Math.ceil((beat - (h - head) / step) * div - 1e-6));
-    for (let i = first; i <= (beat + head / step) * div + 1e-6; i++) {
+    // Keep glyphs in the draw list until the canvas has clipped their last pixels.
+    const first = Math.max(0, Math.floor((beat - (h + 12 - head) / step) * div));
+    const last = Math.ceil((beat + (head + 12) / step) * div);
+    for (let i = first; i <= last; i++) {
       const b = i / div,
         y = Y(b),
         whole = i % div === 0;
       stroke(events ? 7 : left, y, w - (events ? 7 : 9), y, whole ? major : base, whole ? 1 : 0.75);
-      if (!events && whole && b % stride === 0) {
-        const cy = clip(y, 8, h - 8);
-        const current = Math.abs(y - head) < Math.min(9, step * 0.45);
-        if (current) fill(4, cy - 8, 31, 16, fg);
-        g.font = '11px Studio, sans-serif';
-        g.fillStyle = current ? dark : fg;
-        g.textAlign = current ? 'center' : 'right';
-        g.fillText(String(b), current ? 19.5 : 28, cy + 4, 29);
-      }
+      if (!events && whole && b % stride === 0) text(left - 5, y + 4, String(b), 'right', 31);
     }
-    stroke(events ? 0 : 34, head, w, head, fg, 1.3);
+    stroke(events ? 0 : left, head, w, head, fg, 1.3);
     function drawNote(n: Note, active = false) {
       const bottom = Y(n.beat),
         top = Y(n.end),
@@ -192,7 +185,7 @@
     function drawEvent(n: Interval, ch: number, active: boolean) {
       const top = Y(n.until),
         bottom = Y(n.beat);
-      if (top >= h || bottom <= 0) return;
+      if (top > h + 12 || bottom < -12) return;
       const l = 7 + visible.indexOf(ch) * cell + 4,
         width = cell - 8;
       const color = (light ? ['#216282', '#475eac', '#ae415f', '#996423', '#5c6572'] : hues)[ch];
@@ -213,41 +206,27 @@
       g.strokeStyle = active ? color : color + 'cd';
       g.lineWidth = active ? 2 : 1.3;
       g.stroke();
-      // Pin endpoint captions inside the visible part, including intervals spanning both edges.
-      const a = Math.max(0, top),
-        b = Math.min(h, bottom),
-        room = b - a;
-      if (room >= 12 && width >= 18) {
-        // At a shared boundary, prefer the selected interval's label.
-        const prev = tracks[ch]?.[n.id - 1],
-          next = tracks[ch]?.[n.id + 1];
-        const focused = selection?.channel === ch ? selection.id : -1;
-        const skipStart =
-          !active &&
-          !shadow &&
-          prev?.until === n.beat &&
-          prev.end === n.start &&
-          (prev.id === focused || prev.start !== prev.end) &&
-          Math.min(h, Y(prev.beat)) - bottom >= 28;
-        const skipEnd =
-          !active &&
-          !shadow &&
-          next?.beat === n.until &&
-          next.start === n.end &&
-          next.id === focused &&
-          top - Math.max(0, Y(next.until)) >= 28;
-        function caption(value: number, center: number) {
-          const right = p(value) < l + width / 2;
-          text(right ? l + width - 2 : l + 2, center + 3.5, fmt(value), right ? 'right' : 'left', width - 4);
+      // As in event_grid::paint_interval_labels, layout depends on the full interval.
+      // Moving it across the viewport must never reflow its labels.
+      const number = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+      const duration = bottom - top;
+      if (width >= 18 && duration > 28) {
+        g.save();
+        g.beginPath();
+        g.rect(l, 0, width, h);
+        g.clip();
+        g.font = '10px Studio, sans-serif';
+        g.fillStyle = fg;
+        g.textAlign = 'left';
+        g.textBaseline = 'top';
+        if (width < 65 && duration > 44) {
+          g.fillText(number(n.end), l + 4, top + 4, width - 8);
+          g.textBaseline = 'bottom';
+          g.fillText(number(n.start), l + 4, bottom - 4, width - 8);
+        } else {
+          g.fillText(number(n.start) + ' → ' + number(n.end), l + 4, top + 4, width - 8);
         }
-        if (room >= 28 && n.start !== n.end) {
-          if (!skipEnd) caption(n.end, a + 8);
-          if (!skipStart) caption(n.start, b - 8);
-        } else if (skipEnd && !skipStart) caption(n.start, (a + b) / 2);
-        else if (skipStart && !skipEnd) caption(n.end, (a + b) / 2);
-        else if (n.start !== n.end) {
-          text(l + width / 2, (a + b) / 2 + 3.5, fmt(n.start) + '→' + fmt(n.end), 'center', width - 2);
-        } else caption(n.start, Math.max(a + 6, b - Math.min(9, room / 2)));
+        g.restore();
       }
       if (active)
         for (const [v, y] of [
@@ -297,6 +276,14 @@
         g.strokeRect(a, b, c - a, d - b);
       }
       g.restore();
+    }
+    // A continuous beat readout belongs to the playhead, independent of ruler ticks.
+    if (!events) {
+      fill(1, head - 10, left - 1, 20, fg);
+      g.font = '11px Studio, sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = dark;
+      g.fillText(beat.toFixed(1), left / 2, head + 4, left - 5);
     }
   }
   onMount(() => {

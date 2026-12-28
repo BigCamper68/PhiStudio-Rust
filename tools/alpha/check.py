@@ -12,6 +12,52 @@ HOST = ROOT / 'target/debug/examples/alpha-host'
 OUT = ROOT / 'artifacts/checks/alpha'
 
 
+def check_scrolling_labels(page):
+    # Capture drawing commands, not a second implementation of the timeline.
+    page.evaluate('''() => {
+        for(const canvas of document.querySelectorAll('canvas')){
+          const g=canvas.getContext('2d'), draw=g.fillText, rect=g.fillRect;
+          canvas.labels=[];
+          g.fillRect=function(x,y,w,h){
+            if(x===0 && y===0)canvas.labels=[];
+            if(x===1 && h===20)canvas.labels.push(['badge', y+10]);
+            rect.call(this,x,y,w,h);
+          };
+          g.fillText=function(text,x,y,...args){
+            canvas.labels.push([text,y]);
+            draw.call(this,text,x,y,...args);
+          };
+          canvas.restore=()=>{g.fillText=draw;g.fillRect=rect};
+        }
+    }''')
+    seek = page.get_by_label('Seek', exact=True)
+    ruler = page.get_by_label('Note timeline')
+    events = page.get_by_label('Event timeline')
+    height = ruler.evaluate('c=>c.clientHeight')
+    head, step = height * .845, height / 7.82
+
+    def frame(beat):
+        seconds = round(beat*60/140, 3)
+        seek.fill(f'{seconds:g}')
+        actual = seconds*140/60
+        labels = ruler.evaluate('c=>c.labels')
+        assert ['badge',head] in labels and [f'{actual:.1f}',head+4] in labels, labels
+        return labels, events.evaluate('c=>c.labels'), actual
+
+    for fraction in [.14, .31, .49, .63, .78, .97]:
+        frame(42+fraction)
+    # The Move X end value 115 and beat 49 have the same baseline offset.
+    # Both anchors cross both edges continuously, even with glyphs partially offscreen.
+    for edge in [0, height]:
+        for offset in [-5, -2, 1, 4, 7]:
+            labels, captions, actual = frame(49 + (edge+offset-head-4)/step)
+            expected = head-(49-actual)*step+4
+            for values, target in [(labels,'49'),(captions,'115')]:
+                assert any(v==target and abs(y-expected)<.01 for v,y in values), (expected,values)
+    seek.fill('18')
+    page.evaluate('''() => document.querySelectorAll('canvas').forEach(c=>c.restore())''')
+
+
 def test(page, root, host):
     errors, history, states = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -94,23 +140,7 @@ def test(page, root, host):
             page.screenshot(path=OUT / 'Alpha-3.png')
         assert page.evaluate('''() => ['header','footer','main','aside'].every(
             sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
-    # Inspect actual canvas text, including a beat near the playhead and a clipped interval.
-    page.evaluate('''() => {
-        for(const canvas of document.querySelectorAll('canvas')){
-          const g=canvas.getContext('2d'), draw=g.fillText.bind(g);
-          g.fillText=(text,x,y,...args)=>{(canvas.labels??=[]).push([text,y]);draw(text,x,y,...args)};
-        }
-    }''')
-    page.get_by_label('Seek', exact=True).fill('18.3')
-    page.wait_for_function('() => [...document.querySelectorAll("canvas")].every(c=>c.labels?.length)')
-    labels = page.get_by_label('Note timeline').evaluate('c=>c.labels')
-    assert all(any(value==str(n) for value,_ in labels) for n in range(42,50)), labels
-    height = page.get_by_label('Note timeline').bounding_box()['height']
-    assert all(10<=y<=height for _,y in labels)
-    captions=page.get_by_label('Event timeline').evaluate('c=>c.labels')
-    assert all(9<=y<=height for _,y in captions)
-    assert any(v=='115' for v,y in captions) and any(v=='-160' for v,y in captions)
-    page.get_by_label('Seek', exact=True).fill('18')
+    check_scrolling_labels(page)
     tap('Visible tracks')
     page.get_by_label('Move Y', exact=True).uncheck()
     tap('Close menu')
