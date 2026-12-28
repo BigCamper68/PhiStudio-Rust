@@ -20,15 +20,24 @@ def check_scrolling_labels(page):
     page.evaluate('''() => {
         for(const canvas of document.querySelectorAll('canvas')){
           const g=canvas.getContext('2d'), draw=g.fillText, rect=g.fillRect;
-          canvas.labels=[];
+          canvas.labels=[];canvas.ink={};
           g.fillRect=function(x,y,w,h){
-            if(x===0 && y===0)canvas.labels=[];
+            if(x===0 && y===0){canvas.labels=[];canvas.ink={}}
             if(x===1 && h===20)canvas.labels.push(['badge', y+10]);
             rect.call(this,x,y,w,h);
           };
           g.fillText=function(text,x,y,...args){
             canvas.labels.push([text,y]);
+            const sample=text==='49'||text==='115';
+            const image=()=>g.getImageData(0,0,Math.ceil(60*devicePixelRatio),canvas.height).data;
+            const before=sample && image();
             draw.call(this,text,x,y,...args);
+            if(sample){
+              const after=image();
+              let changed=0;
+              for(let i=0;i<after.length;i+=4)if(after[i]!==before[i])changed++;
+              canvas.ink[text]=changed;
+            }
           };
           canvas.restore=()=>{g.fillText=draw;g.fillRect=rect};
         }
@@ -52,11 +61,20 @@ def check_scrolling_labels(page):
     # The Move X end value 115 and beat 49 have the same baseline offset.
     # Both anchors cross both edges continuously, even with glyphs partially offscreen.
     for edge in [0, height]:
-        for offset in [-5, -2, 1, 4, 7]:
+        counts={'49':[], '115':[]}
+        for offset in [-11, -8, -5, -2, 1, 4, 7, 10, 13]:
             labels, captions, actual = frame(49 + (edge+offset-head-4)/step)
             expected = head-(49-actual)*step+4
             for values, target in [(labels,'49'),(captions,'115')]:
                 assert any(v==target and abs(y-expected)<.01 for v,y in values), (expected,values)
+            ink=page.evaluate("() => Array.from(document.querySelectorAll('canvas'),c=>c.ink)")
+            counts['49'].append(ink[0]['49'])
+            counts['115'].append(ink[1]['115'])
+        for pixels in counts.values():
+            if edge:
+                pixels.reverse()
+            assert pixels[0]==0 and pixels[-1]>0 and any(0<p<pixels[-1]*.92 for p in pixels),pixels
+    print('Playhead and partial glyph pixels verified at both canvas edges')
     seek.fill('18')
     page.evaluate('''() => document.querySelectorAll('canvas').forEach(c=>c.restore())''')
 
@@ -358,9 +376,9 @@ def test(page, root, host):
           b=>getComputedStyle(b).flexDirection==='row' && b.scrollHeight<=b.clientHeight)""")
         assert page.locator('.strip').evaluate('el=>el.scrollWidth<=el.clientWidth'), w
         if w == 760:
-            page.screenshot(path=OUT / 'Alpha-3-compact.png')
+            page.screenshot(path=OUT / 'Alpha-4-compact.png')
         if w == 1068:
-            page.screenshot(path=OUT / 'Alpha-3.png')
+            page.screenshot(path=OUT / 'Alpha-4.png')
         assert page.evaluate('''() => ['header','footer','main','aside'].every(
             sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
     check_scrolling_labels(page)

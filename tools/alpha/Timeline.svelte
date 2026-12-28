@@ -311,7 +311,7 @@
       // As in event_grid::paint_interval_labels, layout depends on the full interval.
       // Moving it across the viewport must never reflow its labels.
       const number = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
-      const duration = bottom - top;
+      const duration = (n.until - n.beat) * step;
       if (width >= 18 && duration > 28) {
         g.save();
         g.beginPath();
