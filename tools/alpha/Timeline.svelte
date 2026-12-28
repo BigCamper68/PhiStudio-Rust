@@ -78,8 +78,9 @@
     head = $derived(h * 0.845),
     step = $derived(h / zoom);
   const span = $derived(Math.max(1, w - left - 9)),
-    nw = $derived(Math.max(26, span * 0.149)),
+    baseWidth = $derived(Math.max(26, span * 0.149)),
     cell = $derived((w - 14) / visible.length);
+  const noteWidth = (n: Note) => Math.min(w * 8, Math.max(2, Math.abs(n.size) * baseWidth));
   const clip = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   const snap = (b: number) => Math.max(0, Math.round(b * grid) / grid);
   const X = (n: number) => left + (0.5 + (n - camera) / 1350) * span;
@@ -140,7 +141,8 @@
     } else {
       const ids = new Set(hits.notes);
       for (const n of notes) {
-        const x = X(n.x);
+        const x = X(n.x),
+          nw = noteWidth(n);
         if (crosses(x - nw / 2 - 3, x + nw / 2 + 3, Y(n.end), Y(n.beat))) ids.add(n.id);
       }
       erasing = { notes: [...ids], events: [] };
@@ -212,11 +214,22 @@
       const bottom = Y(n.beat),
         top = Y(n.end),
         px = X(n.x),
+        nw = noteWidth(n),
         img = images[n.kind - 1];
       if (top > h + 12 || bottom < -12 || px + nw / 2 < left || px - nw / 2 > w || !img) return;
       const height =
-        n.kind === 2 ? bottom - top + 5 : Math.max(3, (nw * img.naturalHeight) / img.naturalWidth);
+        n.kind === 2 ? bottom - top + 5 : Math.max(3, (baseWidth * img.naturalHeight) / img.naturalWidth);
       g.drawImage(img, px - nw / 2, n.kind === 2 ? top - 2.5 : bottom - height / 2, nw, height);
+      if (n.fake) {
+        fill(px - 4, bottom - 6, 9, 12, dark);
+        text(px, bottom + 4, 'F');
+      }
+      if (n.above !== 1) {
+        g.beginPath();
+        g.arc(px + nw / 2 + 5, bottom, 2.7, 0, Math.PI * 2);
+        g.fillStyle = fg;
+        g.fill();
+      }
       if (active) {
         g.strokeStyle = fg;
         g.lineWidth = 1.3;
@@ -414,7 +427,7 @@
       } else
         for (const n of notes) {
           const d = Math.hypot(
-            Math.max(0, Math.abs(a - X(n.x)) - nw / 2),
+            Math.max(0, Math.abs(a - X(n.x)) - noteWidth(n) / 2),
             Math.max(0, Y(n.end) - b, b - Y(n.beat))
           );
           if (d < best || (d === best && selection?.channel === -1 && selection.id === n.id)) {
@@ -473,6 +486,16 @@
       ghost = {
         id: -1,
         kind,
+        begin: '',
+        finish: '',
+        size: 1,
+        speed: 1,
+        alpha: 255,
+        fake: false,
+        visible: 999999,
+        offset: 0,
+        area: null,
+        tint: null,
         x: column(g.px),
         beat: kind === 2 ? Math.min(g.at, target) : target,
         above: 1,
@@ -483,6 +506,12 @@
         id: -1,
         beat: g.at,
         until: Math.max(g.at + 1 / grid, shot(g.py)),
+        begin: '',
+        finish: '',
+        left: 0,
+        right: 1,
+        linkGroup: 0,
+        bezier: null,
         start: 0,
         end: 0,
         easing: 1,

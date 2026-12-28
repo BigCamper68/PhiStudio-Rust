@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Bezier from './Bezier.svelte';
   import Chart from './Chart.svelte';
   import Tools from './Tools.svelte';
   import Icon from './Icon.svelte';
@@ -240,6 +241,7 @@
       return;
     }
     if (!action) return;
+    if (modal === 'Bezier' && action.op === 'event') modal = '';
     const beforeBeat = beat;
     doc = data as State;
     if (line >= doc.lines.length) switchLine(doc.lines.length - 1);
@@ -658,7 +660,9 @@
             <div class="fill"></div>
             <button aria-label="Close menu" onclick={() => (modal = '')}><Icon name="close" /></button>
           </div>
-          {#if modal === 'Chart'}
+          {#if modal === 'Bezier' && event}
+            <Bezier {event} save={(points) => commit({ op: 'event', index: event!.id, channel, points })} />
+          {:else if modal === 'Chart'}
             <Chart
               {doc}
               {line}

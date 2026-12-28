@@ -224,6 +224,23 @@ def test(page, root, host):
     tap('Show all')
     tap('Close menu')
     assert page.locator('.channels span').count()==5
+    page.get_by_text('Curve and links', exact=True).tap()
+    field('Link group', 7)
+    assert move_x()['linkGroup']==7
+    field('Easing left', .2)
+    assert move_x()['left']==.2
+    tap('Edit Bezier')
+    handles = page.get_by_label('Bezier handles').bounding_box()
+    drag(handles['x'] + handles['width']*106/400, handles['y']+handles['height']*127/166, 35, -28)
+    assert float(page.get_by_label('X1').input_value())>.3
+    tap('Apply Bezier')
+    assert move_x()['bezier'][0]>.3
+    tap('Use preset')
+    assert move_x()['bezier'] is None
+    for _ in range(4):
+        tap('Undo')
+    tap('File')
+    tap('Meridian')
     field('Start value', -222)
     assert move_x()['start'] == -222
     tap('Undo')
@@ -437,6 +454,19 @@ def test(page, root, host):
     tap('Tools')
     tap('Add Flick')
     assert states[-1]['lines'][0]['notes'][0]['kind'] == 3
+    page.get_by_label('Side',exact=True).select_option('0')
+    ready()
+    page.get_by_label('Fake',exact=True).check()
+    ready()
+    page.get_by_text('Appearance and timing',exact=True).tap()
+    for label,value in [('Size',1.25),('Speed',1.5),('Visible time',3),('Y offset',10),
+                        ('Alpha',200),('Judge area',.8)]:
+        field(label,value)
+    page.get_by_text('Exact beats',exact=True).tap()
+    field('Exact start','1:1/7')
+    note=states[-1]['lines'][0]['notes'][0]
+    assert note['above']==0 and note['fake'] and note['begin']=='1:1/7'
+    assert [note[k] for k in ('size','speed','visible','offset','alpha','area')]==[1.25,1.5,3,10,200,.8]
     check_chart(page, tap, states)
     tap('Save copy')
     assert not states[-1]['dirty']

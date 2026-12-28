@@ -1,4 +1,21 @@
-export type Note = { id: number; beat: number; end: number; x: number; above: number; kind: number };
+export type Note = {
+  begin: string;
+  finish: string;
+  fake: boolean;
+  alpha: number;
+  size: number;
+  speed: number;
+  visible: number;
+  offset: number;
+  area: number | null;
+  tint: number[] | null;
+  id: number;
+  beat: number;
+  end: number;
+  x: number;
+  above: number;
+  kind: number;
+};
 export type LineProperties = {
   Name: string;
   Texture: string;
@@ -102,6 +119,12 @@ export function timecode(s: number) {
 }
 
 export type Interval = {
+  begin: string;
+  finish: string;
+  left: number;
+  right: number;
+  linkGroup: number;
+  bezier: number[] | null;
   id: number;
   beat: number;
   until: number;

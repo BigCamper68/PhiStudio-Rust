@@ -3,6 +3,7 @@
 mod chart;
 mod events;
 mod meridian;
+mod notes;
 mod selection;
 use anyhow::{Context, Result, ensure};
 use phistudio_core::{
@@ -56,17 +57,7 @@ enum Action {
         length: Option<f64>,
         grid: i32,
     },
-    Edit {
-        line: usize,
-        index: usize,
-        beat: Option<f64>,
-        grid: Option<i32>,
-        x: Option<f64>,
-        kind: Option<NoteKind>,
-        above: Option<u8>,
-        anchor_end: Option<bool>,
-        length: Option<f64>,
-    },
+    Edit(notes::Change),
     Delete {
         line: usize,
         index: usize,
@@ -268,7 +259,9 @@ impl Session {
                 );
                 let start_time = snapped(beat, grid)?;
                 let end_time = if kind == NoteKind::Hold {
-                    start_time.checked_add(snapped(length.unwrap_or(1.), grid)?)?
+                    let duration = snapped(length.unwrap_or(1.), grid)?;
+                    ensure!(duration > Beat::ZERO, "Hold must have a positive length");
+                    start_time.checked_add(duration)?
                 } else {
                     start_time
                 };
@@ -287,62 +280,7 @@ impl Session {
                     .last()
                     .map(|(i, _)| i);
             }
-            Action::Edit {
-                line,
-                index,
-                beat,
-                grid,
-                x,
-                kind,
-                above,
-                anchor_end,
-                length,
-            } => {
-                let mut note = self.editor.document().note(line, index)?;
-                if let Some(x) = x {
-                    note.x = check_x(x)?;
-                }
-                if let Some(side) = above {
-                    ensure!(matches!(side, 1 | 2), "Invalid side");
-                    note.above = side;
-                }
-                if anchor_end == Some(true) {
-                    // Preserve the original rational endpoint even when the snap grid changes.
-                    ensure!(
-                        note.kind == NoteKind::Hold && length.is_none() && kind.is_none(),
-                        "Expected a hold"
-                    );
-                    let start = snapped(beat.context("Missing start beat")?, grid.unwrap_or(192))?;
-                    ensure!(start < note.end_time, "Hold must have a positive length");
-                    note.start_time = start;
-                } else if beat.is_some() || kind.is_some() || length.is_some() {
-                    let duration = if let Some(len) = length {
-                        let value = snapped(len, grid.unwrap_or(192))?;
-                        ensure!(value > Beat::ZERO, "Hold must have a positive length");
-                        value
-                    } else if note.kind == NoteKind::Hold {
-                        note.end_time.checked_sub(note.start_time)?
-                    } else {
-                        Beat::ONE
-                    };
-                    if let Some(beat) = beat {
-                        note.start_time = snapped(beat, grid.unwrap_or(192))?;
-                    }
-                    if let Some(kind) = kind {
-                        note.kind = kind;
-                    }
-                    note.end_time = if note.kind == NoteKind::Hold {
-                        note.start_time.checked_add(duration)?
-                    } else {
-                        note.start_time
-                    };
-                }
-                self.editor.execute(Command::UpdateNote {
-                    id: NoteId { line, index },
-                    note,
-                })?;
-                selected = Some(index);
-            }
+            Action::Edit(change) => selected = Some(change.apply(&mut self.editor)?),
         }
         if self.revision == previous && old != self.editor.revision() {
             self.revision += 1;
@@ -370,12 +308,7 @@ impl Session {
         for line in 0..doc.line_count() {
             let notes: Vec<_> = doc
                 .iter_notes(line)
-                .map(|(index, n)| {
-                    json!({
-                        "id": index, "kind": n.kind, "x": n.x, "above": n.above,
-                        "beat": n.start_time.as_f64(), "end": n.end_time.as_f64()
-                    })
-                })
+                .map(|(index, n)| notes::project(index, &n))
                 .collect();
             let name = &doc.as_json()["judgeLineList"][line]["Name"];
             lines.push(json!({"name": name,"properties":doc.line_properties(line).ok(), "notes": notes, "layers":events::layers(doc,line)?}));

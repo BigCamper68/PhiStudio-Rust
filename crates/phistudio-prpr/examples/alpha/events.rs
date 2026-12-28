@@ -1,4 +1,4 @@
-use super::snapped;
+use super::{notes::exact, snapped};
 use anyhow::{Result, ensure};
 use phistudio_core::{ChartDocument, Command, EditTarget, Editor, EventId, EventType};
 use phistudio_prpr::EventCurve;
@@ -19,6 +19,13 @@ pub(super) struct Change {
     start: Option<f64>,
     end: Option<f64>,
     linked: Option<bool>,
+    begin: Option<String>,
+    finish: Option<String>,
+    link_group: Option<i32>,
+    left: Option<f64>,
+    right: Option<f64>,
+    points: Option<[f64; 4]>,
+    reset_bezier: Option<bool>,
     easing: Option<i32>,
     remove: Option<bool>,
 }
@@ -77,11 +84,44 @@ impl Change {
             if let Some(b) = self.until {
                 event.end_time = snapped(b, self.grid)?
             }
-            if let Some(n) = self.easing {
+            if let Some(raw) = self.begin {
+                event.start_time = exact(&raw)?
+            }
+            if let Some(raw) = self.finish {
+                event.end_time = exact(&raw)?
+            }
+            if let Some(group) = self.link_group {
+                event.link_group = group
+            }
+            if self.left.is_some()
+                || self.right.is_some()
+                || self.points.is_some()
+                || self.easing.is_some()
+                || self.reset_bezier == Some(true)
+            {
+                ensure!(event.custom_easing.is_none(), "Custom curve is protected");
+            }
+            if let Some(left) = self.left {
+                event.easing_left = left
+            }
+            if let Some(right) = self.right {
+                event.easing_right = right
+            }
+            if let Some(points) = self.points {
                 ensure!(
-                    event.custom_easing.is_none() && event.bezier == 0,
-                    "Custom curve is protected"
+                    (0. ..=1.).contains(&points[0])
+                        && (0. ..=1.).contains(&points[2])
+                        && points.iter().all(|v| v.is_finite() && v.abs() <= 1e4),
+                    "Bezier X handles must stay between 0 and 1"
                 );
+                event.bezier = 1;
+                event.bezier_points = points;
+            }
+            if self.reset_bezier == Some(true) {
+                event.bezier = 0;
+            }
+            if let Some(n) = self.easing {
+                ensure!(event.bezier == 0, "Disable Bezier before setting easing");
                 event.easing_type = n;
             }
             if let Some(link) = self.linked {
@@ -139,8 +179,8 @@ pub(super) fn layers(doc: &ChartDocument, line: usize) -> Result<Vec<Vec<Vec<Val
             let mut track = Vec::new();
             for (id, event) in doc.events(line, layer, kind)? {
                 let curve = EventCurve::new(kind, &event);
-                let custom = event.custom_easing.is_some() || event.bezier != 0;
-                let steps = if custom || event.easing_type != 1 {
+                let custom = event.custom_easing.is_some();
+                let steps = if custom || event.bezier != 0 || event.easing_type != 1 {
                     32
                 } else {
                     1
@@ -159,6 +199,9 @@ pub(super) fn layers(doc: &ChartDocument, line: usize) -> Result<Vec<Vec<Vec<Val
                 track.push(
                     json!({"id":id,"beat":event.start_time.as_f64(),"until":event.end_time.as_f64(),
                     "start":event.start,"end":event.end,"linked":event.constant,
+                    "begin":event.start_time.to_string(),"finish":event.end_time.to_string(),
+                    "left":event.easing_left,"right":event.easing_right,"linkGroup":event.link_group,
+                    "bezier":(event.bezier!=0).then_some(event.bezier_points),
                     "easing":event.easing_type,"custom":custom,"samples":samples,"values":values}),
                 );
             }
