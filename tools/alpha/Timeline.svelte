@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { navigation, type ViewControls } from './navigation';
   import { onMount } from 'svelte';
   import {
     hues,
@@ -17,6 +18,10 @@
   } from './model';
   let {
     events = false,
+    viewControls,
+    columns,
+    snapX,
+    scrollSpeed,
     wave,
     doc,
     line,
@@ -43,6 +48,10 @@
     group,
   }: {
     events?: boolean;
+    viewControls: () => ViewControls;
+    columns: number;
+    snapX: boolean;
+    scrollSpeed: number;
     wave?: MediaReport;
     doc: State;
     line: number;
@@ -88,7 +97,9 @@
   const snap = (b: number) => Math.max(0, Math.round(b * grid) / grid);
   const X = (n: number) => left + (0.5 + (n - camera) / 1350) * span;
   const Y = (b: number) => head - (b - beat) * step;
-  const column = (v: number) => clip(Math.round(((v - left) / span) * 20), 0, 20) * 67.5 - 675 + camera;
+  const lane = $derived(1350 / (columns - 1));
+  const snappedX = (dx: number) => (snapX ? Math.round(dx / lane) * lane : Math.round(dx));
+  const column = (v: number) => clip(snappedX(((v - left) / span) * 1350), 0, 1350) - 675 + camera;
   const shot = (v: number) => snap(beat + (head - v) / step);
   type Gesture = {
     pointer: number;
@@ -213,9 +224,9 @@
           last = first;
         }
       }
-      for (let i = 0; i < 21; i++) {
-        const px = X(camera + (i - 10) * 67.5);
-        stroke(px, 0, px, h, i === 10 ? major : base);
+      for (let i = 0; i < columns; i++) {
+        const px = X(camera - 675 + i * lane);
+        stroke(px, 0, px, h, i === (columns - 1) / 2 ? major : base);
       }
     } else for (let i = 0; i <= visible.length; i++) stroke(7 + cell * i, 0, 7 + cell * i, h, major, 0.7);
     const div = step / grid >= 5 ? grid : 1;
@@ -392,10 +403,27 @@
     });
     Promise.all(images.map((img) => img.decode())).then(() => (loaded = true));
     document.fonts.ready.then(paint);
-    return () => ro.disconnect();
+    const nav = navigation(canvas, {
+      get: () => viewControls(),
+      cancel: cancelDraft,
+      start: (fn) => (resume = fn),
+    });
+    return () => {
+      ro.disconnect();
+      nav.destroy();
+    };
   });
   $effect(paint);
 
+  let resume = () => {};
+  function cancelDraft() {
+    gesture = undefined;
+    ghost = null;
+    shadow = null;
+    shift = null;
+    erasing = null;
+    rect = null;
+  }
   function down(e: PointerEvent) {
     if (busy || gesture || !e.isPrimary || e.button !== 0) return;
     pause();
@@ -411,7 +439,7 @@
       py: b,
       origin: beat,
       camera,
-      additive: additive || e.shiftKey,
+      additive: additive || e.shiftKey || e.ctrlKey || e.metaKey,
       at,
       channel: ch,
       mode: 'scroll',
@@ -427,7 +455,7 @@
       g.mode = 'erase';
       sweep(a, b, a, b);
     } else if (!events && a > left && kinds.includes(tool)) {
-      g.mode = 'add';
+      g.mode = tool === 'Hold' ? 'add' : 'place';
     } else if (events || a > left) {
       let best = 16;
       if (events) {
@@ -491,17 +519,32 @@
     if (g.mode === 'erase') sweep(g.px, g.py, e.offsetX, e.offsetY);
     g.px = e.offsetX;
     g.py = e.offsetY;
+    if (g.mode === 'place') g.mode = 'scroll';
     if (g.mode === 'scroll') {
-      g.axis ??= !events && g.ox > left && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (!g.axis) {
+        if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx) * 0.6) g.axis = 'y';
+        else if (!events && g.ox > left && !lock && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 2)
+          g.axis = 'x';
+        else return;
+      }
       if (g.axis === 'x') {
         if (!lock) pan(g.camera - (dx / span) * 1350);
-      } else seek(g.origin + dy / step);
+      } else seek(g.origin + (dy * scrollSpeed) / step);
     } else if (g.mode === 'box') rect = [g.ox, g.oy, g.px, g.py];
     else if (g.mode === 'erase' || g.mode === 'toggle') return;
     else if (g.mode === 'shift') {
+      const xs = box.notes.map((id) => notes[id].x);
+      const xmin = Math.min(...xs),
+        xmax = Math.max(...xs);
+      let x = events || Math.abs(dx) < 5 ? 0 : snappedX((dx / span) * 1350);
+      if (!camera && xs.length && xmin >= -675 && xmax <= 675) x = clip(x, -675 - xmin, 675 - xmax);
+      const earliest = Math.min(
+        ...box.notes.map((id) => notes[id].beat),
+        ...box.events.map(([ch, id]) => tracks[ch][id].beat)
+      );
       shift = {
-        beats: Math.round((-dy / step) * grid) / grid,
-        x: events || Math.abs(dx) < 5 ? 0 : Math.round((dx / span) * 1350),
+        beats: Math.max(-Math.floor(earliest * grid + 1e-7) / grid, Math.round((-dy / step) * grid) / grid),
+        x,
       };
     } else if (g.mode === 'add') {
       const kind = kinds.indexOf(tool) + 1;
@@ -560,7 +603,11 @@
         x:
           g.mode !== 'move' || !g.movingX
             ? n.x
-            : clip(Math.round(n.x + (dx / span) * 1350), camera - 675, camera + 675),
+            : clip(
+                n.x + snappedX((dx / span) * 1350),
+                Math.min(n.x, camera - 675),
+                Math.max(n.x, camera + 675)
+              ),
         end:
           g.mode === 'start'
             ? n.end
@@ -622,16 +669,17 @@
       }
     } else if (g.mode === 'scroll') {
       if (!g.moved) {
-        select(null);
+        if (events || g.ox > left) select(null);
         seek(g.at);
       }
-    } else if (g.mode === 'add') {
+      resume();
+    } else if (g.mode === 'add' || g.mode === 'place') {
       commit({
         op: 'add',
         kind: kinds.indexOf(tool) + 1,
         x: n?.x ?? column(g.ox),
         beat: n?.beat ?? g.at,
-        length: n ? n.end - n.beat : 1,
+        length: n ? n.end - n.beat : 1 / grid,
       });
     } else if (g.mode === 'event') {
       commit({ op: 'event', channel: g.channel, beat: g.at, until: v?.until ?? g.at + 1 });

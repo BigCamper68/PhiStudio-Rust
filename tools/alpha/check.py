@@ -357,6 +357,30 @@ def test(page, root, host):
         assert page.evaluate('''() => ['header','footer','main','aside'].every(
             sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
     check_scrolling_labels(page)
+    # Pinch over a live hold draft. Preserve the beat at the pinch center.
+    box=page.get_by_label('Note timeline').bounding_box()
+    cx=box['x']+box['width']*.52
+    cy=box['y']+box['height']*.5
+    def contacts(kind, *xs):
+        cdp.send('Input.dispatchTouchEvent',dict(type=kind,
+                 touchPoints=[dict(x=x,y=cy,id=i+1) for i,x in enumerate(xs)]))
+        page.wait_for_timeout(32)
+    tap('Hold')
+    initial=len(states)
+    contacts('touchStart',cx-40)
+    contacts('touchStart',cx-40,cx+40)
+    contacts('touchMove',cx-80,cx+80)
+    contacts('touchEnd')
+    ready()
+    assert len(states)==initial
+    at=page.evaluate('() => window.transport[0]')/1000
+    assert abs(at-(18+.345*3.91*60/140))<.01,at
+    tap('Transport controls')
+    tap('Reset view')
+    assert page.get_by_label('Note timeline').count()
+    page.get_by_label('Seek',exact=True).fill('18')
+    tap('File')
+    tap('Meridian')
     tap('Visible tracks')
     page.get_by_label('Move Y', exact=True).uncheck()
     tap('Close menu')
@@ -400,6 +424,8 @@ def test(page, root, host):
     tap('Play')
     assert page.evaluate('() => window.rate') == 1.5
     tap('Pause')
+    touch_drag(410,160,50)
+    assert page.evaluate('() => window.transport[0]') > 18100
     tap('Return to start')
     tap('Next step')
     assert page.evaluate('() => window.transport') == [107, False]

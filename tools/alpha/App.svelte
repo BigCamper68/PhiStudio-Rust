@@ -5,6 +5,7 @@
   import Tools from './Tools.svelte';
   import Files from './Files.svelte';
   import Icon from './Icon.svelte';
+  import { navigation } from './navigation';
   import Timeline from './Timeline.svelte';
   import Inspector from './Inspector.svelte';
   import {
@@ -59,6 +60,9 @@
     tool = $state('Select'),
     box = $state.raw<Group>(emptyGroup()),
     speed = $state(1);
+  let columns = $state(21),
+    snapX = $state(true),
+    scrollSpeed = $state(1);
   let lock = $state(false),
     camera = $state(0),
     additive = $state(false),
@@ -101,9 +105,35 @@
     return () => clearTimeout(id);
   });
 
+  let suspendId = 0;
+  function viewControls() {
+    return {
+      beat,
+      zoom,
+      speed: scrollSpeed,
+      busy: busy || !!modal || !!discard,
+      seek,
+      pause: () => {
+        const resume = playing,
+          id = suspendId;
+        pause();
+        return () => {
+          if (resume && id === suspendId && !modal && !discard && !busy) move(sec, true);
+        };
+      },
+      scale: (size: number, at?: number) => {
+        zoom = size;
+        if (at !== undefined) seek(at);
+      },
+    };
+  }
   // Shared geometry and handlers keep both timelines in sync.
   let panels = $derived({
     doc: doc!,
+    viewControls,
+    columns,
+    snapX,
+    scrollSpeed,
     wave: showWave ? media : undefined,
     line,
     tracks,
@@ -435,8 +465,10 @@
     if (!viewport) return;
     const ro = new ResizeObserver(bounds);
     ro.observe(viewport);
+    const nav = navigation(viewport, { get: viewControls });
     return () => {
       ro.disconnect();
+      nav.destroy();
       window.Phi.viewport(0, 0, 0, 0);
     };
   });
@@ -447,6 +479,7 @@
     };
     window.back = back;
     window.suspendPlayback = () => {
+      suspendId++;
       playing = false;
     };
     window.clockTick = (ms) => {
@@ -703,7 +736,7 @@
               : tool}</span
       >
       <div class="fill"></div>
-      <span>Snap 1/{grid}</span><i></i><span>21 columns</span>
+      <span>Snap 1/{grid}</span><i></i><span>{columns} columns</span>
     </div>
     {#if modal}
       <div class="cover" inert={!!discard}>
@@ -791,10 +824,27 @@
           {:else if modal === 'Grid'}
             <label class="field"
               >Snap<select aria-label="Snap" bind:value={grid}
-                >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32] as d}<option value={d}>1/{d}</option
+                >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64] as d}<option value={d}>1/{d}</option
                   >{/each}</select
               ></label
             >
+            <label class="field"
+              >Columns<select aria-label="Columns" bind:value={columns}
+                >{#each [3, 5, 7, 9, 11, 13, 17, 21, 25, 33] as n}<option value={n}>{n}</option
+                  >{/each}</select
+              ></label
+            >
+            <label class="field"
+              >Scroll {fmt(scrollSpeed)}×<input
+                aria-label="Scroll speed"
+                type="range"
+                min="0.25"
+                max="3"
+                step="0.05"
+                bind:value={scrollSpeed}
+              /></label
+            >
+            <label class="track"><input type="checkbox" bind:checked={snapX} />Snap X to columns</label>
             <label class="field"
               >Camera X<input
                 type="number"
@@ -814,7 +864,7 @@
               <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button>
               <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
             </div>
-            <p>{fmt(zoom)} beats visible · 21 columns</p>
+            <p>{fmt(zoom)} beats visible · {columns} columns</p>
           {:else if modal === 'Edit' || modal === 'Tools'}
             <Tools
               edit={modal === 'Edit'}
@@ -900,6 +950,9 @@
                 onclick={() => {
                   choose('Select');
                   zoom = 7.82;
+                  columns = 21;
+                  snapX = true;
+                  scrollSpeed = 1;
                   grid = 4;
                   large = false;
                   events = true;

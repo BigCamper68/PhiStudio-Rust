@@ -415,6 +415,7 @@ footer .hold {
   min-width: 0;
 }
 .viewport {
+  touch-action: none;
   grid-row: 2/4;
   display: grid;
   place-items: center;
