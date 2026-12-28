@@ -1,4 +1,17 @@
 <script lang="ts">
+  import Divider from './Divider.svelte';
+  import { choices } from './choices';
+  let pickerUI: ReturnType<typeof choices>;
+  let screenWidth = $state(innerWidth),
+    split = $state(0.56),
+    sideWidth = $state(0);
+  const maxSide = $derived(Math.max(140, Math.min(400, screenWidth - 260)));
+  const clampSide = (n: number) => Math.min(maxSide, Math.max(190, n));
+  function resizeSide(n: number) {
+    large = false;
+    sideWidth = clampSide(n);
+  }
+
   import { onMount } from 'svelte';
   import Bezier from './Bezier.svelte';
   import Chart from './Chart.svelte';
@@ -48,7 +61,7 @@
     playing = $state(false),
     sec = $state(0),
     lastSync = 0;
-  let modal = $state(''),
+  let modal = $state('File'),
     pending = $state<Action | null>(null),
     discard = $state<Action | null>(null);
   let toast = $state(''),
@@ -73,6 +86,13 @@
     sidebar = $state(true),
     events = $state(true),
     large = $state(false);
+  const docked = $derived(!!modal && !['File', 'Choose chart', 'Bezier'].includes(modal) && !expanded);
+  const blocking = $derived((!!modal && !docked) || !!discard);
+  const side = $derived(
+    sidebar || docked
+      ? clampSide(large ? Math.max(300, screenWidth * 0.36) : sideWidth || Math.max(196, screenWidth * 0.24))
+      : 0
+  );
   let editor = $state<Controls>();
   let sent = '';
   const preferences = $derived({
@@ -84,6 +104,8 @@
     snapX,
     light,
     showWave,
+    split,
+    sideWidth,
     musicVolume,
     hitsVolume,
     editor,
@@ -142,7 +164,7 @@
       beat,
       zoom,
       speed: scrollSpeed,
-      busy: busy || !!modal || !!discard,
+      busy: busy || blocking,
       seek,
       pause: () => {
         const resume = playing,
@@ -215,6 +237,7 @@
   }
 
   function select(s: Selection) {
+    if (docked) modal = '';
     selection = s;
     box = emptyGroup();
   }
@@ -260,6 +283,7 @@
   }
   function open(name: string) {
     pause();
+    if (name === 'File') expanded = false;
     modal = name;
   }
   function choose(name: string) {
@@ -347,8 +371,21 @@
       delete data.delta;
     }
     if (data.preferences) {
-      ({ grid, columns, zoom, scrollSpeed, lock, snapX, light, showWave, musicVolume, hitsVolume, editor } =
-        data.preferences);
+      ({
+        grid,
+        columns,
+        zoom,
+        scrollSpeed,
+        lock,
+        snapX,
+        light,
+        showWave,
+        split,
+        sideWidth,
+        musicVolume,
+        hitsVolume,
+        editor,
+      } = data.preferences);
       delete data.preferences;
     }
     doc = data as State;
@@ -361,7 +398,7 @@
       overlay = false;
       visible = channels.map((_, i) => i);
       tool = 'Select';
-      modal = '';
+      modal = action.op === 'state' ? 'File' : '';
       large = false;
       expanded = false;
       events = true;
@@ -450,12 +487,13 @@
     }
   }
   function back() {
+    if (pickerUI?.dismiss()) return;
     if (busy) return;
     if (discard) discard = null;
     else if (modal) modal = '';
     else if (expanded) expanded = false;
     else if (large) large = false;
-    else send({ op: 'close' });
+    else open('File');
   }
   function shortcuts(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -463,7 +501,7 @@
       back();
       return;
     }
-    if (modal || discard || busy || !doc) return;
+    if (blocking || busy || !doc) return;
     if (e.code === 'Space') {
       e.preventDefault();
       play();
@@ -492,7 +530,7 @@
     }
   }
   function bounds() {
-    if (!viewport) {
+    if (!viewport || modal || discard || previewError) {
       window.Phi.viewport(0, 0, 0, 0);
       return;
     }
@@ -500,7 +538,7 @@
     window.Phi.viewport(b.x / innerWidth, b.y / innerHeight, b.width / innerWidth, b.height / innerHeight);
   }
   $effect(() => {
-    if (!viewport) return;
+    if (!viewport || modal || discard || previewError) return;
     const ro = new ResizeObserver(bounds);
     ro.observe(viewport);
     const nav = navigation(viewport, { get: viewControls });
@@ -511,6 +549,7 @@
     };
   });
   onMount(() => {
+    pickerUI = choices(document.querySelector('main')!, bounds);
     window.receive = receive;
     window.preferenceError = () => {
       sent = '';
@@ -542,17 +581,23 @@
     }
     send({ op: 'state' });
     frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      pickerUI.destroy();
+      cancelAnimationFrame(frame);
+    };
   });
 </script>
 
-<svelte:window onkeydown={shortcuts} onresize={bounds} />
-<main class={{ light, expanded }} aria-busy={busy}>
+<svelte:window bind:innerWidth={screenWidth} onkeydown={shortcuts} onresize={bounds} />
+<main
+  style:--side={side + 'px'}
+  style:--divider={(screenWidth - side) * split + 'px'}
+  class={{ light, expanded }}
+  aria-busy={busy}
+>
   {#if doc && editor}
-    <header inert={!!(modal || discard)}>
-      <button onclick={() => open('File')}>File</button><button onclick={() => open('Windows')}
-        >Windows</button
-      ><button onclick={() => open('Chart')}>Chart</button>
+    <header inert={blocking}>
+      <button aria-label="Projects" onclick={() => open('File')}><Icon name="folder" />Projects</button>
       <i></i>
       <select
         aria-label="Playback speed"
@@ -564,8 +609,11 @@
       >
         {#each [0.25, 0.5, 0.75, 1, 1.5] as n}<option value={n}>{n}×</option>{/each}
       </select>
-      <button class="play" aria-label={playing ? 'Pause' : 'Play'} disabled={previewError} onclick={play}
-        ><Icon name={playing ? 'pause' : 'play'} /></button
+      <button
+        class="play"
+        aria-label={playing ? 'Pause' : 'Play'}
+        disabled={busy || previewError}
+        onclick={play}><Icon name={playing ? 'pause' : 'play'} /></button
       >
       <button aria-label="Save copy" disabled={busy} onclick={() => send({ op: 'save' })}
         ><Icon name="save" /><span class="wide">Save</span></button
@@ -600,7 +648,10 @@
     {:else}
       <div
         class={['workspace', { simple: !events, hiddenPanel: !sidebar, large: large && sidebar }]}
-        inert={!!(modal || discard)}
+        style:grid-template-columns={events
+          ? 'minmax(0,' + split + 'fr) minmax(0,' + (1 - split) + 'fr) ' + side + 'px'
+          : 'minmax(0,1fr) ' + side + 'px'}
+        inert={blocking}
       >
         <section>
           <div class="head">
@@ -663,29 +714,38 @@
             <div class="curtain"><Timeline {...panels} events /></div>
           </section>
         {/if}
-        {#if sidebar}
-          <Inspector
-            note={pick}
-            {event}
-            {channel}
-            {lineName}
-            {tool}
-            {batchLabel}
-            {apply}
-            {open}
-            {grid}
-            {busy}
-            {commit}
-            {large}
-            {remove}
-            hide={() => (sidebar = false)}
-            focus={() => (large = !large)}
-            clear={() => select(null)}
-          />
+        {#if events}<Divider value={split} change={(n) => (split = Math.max(0.35, Math.min(0.7, n)))} />{/if}
+        {#if side}<Divider side value={side} change={resizeSide} />{/if}
+        {#if sidebar && !docked}
+          <div class="dock">
+            <nav>
+              <button onclick={() => open('Windows')}><Icon name="panel" />Panels</button><button
+                onclick={() => open('Chart')}>Chart</button
+              ><button aria-label="History" onclick={() => open('History')}><Icon name="undo" /></button>
+            </nav>
+            <Inspector
+              note={pick}
+              {event}
+              {channel}
+              {lineName}
+              {tool}
+              {batchLabel}
+              {apply}
+              {open}
+              {grid}
+              {busy}
+              {commit}
+              {large}
+              {remove}
+              hide={() => (sidebar = false)}
+              focus={() => (large = !large)}
+              clear={() => select(null)}
+            />
+          </div>
         {/if}
       </div>
     {/if}
-    <footer inert={!!(modal || discard)}>
+    <footer inert={blocking}>
       {#if expanded}
         <button aria-label="Return to start" onclick={() => move(0)}><Icon name="start" /></button>
         <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}><Icon name="left" /></button>
@@ -727,6 +787,9 @@
         </div>
         <div class="fill"></div>
         <div class="right">
+          {#if !sidebar}<button aria-label="Panels" onclick={() => open('Windows')}
+              ><Icon name="more" /></button
+            >{/if}
           <button aria-label="Preview" onclick={() => (expanded = true)}
             ><Icon name="preview" /><span class="wide">Preview</span></button
           ><i></i>
@@ -782,240 +845,251 @@
       <span>Snap 1/{grid}</span><i></i><span>{columns} columns</span>
     </div>
     {#if modal}
-      <div class="cover" inert={!!discard}>
-        <article inert={busy}>
-          <div class="row">
-            <h2>{modal === 'File' ? 'Projects' : modal}</h2>
-            <div class="fill"></div>
-            <button aria-label="Close menu" onclick={() => (modal = '')}><Icon name="close" /></button>
-          </div>
-          {#if modal === 'Bezier' && event}
-            <Bezier {event} save={(points) => commit({ op: 'event', index: event!.id, channel, points })} />
-          {:else if modal === 'Chart'}
-            <Chart
-              {doc}
-              {line}
-              {beat}
-              {grid}
-              {send}
-              activate={(i, at) => {
-                modal = '';
-                if (i !== line) switchLine(i);
-                if (at !== undefined) seek(at);
-              }}
-            />
-          {:else if modal === 'Choose chart' && picker}
-            {#each picker.choices as c, index}
-              <button class="entry" onclick={() => send({ op: 'activate', key: picker!.key, index })}>
-                <b>{c.name}</b>
-                <div class="fill"></div>
-                <small>{c.format} · {c.notes} notes · {c.events} events</small>
-              </button>
-              <p>{c.source}{picker.suggested === index ? ' · Suggested' : ''}</p>
-            {/each}
-          {:else if modal === 'File'}
-            <Files {doc} {send} />
-          {:else if modal === 'History'}
-            <p>{doc.chart.cursor} / {doc.chart.history.length} · Select a step to return to its state.</p>
-            {#each history as { label, applied, cursor }}
-              <button
-                class="entry"
-                disabled={cursor === doc.chart.cursor}
-                onclick={() => send({ op: 'history', cursor })}
-              >
-                <small>{cursor}</small>{label}
-                <div class="fill"></div>
-                <small>{cursor === doc.chart.cursor ? 'Current' : applied ? 'Undo to' : 'Redo to'}</small>
-              </button>
-            {/each}
-            <button
-              class="entry"
-              disabled={!doc.chart.cursor}
-              onclick={() => send({ op: 'history', cursor: 0 })}>Start of history</button
-            >
-          {:else if modal === 'Creation defaults' || modal === 'Preview settings'}
-            <Settings bind:editor page={modal} />
-          {:else if modal === 'Windows'}
-            <div class="pair">
-              <button onclick={() => open('History')}>History</button>
-              <button onclick={() => open('Preview settings')}>Preview settings</button>
-              <button onclick={() => open('Creation defaults')}>Creation defaults</button>
-              <button onclick={() => open('Audio')}>Audio</button>
-              <button onclick={() => open('Chart')}>Chart settings</button>
-              <button
-                onclick={() => {
-                  toggleEvents();
-                  modal = '';
-                }}>{events ? 'Hide' : 'Show'} events</button
-              >
-              <button
-                onclick={() => {
-                  sidebar = !sidebar;
-                  modal = '';
-                }}>{sidebar ? 'Hide' : 'Show'} inspector</button
-              >
-              <button
-                aria-label="Switch theme"
-                onclick={() => {
-                  light = !light;
-                  modal = '';
-                }}><Icon name="theme" />{light ? 'Dark' : 'Light'} theme</button
-              >
-              <button
-                onclick={() => {
-                  expanded = !expanded;
-                  modal = '';
-                }}>{expanded ? 'Editor' : 'Full preview'}</button
-              >
+      <div class={['cover', { docked, home: modal === 'File' }]} inert={!!discard}>
+        {#key modal}<article inert={busy}>
+            <div class="row">
+              <h2>{modal === 'File' ? 'PhiStudio  /  Projects' : modal === 'Windows' ? 'Panels' : modal}</h2>
+              <div class="fill"></div>
+              {#if modal === 'File'}<button onclick={() => send({ op: 'close' })}>Exit</button
+                >{:else if docked && modal !== 'Windows'}<button
+                  aria-label="Panels"
+                  onclick={() => open('Windows')}><Icon name="panel" /></button
+                >{/if}
+              <button aria-label="Close menu" onclick={() => (modal = '')}><Icon name="close" /></button>
             </div>
-          {:else if modal === 'Grid'}
-            <label class="field"
-              >Snap<select aria-label="Snap" bind:value={grid}
-                >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64] as d}<option value={d}>1/{d}</option
-                  >{/each}</select
-              ></label
-            >
-            <label class="field"
-              >Columns<select aria-label="Columns" bind:value={columns}
-                >{#each [3, 5, 7, 9, 11, 13, 17, 21, 25, 33] as n}<option value={n}>{n}</option
-                  >{/each}</select
-              ></label
-            >
-            <label class="field"
-              >Scroll {fmt(scrollSpeed)}×<input
-                aria-label="Scroll speed"
-                type="range"
-                min="0.25"
-                max="3"
-                step="0.05"
-                bind:value={scrollSpeed}
-              /></label
-            >
-            <label class="track"><input type="checkbox" bind:checked={snapX} />Snap X to columns</label>
-            <label class="field"
-              >Camera X<input
-                type="number"
-                value={camera}
-                min="-9325"
-                max="9325"
-                step="1"
-                onchange={(e) => {
-                  pan(e.currentTarget.valueAsNumber || 0);
-                  e.currentTarget.value = String(camera);
+            {#if modal === 'Bezier' && event}
+              <Bezier {event} save={(points) => commit({ op: 'event', index: event!.id, channel, points })} />
+            {:else if modal === 'Chart'}
+              <Chart
+                {doc}
+                {line}
+                {beat}
+                {grid}
+                {send}
+                activate={(i, at) => {
+                  modal = '';
+                  if (i !== line) switchLine(i);
+                  if (at !== undefined) seek(at);
                 }}
-              /></label
-            >
-            <label class="track"><input type="checkbox" bind:checked={lock} />Lock horizontal scrolling</label
-            >
-            <div class="pair">
-              <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button>
-              <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
-            </div>
-            <Settings bind:editor page={modal} />
-            <p>{fmt(zoom)} beats visible · {columns} columns</p>
-          {:else if modal === 'Edit' || modal === 'Tools'}
-            <Tools
-              edit={modal === 'Edit'}
-              {doc}
-              {marked}
-              {beat}
-              {grid}
-              {line}
-              {layer}
-              {camera}
-              {apply}
-              {selectScope}
-              close={() => (modal = '')}
-              clear={() => {
-                select(null);
-                modal = '';
-              }}
-              act={(action) => {
-                modal = '';
-                commit(action);
-              }}
-            />
-          {:else if modal === 'Visible tracks'}
-            <div class="pair">
-              {#each channels as name, i}
-                <label class="track"
-                  ><input
-                    type="checkbox"
-                    checked={visible.includes(i)}
-                    disabled={visible.length === 1 && visible[0] === i}
-                    onchange={() => toggleChannel(i)}
-                  />{name}</label
+              />
+            {:else if modal === 'Choose chart' && picker}
+              {#each picker.choices as c, index}
+                <button class="entry" onclick={() => send({ op: 'activate', key: picker!.key, index })}>
+                  <b>{c.name}</b>
+                  <div class="fill"></div>
+                  <small>{c.format} · {c.notes} notes · {c.events} events</small>
+                </button>
+                <p>{c.source}{picker.suggested === index ? ' · Suggested' : ''}</p>
+              {/each}
+            {:else if modal === 'File'}
+              <Files {doc} {send} resume={() => (modal = '')} />
+            {:else if modal === 'History'}
+              <p>{doc.chart.cursor} / {doc.chart.history.length} · Select a step to return to its state.</p>
+              {#each history as { label, applied, cursor }}
+                <button
+                  class="entry"
+                  disabled={cursor === doc.chart.cursor}
+                  onclick={() => send({ op: 'history', cursor })}
                 >
+                  <small>{cursor}</small>{label}
+                  <div class="fill"></div>
+                  <small>{cursor === doc.chart.cursor ? 'Current' : applied ? 'Undo to' : 'Redo to'}</small>
+                </button>
               {/each}
               <button
-                disabled={visible.length === channels.length}
-                onclick={() => (visible = channels.map((_, i) => i))}>Show all</button
+                class="entry"
+                disabled={!doc.chart.cursor}
+                onclick={() => send({ op: 'history', cursor: 0 })}>Start of history</button
               >
-            </div>
-            <p>Use Windows to hide the whole event grid.</p>
-          {:else if modal === 'Audio'}
-            <p>
-              {doc.media.music || 'No music'}{#if media?.duration}
-                · {timecode(media.duration)}{/if}
-            </p>
-            <label class="field"
-              >Music {musicVolume}%<input
-                aria-label="Music volume"
-                type="range"
-                min="0"
-                max="100"
-                bind:value={musicVolume}
-              /></label
-            >
-            <label class="field"
-              >Hits {hitsVolume}%<input
-                aria-label="Hits volume"
-                type="range"
-                min="0"
-                max="100"
-                bind:value={hitsVolume}
-              /></label
-            >
-            <label class="track"><input type="checkbox" bind:checked={showWave} />Waveform on note grid</label
-            >
-            <p>Music offset {fmt(doc.media.offset * 1000)} ms · Background {doc.media.image || 'none'}</p>
-            <Settings bind:editor page={modal} />
-            {#if media?.warning}<p>{media.warning}</p>{/if}
-          {:else if modal === 'Transport'}
-            <div class="row">
-              <button onclick={() => move(0)}><Icon name="start" />Start</button>
-              <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}
-                ><Icon name="left" /></button
+            {:else if modal === 'Creation defaults' || modal === 'Preview settings'}
+              <Settings bind:editor page={modal} />
+            {:else if modal === 'Windows'}
+              <div class="pair">
+                {#each ['Grid', 'Tools', 'Edit', 'Transport', 'Visible tracks'] as page}<button
+                    onclick={() => open(page)}>{page}</button
+                  >{/each}
+                <button onclick={() => open('History')}>History</button>
+                <button onclick={() => open('Preview settings')}>Preview settings</button>
+                <button onclick={() => open('Creation defaults')}>Creation defaults</button>
+                <button onclick={() => open('Audio')}>Audio</button>
+                <button onclick={() => open('Chart')}>Chart settings</button>
+                <button
+                  onclick={() => {
+                    toggleEvents();
+                    modal = '';
+                  }}>{events ? 'Hide' : 'Show'} events</button
+                >
+                <button
+                  onclick={() => {
+                    sidebar = !sidebar;
+                    modal = '';
+                  }}>{sidebar ? 'Hide' : 'Show'} inspector</button
+                >
+                <button
+                  aria-label="Switch theme"
+                  onclick={() => {
+                    light = !light;
+                    modal = '';
+                  }}><Icon name="theme" />{light ? 'Dark' : 'Light'} theme</button
+                >
+                <button
+                  onclick={() => {
+                    expanded = !expanded;
+                    modal = '';
+                  }}>{expanded ? 'Editor' : 'Full preview'}</button
+                >
+              </div>
+            {:else if modal === 'Grid'}
+              <label class="field"
+                >Snap<select aria-label="Snap" bind:value={grid}
+                  >{#each [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64] as d}<option value={d}>1/{d}</option
+                    >{/each}</select
+                ></label
               >
-              <span>Beat {fmt(beat)}</span>
-              <button aria-label="Next step" onclick={() => seek(beat + 1 / grid)}
-                ><Icon name="right" /></button
+              <label class="field"
+                >Columns<select aria-label="Columns" bind:value={columns}
+                  >{#each [3, 5, 7, 9, 11, 13, 17, 21, 25, 33] as n}<option value={n}>{n}</option
+                    >{/each}</select
+                ></label
               >
-            </div>
-            <div class="pair">
-              <button onclick={() => open('Grid')}>Grid & zoom</button>
-              <button onclick={() => open('Audio')}>Audio</button>
-              <button
-                onclick={() => {
-                  choose('Select');
-                  zoom = 7.82;
-                  columns = 21;
-                  snapX = true;
-                  scrollSpeed = 1;
-                  grid = 4;
-                  large = false;
-                  events = true;
-                  sidebar = true;
-                  lock = false;
-                  camera = 0;
-                  visible = channels.map((_, i) => i);
-                  additive = false;
-                  overlay = false;
-                }}>Reset view</button
+              <label class="field"
+                >Scroll {fmt(scrollSpeed)}×<input
+                  aria-label="Scroll speed"
+                  type="range"
+                  min="0.25"
+                  max="3"
+                  step="0.05"
+                  bind:value={scrollSpeed}
+                /></label
               >
-            </div>
-          {/if}
-        </article>
+              <label class="track"><input type="checkbox" bind:checked={snapX} />Snap X to columns</label>
+              <label class="field"
+                >Camera X<input
+                  type="number"
+                  value={camera}
+                  min="-9325"
+                  max="9325"
+                  step="1"
+                  onchange={(e) => {
+                    pan(e.currentTarget.valueAsNumber || 0);
+                    e.currentTarget.value = String(camera);
+                  }}
+                /></label
+              >
+              <label class="track"
+                ><input type="checkbox" bind:checked={lock} />Lock horizontal scrolling</label
+              >
+              <div class="pair">
+                <button disabled={zoom >= 32} onclick={() => (zoom = Math.min(32, zoom * 2))}>Zoom out</button
+                >
+                <button disabled={zoom <= 2} onclick={() => (zoom = Math.max(2, zoom / 2))}>Zoom in</button>
+              </div>
+              <Settings bind:editor page={modal} />
+              <p>{fmt(zoom)} beats visible · {columns} columns</p>
+            {:else if modal === 'Edit' || modal === 'Tools'}
+              <Tools
+                edit={modal === 'Edit'}
+                {doc}
+                {marked}
+                {beat}
+                {grid}
+                {line}
+                {layer}
+                {camera}
+                {apply}
+                {selectScope}
+                close={() => (modal = '')}
+                clear={() => {
+                  select(null);
+                  modal = '';
+                }}
+                act={(action) => {
+                  modal = '';
+                  commit(action);
+                }}
+              />
+            {:else if modal === 'Visible tracks'}
+              <div class="pair">
+                {#each channels as name, i}
+                  <label class="track"
+                    ><input
+                      type="checkbox"
+                      checked={visible.includes(i)}
+                      disabled={visible.length === 1 && visible[0] === i}
+                      onchange={() => toggleChannel(i)}
+                    />{name}</label
+                  >
+                {/each}
+                <button
+                  disabled={visible.length === channels.length}
+                  onclick={() => (visible = channels.map((_, i) => i))}>Show all</button
+                >
+              </div>
+              <p>Use Windows to hide the whole event grid.</p>
+            {:else if modal === 'Audio'}
+              <p>
+                {doc.media.music || 'No music'}{#if media?.duration}
+                  · {timecode(media.duration)}{/if}
+              </p>
+              <label class="field"
+                >Music {musicVolume}%<input
+                  aria-label="Music volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  bind:value={musicVolume}
+                /></label
+              >
+              <label class="field"
+                >Hits {hitsVolume}%<input
+                  aria-label="Hits volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  bind:value={hitsVolume}
+                /></label
+              >
+              <label class="track"
+                ><input type="checkbox" bind:checked={showWave} />Waveform on note grid</label
+              >
+              <p>Music offset {fmt(doc.media.offset * 1000)} ms · Background {doc.media.image || 'none'}</p>
+              <Settings bind:editor page={modal} />
+              {#if media?.warning}<p>{media.warning}</p>{/if}
+            {:else if modal === 'Transport'}
+              <div class="row">
+                <button onclick={() => move(0)}><Icon name="start" />Start</button>
+                <button aria-label="Previous step" onclick={() => seek(beat - 1 / grid)}
+                  ><Icon name="left" /></button
+                >
+                <span>Beat {fmt(beat)}</span>
+                <button aria-label="Next step" onclick={() => seek(beat + 1 / grid)}
+                  ><Icon name="right" /></button
+                >
+              </div>
+              <div class="pair">
+                <button onclick={() => open('Grid')}>Grid & zoom</button>
+                <button onclick={() => open('Audio')}>Audio</button>
+                <button
+                  onclick={() => {
+                    choose('Select');
+                    zoom = 7.82;
+                    columns = 21;
+                    snapX = true;
+                    scrollSpeed = 1;
+                    grid = 4;
+                    large = false;
+                    events = true;
+                    sidebar = true;
+                    lock = false;
+                    camera = 0;
+                    visible = channels.map((_, i) => i);
+                    additive = false;
+                    overlay = false;
+                  }}>Reset view</button
+                >
+              </div>
+            {/if}
+          </article>{/key}
       </div>
     {/if}
     {#if discard}

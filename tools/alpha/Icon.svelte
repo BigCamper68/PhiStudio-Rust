@@ -35,16 +35,28 @@
     restore: 'M4 9H9V4 M15 4V9H20 M4 15H9V20 M15 20V15H20',
   };
   let { name }: { name: keyof typeof paths } = $props();
+  const solid = $derived(name === 'play' || name === 'pause');
+  const mask = $derived(
+    'url("data:image/svg+xml,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${paths[name]}" fill="${solid ? 'black' : 'none'}" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+      ) +
+      '")'
+  );
 </script>
 
-<svg
-  aria-hidden="true"
-  width="17"
-  height="17"
-  viewBox="0 0 24 24"
-  fill={name === 'play' || name === 'pause' ? 'currentColor' : 'none'}
-  stroke="currentColor"
-  stroke-width="1.8"
-  stroke-linecap="round"
-  stroke-linejoin="round"><path d={paths[name]} /></svg
->
+{#if solid || name === 'save' || name === 'undo' || name === 'redo'}
+  <span class="symbol" aria-hidden="true" style:mask-image={mask} style:-webkit-mask-image={mask}></span>
+{:else}
+  <svg
+    aria-hidden="true"
+    width="17"
+    height="17"
+    viewBox="0 0 24 24"
+    fill={name === 'play' || name === 'pause' ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"><path d={paths[name]} /></svg
+  >
+{/if}

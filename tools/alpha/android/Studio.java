@@ -5,6 +5,8 @@ import android.content.*;
 import android.database.Cursor;
 import android.provider.OpenableColumns;
 import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
@@ -17,7 +19,7 @@ import java.util.concurrent.*;
 import org.json.JSONObject;
 import quad_native.QuadNative;
 
-public final class Studio extends Activity implements SurfaceHolder.Callback {
+public final class Studio extends Activity implements TextureView.SurfaceTextureListener {
     static { System.loadLibrary("phi_alpha"); }
     private static native String command(String root, String json);
     private static native void transport(int ms, boolean play, float rate);
@@ -30,6 +32,8 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler timer = new Handler(Looper.getMainLooper());
     private WebView web;
+    private TextureView preview;
+    private Surface target;
     private FrameLayout root;
     private String pendingImport;
     private boolean resumed;
@@ -38,13 +42,10 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         root = new FrameLayout(this);
-        SurfaceView surface = new SurfaceView(this);
-        surface.getHolder().addCallback(this);
-        root.addView(surface, -1, -1);
         QuadNative.initializeContext(this);
         QuadNative.activityOnCreate(this);
         web = new WebView(this);
-        web.setBackgroundColor(Color.TRANSPARENT);
+        web.setBackgroundColor(Color.rgb(25,26,28));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setBlockNetworkLoads(true);
@@ -66,6 +67,13 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         });
         web.addJavascriptInterface(new Bridge(), "Phi");
         root.addView(web, -1, -1);
+        // Composite native frames above the opaque WebView. Keep the GL
+        // surface alive for audio, even when the editor covers the preview.
+        preview = new TextureView(this);
+        preview.setSurfaceTextureListener(this);
+        preview.setClipBounds(new Rect(0,0,1,1));
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(preview, -1, -1);
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.displayCutout()
@@ -135,7 +143,19 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         }
 
         @JavascriptInterface public void viewport(float x, float y, float w, float h) {
-            layout(x,y,w,h);
+            runOnUiThread(() -> {
+                if (web == null) return;
+                int width = preview.getWidth(), height = preview.getHeight();
+                if (w <= 0 || h <= 0) {
+                    preview.setClipBounds(new Rect(0,0,1,1));
+                    layout(0,0,0,0);
+                    return;
+                }
+                preview.setClipBounds(new Rect(Math.round(width*x), Math.round(height*y),
+                        Math.round(width*(x+w)), Math.round(height*(y+h))));
+                layout(x,y,Math.min(w,1f),Math.min(h,1f));
+                preview.setAlpha(1f);
+            });
         }
 
         @JavascriptInterface public void move(int ms, boolean play, float rate) {
@@ -275,11 +295,21 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         }
         timer.postDelayed(this::tick, 33);
     }
-    @Override public void surfaceCreated(SurfaceHolder h) { QuadNative.surfaceOnSurfaceCreated(h.getSurface()); }
-    @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int height) {
-        QuadNative.surfaceOnSurfaceChanged(h.getSurface(), w, height);
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+        target = new Surface(texture);
+        QuadNative.surfaceOnSurfaceCreated(target);
+        QuadNative.surfaceOnSurfaceChanged(target, w, h);
     }
-    @Override public void surfaceDestroyed(SurfaceHolder h) { QuadNative.surfaceOnSurfaceDestroyed(h.getSurface()); }
+    @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int w, int h) {
+        QuadNative.surfaceOnSurfaceChanged(target, w, h);
+    }
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+        QuadNative.surfaceOnSurfaceDestroyed(target);
+        target.release();
+        target = null;
+        return true;
+    }
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
     @Override public void onBackPressed() { script("window.back?.()"); }
     @Override protected void onResume() {
         super.onResume();

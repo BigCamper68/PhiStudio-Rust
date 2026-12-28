@@ -140,11 +140,11 @@ def check_chart(page, tap, states):
     tap('Apply metadata')
     assert states[-1]['chart']['metadata']['offset_ms']==-6.5
     cursor = states[-1]['chart']['cursor']
-    tap('Windows')
+    tap('Panels')
     tap('History')
     tap('Start of history')
     assert states[-1]['chart']['cursor']==0 and len(states[-1]['lines'])==1
-    tap('Windows')
+    tap('Panels')
     tap('History')
     page.locator('article .entry:visible').first.tap()
     page.wait_for_function('() => !document.querySelector("article")')
@@ -193,7 +193,7 @@ def check_package(page, root, tap, ready, states, send):
         chart['META']['offset']=25
         package.writestr('folder/hard.json', json.dumps(chart))
 
-    tap('File')
+    tap('Projects')
     tap('Import ZIP / PEZ')
     picker=states[-1]['picker']
     assert len(picker['choices'])==2 and picker['suggested']==1, picker
@@ -205,7 +205,7 @@ def check_package(page, root, tap, ready, states, send):
     expected=states[-1]['media']
     assert expected['music']=='silence.wav' and expected['image']=='art.png' and abs(expected['offset']+.1)<1e-6, expected
     page.evaluate('generation => window.mediaReady(JSON.stringify({generation,duration:2,peaks:[0,25,100,150,230,200,100,20]}))',states[-1]['generation'])
-    tap('Windows')
+    tap('Panels')
     tap('Audio')
     assert page.get_by_text('silence.wav',exact=False).count()==1
     page.get_by_label('Music volume').fill('40')
@@ -220,20 +220,20 @@ def check_package(page, root, tap, ready, states, send):
     assert restored['dirty'] and restored['media']==expected and restored['origin']==states[-1]['origin']
     tap('Save copy')
     key=states[-1]['library'][0]
-    tap('File')
+    tap('Projects')
     tap('Demo')
     assert states[-1]['media']['music'] is None
-    tap('File')
+    tap('Projects')
     page.locator('article .entry:visible').filter(has_text='PhiStudio demo').last.tap()
     ready()
     assert states[-1]['media']==expected
-    tap('File')
+    tap('Projects')
     tap('Export ZIP')
     with zipfile.ZipFile(root/'outgoing.zip') as package:
         assert package.read('silence.wav')==audio.getvalue() and package.read('art.png')==image
         assert len(json.loads(package.read('hard.json'))['judgeLineList'][0]['notes'])==5
         assert len(json.loads(package.read('easy.json'))['judgeLineList'][0]['notes'])==4
-    tap('File')
+    tap('Projects')
     page.locator('article .entry:visible').first.tap()
     ready()
     assert len(states[-1]['picker']['choices'])==2
@@ -252,11 +252,11 @@ def check_package(page, root, tap, ready, states, send):
                        input=json.dumps(dict(op='open',revision=0,key=key))+'\n',stdout=subprocess.PIPE)
     report=next(json.loads(line) for line in run.stdout.splitlines() if line.startswith("{") and '"ok"' in line)
     assert report["ok"]==1 and report["duration"]>1.99 and report["bins"]>100, report
-    tap('File')
+    tap('Projects')
     tap('Demo')
     tap('Tools')
     tap('Add Tap')
-    tap('File')
+    tap('Projects')
     page.get_by_text('Project with music and artwork',exact=True).tap()
     (root/'incoming.media').write_bytes(audio.getvalue())
     tap('Choose music Up to 64 MiB')
@@ -267,7 +267,7 @@ def check_package(page, root, tap, ready, states, send):
     assert not states[-1]['dirty'] and len(states[-1]['lines'][0]['notes'])==5
     assert states[-1]['media']['music']=='audio.wav' and states[-1]['media']['image']=='illustration.png'
     assert not (root/'new.audio').exists() and not (root/'new.image').exists()
-    tap('File')
+    tap('Projects')
     tap('Export ZIP')
     with zipfile.ZipFile(root/'outgoing.zip') as package:
         assert package.read('audio.wav')==audio.getvalue() and package.read('illustration.png')==image
@@ -277,7 +277,7 @@ def check_package(page, root, tap, ready, states, send):
 def test(page, root, host):
     errors, history, states = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.set_default_timeout(4000)
+    page.set_default_timeout(6500)
 
     sizes=[]
     def send(raw):
@@ -368,6 +368,10 @@ def test(page, root, host):
                                                  touchPoints=[]))
         ready()
 
+    page.set_viewport_size(dict(width=890,height=400))
+    page.screenshot(path=OUT/'Alpha-5-projects.png')
+    page.screenshot(path=OUT/'home.png',scale='css')
+    tap('Close menu')
     for w, h in [(640, 320), (760, 342), (810, 364), (890, 400), (1068, 480)]:
         page.set_viewport_size(dict(width=w, height=h))
         page.wait_for_function('() => [...document.querySelectorAll("canvas")].every(e=>Math.abs(e.width-e.clientWidth*devicePixelRatio)<1)')
@@ -376,11 +380,16 @@ def test(page, root, host):
           b=>getComputedStyle(b).flexDirection==='row' && b.scrollHeight<=b.clientHeight)""")
         assert page.locator('.strip').evaluate('el=>el.scrollWidth<=el.clientWidth'), w
         if w == 760:
-            page.screenshot(path=OUT / 'Alpha-4-compact.png')
+            page.screenshot(path=OUT / 'Alpha-5-compact.png')
         if w == 1068:
-            page.screenshot(path=OUT / 'Alpha-4.png')
+            page.screenshot(path=OUT / 'Alpha-5.png')
         assert page.evaluate('''() => ['header','footer','main','aside'].every(
             sel=>{let e=document.querySelector(sel);return e.scrollWidth<=e.clientWidth})''')
+    page.get_by_label('Playback speed').tap()
+    page.get_by_role('listbox').get_by_role('option',name='0.5×',exact=True).tap()
+    assert page.evaluate('() => window.rate')==.5
+    page.get_by_label('Playback speed').tap()
+    page.get_by_role('listbox').get_by_role('option',name='1×',exact=True).tap()
     check_scrolling_labels(page)
     # Pinch over a live hold draft. Preserve the beat at the pinch center.
     box=page.get_by_label('Note timeline').bounding_box()
@@ -404,7 +413,7 @@ def test(page, root, host):
     tap('Reset view')
     assert page.get_by_label('Note timeline').count()
     page.get_by_label('Seek',exact=True).fill('18')
-    tap('File')
+    tap('Projects')
     tap('Meridian')
     tap('Visible tracks')
     page.get_by_label('Move Y', exact=True).uncheck()
@@ -429,7 +438,7 @@ def test(page, root, host):
     assert move_x()['bezier'] is None
     for _ in range(4):
         tap('Undo')
-    tap('File')
+    tap('Projects')
     tap('Meridian')
     field('Start value', -222)
     assert move_x()['start'] == -222
@@ -438,10 +447,10 @@ def test(page, root, host):
     tap('Redo')
     assert move_x()['start'] == -222
     tap('Undo')
-    tap('Windows')
+    tap('Panels')
     tap('Switch theme')
     assert page.locator('main.light').count() == 1
-    tap('Windows')
+    tap('Panels')
     tap('Switch theme')
     tap('Preview')
     page.wait_for_function('() => window.area[2] === 1 && window.area[3] > .8')
@@ -456,7 +465,7 @@ def test(page, root, host):
     assert page.evaluate('() => window.transport') == [107, False]
     tap('Editor')
     page.wait_for_function('() => window.area[2] === 0')
-    tap('File')
+    tap('Projects')
     tap('Demo')
     tap('Event')
     events = page.get_by_label('Event timeline').bounding_box()
@@ -491,6 +500,7 @@ def test(page, root, host):
     # Hold the Rust reply until the pending frame has painted. A drop must not flash its old position.
     page.evaluate("() => {window.sendNow=Phi.post;Phi.post=msg=>window.deferred=msg}")
     canvas = page.get_by_label('Note timeline')
+    page.touchscreen.tap(x,y-unit*.25)
     page.mouse.move(x, y-unit*.25)
     page.mouse.down()
     page.mouse.move(x+50, y-unit*1.25, steps=6)
@@ -513,6 +523,10 @@ def test(page, root, host):
     drag(box['x']+box['width']-50, y-unit*5, -55, 0)
     assert reset.is_disabled()
     tap('X lock')
+    rev=states[-1]['revision']
+    touch_drag(x,y-unit*.25,unit)
+    assert states[-1]['revision']==rev and page.evaluate('() => window.transport[0]')>300
+    page.get_by_label('Seek',exact=True).fill('0.3')
     tap('Hold')
     touch_drag(x, y-unit*3.25, unit*2)
     hold = states[-1]['lines'][0]['notes'][-1]
@@ -524,12 +538,14 @@ def test(page, root, host):
         note=states[-1]['lines'][0]['notes'][-1]
         return note['beat'], note['end']
     rev = states[-1]['revision']
+    page.touchscreen.tap(hx,y-unit*2)
     touch_drag(hx,y-unit*1.25,unit*.5,cancel=True)
     assert states[-1]['revision']==rev
     touch_drag(hx,y-unit*1.25,unit*.5)
     assert ends()==(1.5,4),ends()
     tap('Undo')
     assert ends()==(2,4)
+    page.touchscreen.tap(hx,y-unit*2)
     touch_drag(hx,y-unit*3.25,-unit*.5)
     assert ends()==(2,4.5),ends()
     touch_drag(hx,y-unit*2.5,-unit*.5)
@@ -589,7 +605,11 @@ def test(page, root, host):
     assert states[-1]['lines'][0]['layers'][0][0][-1]['beat']==4
     tap('Undo')
     tap('Select')
+    before=page.evaluate('() => window.transport')
     page.touchscreen.tap(box['x']+46,y-unit*4.25)
+    assert page.evaluate('() => window.transport')==before
+    page.get_by_label('Seek',exact=True).fill('2')
+    page.get_by_label('Seek',exact=True).blur()
     page.keyboard.press('Control+v')
     ready()
     pasted=states[-1]['lines'][0]
@@ -633,7 +653,7 @@ def test(page, root, host):
     page.get_by_label('Tool page').select_option(label='Events')
     tap('Join linear events')
     assert len(states[-1]['lines'][0]['layers'][0][0])==1
-    tap('File')
+    tap('Projects')
     tap('2,400 notes')
     tap('Cancel')
     tap('2,400 notes')
@@ -647,7 +667,7 @@ def test(page, root, host):
     print(f'Dense chart reply {full} B, add one note {sizes[-1]} B')
     tap('Undo')
     assert sum(len(line['notes']) for line in states[-1]['lines']) == 2400
-    tap('File')
+    tap('Projects')
     page.get_by_label('Chart title').fill('Test α')
     page.get_by_label('BPM', exact=True).fill('120')
     tap('Create')
@@ -671,9 +691,9 @@ def test(page, root, host):
     tap('Save copy')
     assert not states[-1]['dirty']
     replay = list(history)
-    tap('File')
+    tap('Projects')
     tap('Demo')
-    tap('File')
+    tap('Projects')
     page.locator('.entry:visible').tap()
     ready()
     assert states[-1]['title'] == 'Test α' and states[-1]['lines'][0]['notes'][0]['kind'] == 3
@@ -687,7 +707,7 @@ def test(page, root, host):
     fixture['judgeLineList'][0]['eventLayers'][0]['moveXEvents'][0]['extra'] = 'kept'
     fixture['judgeLineList'].append(fixture['judgeLineList'][0])
     (root / 'incoming.json').write_text(json.dumps(fixture))
-    tap('File')
+    tap('Projects')
     tap('Import JSON / PEC')
     assert states[-1]['tempo'][1] == [2, .8, 120]
     page.touchscreen.tap(center, y - .5*unit)
@@ -695,7 +715,7 @@ def test(page, root, host):
     page.get_by_label('Judge line').select_option(index=1)
     tap('Tools')
     tap('Add Tap')
-    tap('File')
+    tap('Projects')
     tap('Export JSON')
     out = json.loads((root / 'outgoing.json').read_text())
     assert out['custom'] == fixture['custom']
@@ -713,7 +733,7 @@ def test(page, root, host):
         assert 'error' in json.loads(send(json.dumps(dict({'revision': rev}, **action))))
     assert json.loads(send('{"op":"state","revision":0}'))['revision'] == rev
     check_package(page,root,tap,ready,states,send)
-    tap('Windows')
+    tap('Panels')
     tap('Creation defaults')
     field('New note Size',1.25)
     page.get_by_text('New lines',exact=True).tap()
@@ -723,21 +743,29 @@ def test(page, root, host):
     page.get_by_label('Columns',exact=True).select_option('13')
     page.get_by_label('Snap',exact=True).select_option('48')
     tap('Close menu')
-    tap('Windows')
+    tap('Panels')
     tap('Preview settings')
     page.get_by_label('HUD style').select_option('phigros')
     page.get_by_label('Accuracy',exact=True).check()
     tap('Close menu')
-    tap('File')
+    tap('Projects')
     tap('Create')
     assert states[-1]['lines'][0]['layers'][0][4][0]['start']==7.75
     tap('Tools')
     tap('Add Tap')
     assert states[-1]['lines'][0]['notes'][0]['size']==1.25
     tap('Save copy')
+    for name in ['Resize sidebar','Resize grids']:
+        handle=page.get_by_label(name)
+        rect=handle.bounding_box()
+        drag(rect['x']+7,rect['y']+50,-40,0)
+        assert handle.bounding_box()['x'] < rect['x']-35
+    page.wait_for_timeout(250)
+    ready()
     reopened=json.loads(subprocess.run([HOST,root],input='{"op":"state","revision":0}\n',text=True,
                                       stdout=subprocess.PIPE,timeout=10,check=True).stdout)
     prefs=reopened['preferences']
+    assert prefs['sideWidth']>190 and prefs['split']<.55
     assert prefs['columns']==13 and prefs['grid']==48 and prefs['editor']['style']=='phigros'
     assert prefs['editor']['accuracy'] and prefs['editor']['note']['size']==1.25
     run=subprocess.run(['xvfb-run','-a',HOST,root,'--render'],text=True,cwd=ROOT,

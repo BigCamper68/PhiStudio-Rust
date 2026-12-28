@@ -14,6 +14,8 @@ pub struct Preferences {
     grid: i32,
     columns: usize,
     zoom: f64,
+    split: f64,
+    side_width: f64,
     scroll_speed: f32,
     lock: bool,
     snap_x: bool,
@@ -84,6 +86,8 @@ impl Default for Preferences {
             grid: 4,
             columns: 21,
             zoom: 7.82,
+            split: 0.56,
+            side_width: 0.,
             scroll_speed: 1.,
             lock: false,
             snap_x: true,
@@ -138,6 +142,8 @@ impl Preferences {
         self.grid = prefs.division;
         self.columns = prefs.lanes;
         self.scroll_speed = prefs.options.scroll_speed;
+        self.split = self.split.clamp(0.35, 0.7);
+        self.side_width = self.side_width.clamp(0., 400.);
         self.zoom = self.zoom.clamp(2., 32.);
         self.music_volume = self.music_volume.clamp(0., 100.);
         self.hits_volume = self.hits_volume.clamp(0., 100.);

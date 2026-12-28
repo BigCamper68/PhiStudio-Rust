@@ -232,6 +232,10 @@
         stroke(px, 0, px, h, i === (columns - 1) / 2 ? major : base);
       }
     } else for (let i = 0; i <= visible.length; i++) stroke(7 + cell * i, 0, 7 + cell * i, h, major, 0.7);
+    if (!events) {
+      for (const x of [-675, 675])
+        if (X(x) >= left && X(x) <= w - 8) stroke(X(x), 0, X(x), h, light ? '#536375' : '#939ba4', 1.6);
+    }
     const div = editor.minor && step / grid >= 5 ? grid : 1;
     const stride = 2 ** Math.max(0, Math.ceil(Math.log2(16 / step)));
     // Keep glyphs in the draw list until the canvas has clipped their last pixels.
@@ -507,7 +511,8 @@
                 ? 'start'
                 : 'move';
         ghostChannel = ch;
-        if (!inGroup && g.mode !== 'toggle') select({ id: hit.id, channel: ch });
+        if (!inGroup && g.mode !== 'toggle' && (selection?.channel !== ch || selection.id !== hit.id))
+          g.mode = 'scroll';
       }
     }
     gesture = g;
@@ -523,7 +528,7 @@
     if (g.mode === 'erase') sweep(g.px, g.py, e.offsetX, e.offsetY);
     g.px = e.offsetX;
     g.py = e.offsetY;
-    if (g.mode === 'place') g.mode = 'scroll';
+    if (g.mode === 'place' || g.mode === 'toggle') g.mode = 'scroll';
     if (g.mode === 'scroll') {
       if (!g.axis) {
         if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx) * 0.6) g.axis = 'y';
@@ -535,7 +540,7 @@
         if (!lock) pan(g.camera - (dx / span) * 1350);
       } else seek(g.origin + (dy * scrollSpeed) / step);
     } else if (g.mode === 'box') rect = [g.ox, g.oy, g.px, g.py];
-    else if (g.mode === 'erase' || g.mode === 'toggle') return;
+    else if (g.mode === 'erase') return;
     else if (g.mode === 'shift') {
       const xs = box.notes.map((id) => notes[id].x);
       const xmin = Math.min(...xs),
@@ -673,8 +678,12 @@
       }
     } else if (g.mode === 'scroll') {
       if (!g.moved) {
+        const hit = g.note ?? g.ev;
+        if (hit) {
+          select({ channel: g.channel, id: hit.id });
+          return;
+        }
         if (events || g.ox > left) select(null);
-        seek(g.at);
       }
       resume();
     } else if (g.mode === 'add' || g.mode === 'place') {

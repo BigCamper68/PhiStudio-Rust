@@ -51,6 +51,7 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
         .map(|s| serde_json::from_str(&s))
         .transpose()?
         .unwrap_or([0., 0., 1., 1.]);
+    let mut checked_frame = false;
     for line in io::stdin().lock().lines() {
         let state = session.request(&line?)?;
         if state["configured"] == true {
@@ -81,6 +82,14 @@ async fn replay(session: &mut alpha::Session) -> Result<()> {
             1.,
         );
         player.draw(area)?;
+        if !checked_frame && state["title"] == "Meridian" {
+            let frame = macroquad::prelude::get_screen_data();
+            ensure!(
+                frame.bytes.chunks_exact(4).filter(|p| p[0] > 80).count() > 300,
+                "blank preview"
+            );
+            checked_frame = true;
+        }
         next_frame().await;
         ensure!(state["revision"] == session.revision);
         let duration = media
