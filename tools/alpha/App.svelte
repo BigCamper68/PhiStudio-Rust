@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Chart from './Chart.svelte';
   import Tools from './Tools.svelte';
   import Icon from './Icon.svelte';
   import Timeline from './Timeline.svelte';
@@ -72,6 +73,9 @@
   let limit = $derived(doc ? endBeat(doc) : 16);
   let length = $derived(doc ? seconds(doc, limit) : 10);
   let tempo = $derived(doc ? segment(doc, beat, 0)[2] : 150);
+  const history = $derived(
+    doc?.chart.history.map(([label, applied], i) => ({ label, applied, cursor: i + 1 })).reverse() ?? []
+  );
   let busy = $derived(!!pending);
   let progress = $state(false);
   $effect(() => {
@@ -236,7 +240,10 @@
       return;
     }
     if (!action) return;
+    const beforeBeat = beat;
     doc = data as State;
+    if (line >= doc.lines.length) switchLine(doc.lines.length - 1);
+    if (doc.lines.length === 1) overlay = false;
     if (opens.includes(action.op) || action.op === 'state') {
       switchLine(0);
       camera = 0;
@@ -257,6 +264,12 @@
         select(doc.lines[0].notes.length ? { channel: -1, id: 0 } : null);
         move(action.op === 'demo' ? 0.3 : 0);
       }
+    } else if (action.op === 'manage') {
+      modal = '';
+      if (doc.focus !== null && doc.focus !== line) switchLine(doc.focus);
+      else select(null);
+      seek(beforeBeat);
+      if (doc.chart.undo) notify(doc.chart.undo);
     } else if (action.op === 'tool' && doc.group) {
       modal = '';
       const result = doc.group;
@@ -299,6 +312,12 @@
             ? { channel: -1, id: doc.selected }
             : null
       );
+      if (action.op === 'undo' || action.op === 'redo' || action.op === 'history') {
+        modal = '';
+        if (doc.focus !== null && doc.focus !== line) switchLine(doc.focus);
+        seek(beforeBeat);
+        return;
+      }
       const target = event ?? pick;
       if (pick && !action.gesture && Math.abs(pick.x - camera) > 675) pan(pick.x);
       if (
@@ -402,7 +421,7 @@
     <header inert={!!(modal || discard)}>
       <button onclick={() => open('File')}>File</button><button onclick={() => open('Windows')}
         >Windows</button
-      >
+      ><button onclick={() => open('Chart')}>Chart</button>
       <i></i>
       <select
         aria-label="Playback speed"
@@ -639,7 +658,20 @@
             <div class="fill"></div>
             <button aria-label="Close menu" onclick={() => (modal = '')}><Icon name="close" /></button>
           </div>
-          {#if modal === 'File'}
+          {#if modal === 'Chart'}
+            <Chart
+              {doc}
+              {line}
+              {beat}
+              {grid}
+              {send}
+              activate={(i, at) => {
+                modal = '';
+                if (i !== line) switchLine(i);
+                if (at !== undefined) seek(at);
+              }}
+            />
+          {:else if modal === 'File'}
             <div class="row new">
               <input aria-label="Chart title" maxlength="48" bind:value={title} />
               <input aria-label="BPM" type="number" min="1" max="1000" bind:value={bpm} /> BPM
@@ -668,8 +700,28 @@
                 <small>{new Date(Number(key.split('-')[1])).toLocaleString()}</small>
               </button>
             {:else}<p>Use Save to keep a new copy here.</p>{/each}
+          {:else if modal === 'History'}
+            <p>{doc.chart.cursor} / {doc.chart.history.length} · Select a step to return to its state.</p>
+            {#each history as { label, applied, cursor }}
+              <button
+                class="entry"
+                disabled={cursor === doc.chart.cursor}
+                onclick={() => send({ op: 'history', cursor })}
+              >
+                <small>{cursor}</small>{label}
+                <div class="fill"></div>
+                <small>{cursor === doc.chart.cursor ? 'Current' : applied ? 'Undo to' : 'Redo to'}</small>
+              </button>
+            {/each}
+            <button
+              class="entry"
+              disabled={!doc.chart.cursor}
+              onclick={() => send({ op: 'history', cursor: 0 })}>Start of history</button
+            >
           {:else if modal === 'Windows'}
             <div class="pair">
+              <button onclick={() => open('History')}>History</button>
+              <button onclick={() => open('Chart')}>Chart settings</button>
               <button
                 onclick={() => {
                   toggleEvents();

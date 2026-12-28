@@ -58,6 +58,78 @@ def check_scrolling_labels(page):
     page.evaluate('''() => document.querySelectorAll('canvas').forEach(c=>c.restore())''')
 
 
+def check_chart(page, tap, states):
+    def open_page(name):
+        tap('Chart')
+        page.get_by_label('Chart page').select_option(label=name)
+
+    open_page('Lines')
+    page.get_by_label('New line name').fill('Orbit')
+    tap('Add line')
+    assert states[-1]['focus']==1
+    assert states[-1]['lines'][1]['name']=='Orbit'
+    open_page('Line properties')
+    page.get_by_label('Parent',exact=True).select_option('0')
+    page.get_by_label('Anchor X').fill('0.25')
+    page.get_by_label('Z order').fill('3')
+    tap('Apply line')
+    props=states[-1]['lines'][1]['properties']
+    assert props['father']==0 and props['anchor']==[.25,.5] and props['zOrder']==3
+    open_page('Groups')
+    page.get_by_label('New group').fill('Foreground')
+    tap('Add group')
+    open_page('Groups')
+    page.get_by_label('Group',exact=True).select_option('1')
+    tap('Assign selected lines')
+    assert states[-1]['lines'][1]['properties']['Group']==1
+    open_page('Lines')
+    tap('Duplicate line')
+    assert len(states[-1]['lines'])==3
+    open_page('Lines')
+    page.get_by_label('Move to',exact=True).select_option('0')
+    tap('Move line')
+    assert states[-1]['lines'][2]['properties']['father']==1
+    tap('Undo')
+    assert states[-1]['lines'][1]['properties']['father']==0
+    open_page('Lines')
+    page.get_by_label('Manage line').select_option('2')
+    tap('Delete line')
+    tap('Confirm delete')
+    assert len(states[-1]['lines'])==2
+    open_page('BPM')
+    page.get_by_label('Change beat').fill('4')
+    page.get_by_label('New BPM').fill('180')
+    tap('Add BPM')
+    assert states[-1]['tempo'][1]==[4,2,180]
+    open_page('BPM')
+    page.get_by_label('Tempo map').select_option('1')
+    page.get_by_label('New BPM').fill('150')
+    tap('Update BPM')
+    assert states[-1]['tempo'][1][-1]==150
+    open_page('BPM')
+    page.get_by_label('Tempo map').select_option('1')
+    tap('Delete BPM')
+    tap('Confirm delete')
+    assert len(states[-1]['tempo'])==1
+    tap('Undo')
+    assert states[-1]['tempo'][1][-1]==150
+    open_page('Metadata')
+    page.get_by_label('Charter',exact=True).fill('Author')
+    page.get_by_label('Offset (ms)').fill('-6.5')
+    tap('Apply metadata')
+    assert states[-1]['chart']['metadata']['offset_ms']==-6.5
+    cursor = states[-1]['chart']['cursor']
+    tap('Windows')
+    tap('History')
+    tap('Start of history')
+    assert states[-1]['chart']['cursor']==0 and len(states[-1]['lines'])==1
+    tap('Windows')
+    tap('History')
+    page.locator('article .entry').first.tap()
+    page.wait_for_function('() => !document.querySelector("article")')
+    assert states[-1]['chart']['cursor']==cursor and len(states[-1]['lines'])==2
+
+
 def test(page, root, host):
     errors, history, states = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -365,6 +437,7 @@ def test(page, root, host):
     tap('Tools')
     tap('Add Flick')
     assert states[-1]['lines'][0]['notes'][0]['kind'] == 3
+    check_chart(page, tap, states)
     tap('Save copy')
     assert not states[-1]['dirty']
     replay = list(history)
@@ -375,6 +448,9 @@ def test(page, root, host):
     ready()
     assert states[-1]['title'] == 'Test α' and states[-1]['lines'][0]['notes'][0]['kind'] == 3
 
+    assert states[-1]['chart']['metadata']['charter']=='Author'
+    assert states[-1]['lines'][1]['properties']['father']==0
+    assert states[-1]['chart']['groups']==['Default','Foreground']
     fixture = json.loads((ROOT / 'assets/charts/phistudio-demo.rpe.json').read_text())
     fixture['BPMList'].append(dict(startTime=[2, 0, 1], bpm=120))
     fixture['custom'] = {'test': 42}

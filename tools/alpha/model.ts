@@ -1,9 +1,40 @@
 export type Note = { id: number; beat: number; end: number; x: number; above: number; kind: number };
+export type LineProperties = {
+  Name: string;
+  Texture: string;
+  anchor: [number, number];
+  Group: number;
+  bpmfactor: number;
+  father: number;
+  rotateWithFather: boolean;
+  isCover: number;
+  zOrder: number;
+  attachUI: string | null;
+};
 export type State = {
+  focus: number | null;
+  chart: {
+    groups: string[] | null;
+    keys: { index: number; beat: number; bpm: number }[];
+    undo: string | null;
+    history: [string, boolean][];
+    cursor: number;
+    metadata: {
+      name: string;
+      level: string;
+      composer: string;
+      charter: string;
+      illustrator: string | null;
+      offset_ms: number;
+      background_dim: number | null;
+      aspect_ratio: number | null;
+      force_aspect_ratio: boolean;
+    };
+  };
   title: string;
   clipboard: { notes: number; events: number; first: number; last: number }[];
   group: (Group & { line: number | null; layer: number | null }) | null;
-  lines: { name?: string; notes: Note[]; layers: Interval[][][] }[];
+  lines: { name?: string; properties: LineProperties | null; notes: Note[]; layers: Interval[][][] }[];
   tempo: [number, number, number][];
   revision: number;
   undo: boolean;
@@ -52,7 +83,7 @@ export function position(state: State, sec: number) {
   return b + ((sec - s) * bpm) / 60;
 }
 export function endBeat(state: State) {
-  let end = 16;
+  let end = Math.max(16, (state.tempo.at(-1)?.[0] ?? 0) + 4);
   for (const line of state.lines) for (const n of line.notes) end = Math.max(end, n.end + 4);
   for (const line of state.lines)
     for (const layer of line.layers)

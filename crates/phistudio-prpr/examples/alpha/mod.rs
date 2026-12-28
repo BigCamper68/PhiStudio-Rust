@@ -1,5 +1,6 @@
 //! Single-document host for the experimental web editor. All I/O runs on the
 //! command worker. The renderer only receives immutable document snapshots.
+mod chart;
 mod events;
 mod meridian;
 mod selection;
@@ -27,6 +28,11 @@ enum Action {
     Meridian,
     Event(events::Change),
     Tool(selection::Request),
+    Manage {
+        line: usize,
+        grid: i32,
+        edit: chart::Edit,
+    },
     Blank {
         title: String,
         bpm: f64,
@@ -37,6 +43,9 @@ enum Action {
     },
     Save,
     Export,
+    History {
+        cursor: usize,
+    },
     Undo,
     Redo,
     Add {
@@ -69,6 +78,7 @@ pub struct Session {
     pub editor: Editor,
     pub revision: u64,
     clipboard: selection::Clipboard,
+    line_history: std::collections::BTreeMap<u64, (usize, usize)>,
 }
 
 pub fn demo() -> Result<ChartDocument> {
@@ -101,6 +111,7 @@ impl Session {
             editor: Editor::new(meridian::chart()?),
             revision: 0,
             clipboard: selection::Clipboard::default(),
+            line_history: Default::default(),
         })
     }
 
@@ -111,6 +122,7 @@ impl Session {
         );
         events::check(&chart)?;
         self.editor = Editor::new(chart);
+        self.line_history.clear();
         self.revision += 1;
         Ok(())
     }
@@ -153,6 +165,31 @@ impl Session {
         Ok(())
     }
 
+    fn navigate(&mut self, cursor: usize) -> Result<Option<usize>> {
+        ensure!(
+            cursor <= self.editor.history_rows().len(),
+            "Invalid history position"
+        );
+        let mut focus = None;
+        while self.editor.history_cursor() != cursor {
+            let redo = self.editor.history_cursor() < cursor;
+            let anchor = self
+                .editor
+                .action_id(redo)
+                .and_then(|id| self.line_history.get(&id));
+            let changed = if redo {
+                self.editor.redo()
+            } else {
+                self.editor.undo()
+            };
+            ensure!(changed, "History action is no longer available");
+            if let Some((before, after)) = anchor {
+                focus = Some(if redo { *after } else { *before });
+            }
+        }
+        Ok(focus)
+    }
+
     pub fn request(&mut self, raw: &str) -> Result<Value> {
         let msg: Message = serde_json::from_str(raw)?;
         ensure!(
@@ -162,6 +199,7 @@ impl Session {
         let mut selected = None;
         let mut event = None;
         let mut group = None;
+        let mut focus = None;
         let old = self.editor.revision();
         let previous = self.revision;
         match msg.action {
@@ -175,6 +213,18 @@ impl Session {
             }
             Action::Meridian => self.replace(meridian::chart()?)?,
             Action::Event(change) => event = change.apply(&mut self.editor)?,
+            Action::Manage { line, grid, edit } => {
+                let target = edit.apply(&mut self.editor, line, grid)?;
+                if old != self.editor.revision()
+                    && let Some(id) = self.editor.action_id(false)
+                {
+                    self.line_history.insert(id, (line, target));
+                    if self.line_history.len() > 512 {
+                        self.line_history.pop_first();
+                    }
+                }
+                focus = Some(target);
+            }
             Action::Tool(request) => {
                 group = Some(selection::project(
                     &request.apply(&mut self.editor, &mut self.clipboard)?,
@@ -190,11 +240,16 @@ impl Session {
             Action::Save => self.save_copy()?,
             Action::Export => save_chart(self.editor.document(), &self.root.join("outgoing.json"))?,
             Action::Undo => {
-                self.editor.undo();
+                if self.editor.can_undo() {
+                    focus = self.navigate(self.editor.history_cursor() - 1)?;
+                }
             }
             Action::Redo => {
-                self.editor.redo();
+                if self.editor.can_redo() {
+                    focus = self.navigate(self.editor.history_cursor() + 1)?;
+                }
             }
+            Action::History { cursor } => focus = self.navigate(cursor)?,
             Action::Delete { line, index } => {
                 self.editor
                     .execute(Command::DeleteNote(NoteId { line, index }))?;
@@ -292,7 +347,7 @@ impl Session {
         if self.revision == previous && old != self.editor.revision() {
             self.revision += 1;
         }
-        self.state(selected, event, group)
+        self.state(selected, event, group, focus)
     }
 
     fn state(
@@ -300,6 +355,7 @@ impl Session {
         selected: Option<usize>,
         event: Option<(usize, usize)>,
         group: Option<Value>,
+        focus: Option<usize>,
     ) -> Result<Value> {
         let doc = self.editor.document();
         let tempo: Vec<_> = doc
@@ -322,10 +378,10 @@ impl Session {
                 })
                 .collect();
             let name = &doc.as_json()["judgeLineList"][line]["Name"];
-            lines.push(json!({"name": name, "notes": notes, "layers":events::layers(doc,line)?}));
+            lines.push(json!({"name": name,"properties":doc.line_properties(line).ok(), "notes": notes, "layers":events::layers(doc,line)?}));
         }
         Ok(json!({
-            "title": doc.name(), "tempo": tempo, "lines": lines, "revision": self.revision,
+            "chart":chart::project(&self.editor),"focus":focus,"title": doc.name(), "tempo": tempo, "lines": lines, "revision": self.revision,
             "dirty": self.editor.is_dirty(), "undo": self.editor.can_undo(),
             "redo": self.editor.can_redo(), "selected": selected,"event":event,
             "group":group,"clipboard":self.clipboard.summary(),
