@@ -47,7 +47,7 @@ def capture_window(window, path, width=1280, height=800):
         lib.XCloseDisplay(display)
 
 
-def wait_for_editor_paint(window, process, timeout=20, height=800, background=0x141b2a):
+def wait_for_editor_paint(window, process, timeout=20, height=800, background=0x252628):
     """Wait for the toolbar to be painted, after asynchronous resource startup."""
     lib = C.CDLL(ctypes.util.find_library("X11"))
     lib.XOpenDisplay.argtypes = [C.c_char_p]

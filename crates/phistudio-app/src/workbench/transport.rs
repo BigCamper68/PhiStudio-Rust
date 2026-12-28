@@ -72,15 +72,19 @@ impl Workbench {
         let y = rect.center().y;
         ui.painter().line_segment(
             [egui::pos2(track.left(), y), egui::pos2(track.right(), y)],
-            egui::Stroke::new(3_f32, border()),
+            egui::Stroke::new(4_f32, border()),
         );
         let x = track.left() + (self.transport.beat / max).clamp(0., 1.) as f32 * track.width();
         ui.painter().line_segment(
             [egui::pos2(track.left(), y), egui::pos2(x, y)],
-            egui::Stroke::new(3_f32, accent()),
+            egui::Stroke::new(4_f32, accent()),
         );
-        ui.painter()
-            .circle_filled(egui::pos2(x, y), if active { 6. } else { 4. }, accent());
+        ui.painter().circle(
+            egui::pos2(x, y),
+            if active || response.hovered() { 8. } else { 6. },
+            text(),
+            egui::Stroke::new(1.5, panel()),
+        );
         self.paint_seek_peers(ui.painter(), track, max);
         response.on_hover_text({
             let __i18n_arg_0 = &(crate::i18n::tr(if self.options.seek_notes_only {

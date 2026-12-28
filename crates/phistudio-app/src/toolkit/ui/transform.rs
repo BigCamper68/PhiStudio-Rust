@@ -234,12 +234,12 @@ impl Workbench {
         number(ui, "Random disturbance ±", &mut self.tools.disturbance);
         let chain = self.tools.field == ValueField::ChainEventValues;
         let mut multipliers = self.tools.uses_multipliers();
-        if ui
-            .checkbox(
-                &mut multipliers,
-                crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
-            )
-            .changed()
+        if crate::theme::checkbox(
+            ui,
+            &mut multipliers,
+            crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
+        )
+        .changed()
         {
             if chain {
                 self.tools.chain_multiply_sequence = multipliers;

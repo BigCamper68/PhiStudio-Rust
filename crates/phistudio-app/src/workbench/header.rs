@@ -103,11 +103,12 @@ impl Workbench {
     pub(super) fn editor_menus(&mut self, ui: &mut egui::Ui, compact: bool, dismiss: bool) {
         use egui::PopupCloseBehavior::{CloseOnClick, CloseOnClickOutside};
         let narrow = ui.available_width() < 440.;
+        let wide = ui.available_width() >= 960.;
         self.ui_region(ui, "editor.menus", |app, ui, id| match id {
             "editor.menus.file" => {
                 crate::scroll::menu(
                     ui,
-                    app.ui_section_title(id, "File"),
+                    super::ui_tree::icons::menu_title(app.ui_section_title(id, "File"), true, wide),
                     150.,
                     CloseOnClickOutside,
                     |ui| {
@@ -131,7 +132,11 @@ impl Workbench {
             "editor.menus.windows" => {
                 crate::scroll::menu(
                     ui,
-                    app.ui_section_title(id, "Windows"),
+                    super::ui_tree::icons::menu_title(
+                        app.ui_section_title(id, "Windows"),
+                        false,
+                        wide,
+                    ),
                     if compact { 260. } else { 150. },
                     CloseOnClick,
                     |ui| {
@@ -202,9 +207,41 @@ impl Workbench {
         use crate::i18n::tr;
         match key {
             "play" => {
-                let label = if self.transport.playing { "Ⅱ" } else { "▶" };
-                if !(if face.original() {
-                    ui.add_sized([36., 32.], egui::Button::new(tr(title.unwrap_or(label))))
+                if !(if face.stock() && !menu {
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::new(36., 32.), Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            ui.is_enabled(),
+                            tr("Play / pause"),
+                        )
+                    });
+                    let fg = ButtonKind::Primary.paint(ui, &response);
+                    let c = rect.center();
+                    if self.transport.playing {
+                        for x in [-3., 3.] {
+                            ui.painter().rect_filled(
+                                egui::Rect::from_center_size(
+                                    c + egui::vec2(x, 0.),
+                                    Vec2::new(3., 13.),
+                                ),
+                                0.5,
+                                fg,
+                            );
+                        }
+                    } else {
+                        ui.painter().add(egui::Shape::convex_polygon(
+                            vec![
+                                c + egui::vec2(-4., -7.),
+                                c + egui::vec2(7., 0.),
+                                c + egui::vec2(-4., 7.),
+                            ],
+                            fg,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    response
                 } else {
                     face.draw(
                         ui,
@@ -223,8 +260,18 @@ impl Workbench {
             "save" => {
                 let dirty = self.editor.is_dirty();
                 let enabled = !self.files.busy && self.multiplayer.copies_allowed();
-                let save = if face.original() && title.is_none() && ui.max_rect().width() < 720. {
-                    Action::Save.button(ui, Vec2::new(36., 32.), dirty, enabled)
+                let save = if face.stock() && !menu {
+                    let width = if ui.ctx().viewport_rect().width() >= 960. {
+                        let label = ui.painter().layout_no_wrap(
+                            tr("Save"),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            text(),
+                        );
+                        36. + label.size().x
+                    } else {
+                        36.
+                    };
+                    Action::Save.button(ui, Vec2::new(width, 32.), dirty, enabled)
                 } else {
                     face.draw(ui, tr(title.unwrap_or("Save")), enabled, dirty)
                 };

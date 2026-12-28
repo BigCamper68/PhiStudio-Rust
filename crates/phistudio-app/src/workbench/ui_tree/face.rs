@@ -5,6 +5,7 @@ use Presentation::*;
 #[derive(Clone, Copy)]
 pub(crate) struct Face {
     pub(super) kind: Presentation,
+    pub(super) custom: bool,
     pub(super) width: Option<phistudio_sdk::ButtonWidth>,
     pub(super) align: Option<phistudio_sdk::CaptionAlign>,
     pub(super) symbol: &'static str,
@@ -19,6 +20,13 @@ impl Face {
         };
         Self {
             kind,
+            custom: node.style.icon.is_some()
+                || node.style.color.is_some()
+                || node.style.title.is_some()
+                || node.style.background.is_some()
+                || node.style.pressed.is_some()
+                || node.style.animation.is_some()
+                || node.style.opacity.is_some(),
             tint: node.style.color.map(color),
             width: node.style.width,
             align: node.style.align,
@@ -37,6 +45,9 @@ impl Face {
             .find(|k| Some(*k) == node.style.symbol.as_deref())
             .unwrap_or("Highlight"),
         }
+    }
+    pub(crate) fn stock(self) -> bool {
+        self.original() && !self.custom
     }
     pub(crate) fn original(self) -> bool {
         self.kind == Original && self.width.is_none() && self.align.is_none()

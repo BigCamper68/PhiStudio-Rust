@@ -47,7 +47,7 @@ def last_clone_action():
     data=rgb(shot('clone-ready'));runs=[];start=None
     for y in range(100,H):
         at=y*(W*3+1)+1+50*3;color=data[at:at+3]
-        if color==bytes((29,39,57)):
+        if color in (bytes((55,57,60)), bytes((228,230,233))):
             if start is None:start=y
         elif start is not None:
             if y-start>=22:runs.append((start,y))

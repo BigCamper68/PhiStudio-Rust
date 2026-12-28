@@ -44,23 +44,36 @@ impl Workbench {
         if let Some(event) = self.custom_easing.take_completed(&key) {
             draft.event = event;
         }
-        ui.label(
-            RichText::new({
-                let __i18n_arg_0 = &(crate::i18n::tr(id.kind.label()));
-                let __i18n_arg_1 = &(id.layer);
-                let __i18n_arg_2 = &(id.index + 1);
-                crate::i18n::format(
-                    "{0} · Layer {1} · #{2}",
-                    &[
-                        __i18n_arg_0.to_string(),
-                        __i18n_arg_1.to_string(),
-                        __i18n_arg_2.to_string(),
-                    ],
-                )
-            })
-            .strong()
-            .color(accent()),
-        );
+        let channel = crate::event_grid::channel_color(id.kind);
+        let title = crate::i18n::tr(id.kind.label());
+        let layer = crate::i18n::format("Layer {0}", &[id.layer.to_string()]);
+        let meta = format!("{layer} · #{}", id.index + 1);
+        ui.horizontal(|ui| {
+            let width = ui.available_width();
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            let info = rows::single_line(ui, &meta, width * 0.47, font, muted());
+            let name = rows::single_line(
+                ui,
+                &title,
+                (width - info.size().x - 6.).max(1.),
+                egui::TextStyle::Body.resolve(ui.style()),
+                channel,
+            );
+            let (rect, response) =
+                ui.allocate_exact_size(egui::vec2(width, 24.), egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            painter.galley(
+                rect.left_center() - egui::vec2(0., name.size().y * 0.5),
+                name,
+                channel,
+            );
+            painter.galley(
+                rect.right_center() - egui::vec2(info.size().x, info.size().y * 0.5),
+                info,
+                muted(),
+            );
+            response.on_hover_text(format!("{title} · {meta}"));
+        });
         let editable = id.layer < 4;
         ui.add_enabled_ui(editable, |ui| {
             ui.push_id("event-fields", |ui| {
@@ -73,6 +86,9 @@ impl Workbench {
                         "End value",
                         "Constant value",
                         "Link group",
+                        "Easing",
+                        "Easing left",
+                        "Easing right",
                     ],
                 );
                 form.field(ui, "Start beat", |ui| {
@@ -87,15 +103,23 @@ impl Workbench {
                     ("End value", &mut draft.event.end),
                 ] {
                     let changed = form.field(ui, label, |ui| {
-                        ui.add(crate::numeric::Value::new(value).speed(0.2).max_decimals(5))
-                            .changed()
+                        ui.add(
+                            crate::numeric::Value::field(value)
+                                .speed(0.2)
+                                .max_decimals(5),
+                        )
+                        .changed()
                     });
                     if changed && label == "End value" {
                         edited_end = true;
                     }
                 }
                 form.field(ui, "Constant value", |ui| {
-                    ui.checkbox(&mut draft.event.constant, crate::i18n::tr("Link endpoints"));
+                    crate::theme::checkbox(
+                        ui,
+                        &mut draft.event.constant,
+                        crate::i18n::tr("Link endpoints"),
+                    );
                 });
                 if draft.event.constant {
                     if edited_end {
@@ -104,26 +128,28 @@ impl Workbench {
                         draft.event.end = draft.event.start;
                     }
                 }
+                ui.separator();
                 if id.kind == EventType::Speed {
-                    super::curves::speed_easing_fields(ui, &mut draft.event);
+                    super::curves::speed_easing_fields(ui, &form, &mut draft.event);
                 } else {
-                    event_easing_fields(ui, &mut draft.event);
+                    event_easing_fields(ui, &form, &mut draft.event);
                 }
                 form.field(ui, "Link group", |ui| {
                     ui.add(
-                        crate::numeric::Value::new(&mut draft.event.link_group).range(0..=i32::MAX),
+                        crate::numeric::Value::field(&mut draft.event.link_group)
+                            .range(0..=i32::MAX),
                     )
                 });
             });
         });
         let mut speed_mode = modern_speed;
         let change_speed_mode = id.kind == EventType::Speed
-            && ui
-                .checkbox(
-                    &mut speed_mode,
-                    crate::i18n::tr("Use RPE 1.7 speed playback"),
-                )
-                .changed();
+            && crate::theme::checkbox(
+                ui,
+                &mut speed_mode,
+                crate::i18n::tr("Use RPE 1.7 speed playback"),
+            )
+            .changed();
         if id.kind == EventType::Speed && !speed_mode {
             ui.small(crate::i18n::tr("Enable RPE 1.7 speed playback for standard Speed curves. This setting applies to the whole chart."));
         }

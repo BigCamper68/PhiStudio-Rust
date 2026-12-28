@@ -2,7 +2,14 @@
 
 Use the current Tools panel as the reference for editor and plugin work. VUI-1 originated in [the docking and resizing update](https://github.com/BigCamper68/PhiStudio-Rust/commit/f1ce2ede0188c711551eca91031060eaace3f2b9) on `vui-1`. The maintained implementations are in the current checkout. No branch switch is needed.
 
-## VUI-1
+## VUI-2
+
+VUI-2 keeps the docking, touch and layout rules of VUI-1. The default palette is dark. Existing saved colors and gradients remain editable.
+
+- Use [button roles](../crates/phistudio-app/src/theme/controls.rs) for custom painting. Reserve the inverted primary style for the main action. Keep toolbar commands quiet at rest, selected tools underlined, and destructive actions distinct. Assign roles from canonical keys before translation.
+- Use `theme::checkbox` and `numeric::Value::field` for inspector settings. Use `numeric::Value::new` when several controls share a value column. Let native controls own focus, the keyboard and drag gestures.
+- Keep toolbar text accessible on compact displays. Wide layouts may add icons from the current editor skin. Honor explicit plugin icons, tints and custom layouts.
+- Keep title controls outside the scrollable body. Window shadows and hover backgrounds must leave hit targets and resize bounds unchanged.
 
 | Task | Start here | Behavior to preserve |
 | --- | --- | --- |
@@ -19,7 +26,7 @@ Use the [shared palette](../crates/phistudio-app/src/theme.rs), including semant
 
 Source markers apply to the nearby block or function. Files may mix generations. The [existing SDK flow renderer](../crates/phistudio-app/src/plugins/widgets/legacy.rs) preserves the wrapping behavior of `Widget::Row`, tab headers and inline values. Other examples include wrapping action groups in [version history](../crates/phistudio-app/src/workspace_ui/versions_panel.rs) and inline selectors in [settings](../crates/phistudio-app/src/settings_ui.rs).
 
-Keep the behavior of existing plugins and the underlying editor commands. For new or redesigned controls, choose the VUI-1 pattern above. Avoid `horizontal_wrapped` for action groups. Wrapping prose and free-flow content is still appropriate.
+Keep the behavior of existing plugins and the underlying editor commands. For new or redesigned controls, choose the VUI-2 pattern above. Avoid `horizontal_wrapped` for action groups. Wrapping prose and free-flow content is still appropriate.
 
 ## Verify the change
 

@@ -2,9 +2,8 @@
 //! additional ScrollArea and can move a tall popup to either side.
 use super::TouchScroll as _;
 use egui::{
-    Align2, AsIdSalt, Atom, AtomExt as _, Atoms, IdSalt, InnerResponse, IntoAtoms, Popup,
-    RectAlign, Response, Role, ScrollArea, Sense, Shape, TextStyle, TextWrapMode, Ui, Vec2,
-    WidgetAtom, WidgetInfo,
+    Align2, AsIdSalt, AtomExt as _, Atoms, IdSalt, InnerResponse, IntoAtoms, Popup, RectAlign,
+    Response, Role, ScrollArea, Sense, TextStyle, TextWrapMode, Ui, WidgetAtom, WidgetInfo,
     class::{Classes, HasClasses as _},
     widget_style::ButtonStyle,
 };
@@ -69,11 +68,10 @@ impl<'a> TouchCombo<'a> {
         let id = ui.make_persistent_id(self.salt);
         let popup = id.with("popup");
         let mut classes = Classes::default().with_class(egui::ComboBox::CLASS);
-        classes.add_class_if(
-            egui::ComboBox::CLASS_OPEN,
-            Popup::is_id_open(ui.ctx(), popup),
-        );
-        let style: ButtonStyle = ui.widget_style(id, &classes);
+        let open = Popup::is_id_open(ui.ctx(), popup);
+        classes.add_class_if(egui::ComboBox::CLASS_OPEN, open);
+        let mut style: ButtonStyle = ui.widget_style(id, &classes);
+        style.atom_layout.frame.fill = crate::theme::field();
         let width = self.width.unwrap_or_else(|| {
             if ui.layout().is_vertical() {
                 ui.available_width()
@@ -84,16 +82,9 @@ impl<'a> TouchCombo<'a> {
         let mut size = style.atom_layout.min_size;
         size.x = width.max(size.x);
         let caption = self.caption.text().unwrap_or_default().into_owned();
-        let icon = Atom::paint(Vec2::splat(ui.spacing().icon_width), |ui, args| {
-            let rect = egui::Rect::from_center_size(
-                args.rect.center(),
-                args.rect.size() * egui::vec2(0.7, 0.45),
-            );
-            ui.painter()
-                .add(Shape::rotated_triangle(rect, 0., ui.visuals().text_color()));
-        })
-        .atom_grow(true)
-        .atom_align(Align2::RIGHT_CENTER);
+        let icon = crate::theme::chevron(ui.spacing().icon_width, open)
+            .atom_grow(true)
+            .atom_align(Align2::RIGHT_CENTER);
         let field = WidgetAtom::new((self.caption, icon))
             .id(id)
             .sense(Sense::click())
@@ -153,7 +144,7 @@ pub(crate) fn menu<'a, R>(
     if egui::containers::menu::is_in_menu(ui) {
         return ui.menu_button(title, content);
     }
-    let response = ui.button(title);
+    let response = ui.add(egui::Button::new(title).frame_when_inactive(false));
     let (align, height) = placement(&response);
     let width = width.min((ui.ctx().content_rect().width() - 24.).max(1.));
     let inner = Popup::menu(&response)

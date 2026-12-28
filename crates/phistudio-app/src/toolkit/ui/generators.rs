@@ -49,7 +49,8 @@ impl Workbench {
             ui.label(crate::i18n::tr("Random seed"));
             ui.add(crate::numeric::Value::new(&mut self.tools.seed));
         });
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.tools.include_ends,
             crate::i18n::tr("Include endpoints"),
         );

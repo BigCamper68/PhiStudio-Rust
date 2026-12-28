@@ -273,7 +273,7 @@ impl Workbench {
         self.pixels_per_point = ctx.pixels_per_point();
         self.maintain_editor_layout();
         let colors = self.layout_colors();
-        crate::theme::apply(ctx, &colors);
+        crate::theme::apply_for_screen(ctx, &colors, self.show_projects && !self.plugins.open);
         crate::theme::gradient::update_clock(ctx, &self.options.theme_gradient);
         crate::scroll::begin_frame(ctx);
         crate::beat_input::begin_frame(ctx, canceled);

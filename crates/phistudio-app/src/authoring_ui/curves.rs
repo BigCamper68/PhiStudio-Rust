@@ -17,8 +17,22 @@ fn paint_curve(
     sample: impl Fn(f64) -> f32,
 ) {
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 2., base());
+    p.rect(
+        rect,
+        3.,
+        field(),
+        egui::Stroke::new(1., border()),
+        egui::StrokeKind::Inside,
+    );
     let inner = rect.shrink(inset);
+    if inset >= 8. {
+        let grid = egui::Stroke::new(0.75, border());
+        for i in 1..4 {
+            let f = i as f32 * 0.25;
+            p.vline(inner.left() + inner.width() * f, inner.y_range(), grid);
+            p.hline(inner.x_range(), inner.top() + inner.height() * f, grid);
+        }
+    }
     let values: Vec<_> = (0..=steps)
         .map(|i| sample(i as f64 / steps as f64))
         .collect();
@@ -43,6 +57,11 @@ fn paint_curve(
         [inner.left_bottom(), inner.right_bottom()],
         egui::Stroke::new(1_f32, border()),
     );
+    if inset >= 8. {
+        for endpoint in [points.first(), points.last()].into_iter().flatten() {
+            p.circle_filled(*endpoint, 2.5, accent());
+        }
+    }
     p.add(egui::Shape::line(
         points,
         egui::Stroke::new(1.5_f32, accent()),
@@ -50,7 +69,11 @@ fn paint_curve(
 }
 
 /// Existing Beziers open in the node workspace; ordinary edits retain their data.
-pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
+pub(crate) fn event_easing_fields(
+    ui: &mut egui::Ui,
+    form: &crate::form::Form,
+    event: &mut LineEvent,
+) {
     if event.custom_easing.is_none() && event.bezier != 0 {
         ui.strong(crate::i18n::tr("Bezier"));
         if crate::theme::rows::row(ui, "Use standard easing").clicked() {
@@ -60,20 +83,21 @@ pub(crate) fn event_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
             event.easing_right = 1.;
         }
     } else {
-        easing_fields_impl(ui, event);
+        easing_fields_impl(ui, form, event);
     }
 }
 
-pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
+pub(crate) fn speed_easing_fields(
+    ui: &mut egui::Ui,
+    form: &crate::form::Form,
+    event: &mut LineEvent,
+) {
     if event.custom_easing.is_some() {
-        event_easing_fields(ui, event);
+        event_easing_fields(ui, form, event);
         return;
     }
     let mut bezier = event.bezier != 0 && event.easing_type > 1;
-    if ui
-        .checkbox(&mut bezier, crate::i18n::tr("Bezier"))
-        .changed()
-    {
+    if crate::theme::checkbox(ui, &mut bezier, crate::i18n::tr("Bezier")).changed() {
         event.bezier = u8::from(bezier);
         if bezier {
             event.easing_type = event.easing_type.max(2);
@@ -90,7 +114,7 @@ pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
                 "Constant speed until the end of the event.",
             ));
         }
-        easing_fields_impl(ui, event);
+        easing_fields_impl(ui, form, event);
         return;
     }
     let labels = ["Control 1 X", "Control 1 Y", "Control 2 X", "Control 2 Y"];
@@ -99,7 +123,7 @@ pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
         let range = if index % 2 == 0 { 0. ..=1. } else { -4. ..=4. };
         form.field(ui, label, |ui| {
             ui.add(
-                crate::numeric::Value::new(&mut event.bezier_points[index])
+                crate::numeric::Value::field(&mut event.bezier_points[index])
                     .range(range)
                     .speed(0.01),
             );
@@ -107,7 +131,7 @@ pub(crate) fn speed_easing_fields(ui: &mut egui::Ui, event: &mut LineEvent) {
     }
 }
 
-fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent) {
+fn easing_fields_impl(ui: &mut egui::Ui, form: &crate::form::Form, event: &mut LineEvent) {
     if let Some(binding) = &event.custom_easing {
         ui.strong(crate::i18n::tr("Custom easing"));
         if !binding.curve.name.trim().is_empty() {
@@ -122,21 +146,8 @@ fn easing_fields_impl(ui: &mut egui::Ui, event: &mut LineEvent) {
         }
         return;
     }
-    let form = crate::form::Form::new(
-        ui,
-        &[
-            "Easing",
-            "Bezier",
-            "Easing left",
-            "Easing right",
-            "Control 1 X",
-            "Control 1 Y",
-            "Control 2 X",
-            "Control 2 Y",
-        ],
-    );
-    easing_picker(ui, &form, &mut event.easing_type);
-    easing_window(ui, &form, &mut event.easing_left, &mut event.easing_right);
+    easing_picker(ui, form, &mut event.easing_type);
+    easing_window(ui, form, &mut event.easing_left, &mut event.easing_right);
 }
 
 pub(crate) fn standard_easing_fields(
@@ -211,7 +222,7 @@ fn easing_window(ui: &mut egui::Ui, form: &crate::form::Form, left: &mut f64, ri
     for (label, value) in [("Easing left", left), ("Easing right", right)] {
         form.field(ui, label, |ui| {
             ui.add(
-                crate::numeric::Value::new(value)
+                crate::numeric::Value::field(value)
                     .range(0. ..=1.)
                     .speed(0.01),
             )

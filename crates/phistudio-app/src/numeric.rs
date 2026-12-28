@@ -30,6 +30,7 @@ pub(crate) struct Value<'a> {
     max_decimals: Option<usize>,
     integral: bool,
     preferences: bool,
+    fill: bool,
     parse: fn(&str) -> Option<f64>,
 }
 
@@ -57,7 +58,15 @@ impl<'a> Value<'a> {
             max_decimals: Num::INTEGRAL.then_some(0),
             integral: Num::INTEGRAL,
             preferences: true,
+            fill: false,
             parse: parse::<Num>,
+        }
+    }
+    /// A single value occupying the whole value column of an inspector form.
+    pub fn field<Num: Numeric>(value: &'a mut Num) -> Self {
+        Self {
+            fill: true,
+            ..Self::new(value)
         }
     }
     pub fn speed(mut self, speed: impl Into<f64>) -> Self {
@@ -127,7 +136,28 @@ impl Widget for Value<'_> {
         let result = Rc::new(Cell::new(None));
         let parsed = Rc::clone(&result);
         let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-        let mut response = DragValue::from_get_set(&mut self.get_set)
+        // DragValue uses a button until editing starts. Keep both surfaces identical
+        // without inserting a scope that would change the IME/drag id.
+        let saved = ui.visuals().widgets.clone();
+        let widgets = &mut ui.visuals_mut().widgets;
+        for v in [
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+        ] {
+            v.weak_bg_fill = crate::theme::field();
+        }
+        let mut drag = DragValue::from_get_set(&mut self.get_set);
+        if self.fill {
+            drag = drag.min_size(egui::vec2(
+                ui.available_width(),
+                ui.spacing().interact_size.y,
+            ));
+            if !editing {
+                drag = drag.suffix(egui::Atom::grow());
+            }
+        }
+        let mut response = drag
             // The native widget still owns focus, text editing and IME. Its
             // two-axis drag is replaced below with a horizontal-only gesture.
             .speed(if editing { self.speed } else { 0. })
@@ -152,6 +182,7 @@ impl Widget for Value<'_> {
                 Some(value.unwrap_or(0.))
             })
             .ui(ui);
+        ui.visuals_mut().widgets = saved;
         // A slow horizontal drag can stay below egui's click threshold.
         if response.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) {
             ui.data_mut(|d| d.remove::<DragState>(state_id));

@@ -128,17 +128,17 @@ impl Workbench {
                         "editor.note.visible" => ("Visible time", &mut draft.note.visible_time, 0.1),
                         _ => ("Y offset", &mut draft.note.y_offset, 1.),
                     };
-                    let response = form.field(ui, &app.ui_section_title(key, label), |ui| ui.add(crate::numeric::Value::new(value).speed(speed)));
+                    let response = form.field(ui, &app.ui_section_title(key, label), |ui| ui.add(crate::numeric::Value::field(value).speed(speed)));
                     commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.alpha" => {
-                    let response = form.field(ui, &app.ui_section_title(id, "Alpha"), |ui| ui.add(crate::numeric::Value::new(&mut draft.note.alpha).range(0..=u16::MAX)));
+                    let response = form.field(ui, &app.ui_section_title(id, "Alpha"), |ui| ui.add(crate::numeric::Value::field(&mut draft.note.alpha).range(0..=u16::MAX)));
                     commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.area" => {
                     let mut area = draft.note.judge_area.unwrap_or(1.);
                     let response = form.field(ui, &app.ui_section_title(id, "Judge area"), |ui| {
-                        ui.add(crate::numeric::Value::new(&mut area).speed(0.01).range(0. ..=f32::MAX as f64))
+                        ui.add(crate::numeric::Value::field(&mut area).speed(0.01).range(0. ..=f32::MAX as f64))
                             .on_hover_text(crate::i18n::tr("Hit area multiplier. 1 is the normal Phira judge area; note size is independent."))
                     });
                     if response.changed() {
@@ -147,7 +147,7 @@ impl Workbench {
                     commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.volume" => {
-                    let response = form.field(ui, &app.ui_section_title(id, "Volume (%)"), |ui| ui.add(crate::numeric::Value::new(&mut draft.volume).speed(0.5).range(0. ..=100.)));
+                    let response = form.field(ui, &app.ui_section_title(id, "Volume (%)"), |ui| ui.add(crate::numeric::Value::field(&mut draft.volume).speed(0.5).range(0. ..=100.)));
                     volume_commit |= response.drag_stopped() || response.lost_focus();
                 }
                 "editor.note.hint" => {
@@ -155,7 +155,7 @@ impl Workbench {
                 }
                 "editor.note.color" => {
                     let mut custom_color = draft.note.tint_hit_effects.is_some();
-                    if ui.checkbox(&mut custom_color, crate::i18n::tr("Custom hit effect color")).changed() {
+                    if crate::theme::checkbox(ui, &mut custom_color, crate::i18n::tr("Custom hit effect color")).changed() {
                         draft.note.tint_hit_effects = custom_color.then_some([255, 236, 160]);
                         commit = true;
                     }
@@ -165,14 +165,14 @@ impl Workbench {
                 }
                 "editor.note.below" => {
                     let mut below = draft.note.above != 1;
-                    if ui.checkbox(&mut below, crate::i18n::tr("Below the line")).changed() {
+                    if crate::theme::checkbox(ui, &mut below, crate::i18n::tr("Below the line")).changed() {
                         draft.note.above = u8::from(!below);
                         commit = true;
                     }
                 }
                 "editor.note.fake" => {
                     let mut fake = draft.note.is_fake != 0;
-                    if ui.checkbox(&mut fake, crate::i18n::tr("Fake")).changed() {
+                    if crate::theme::checkbox(ui, &mut fake, crate::i18n::tr("Fake")).changed() {
                         draft.note.is_fake = u8::from(fake);
                         commit = true;
                     }

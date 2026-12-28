@@ -166,7 +166,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                     ui.label(
                         egui::RichText::new(crate::i18n::tr("Notes"))
                             .size(12.)
-                            .color(muted()),
+                            .color(text()),
                     );
                 }
                 "editor.timeline.notes.camera"
@@ -176,7 +176,8 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                             egui::Button::new({
                                 let __i18n_arg_0 = &(app.timeline.camera_x);
                                 crate::i18n::format("X {0}", &[format!("{:.0}", __i18n_arg_0)])
-                            }),
+                            })
+                            .frame_when_inactive(false),
                         )
                         .on_hover_text(crate::i18n::tr(
                             "Reset horizontal camera; ±675 is the standard playfield",
@@ -206,7 +207,12 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                     app.audio_guide_button(ui);
                 }
                 "editor.timeline.notes.multi"
-                    if ui.button(crate::i18n::tr("Multiple lines")).clicked() =>
+                    if ui
+                        .add(
+                            egui::Button::new(crate::i18n::tr("Multiple lines"))
+                                .frame_when_inactive(false),
+                        )
+                        .clicked() =>
                 {
                     app.open_multi_line();
                 }

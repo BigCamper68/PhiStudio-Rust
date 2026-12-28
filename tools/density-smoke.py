@@ -79,7 +79,7 @@ for density in [1.,2.75,3.5]:
             click(705,352)
             click(761,72)
             shot('sidebar-preview');click(740,140);wait_pixel('fullscreen',(0,0,0))
-            click(110,24);wait_pixel('returned',(20,27,42))
+            click(110,24);wait_pixel('returned',(37,38,40))
             click(80,20);click(120,168);shot('multiple-lines')
             key('ctrl+s');assert len(json.loads(chart.read_text())['judgeLineList'][0]['notes'])==5
         except BaseException:

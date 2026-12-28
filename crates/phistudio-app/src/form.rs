@@ -74,7 +74,13 @@ impl Form {
                     },
                     |ui| {
                         ui.set_min_size(vec2(label_width, if stacked { 0. } else { 32. }));
-                        ui.add(egui::Label::new(crate::i18n::tr(label)).wrap());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(crate::i18n::tr(label))
+                                    .color(crate::theme::caption()),
+                            )
+                            .wrap(),
+                        );
                     },
                 );
                 ui.allocate_ui_with_layout(
@@ -135,7 +141,5 @@ pub(crate) fn text_field<'a>(ui: &Ui, value: &'a mut String) -> egui::TextEdit<'
         ui.spacing().button_padding.x,
         (ui.spacing().interact_size.y - line).max(0.) * 0.5,
     );
-    egui::TextEdit::singleline(value)
-        .background_color(ui.visuals().extreme_bg_color)
-        .margin(margin)
+    egui::TextEdit::singleline(value).margin(margin)
 }

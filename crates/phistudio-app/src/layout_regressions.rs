@@ -165,7 +165,25 @@ fn sidebar_buttons_have_room_to_paint_their_full_strokes() {
         let output = draw(&mut app, &ctx, size, vec![]);
         let row = button(&output, "Line properties");
         for name in ["All line groups", "All line states"] {
-            let field = button(&output, name);
+            let (_, caption) = texts(&output)
+                .find(|(_, t)| t.galley.job.text == name)
+                .unwrap();
+            let center = caption.pos + caption.galley.size() * 0.5;
+            let field = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    Shape::Rect(r)
+                        if r.rect.contains(center)
+                            && r.fill == crate::theme::field()
+                            && r.stroke.width > 0. =>
+                    {
+                        Some(r.rect)
+                    }
+                    _ => None,
+                })
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .expect("Outlined choice field");
             assert!(
                 (field.left() - row.left()).abs() < 1.,
                 "{name} {field:?} {row:?}"
@@ -834,7 +852,18 @@ fn header_menus_are_compact_and_start_below_the_button() {
         for _ in 0..4 {
             draw(&mut app, &ctx, size, vec![]);
         }
-        let anchor = button(&draw(&mut app, &ctx, size, vec![]), title);
+        let id = format!("editor.menus.{}", title.to_lowercase());
+        let [x, y, w, h] = app
+            .plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap()
+            .rect;
+        let anchor = Rect::from_min_size(pos2(x, y), vec2(w, h));
+        assert!(anchor.height() >= 32.);
         tap_label(&mut app, &ctx, size, title);
         for _ in 0..3 {
             draw(&mut app, &ctx, size, vec![]);
@@ -856,8 +885,8 @@ fn choice_lists_use_the_space_below_and_only_scroll_when_needed() {
     use crate::scroll::TouchCombo;
     let ctx = context();
     let style = ctx.global_style();
-    assert_eq!(style.visuals.window_shadow, egui::epaint::Shadow::NONE);
-    assert_eq!(style.visuals.popup_shadow, egui::epaint::Shadow::NONE);
+    assert!(style.visuals.window_shadow.blur > style.visuals.popup_shadow.blur);
+    assert!(style.visuals.popup_shadow.blur > 0);
     for (index, (top, count)) in [(140., 2), (140., 40), (320., 40)].into_iter().enumerate() {
         let frame = |events| {
             let mut field = Rect::NOTHING;
@@ -959,5 +988,42 @@ fn scrolled_content_stays_inside_both_faded_edges() {
                 },
             );
         }
+    }
+}
+
+#[test]
+fn wide_toolbar_uses_active_note_textures_and_atlas_coordinates() {
+    let mut app = Workbench::new(ChartDocument::empty("Tools", 120.).unwrap(), None);
+    let ctx = context();
+    let mut skin = crate::timeline::tests::style();
+    skin.tap.id = 71;
+    skin.hold.id = 72;
+    skin.flick.id = 73;
+    skin.drag.id = 74;
+    app.skin = Some(phistudio_prpr::EditorSkin {
+        name: "Test".into(),
+        author: String::new(),
+        normal: skin.clone(),
+        highlighted: skin,
+        grid: None,
+    });
+    let size = vec2(1280., 800.);
+    for _ in 0..3 {
+        draw(&mut app, &ctx, size, vec![]);
+    }
+    let out = draw(&mut app, &ctx, size, vec![]);
+    for id in 71..=74 {
+        assert!(
+            out.shapes.iter().any(|s| {
+                let Shape::Mesh(mesh) = &s.shape else {
+                    return false;
+                };
+                mesh.texture_id == egui::TextureId::User(id)
+                    && mesh.vertices.iter().all(|v| v.pos.y > size.y - 70.)
+                    && mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2))
+                    && mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8))
+            }),
+            "Missing toolbar texture {id}"
+        );
     }
 }

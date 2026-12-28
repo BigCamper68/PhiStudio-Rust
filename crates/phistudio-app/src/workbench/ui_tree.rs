@@ -6,6 +6,7 @@ use phistudio_sdk::{Axis, Presentation, UiContent, UiNode, UiStyle, UiTree};
 
 mod face;
 mod groups;
+pub(super) mod icons;
 pub(crate) use face::Face;
 fn color([r, g, b, a]: [u8; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
@@ -317,19 +318,26 @@ impl Workbench {
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
         let shaders = self.advanced.right_mode.dedicated();
         let mut clicked = false;
+        let command = |ui: &mut Ui, fallback: &str| {
+            let label = tr(title.unwrap_or(fallback));
+            if face.stock() && !menu && ui.ctx().viewport_rect().width() >= 960. {
+                let arrow = chevron(11., false);
+                ui.add(egui::Button::new((label, arrow)).frame_when_inactive(false))
+            } else if face.stock() && !menu {
+                ui.add(egui::Button::new(label).frame_when_inactive(false))
+            } else {
+                face.draw(ui, label, true, false)
+            }
+        };
         match key {
             "grid" => {
-                clicked = face
-                    .draw(ui, tr(title.unwrap_or("Grid")), true, false)
-                    .clicked();
+                clicked = command(ui, "Grid").clicked();
                 if clicked {
                     self.windows.grid = !self.windows.grid;
                 }
             }
             "edit" => {
-                clicked = face
-                    .draw(ui, tr(title.unwrap_or("Edit")), true, false)
-                    .clicked();
+                clicked = command(ui, "Edit").clicked();
                 if clicked {
                     self.toggle_panel(Panel::Edit);
                 }
@@ -337,9 +345,7 @@ impl Workbench {
             "tools" if noise => self.noise_toolbar(ui, face, title),
             "tools" if shaders => self.shader_toolbar(ui, face, title),
             "tools" => {
-                clicked = face
-                    .draw(ui, tr(title.unwrap_or("Tools")), true, false)
-                    .clicked();
+                clicked = command(ui, "Tools").clicked();
                 if clicked {
                     self.toggle_panel(Panel::Tools);
                 }
@@ -386,16 +392,22 @@ impl Workbench {
                 // The global text override belongs to the theme. Only an explicit
                 // node tint replaces a tool's semantic color.
                 let color = face.tint.unwrap_or(default_color).linear_multiply(alpha);
-                let response = Face {
-                    tint: Some(color),
-                    ..face
-                }
-                .select(
-                    ui,
-                    tr(title.unwrap_or(label)),
-                    shaders || tool != Tool::Event || self.events.layer < 4,
-                    selected,
-                );
+                let enabled = shaders || tool != Tool::Event || self.events.layer < 4;
+                let response = if face.stock()
+                    && !menu
+                    && tool != Tool::Event
+                    && ui.ctx().viewport_rect().width() >= 960.
+                {
+                    let icon = icons::tool_icon(tool, self.skin.as_ref(), color);
+                    let text = RichText::new(tr(label)).color(color);
+                    ui.add_enabled(enabled, egui::Button::selectable(selected, (icon, text)))
+                } else {
+                    Face {
+                        tint: Some(color),
+                        ..face
+                    }
+                    .select(ui, tr(title.unwrap_or(label)), enabled, selected)
+                };
                 if selected {
                     let bar = response.rect.shrink2(egui::vec2(6., 2.));
                     ui.painter().line_segment(

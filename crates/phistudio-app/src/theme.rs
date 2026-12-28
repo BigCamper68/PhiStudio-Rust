@@ -1,5 +1,7 @@
-//! Shared editor palette and typography. Start new VUI-1 actions in `theme/rows.rs`.
+//! Shared editor palette and typography. Start new VUI-2 actions in `theme/rows.rs`.
 mod actions;
+mod controls;
+pub(crate) use controls::{ButtonKind, checkbox, chevron};
 pub(crate) mod rows;
 pub(crate) use actions::Action;
 pub(crate) mod gradient;
@@ -10,15 +12,24 @@ thread_local! {
     static COLORS: std::cell::Cell<phistudio_core::ThemeColors> = std::cell::Cell::new(phistudio_core::ThemeColors::default());
 }
 pub fn apply(ctx: &egui::Context, colors: &phistudio_core::ThemeColors) {
+    apply_for_screen(ctx, colors, false);
+}
+
+pub(crate) fn apply_for_screen(
+    ctx: &egui::Context,
+    colors: &phistudio_core::ThemeColors,
+    projects: bool,
+) {
     COLORS.with(|current| current.set(*colors));
     let key = egui::Id::unique("applied-theme");
     let changed = ctx.data_mut(|d| {
-        let changed = d.get_temp::<phistudio_core::ThemeColors>(key) != Some(*colors);
-        d.insert_temp(key, *colors);
+        let changed =
+            d.get_temp::<(phistudio_core::ThemeColors, bool)>(key) != Some((*colors, projects));
+        d.insert_temp(key, (*colors, projects));
         changed
     });
     if changed {
-        ctx.set_global_style(style());
+        ctx.set_global_style(if projects { base_style() } else { style() });
     }
 }
 pub fn base() -> Color32 {
@@ -93,7 +104,56 @@ pub fn history_button(ui: &mut egui::Ui, redo: bool, enabled: bool) -> egui::Res
     action.button(ui, Vec2::splat(32.), false, enabled)
 }
 
+pub(crate) fn field() -> Color32 {
+    blend(base(), panel(), 0.17)
+}
+
+pub(crate) fn title_fill() -> Color32 {
+    blend(panel(), raised(), 0.44)
+}
+
+pub(crate) fn caption() -> Color32 {
+    blend(muted(), text(), 0.38)
+}
+
 pub fn style() -> Style {
+    let mut style = base_style();
+    style.spacing.slider_rail_height = 5.;
+    let v = &mut style.visuals;
+    v.handle_shape = egui::style::HandleShape::Circle;
+    v.weak_text_color = Some(muted());
+    v.text_edit_bg_color = Some(field());
+    v.menu_corner_radius = CornerRadius::same(4);
+    v.window_shadow = egui::epaint::Shadow {
+        offset: [0, 5],
+        blur: 16,
+        spread: 0,
+        color: Color32::from_black_alpha(76),
+    };
+    v.popup_shadow = egui::epaint::Shadow {
+        offset: [0, 3],
+        blur: 10,
+        ..v.window_shadow
+    };
+    v.window_highlight_topmost = false;
+    v.selection.bg_fill = blend(raised(), accent(), 0.19);
+    for w in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        w.corner_radius = CornerRadius::same(3);
+        w.expansion = 0.;
+    }
+    v.widgets.hovered.bg_stroke = Stroke::new(1., blend(border(), accent(), 0.55));
+    v.widgets.hovered.weak_bg_fill = blend(raised(), accent(), 0.10);
+    v.widgets.active.weak_bg_fill = blend(raised(), accent(), 0.20);
+    style
+}
+
+// Keep the Projects page on its original metrics and widget treatments.
+fn base_style() -> Style {
     let mut style = Style {
         visuals: Visuals::dark(),
         ..Default::default()

@@ -1,9 +1,9 @@
-//! VUI-1. Canonical controls for editor panels, inspectors and dialogs.
+//! VUI-2. Canonical controls for editor panels, inspectors and dialogs.
 //! Follow the Tools layout in `toolkit/ui/mod.rs` and the examples in
 //! `toolkit/edit.rs`. Keep action grouping stable at every supported width.
 use super::*;
 use crate::i18n::tr;
-use egui::{Align2, Response, Ui, pos2, vec2};
+use egui::{Response, Ui, pos2, vec2};
 
 pub(crate) fn single_line(
     ui: &Ui,
@@ -141,45 +141,21 @@ pub(crate) fn caption_button(
         let size = vec2(width.max(1.), ui.spacing().interact_size.y.max(36.));
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
         if ui.is_rect_visible(rect) {
-            let style = ui.style().interact(&response);
-            // Only the content needs clipping to the button. The stroke straddles its edge.
-            ui.painter().rect(
-                rect,
-                style.corner_radius,
-                style.weak_bg_fill,
-                style.bg_stroke,
-                egui::StrokeKind::Middle,
-            );
+            let color = ButtonKind::action(key).paint(ui, &response);
             let painter = ui.painter_at(rect);
             let mut font = ui
                 .style()
                 .override_font_id
                 .clone()
                 .unwrap_or_else(|| TextStyle::Button.resolve(ui.style()));
-            let color = if key.starts_with("Delete")
-                || key == "Remove"
-                || key.starts_with("Discard and")
-                || key == "Discard recovery"
-            {
-                flick()
-            } else if key.starts_with("Apply")
-                || key.starts_with("Paste at cursor")
-                || matches!(key, "Pick element" | "Refresh tree" | "Highlight")
-            {
-                accent()
-            } else {
-                style.text_color()
-            };
             let mut start = rect.left() + 8.;
             let end = rect.right() - 8. - if link { 16. } else { 0. };
             if link {
-                painter.text(
-                    pos2(rect.right() - 9., rect.center().y),
-                    Align2::RIGHT_CENTER,
-                    "›",
-                    font.clone(),
-                    color,
-                );
+                let c = pos2(rect.right() - 13., rect.center().y);
+                painter.add(egui::Shape::line(
+                    vec![c + vec2(-2., -4.), c + vec2(2., 0.), c + vec2(-2., 4.)],
+                    Stroke::new(1.4, caption()),
+                ));
             }
             let space = end - start;
             let normal_size = font.size;
@@ -232,20 +208,8 @@ pub(crate) fn icon(ui: &mut Ui, key: &str, enabled: bool, width: f32) -> Respons
     let label = tr(key);
     let response = ui.add_enabled(enabled, |ui: &mut Ui| {
         let (rect, response) = ui.allocate_exact_size(vec2(width, 36.), egui::Sense::click());
-        let style = ui.style().interact(&response);
-        ui.painter().rect(
-            rect,
-            style.corner_radius,
-            style.weak_bg_fill,
-            style.bg_stroke,
-            egui::StrokeKind::Middle,
-        );
+        let color = ButtonKind::action(key).paint(ui, &response);
         let painter = ui.painter_at(rect);
-        let color = match key {
-            "Delete" => flick(),
-            "Paste at cursor" => accent(),
-            _ => style.text_color(),
-        };
         glyph(&painter, rect.center(), key, color);
         response
     });

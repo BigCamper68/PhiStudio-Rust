@@ -117,9 +117,9 @@ with (OUT/'editor.log').open('w')as log:
    pref=workspace/'editor-settings.json'
    settings=json.loads(pref.read_text())if pref.exists()else{}
    theme=settings.get('options',{}).get('theme',{}).get('colors',[])
-   if theme and theme[6]!=[115,237,202,255]:break
+   if theme and theme[6]!=[157,215,236,255]:break
    time.sleep(.1)
-  assert theme and theme[6]!=[115,237,202,255],'Theme choice did not persist'
+  assert theme and theme[6]!=[157,215,236,255],'Theme choice did not persist'
   assert settings['options'].get('skin')is None,'Deleting the active skin did not restore Default'
   assert json.loads(chart.read_text())==modified,'Theme/skin preferences changed chart data'
   shot('theme-applied');click(358,62 if args.compact else 78);shot('themed-editor')

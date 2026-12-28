@@ -29,7 +29,8 @@ impl Workbench {
             {
                 self.set_tool(Tool::BoxSelect);
             }
-            ui.checkbox(
+            crate::theme::checkbox(
+                ui,
                 &mut self.tools.additive,
                 crate::i18n::tr("Add to selection"),
             );

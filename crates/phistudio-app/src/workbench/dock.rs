@@ -1,4 +1,4 @@
-//! VUI-1. Canonical navigation for docked and detached editor panels.
+//! VUI-2. Canonical navigation for docked and detached editor panels.
 //! Navigation is separate from the chart and its undo history. A page and its
 //! floating window share one draft and the same command handlers.
 use super::*;
@@ -288,6 +288,10 @@ impl Workbench {
 
     pub(super) fn dock_header(&mut self, ui: &mut egui::Ui, page: Panel) {
         let pinned = self.windows.dock.pinned();
+        let band =
+            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 34.));
+        ui.painter()
+            .rect_filled(band, 3., crate::theme::title_fill());
         ui.horizontal(|ui| {
             let side = ui.available_width().min(138.) / 4.;
             let button = |ui: &mut egui::Ui, label: &str, hint: &str, active: bool| {
@@ -298,6 +302,7 @@ impl Workbench {
                     } else {
                         text()
                     }))
+                    .frame_when_inactive(false)
                     .wrap_mode(egui::TextWrapMode::Extend),
                 )
                 .on_hover_text(tr(hint))
@@ -327,7 +332,10 @@ impl Workbench {
             response.on_hover_text(title);
             if pinnable {
                 let pin = ui
-                    .add_sized([side, 34.], egui::Button::new(""))
+                    .add_sized(
+                        [side, 34.],
+                        egui::Button::new("").frame_when_inactive(pinned),
+                    )
                     .on_hover_text(tr(if pinned { "Unpin panel" } else { "Pin panel" }));
                 let c = pin.rect.center();
                 let p = |x, y| c + egui::vec2(x, y);

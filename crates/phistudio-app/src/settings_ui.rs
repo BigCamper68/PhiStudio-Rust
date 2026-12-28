@@ -521,15 +521,15 @@ impl Workbench {
     fn settings_presence(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
         ui.strong(tr("Presence"));
-        ui.checkbox(&mut p.enabled, tr("Show participants"));
+        crate::theme::checkbox(ui, &mut p.enabled, tr("Show participants"));
         ui.add_enabled_ui(p.enabled, |ui| {
-            ui.checkbox(&mut p.names, tr("Nicknames"));
-            ui.checkbox(&mut p.smooth, tr("Smooth movement"));
-            ui.checkbox(&mut p.hide_playing, tr("Hide during playback"));
+            crate::theme::checkbox(ui, &mut p.names, tr("Nicknames"));
+            crate::theme::checkbox(ui, &mut p.smooth, tr("Smooth movement"));
+            crate::theme::checkbox(ui, &mut p.hide_playing, tr("Hide during playback"));
             ui.separator();
-            ui.checkbox(&mut p.lines, tr("Participant lines"));
-            ui.checkbox(&mut p.other_lines, tr("Show other judge lines"));
-            ui.checkbox(&mut p.seek_bar, tr("Seek bar markers"));
+            crate::theme::checkbox(ui, &mut p.lines, tr("Participant lines"));
+            crate::theme::checkbox(ui, &mut p.other_lines, tr("Show other judge lines"));
+            crate::theme::checkbox(ui, &mut p.seek_bar, tr("Seek bar markers"));
             let form = crate::form::Form::new(ui, &["Line opacity", "Hide inactive participants"]);
             ui.add_enabled_ui(p.lines, |ui| {
                 multiplayer_slider(
@@ -558,10 +558,10 @@ impl Workbench {
         let p = &mut self.options.presence;
         ui.strong(tr("Cursors and selections"));
         ui.add_enabled_ui(p.enabled, |ui| {
-            ui.checkbox(&mut p.cursors, tr("Show cursors"));
-            ui.checkbox(&mut p.touches, tr("Show touches"));
-            ui.checkbox(&mut p.selections, tr("Show selections"));
-            ui.checkbox(&mut p.previews, tr("Show editing previews"));
+            crate::theme::checkbox(ui, &mut p.cursors, tr("Show cursors"));
+            crate::theme::checkbox(ui, &mut p.touches, tr("Show touches"));
+            crate::theme::checkbox(ui, &mut p.selections, tr("Show selections"));
+            crate::theme::checkbox(ui, &mut p.previews, tr("Show editing previews"));
             let form = crate::form::Form::new(ui, &["Cursor opacity"]);
             multiplayer_slider(
                 ui,
@@ -570,24 +570,28 @@ impl Workbench {
                 egui::Slider::new(&mut p.cursor_opacity, 0..=100).suffix("%"),
             );
         });
-        ui.checkbox(&mut p.authorship, tr("Object authorship"));
+        crate::theme::checkbox(ui, &mut p.authorship, tr("Object authorship"));
     }
 
     fn settings_sharing(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
         ui.strong(tr("What I share"));
-        ui.checkbox(&mut p.share_cursor, tr("Share my cursor"));
-        ui.checkbox(&mut p.share_selection, tr("Share my selection"));
+        crate::theme::checkbox(ui, &mut p.share_cursor, tr("Share my cursor"));
+        crate::theme::checkbox(ui, &mut p.share_selection, tr("Share my selection"));
     }
 
     fn settings_chat(&mut self, ui: &mut egui::Ui) {
         let p = &mut self.options.presence;
-        ui.checkbox(&mut p.chat, egui::RichText::new(tr("Chat")).strong());
+        crate::theme::checkbox(ui, &mut p.chat, egui::RichText::new(tr("Chat")).strong());
         ui.add_enabled_ui(p.chat, |ui| {
-            ui.checkbox(&mut p.chat_overlay, tr("Chat overlay"));
+            crate::theme::checkbox(ui, &mut p.chat_overlay, tr("Chat overlay"));
         });
         ui.add_enabled_ui(p.chat && p.chat_overlay, |ui| {
-            ui.checkbox(&mut p.chat_hide_playing, tr("Hide chat during playback"));
+            crate::theme::checkbox(
+                ui,
+                &mut p.chat_hide_playing,
+                tr("Hide chat during playback"),
+            );
             let form = crate::form::Form::new(
                 ui,
                 &["Visible messages", "Message duration", "Chat opacity"],
@@ -615,7 +619,8 @@ impl Workbench {
     }
 
     fn settings_room_copies(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.presence.save_joined_projects,
             tr("Save joined projects locally"),
         );
@@ -658,7 +663,8 @@ impl Workbench {
 
     fn settings_interface(&mut self, ui: &mut egui::Ui) {
         #[cfg(not(target_os = "ios"))]
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.fullscreen_app,
             crate::i18n::tr("Fullscreen application"),
         )
@@ -691,7 +697,7 @@ impl Workbench {
     }
 
     fn settings_preview_layout(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.options.preview_behind_grid, crate::i18n::tr("Preview behind grids"))
+        crate::theme::checkbox(ui, &mut self.options.preview_behind_grid, crate::i18n::tr("Preview behind grids"))
             .on_hover_text(crate::i18n::tr("Show the chart behind the note and event grids. Replace the sidebar preview with a launch button."));
         ui.label(crate::i18n::tr("Grid preview brightness"));
         ui.add_enabled(
@@ -720,18 +726,24 @@ impl Workbench {
     }
 
     fn settings_preview_effects(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.mark_active_line_id,
             crate::i18n::tr("Mark active line ID"),
         )
         .on_hover_text(crate::i18n::tr(
             "Show line IDs in preview and the active ID in the editor header.",
         ));
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.highlight_current_line,
             crate::i18n::tr("Highlight current line preview"),
         );
-        ui.checkbox(&mut self.options.preview_hud, crate::i18n::tr("Show HUD"));
+        crate::theme::checkbox(
+            ui,
+            &mut self.options.preview_hud,
+            crate::i18n::tr("Show HUD"),
+        );
         hud_style_picker(ui, &mut self.options.preview_hud_style);
         let phira = self.options.preview_hud_style == HudStyle::Phira;
         ui.add_enabled_ui(phira, |ui| {
@@ -746,17 +758,20 @@ impl Workbench {
                     });
             });
         });
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.preview_shaders,
             crate::i18n::tr("Enable chart shaders"),
         );
-        ui.checkbox(&mut self.options.lightweight_noise_fields, tr("Lightweight Noise Fields"))
+        crate::theme::checkbox(ui, &mut self.options.lightweight_noise_fields, tr("Lightweight Noise Fields"))
             .on_hover_text(tr("Simplify Noise Field visuals to improve performance. Touch blocking and playback rules stay the same."));
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.preview_particles,
             crate::i18n::tr("Hit effects"),
         );
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.preview_double_hint,
             crate::i18n::tr("Simultaneous note highlight"),
         );
@@ -767,7 +782,8 @@ impl Workbench {
     }
 
     fn settings_numeric(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.numeric_drag.enabled,
             crate::i18n::tr("Swipe numeric fields"),
         );
@@ -778,7 +794,8 @@ impl Workbench {
                 .range(0.01..=100.)
                 .unconfigured(),
         );
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.numeric_drag.snap,
             crate::i18n::tr("Snap numeric swipes to a step"),
         );
@@ -795,13 +812,15 @@ impl Workbench {
     fn settings_grid(&mut self, ui: &mut egui::Ui) {
         self.ui_region(ui, "editor.settings.grid", |app, ui, id| match id {
             "editor.settings.grid.snap-time" => {
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut app.options.snap_time,
                     crate::i18n::tr("Snap time to grid"),
                 );
             }
             "editor.settings.grid.snap-x" => {
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut app.options.snap_x,
                     crate::i18n::tr("Snap note X to lanes"),
                 );
@@ -814,13 +833,18 @@ impl Workbench {
                 );
             }
             "editor.settings.grid.minor" => {
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut app.options.minor_grid,
                     crate::i18n::tr("Subdivision lines"),
                 );
             }
             "editor.settings.grid.labels" => {
-                ui.checkbox(&mut app.options.beat_labels, crate::i18n::tr("Beat labels"));
+                crate::theme::checkbox(
+                    ui,
+                    &mut app.options.beat_labels,
+                    crate::i18n::tr("Beat labels"),
+                );
             }
             _ => {}
         });
@@ -870,15 +894,18 @@ impl Workbench {
     }
 
     fn settings_editor(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.history_jump,
             crate::i18n::tr("Jump to changed objects on Undo / Redo"),
         );
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.auto_connect_events,
             crate::i18n::tr("Connect following event after value edits"),
         );
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.auto_copy_selection,
             crate::i18n::tr("Copy multi-selection automatically"),
         );
@@ -898,7 +925,8 @@ impl Workbench {
     }
 
     pub(crate) fn automatic_versions_ui(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.automatic_versions,
             tr("Automatic versions"),
         );
@@ -1036,7 +1064,7 @@ mod tests {
                     .shapes
                     .iter()
                     .filter_map(|s| match &s.shape {
-                        Shape::Rect(r) if r.rect.height() == 16. && r.rect.width() >= 36. => {
+                        Shape::Rect(r) if r.rect.height() == 5. && r.rect.width() >= 36. => {
                             Some(r.rect)
                         }
                         _ => None,
@@ -1169,7 +1197,7 @@ mod tests {
             .iter()
             .filter_map(|shape| match &shape.shape {
                 Shape::Rect(rect)
-                    if rect.fill == crate::theme::base() && rect.rect.contains(hint) =>
+                    if rect.fill == crate::theme::field() && rect.rect.contains(hint) =>
                 {
                     Some(rect.rect)
                 }

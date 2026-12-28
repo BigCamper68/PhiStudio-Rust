@@ -83,10 +83,14 @@ impl TitleBar {
         let response = ui.interact(rect, ui.scope_id().with(button as u8), Sense::click());
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
-        let color = if response.hovered() || response.is_pointer_button_down_on() {
-            crate::theme::accent()
+        let hot =
+            response.hovered() || response.has_focus() || response.is_pointer_button_down_on();
+        let color = if hot && button == Action::Close {
+            crate::theme::ButtonKind::Danger.paint(ui, &response)
+        } else if hot {
+            crate::theme::ButtonKind::Ghost.paint(ui, &response)
         } else {
-            ui.visuals().text_color()
+            crate::theme::caption()
         };
         let stroke = Stroke::new(1.5_f32, color);
         let painter = ui.painter();

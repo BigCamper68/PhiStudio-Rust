@@ -99,6 +99,9 @@ fn property_controls_stay_inline_and_close_to_measured_labels_in_all_languages()
                             "End value",
                             "Constant value",
                             "Link group",
+                            "Easing",
+                            "Easing left",
+                            "Easing right",
                         ]
                     } else {
                         &[

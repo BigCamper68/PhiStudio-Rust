@@ -25,15 +25,13 @@ impl Action {
             Self::Redo => "Redo · Ctrl+Shift+Z",
         });
         let response = ui.add_enabled(enabled, |ui: &mut Ui| {
-            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-            let visuals = ui.style().interact(&response);
-            ui.painter().rect(
-                rect,
-                visuals.corner_radius,
-                visuals.weak_bg_fill,
-                visuals.bg_stroke,
-                egui::StrokeKind::Middle,
-            );
+            let (_, response) = ui.allocate_exact_size(size, egui::Sense::click());
+            let kind = if active && self == Self::Sidebar {
+                ButtonKind::Toggle
+            } else {
+                ButtonKind::Ghost
+            };
+            kind.paint(ui, &response);
             response
         });
         response
@@ -45,7 +43,17 @@ impl Action {
         } else {
             text()
         };
-        let c = response.rect.center();
+        let mut c = response.rect.center();
+        if self == Self::Save && size.x > 36. {
+            c.x = response.rect.left() + 15.;
+            ui.painter_at(response.rect).text(
+                c + vec2(14., 0.),
+                egui::Align2::LEFT_CENTER,
+                &label,
+                egui::TextStyle::Button.resolve(ui.style()),
+                color,
+            );
+        }
         let p = |x, y| c + vec2(x, y);
         let painter = ui.painter_at(response.rect);
         let stroke = Stroke::new(1.6_f32, color);

@@ -77,7 +77,7 @@ def last_button(name):
     raised=[];run=None
     for y in range(205,HEIGHT-(8 if args.compact else 100)):
         color=raw[y*stride+1+62*3:y*stride+1+62*3+3]
-        if color==bytes((29,39,57)):
+        if color in (bytes((55,57,60)), bytes((228,230,233))):
             if run is None:run=y
         elif run is not None:
             if y-run>=22:raised.append((run,y))

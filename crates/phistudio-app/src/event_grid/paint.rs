@@ -139,7 +139,7 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
     }
 }
 
-pub(super) fn color(kind: EventType) -> Color32 {
+pub(crate) fn color(kind: EventType) -> Color32 {
     match kind {
         EventType::MoveX => tap(),
         EventType::MoveY => hold(),

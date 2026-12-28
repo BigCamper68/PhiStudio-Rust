@@ -50,7 +50,7 @@ for label,(width,height) in [('phone',(873,393)),('ipad',(1194,834))]:
    raw=zlib.decompress(b''.join(parts));stride=width*3+1;runs=[];start=None
    for y in range(202,height-5):
     rgb=raw[y*stride+1+62*3:y*stride+1+62*3+3]
-    if rgb==bytes((29,39,57)):
+    if rgb in (bytes((55,57,60)), bytes((228,230,233))):
      if start is None:start=y
     elif start is not None:
      if y-start>=22:runs.append((start+y)//2)

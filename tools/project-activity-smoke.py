@@ -34,7 +34,7 @@ def session(storage, index, before):
                 time.sleep(0.1)
             assert window, "Editor window did not open"
             xdo("windowfocus", "--sync", window)
-            wait_for_editor_paint(window, process, height=2145, background=0x0c111d)
+            wait_for_editor_paint(window, process, height=2145, background=0x191a1c)
             time.sleep(1.5)  # Projects home must not accumulate editing time.
             record = storage / "activity" / "fixture.json"
             current = json.loads(record.read_text())["total_ms"] if record.exists() else 0

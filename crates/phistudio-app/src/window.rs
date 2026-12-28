@@ -1,4 +1,4 @@
-//! VUI-1. Shared geometry and expansion behavior for editor windows.
+//! VUI-2. Shared geometry and expansion behavior for editor windows.
 //! App windows retain their geometry across temporary software-keyboard insets.
 use egui::{Context, Id, InnerResponse, Pos2, Rect, Resize, Ui, Vec2};
 
@@ -230,6 +230,28 @@ impl<'a> Window<'a> {
                     return result;
                 }
                 let rect = Rect::from_min_size(origin, egui::vec2(ui.min_rect().width(), side));
+                let band = Rect::from_min_max(
+                    rect.min - egui::vec2(f32::from(margin.left), f32::from(margin.top)),
+                    rect.max
+                        + egui::vec2(
+                            f32::from(margin.right),
+                            if minimized {
+                                f32::from(margin.bottom)
+                            } else {
+                                1.5 * gap
+                            },
+                        ),
+                );
+                let mut corners = style.visuals.window_corner_radius;
+                if !minimized {
+                    corners.sw = 0;
+                    corners.se = 0;
+                }
+                ctx.layer_painter(ui.layer_id()).rect_filled(
+                    band,
+                    corners,
+                    crate::theme::title_fill(),
+                );
                 if !minimized {
                     let x = rect.left() - f32::from(margin.left)
                         ..=rect.right() + f32::from(margin.right);
