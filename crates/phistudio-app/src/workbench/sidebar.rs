@@ -90,7 +90,7 @@ impl Workbench {
             let width = (ctx.viewport_rect().width() * 0.30)
                 .clamp(210., 330.)
                 .clamp(*limits.start(), *limits.end());
-            ctx.root_ui(|root| {
+            let panel_response = ctx.root_ui(|root| {
                 egui::Panel::right("context")
                     .show_separator_line(false)
                     .default_size(width)
@@ -110,6 +110,15 @@ impl Workbench {
                         }
                     })
             });
+            if resizing_sidebar && ctx.input(|i| i.pointer.primary_down()) {
+                // Keep the entire stroke inside the sidebar so the grid cannot cover it.
+                let rect = panel_response.response.rect;
+                ctx.layer_painter(egui::LayerId::background()).vline(
+                    rect.left() + 1.,
+                    rect.y_range(),
+                    egui::Stroke::new(2., egui::Color32::WHITE),
+                );
+            }
         }
         (resizing_sidebar, deferred)
     }

@@ -19,6 +19,27 @@ fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
         let shader_grid = crate::grid_input::geometry(app.timeline.area, &app);
         assert!(surface::max_offset(&app, shader_grid.events()) > 0.);
         let preset = text_position(&out, "New: chromatic");
+        let field = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.rect.contains(preset) => Some(r.rect),
+                _ => None,
+            })
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+            .unwrap();
+        let label = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == "New: chromatic" => Some(t),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(label.galley.rows.len(), 1);
+        assert!(!label.galley.elided);
+        let gap = field.width() - label.galley.size().x;
+        assert!((28. ..=42.).contains(&gap), "{field:?} {gap}");
         let next = text_position(&out, ">");
         assert!((preset.y - next.y).abs() < 1.);
         assert!(preset.x > next.x && preset.x < shader_grid.rect.right());
@@ -341,19 +362,32 @@ fn inspector_resize_uses_down_and_final_touch_release_when_events_are_batched() 
         app.set_tool(crate::workbench::Tool::Event);
         let a = pos2(app.timeline.area.right() - 1., size.y * 0.5);
         let b = a + vec2(40., 0.);
-        frame(
+        let dragging = frame(
             &mut app,
             &ctx,
             size,
             vec![pointer(a, true), egui::Event::PointerMoved(b)],
         );
+        let highlighted = |out: &egui::FullOutput, edge: f32| {
+            out.shapes.iter().any(|s| {
+                matches!(&s.shape,
+                    egui::Shape::LineSegment { points, stroke }
+                    if stroke.color == egui::Color32::WHITE
+                        && (points[0].x - edge).abs() <= 2.
+                        && points[0].x == points[1].x
+                        && (points[0].y - points[1].y).abs() > 200.
+                )
+            })
+        };
+        assert!(highlighted(&dragging, app.timeline.area.right()));
         let release = b + vec2(30., 0.);
-        frame(
+        let released = frame(
             &mut app,
             &ctx,
             size,
             vec![pointer(release, false), egui::Event::PointerGone],
         );
+        assert!(!highlighted(&released, app.timeline.area.right()));
         assert!((app.timeline.area.right() - release.x).abs() < 1.);
         assert_eq!(app.editor.document().as_json(), &original);
         assert!(!app.timeline.input.is_scrubbing());

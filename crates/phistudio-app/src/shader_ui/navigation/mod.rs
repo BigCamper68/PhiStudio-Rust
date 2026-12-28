@@ -139,11 +139,21 @@ impl Workbench {
     fn shader_preset_picker(&mut self, ui: &mut egui::Ui) {
         let mut selected = self.shaders.placement().to_owned();
         let caption = crate::i18n::format("New: {0}", &[short_shader_name(&selected).to_owned()]);
-        let width = ui.available_width().clamp(138., 220.);
+        let spacing = ui.spacing();
+        let chrome = 2. * spacing.button_padding.x + spacing.icon_width + spacing.icon_spacing;
+        let label = crate::theme::rows::single_line(
+            ui,
+            &caption,
+            220. - chrome,
+            egui::TextStyle::Button.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
         TouchCombo::from_id_salt("shader-placement-preset")
-            .width(width)
-            .selected_text(combo_label(ui, caption, width))
-            .touch_show_ui(ui, |ui| self.shaders.shader_choices(ui, &mut selected));
+            .width(label.size().x.ceil() + chrome)
+            .selected_text(egui::WidgetText::from(label))
+            .touch_show_list(ui, 114., |ui| {
+                self.shaders.shader_choices(ui, &mut selected)
+            });
         if let Some(index) = PRESETS.iter().position(|name| *name == selected) {
             self.shaders.preset = index;
             self.shaders.custom_placement = None;
