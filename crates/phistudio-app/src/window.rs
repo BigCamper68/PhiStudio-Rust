@@ -10,6 +10,7 @@ struct Geometry {
     viewport: Rect,
     scale: f32,
     outer: Rect,
+    content_size: Vec2,
 }
 
 #[derive(Clone, Default)]
@@ -199,67 +200,88 @@ impl<'a> Window<'a> {
             self.inner
         };
         let mut action = None;
+        let draw = |ui: &mut Ui| {
+            let Some(header) = &header else {
+                body_visible = true;
+                return Some(content(ui, false));
+            };
+            let visible = ui.is_visible();
+            let origin = ui.min_rect().min - Vec2::Y * reserve;
+            let min_width = side * 4. + 3. * style.spacing.item_spacing.x;
+            ui.set_min_width(min_width.min(viewport.width() - margin.sum().x));
+            let result = if minimized {
+                if let Some(last) = memory.last {
+                    ui.set_min_width(
+                        last.outer.width().min(viewport.width())
+                            - margin.sum().x
+                            - 2. * style.visuals.window_stroke.width,
+                    );
+                }
+                None
+            } else {
+                body_visible = true;
+                if expanded {
+                    ui.set_min_size(ui.max_rect().size());
+                }
+                ui.add_space(2. * gap);
+                Some(content(ui, expanded))
+            };
+            if !visible {
+                return result;
+            }
+            let rect = Rect::from_min_size(origin, egui::vec2(ui.min_rect().width(), side));
+            let band = Rect::from_min_max(
+                rect.min - egui::vec2(f32::from(margin.left), f32::from(margin.top)),
+                rect.max
+                    + egui::vec2(
+                        f32::from(margin.right),
+                        if minimized {
+                            f32::from(margin.bottom)
+                        } else {
+                            1.5 * gap
+                        },
+                    ),
+            );
+            let mut corners = style.visuals.window_corner_radius;
+            if !minimized {
+                corners.sw = 0;
+                corners.se = 0;
+            }
+            ctx.layer_painter(ui.layer_id())
+                .rect_filled(band, corners, crate::theme::title_fill());
+            if !minimized {
+                let x =
+                    rect.left() - f32::from(margin.left)..=rect.right() + f32::from(margin.right);
+                let stroke = style.visuals.widgets.noninteractive.bg_stroke;
+                ctx.layer_painter(ui.layer_id())
+                    .hline(x, rect.bottom() + 1.5 * gap, stroke);
+            }
+            action = header.show(ui, rect);
+            result
+        };
+        let mut content_size = Vec2::ZERO;
         let response = window
-            .show(ctx, |ui| {
-                let Some(header) = &header else {
-                    body_visible = true;
-                    return Some(content(ui, false));
-                };
-                let visible = ui.is_visible();
-                let origin = ui.min_rect().min - Vec2::Y * reserve;
-                let min_width = side * 4. + 3. * style.spacing.item_spacing.x;
-                ui.set_min_width(min_width.min(viewport.width() - margin.sum().x));
-                let result = if minimized {
-                    if let Some(last) = memory.last {
-                        ui.set_min_width(
-                            last.outer.width().min(viewport.width())
-                                - margin.sum().x
-                                - 2. * style.visuals.window_stroke.width,
-                        );
-                    }
-                    None
-                } else {
-                    body_visible = true;
-                    if expanded {
-                        ui.set_min_size(ui.max_rect().size());
-                    }
-                    ui.add_space(2. * gap);
-                    Some(content(ui, expanded))
-                };
-                if !visible {
-                    return result;
+            .show(ctx, |parent| {
+                // egui normally discards its minimum-width probe on resize start.
+                // Our single-pass renderer displays it with the previous outer frame.
+                // Use a stable child UI so scroll and widget IDs survive the probe.
+                let probe = memory
+                    .last
+                    .filter(|_| parent.is_visible() && parent.is_sizing_pass());
+                let mut builder = egui::UiBuilder::new();
+                if let Some(last) = probe {
+                    builder = builder.no_sizing_pass().max_rect(Rect::from_min_size(
+                        parent.max_rect().min,
+                        last.content_size,
+                    ));
                 }
-                let rect = Rect::from_min_size(origin, egui::vec2(ui.min_rect().width(), side));
-                let band = Rect::from_min_max(
-                    rect.min - egui::vec2(f32::from(margin.left), f32::from(margin.top)),
-                    rect.max
-                        + egui::vec2(
-                            f32::from(margin.right),
-                            if minimized {
-                                f32::from(margin.bottom)
-                            } else {
-                                1.5 * gap
-                            },
-                        ),
-                );
-                let mut corners = style.visuals.window_corner_radius;
-                if !minimized {
-                    corners.sw = 0;
-                    corners.se = 0;
+                let mut child = parent.new_child(builder);
+                let result = draw(&mut child);
+                content_size = child.min_size();
+                // Reporting the previous width as the minimum would prevent shrinking.
+                if probe.is_none() {
+                    parent.advance_cursor_after_rect(child.min_rect());
                 }
-                ctx.layer_painter(ui.layer_id()).rect_filled(
-                    band,
-                    corners,
-                    crate::theme::title_fill(),
-                );
-                if !minimized {
-                    let x = rect.left() - f32::from(margin.left)
-                        ..=rect.right() + f32::from(margin.right);
-                    let stroke = style.visuals.widgets.noninteractive.bg_stroke;
-                    ctx.layer_painter(ui.layer_id())
-                        .hline(x, rect.bottom() + 1.5 * gap, stroke);
-                }
-                action = header.show(ui, rect);
                 result
             })
             .map(|r| InnerResponse {
@@ -308,6 +330,7 @@ impl<'a> Window<'a> {
                 viewport,
                 scale,
                 outer: response.response.rect,
+                content_size,
             });
         }
         ctx.data_mut(|data| data.insert_temp(key, memory));

@@ -1208,6 +1208,75 @@ mod tests {
         assert_eq!(app.options.presence, original);
     }
 
+    fn search_rect(out: &FullOutput, hint: Pos2) -> Rect {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect)
+                    if rect.fill == crate::theme::field() && rect.rect.contains(hint) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.area().total_cmp(&b.area()))
+            .unwrap()
+    }
+
+    #[test]
+    fn settings_content_tracks_the_frame_from_the_first_resize_event() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Resize", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        let ctx = Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(1100., 760.);
+        let window = || crate::window::visible_rect(&ctx, egui::Id::unique("Settings")).unwrap();
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        for (corner, delta) in [
+            (false, egui::vec2(-100., 0.)),
+            (true, egui::vec2(65., -40.)),
+        ] {
+            let before = window();
+            let start = if corner {
+                before.shrink(1.).right_bottom()
+            } else {
+                before.shrink(1.).right_center()
+            };
+            let press = |pos, pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            let end = start + delta;
+            for events in [
+                vec![Event::PointerMoved(start)],
+                vec![press(start, true)],
+                vec![Event::PointerMoved(start + delta * 0.25)],
+                vec![Event::PointerMoved(end)],
+                vec![press(end, false)],
+            ] {
+                let out = draw(&mut app, &ctx, size, events);
+                let search = search_rect(&out, label(&out, "Search settings…").unwrap());
+                let frame = window();
+                assert!(
+                    (search.width() - frame.width()).abs() < 24.,
+                    "{search:?} {frame:?}"
+                );
+            }
+            assert!(
+                (window().width() - before.width() - delta.x).abs() < 3.,
+                "{before:?} -> {:?}",
+                window()
+            );
+        }
+    }
+
     #[test]
     fn settings_search_has_balanced_padding_and_controls_have_a_visible_frame() {
         let mut app = Workbench::new(
@@ -1225,19 +1294,7 @@ mod tests {
         }
         let out = draw(&mut app, &ctx, size, vec![]);
         let hint = label(&out, "Search settings…").unwrap();
-        let search = out
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                Shape::Rect(rect)
-                    if rect.fill == crate::theme::field() && rect.rect.contains(hint) =>
-                {
-                    Some(rect.rect)
-                }
-                _ => None,
-            })
-            .min_by(|a, b| a.area().total_cmp(&b.area()))
-            .unwrap();
+        let search = search_rect(&out, hint);
         assert!(
             (hint.y - search.center().y).abs() <= 1.,
             "{hint:?} {search:?}"
