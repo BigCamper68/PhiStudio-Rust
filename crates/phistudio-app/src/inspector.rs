@@ -364,74 +364,43 @@ impl Workbench {
     }
     fn group_line_list(&mut self, ui: &mut egui::Ui, members: &mut BTreeSet<usize>) {
         let lines = self.line_summaries();
-        // Keep the entire nested viewport reachable above the move action,
-        // even at the bottom of a short, scrollable landscape panel.
-        let gap = ui.spacing().item_spacing.y;
+        // Like Storyboard tools, size the nested list from the parent viewport,
+        // not from the space left after its scrollable controls.
         let row = ui.spacing().interact_size.y;
+        let gap = ui.spacing().item_spacing.y;
         let available = ui.clip_rect().height() - row.max(36.) - gap;
-        let compact = available < 7. * (row + gap) + row + 14.;
-        let margin: i8 = if compact { 3 } else { 6 };
-        let slider_height = if compact { 24. } else { row };
-        let spacing = if compact { 0. } else { gap };
-        let budget = available - 2. * (f32::from(margin) + 1.) - slider_height;
-        let line_height = if compact {
-            (budget / 6.).floor().clamp(26., row)
-        } else {
-            row
-        };
-        let count = if compact {
-            (budget / line_height).floor().clamp(1., 6.)
-        } else {
+        let count = if available >= 7. * row + 6. * gap {
             7.
+        } else {
+            6.
         };
-        let height = count * line_height + (count - 1.) * spacing;
-        egui::Frame::new()
-            .fill(theme::base())
-            .stroke(egui::Stroke::new(1., theme::border()))
-            .corner_radius(4)
-            .inner_margin(margin)
-            .show(ui, |ui| {
+        let row = row.min((available / count).floor().max(26.));
+        let spacing = ((available - count * row) / (count - 1.)).clamp(0., gap);
+        let height = (count * row + (count - 1.) * spacing).min(available.max(row));
+        egui::ScrollArea::vertical()
+            .id_salt("group-lines")
+            .min_scrolled_height(height)
+            .max_height(height)
+            .touch_show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = row;
                 ui.spacing_mut().item_spacing.y = spacing;
-                ui.spacing_mut().interact_size.y = slider_height;
-                let list = egui::ScrollArea::vertical()
-                    .id_salt("group-lines")
-                    .min_scrolled_height(height)
-                    .max_height(height)
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .touch_show_y(ui, |ui| {
-                        ui.spacing_mut().interact_size.y = line_height;
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                        for line in lines.iter() {
-                            let mut selected = members.contains(&line.index);
-                            let group = self.editor.document().line_group(line.index);
-                            let label = crate::i18n::format(
-                                "L{0} · {1} · group {2}",
-                                &[line.index.to_string(), line.name.clone(), group.to_string()],
-                            );
-                            if theme::checkbox(ui, &mut selected, &label)
-                                .on_hover_text(label)
-                                .changed()
-                            {
-                                if selected {
-                                    members.insert(line.index);
-                                } else {
-                                    members.remove(&line.index);
-                                }
-                            }
-                        }
-                    });
-                // Keep touch, wheel and the bottom slider on one scroll position.
-                let end = list.content_size.y - list.inner_rect.height();
-                if end > 0.5 {
-                    let mut position = crate::scroll::Position::from_state(&list.state);
-                    ui.spacing_mut().slider_width = ui.available_width();
-                    let slider = ui.add(
-                        egui::Slider::new(&mut position.offset.y, 0. ..=end).show_value(false),
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                for line in lines.iter() {
+                    let mut selected = members.contains(&line.index);
+                    let group = self.editor.document().line_group(line.index);
+                    let label = crate::i18n::format(
+                        "L{0} · {1} · group {2}",
+                        &[line.index.to_string(), line.name.clone(), group.to_string()],
                     );
-                    crate::scroll::reserve(ui, slider.rect.intersect(ui.clip_rect()));
-                    if slider.changed() {
-                        position.store(ui.ctx(), list.id);
-                        ui.ctx().request_repaint();
+                    if theme::checkbox(ui, &mut selected, &label)
+                        .on_hover_text(label)
+                        .changed()
+                    {
+                        if selected {
+                            members.insert(line.index);
+                        } else {
+                            members.remove(&line.index);
+                        }
                     }
                 }
             });

@@ -1398,24 +1398,9 @@ fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
     let end = visible_lines(&draw(&mut app, &ctx, size, vec![]));
     assert!(end.last().unwrap().0.starts_with("L19 · "));
     tap_label(&mut app, &ctx, size, &end.last().unwrap().0);
-    // The bottom slider must drive the same viewport as a swipe.
-    let start = list.rect.left_bottom() + vec2(3., 21.);
-    for pressed in [true, false] {
-        draw(
-            &mut app,
-            &ctx,
-            size,
-            vec![
-                Event::PointerMoved(start),
-                Event::PointerButton {
-                    pos: start,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-        );
-    }
+    assert_eq!(list.axis, 1);
+    let list = crate::scroll::at(&ctx, end[0].1).unwrap();
+    assert!(crate::scroll::move_by(&ctx, list, list.max_offset));
     let top = visible_lines(&draw(&mut app, &ctx, size, vec![]));
     assert_eq!(top[0].0, lines[0].0);
     tap_label(&mut app, &ctx, size, "↗");
@@ -1426,9 +1411,22 @@ fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
     for _ in 0..5 {
         draw(&mut app, &ctx, small, vec![]);
     }
-    scroll(&ctx, panel(&ctx), f32::MAX);
-    let compact = visible_lines(&draw(&mut app, &ctx, small, vec![]));
+    let outer = crate::scroll::at(&ctx, panel(&ctx).center()).unwrap();
+    assert!(crate::scroll::move_by(&ctx, outer, -outer.max_offset));
+    let out = draw(&mut app, &ctx, small, vec![]);
+    let compact = visible_lines(&out);
     assert_eq!(compact.len(), 6, "{compact:?}");
+    let inner = crate::scroll::at(&ctx, compact[0].1).unwrap();
+    assert_ne!(inner.id, outer.id);
+    let move_row = button(&out, "Move checked lines to selected group");
+    assert!((move_row.top() - inner.rect.bottom() - 5.).abs() < 2.);
+    assert!(crate::scroll::move_by(&ctx, inner, -inner.max_offset));
+    let out = draw(&mut app, &ctx, small, vec![]);
+    assert!(visible_lines(&out).last().unwrap().0.starts_with("L19 · "));
+    assert_eq!(
+        button(&out, "Move checked lines to selected group"),
+        move_row
+    );
     assert_eq!(
         app.inspector.groups.as_ref().unwrap().members,
         [0, 19].into()
