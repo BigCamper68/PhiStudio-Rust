@@ -2,7 +2,7 @@
 use super::*;
 pub(super) fn paint(
     app: &mut Workbench,
-    painter: &egui::Painter,
+    ui: &egui::Ui,
     grid_painter: &egui::Painter,
     grid: Grid,
     frame: Rect,
@@ -23,14 +23,14 @@ pub(super) fn paint(
         let pane_clip = Rect::from_min_max(
             pos2(
                 grid.rect.left().max(base_grid.rect.left()),
-                frame.top() + 32.,
+                frame.top() + NAVIGATION_HEIGHT,
             ),
             pos2(
                 grid.rect.right().min(base_grid.rect.right()),
                 frame.bottom(),
             ),
         );
-        let painter = painter.with_clip_rect(pane_clip);
+        let painter = ui.painter().with_clip_rect(pane_clip);
         let grid_painter = grid_painter.with_clip_rect(grid.rect.intersect(base_grid.rect));
         if !app.multi_active(false)
             || !app.multi_line.merged
@@ -203,23 +203,40 @@ pub(super) fn paint(
             }
         }
         if app.multi_active(false) && (!app.multi_line.merged || line == original_line) {
-            painter.text(
-                pos2(grid.rect.left() + 5., grid.rect.top() - 11.),
-                Align2::LEFT_CENTER,
-                format!(
-                    "L{} · {}",
-                    line,
-                    app.line_summaries()
-                        .get(line)
-                        .map_or(String::new(), |l| l.name.clone())
-                ),
-                FontId::proportional(11.),
-                if line == original_line {
-                    accent()
+            let active = line == original_line;
+            let color = if active { accent() } else { muted() };
+            let font = FontId::proportional(11.);
+            let id = painter.layout_no_wrap(format!("L{line}"), font.clone(), color);
+            // Keep the ID readable on a partially visible column. Drop the
+            // name before the label would be reduced to just an ellipsis.
+            if pane_clip.width() >= id.size().x {
+                let (x, text) = if pane_clip.width() < id.size().x + 36. {
+                    (pane_clip.center().x - id.size().x * 0.5, id)
                 } else {
-                    muted()
-                },
-            );
+                    let summaries = app.line_summaries();
+                    let name = summaries.get(line).map_or("", |l| l.name.as_str());
+                    let label = crate::theme::rows::single_line(
+                        ui,
+                        &format!("L{line} · {name}"),
+                        pane_clip.width() - 8.,
+                        font,
+                        color,
+                    );
+                    (pane_clip.left() + 4., label)
+                };
+                painter.galley(
+                    pos2(x, grid.rect.top() - 11. - text.size().y * 0.5),
+                    text,
+                    color,
+                );
+            }
+            if active && !app.multi_line.merged {
+                painter.hline(
+                    pane_clip.x_range(),
+                    grid.rect.top() - 1.,
+                    Stroke::new(1.5, color),
+                );
+            }
         }
     }
     app.line = original_line;

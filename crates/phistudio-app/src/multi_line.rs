@@ -47,6 +47,17 @@ impl Default for MultiLine {
     }
 }
 impl MultiLine {
+    fn column_metrics(&self, events: bool, viewport: f32, count: usize) -> (f32, f32) {
+        let width = self.widths[usize::from(events)];
+        let width = if width > 0. {
+            width.clamp(80., 2400.)
+        } else {
+            viewport.max(80.)
+        };
+        let overflow = count as f32 * (width + 8.) - 8. - viewport;
+        (width, if overflow > 0.5 { overflow } else { 0. })
+    }
+
     pub fn preferences(&self, count: usize) -> phistudio_core::MultiLinePreferences {
         phistudio_core::MultiLinePreferences {
             all: self.lines.len() == count,
@@ -266,13 +277,9 @@ impl Workbench {
             return lines.into_iter().map(|line| (line, grid)).collect();
         }
         let viewport = if events { grid.event_rect } else { grid.rect };
-        let width = self.multi_line.widths[usize::from(events)];
-        let width = if width > 0. {
-            width.clamp(80., 2400.)
-        } else {
-            viewport.width().max(80.)
-        };
-        let max = (lines.len() as f32 * (width + 8.) - 8. - viewport.width()).max(0.);
+        let (width, max) = self
+            .multi_line
+            .column_metrics(events, viewport.width(), lines.len());
         let offset = self.multi_line.offsets[usize::from(events)].clamp(0., max);
         lines
             .into_iter()
@@ -342,33 +349,105 @@ impl Workbench {
             None
         }
     }
-    pub(crate) fn multi_scrollbar(&mut self, ui: &mut egui::Ui, grid: Grid, events: bool) {
+
+    fn focus_column(&mut self, line: usize) {
+        if line == self.line {
+            return;
+        }
+        self.line = line;
+        self.select(None);
+        self.timeline.cancel_gesture();
+        self.unlink_invalid_xy();
+    }
+
+    pub(crate) fn multi_header(&mut self, ui: &mut egui::Ui, grid: Grid, top: f32, blocked: bool) {
+        let events = self.multi_line.events;
         if !self.multi_active(events) || (!events && self.multi_line.merged) {
             return;
         }
         let viewport = if events { grid.event_rect } else { grid.rect };
-        let rect = Rect::from_min_max(
-            pos2(viewport.left(), viewport.top() - 62.),
-            pos2(viewport.right(), viewport.top() - 42.),
-        );
-        let width = self.multi_line.widths[usize::from(events)].max(80.);
-        let max =
-            (self.multi_line.lines.len() as f32 * (width + 8.) - 8. - viewport.width()).max(0.);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-            ui.spacing_mut().interact_size.y = 18.;
-            ui.spacing_mut().slider_width = (rect.width() - 12.).max(20.);
-            if ui
-                .add(
-                    egui::Slider::new(&mut self.multi_line.offsets[usize::from(events)], 0. ..=max)
-                        .show_value(false),
-                )
-                .changed()
+        let rect = Rect::from_min_max(pos2(viewport.left(), top), viewport.right_top());
+        if !rect.is_positive() {
+            return;
+        }
+        let index = usize::from(events);
+        let (width, max) =
+            self.multi_line
+                .column_metrics(events, rect.width(), self.multi_line.lines.len());
+        let mut offset = self.multi_line.offsets[index].clamp(0., max);
+        let thumb = (rect.width().powi(2) / (rect.width() + max))
+            .max(16.)
+            .min(rect.width());
+        let travel = rect.width() - thumb;
+        let scroll = max > 0. && travel > 0.;
+        let id = ui.scope_id().with(("multiple-line-header", events));
+        // Keep the hit target registered on cancellation frames as egui uses
+        // the previous frame for hit-testing the next press.
+        let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+        if !blocked && !self.modal_open() {
+            // A swipe on the labels pans the columns. The thin rail also allows
+            // quick jumps across a large number of lines.
+            let on_rail = |p: Pos2| scroll && p.y < rect.top() + 5.;
+            if response.clicked()
+                && let Some(p) = response
+                    .interact_pointer_pos()
+                    .filter(|p| rect.contains(*p))
             {
-                self.timeline.cancel_gesture();
+                if on_rail(p) {
+                    let center = rect.left() + thumb * 0.5 + travel * offset / max;
+                    if (p.x - center).abs() > thumb * 0.5 {
+                        offset = ((p.x - rect.left() - thumb * 0.5) / travel).clamp(0., 1.) * max;
+                    }
+                } else {
+                    let x = p.x - rect.left() + offset;
+                    let step = width + 8.;
+                    if x % step < width
+                        && let Some(&line) = self.multi_line.lines.get((x / step) as usize)
+                    {
+                        self.focus_column(line);
+                    }
+                }
             }
-        });
+            if scroll {
+                if response.drag_started_by(egui::PointerButton::Primary)
+                    && let Some(origin) = ui
+                        .input(|i| i.pointer.press_origin())
+                        .filter(|p| rect.contains(*p))
+                {
+                    let scale = if on_rail(origin) { max / travel } else { -1. };
+                    ui.data_mut(|d| d.insert_temp(id, (origin.x, offset, scale)));
+                }
+                if (response.dragged_by(egui::PointerButton::Primary)
+                    || response.drag_stopped_by(egui::PointerButton::Primary))
+                    && let Some(p) = response.interact_pointer_pos()
+                    && let Some((x, start, scale)) = ui.data(|d| d.get_temp::<(f32, f32, f32)>(id))
+                {
+                    offset = (start + (p.x - x) * scale).clamp(0., max);
+                }
+                if response.hovered() {
+                    let delta = ui.input(|i| i.smooth_scroll_delta.x);
+                    offset = (offset - delta).clamp(0., max);
+                }
+                response.on_hover_cursor(egui::CursorIcon::Grab);
+            }
+        }
+        if !ui.input(|i| i.pointer.primary_down()) {
+            ui.data_mut(|d| d.remove::<(f32, f32, f32)>(id));
+        }
+        self.multi_line.offsets[index] = offset;
+        if scroll {
+            let rail =
+                Rect::from_min_size(rect.min + egui::vec2(0., 1.), egui::vec2(rect.width(), 2.));
+            let handle = Rect::from_min_size(
+                rail.min + egui::vec2(travel * offset / max, 0.),
+                egui::vec2(thumb, rail.height()),
+            );
+            ui.painter().rect_filled(rail, 1., crate::theme::raised());
+            ui.painter()
+                .rect_filled(handle, 1., crate::theme::accent().gamma_multiply(0.8));
+        }
     }
+
     pub(crate) fn multi_line_window(&mut self, ctx: &egui::Context) {
         if self.show_projects || !self.multi_line.show {
             return;

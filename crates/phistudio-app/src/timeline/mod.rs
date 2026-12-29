@@ -16,6 +16,7 @@ pub(crate) use notes::{draw_with_outline, note_margin};
 use phistudio_core::{Note, NoteId, NoteKind};
 
 pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
+const LINE_GROUP_HEIGHT: f32 = 14.;
 
 // Keep a small inset on both sides of the 38-point ruler. Measure the
 // actual font so signs, long charts and fractional display scales fit too.
@@ -117,16 +118,14 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         return;
     }
     let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
+    // Only the event grid needs a second row above its axis labels.
+    let group_height = if app.multi_active(true) {
+        LINE_GROUP_HEIGHT
+    } else {
+        0.
+    };
     let area = Rect::from_min_max(
-        frame.min
-            + vec2(
-                0.,
-                if app.multi_line.enabled {
-                    72.
-                } else {
-                    NAVIGATION_HEIGHT
-                },
-            ),
+        frame.min + vec2(0., NAVIGATION_HEIGHT + group_height),
         frame.max,
     );
     let painter = ui.painter_at(frame);
@@ -246,8 +245,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     });
 
     app.multi_line.base = Some(grid);
-    app.multi_scrollbar(ui, grid, false);
-    app.multi_scrollbar(ui, grid, true);
     app.timeline.area = area;
     app.timeline.hover = ui.input(|i| i.pointer.hover_pos());
     let events = ui.input(|i| i.events.clone());
@@ -270,6 +267,12 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         app.timeline.cancel_gesture();
     }
     let grid = grid_input::geometry(area, app);
+    app.multi_header(
+        ui,
+        grid,
+        frame.top() + NAVIGATION_HEIGHT,
+        canceled || resizing || splitter.dragged(),
+    );
     // Keep whole glyphs in the draw list until they leave the viewport. Scissoring
     // hides only the part beyond an edge, including half-pixel grid strokes.
     let viewport = Rect::from_min_max(
@@ -306,7 +309,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     }
 
     app.paint_peer_lines(&grid_painter, grid);
-    note_surface::paint(app, &painter, &grid_painter, grid, frame, show_audio_guide);
+    note_surface::paint(app, ui, &grid_painter, grid, frame, show_audio_guide);
 
     let original_line = app.line;
     for (line, panel) in app.line_panels(grid, true) {
@@ -314,7 +317,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         let clip = Rect::from_min_max(
             pos2(
                 panel.event_rect.left().max(grid.event_rect.left()),
-                grid.event_rect.top() - 40.,
+                area.top(),
             ),
             pos2(
                 panel.event_rect.right().min(grid.event_rect.right()),
@@ -326,13 +329,13 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         } else {
             crate::event_grid::paint(app, &painter.with_clip_rect(clip), panel.events());
         }
-        if app.multi_active(true) {
-            painter.with_clip_rect(clip).text(
-                pos2(panel.event_rect.left() + 4., panel.event_rect.top() - 30.),
-                Align2::LEFT_CENTER,
-                format!("L{line}"),
-                FontId::monospace(11.),
-                accent(),
+        if group_height > 0. {
+            event_group_header(
+                &painter,
+                clip,
+                grid.event_rect.top(),
+                line,
+                line == original_line,
             );
         }
     }
@@ -449,6 +452,37 @@ pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, widt
         *offset = x - 1.;
     }
     changed
+}
+
+fn event_group_header(
+    painter: &egui::Painter,
+    clip: Rect,
+    grid_top: f32,
+    line: usize,
+    active: bool,
+) {
+    let edge = if active { accent() } else { border() };
+    if active {
+        painter.hline(clip.x_range(), grid_top - 1., Stroke::new(1.5, accent()));
+    }
+    // Center the ID on the visible part, even when the column is wider than the pane.
+    let color = if active { accent() } else { muted() };
+    let label = painter.layout_no_wrap(format!("L{line}"), FontId::monospace(10.5), color);
+    if label.size().x > clip.width() {
+        return;
+    }
+    let y = clip.top() - LINE_GROUP_HEIGHT * 0.5 + 1.;
+    let center = pos2(clip.center().x, y);
+    let bounds = Align2::CENTER_CENTER.anchor_rect(Rect::from_min_size(center, label.size()));
+    painter.galley(bounds.min, label, color);
+    if bounds.left() > clip.left() + 6. {
+        painter.hline(clip.left()..=bounds.left() - 5., y, Stroke::new(1., edge));
+        painter.hline(
+            bounds.right() + 5. ..=clip.right(),
+            y,
+            Stroke::new(1., edge),
+        );
+    }
 }
 
 pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {

@@ -715,3 +715,157 @@ fn storyboard_erase_across_columns_and_horizontal_navigation_use_the_shared_view
     assert_eq!(app.transport.beat, beat);
     assert_eq!(app.editor.document().as_json(), &source);
 }
+
+fn header_frame(
+    app: &mut Workbench,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    canceled: bool,
+) -> egui::FullOutput {
+    crate::gui::run_headless(
+        ctx.clone(),
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 480.))),
+            events,
+            ..Default::default()
+        },
+        |ctx| app.ui(ctx, canceled),
+    )
+}
+
+#[test]
+fn multi_headers_reserve_only_the_event_group_row_and_hide_unused_rails() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    ctx.set_global_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    app.multi_line.enabled = false;
+    for _ in 0..4 {
+        header_frame(&mut app, &ctx, vec![], false);
+    }
+    let normal = app.multi_line.base.unwrap();
+    app.multi_line.enabled = true;
+    for (events, merged, overflow) in [
+        (false, false, true),
+        (false, true, true),
+        (false, false, false),
+        (true, false, true),
+        (true, false, false),
+    ] {
+        app.multi_line.events = events;
+        app.multi_line.merged = merged;
+        app.multi_line.widths = [if overflow { 400. } else { 80. }; 2];
+        let out = header_frame(&mut app, &ctx, vec![], false);
+        let grid = app.multi_line.base.unwrap();
+        assert_eq!(grid.rect.top(), grid.event_rect.top());
+        assert_eq!(
+            grid.rect.top() - normal.rect.top(),
+            if events { 14. } else { 0. }
+        );
+        assert_eq!(grid.baseline(), normal.baseline());
+        let view = if events { grid.event_rect } else { grid.rect };
+        let rail = out.shapes.iter().any(|s| {
+            matches!(&s.shape,egui::Shape::Rect(r)
+            if (r.rect.top()- (normal.rect.top()-21.)).abs()<0.5
+            && (r.rect.width()-view.width()).abs()<0.5 && r.rect.height()<=3.)
+        });
+        assert_eq!(
+            rail,
+            overflow && !merged,
+            "events={events} merged={merged} overflow={overflow}"
+        );
+        if events {
+            for (id, panel) in app.line_panels(grid, true) {
+                let col = panel.event_rect.intersect(view);
+                if col.width() > 25. {
+                    assert!(
+                        out.shapes
+                            .iter()
+                            .any(|s| matches!(&s.shape,egui::Shape::Text(t)
+                        if t.galley.job.text==format!("L{id}") &&
+                        (t.pos.x+t.galley.size().x/2.-col.center().x).abs()<1.
+                        && t.pos.y < grid.event_rect.top()-22.))
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn multi_header_taps_select_and_swipes_pan_only_the_requested_columns() {
+    use egui::TouchPhase::{Cancel, End, Move, Start};
+    for mode in [
+        None,
+        Some(crate::advanced_ui::RightMode::Events),
+        Some(crate::advanced_ui::RightMode::Storyboard),
+    ] {
+        let mut app = app();
+        app.line = 0;
+        app.multi_line.events = mode.is_some();
+        if let Some(mode) = mode {
+            app.advanced.right_mode = mode;
+        }
+        let index = usize::from(mode.is_some());
+        let ctx = egui::Context::default();
+        ctx.set_global_style(crate::theme::style());
+        let original = app.editor.document().as_json().clone();
+        let beat = app.transport.beat;
+        for _ in 0..4 {
+            header_frame(&mut app, &ctx, vec![], false);
+        }
+        let grid = app.multi_line.base.unwrap();
+        let view = if index == 0 {
+            grid.rect
+        } else {
+            grid.event_rect
+        };
+        let width = view.width() * 0.72;
+        app.multi_line.widths[index] = width;
+        header_frame(&mut app, &ctx, vec![], false);
+        let first = pos2(
+            view.left() + width * 0.5,
+            view.top() - if index == 0 { 11. } else { 28. },
+        );
+        let mut router = crate::touch::TouchRouter::default();
+        let mut finger = |app: &mut Workbench, phase, p, time| {
+            let (events, canceled) = router.event_with_context(&ctx, phase, 1, p, time);
+            header_frame(app, &ctx, events, canceled);
+        };
+        let end = first - vec2(60., 0.);
+        finger(&mut app, Start, first, 1.);
+        finger(&mut app, Move, first - vec2(30., 0.), 1.05);
+        finger(&mut app, End, end, 1.1);
+        assert_eq!(app.line, 0);
+        assert!(
+            (app.multi_line.offsets[index] - 60.).abs() < 1.,
+            "{:?}",
+            app.multi_line.offsets
+        );
+        let second = end + vec2(width * 0.5 + 35., 0.);
+        finger(&mut app, Start, second, 2.);
+        finger(&mut app, End, second, 2.1);
+        assert_eq!(app.line, 1);
+        finger(&mut app, Start, first, 3.);
+        finger(&mut app, Cancel, first, 3.1);
+        assert_eq!(app.line, 1);
+        // A quick jump on the thin rail must not switch the active line.
+        let rail = pos2(
+            view.right() - 3.,
+            view.top() - if index == 0 { 20. } else { 34. },
+        );
+        finger(&mut app, Start, rail, 4.);
+        finger(&mut app, End, rail, 4.1);
+        let max = width * 2. + 8. - view.width();
+        assert!(
+            (app.multi_line.offsets[index] - max).abs() < 1.,
+            "view={view:?} rail={rail:?} offset={:?} max={max}",
+            app.multi_line.offsets
+        );
+        assert_eq!(app.line, 1);
+        assert_eq!(app.multi_line.offsets[1 - index], 0.);
+        assert_eq!(app.transport.beat, beat);
+        assert!(app.timeline.drag.is_none());
+        assert_eq!(app.editor.document().as_json(), &original);
+    }
+}
