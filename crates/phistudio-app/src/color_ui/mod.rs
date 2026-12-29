@@ -426,10 +426,11 @@ impl Workbench {
                 {
                     if let Some(draft) = &mut self.advanced.story {
                         let value = serde_json::json!([rgba[0], rgba[1], rgba[2]]);
-                        if end {
+                        if draft.link_endpoints || !end {
+                            draft.event.start.clone_from(&value);
+                        }
+                        if draft.link_endpoints || end {
                             draft.event.end = value;
-                        } else {
-                            draft.event.start = value;
                         }
                     }
                 } else {

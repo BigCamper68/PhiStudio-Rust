@@ -7,6 +7,7 @@ pub(crate) use curves::{
 mod events;
 mod line;
 mod properties;
+pub(crate) use properties::{event_form, event_heading};
 mod tempo;
 
 use crate::{

@@ -398,9 +398,9 @@ impl Workbench {
                     && let Tool::Place(kind) = tool
                     && let Some(skin) = self.skin.as_ref()
                 {
-                    let icon = icons::note_icon(kind, skin);
-                    let response =
-                        ui.add_enabled(enabled, egui::Button::selectable(selected, icon));
+                    let response = ui.add_enabled(enabled, |ui: &mut Ui| {
+                        icons::note_button(ui, kind, skin, selected)
+                    });
                     let caption = tr(label);
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(

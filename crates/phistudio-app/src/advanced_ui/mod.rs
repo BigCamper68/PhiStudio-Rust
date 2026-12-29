@@ -58,6 +58,7 @@ pub(crate) struct StoryDraft {
     start: String,
     end: String,
     pub(crate) event: StoryEvent,
+    pub(crate) link_endpoints: bool,
     revision: u64,
 }
 pub(crate) fn window(title: &str, ctx: &egui::Context) -> crate::window::Window<'static> {

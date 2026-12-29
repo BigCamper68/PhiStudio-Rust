@@ -18,7 +18,9 @@ fn render(
         |ctx| {
             let _language = crate::i18n::Scope::enter(app.options.language);
             let content = |ui: &mut egui::Ui| {
-                if event {
+                if app.advanced.story_selected.is_some() {
+                    app.story_properties(ui);
+                } else if event {
                     app.event_properties(ui);
                 } else {
                     app.properties(ui);
@@ -158,4 +160,63 @@ fn property_controls_stay_inline_and_close_to_measured_labels_in_all_languages()
             }
         }
     }
+}
+
+#[test]
+fn storyboard_and_event_properties_share_the_same_rows() {
+    use phistudio_core::{StoryEvent, StoryKind};
+    let mut app = Workbench::new(ChartDocument::empty("Form", 120.).unwrap(), None);
+    let kind = StoryKind::ScaleX;
+    let mut story = StoryEvent::new(kind, Beat::ZERO, Beat::ONE);
+    story.start = serde_json::json!(1.5);
+    story.end = serde_json::json!(2.);
+    app.execute(Command::EditStoryboard {
+        line: 0,
+        kind,
+        index: None,
+        event: Some(story),
+    });
+    let original = app.editor.document().as_json().clone();
+    let ctx = Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    ctx.set_global_style(crate::theme::style());
+    app.select_event(Some(EventId {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        index: 0,
+    }));
+    let regular = render(&mut app, &ctx, 330., false, true);
+    app.open_storyboard();
+    app.select_story(Some(crate::advanced_ui::StoryId {
+        line: 0,
+        kind,
+        index: 0,
+    }));
+    let storyboard = render(&mut app, &ctx, 330., false, true);
+    for label in [
+        "Start beat",
+        "End beat",
+        "Start value",
+        "End value",
+        "Constant value",
+        "Easing",
+        "Easing left",
+        "Easing right",
+        "Link group",
+        "Edit custom easing…",
+        "Apply event",
+        "Delete event",
+    ] {
+        assert_eq!(
+            text_rect(&storyboard, label),
+            text_rect(&regular, label),
+            "{label}"
+        );
+    }
+    app.advanced.story.as_mut().unwrap().link_endpoints = true;
+    render(&mut app, &ctx, 330., false, true);
+    let draft = &app.advanced.story.as_ref().unwrap().event;
+    assert_eq!(draft.end, draft.start);
+    assert_eq!(&original, app.editor.document().as_json());
 }

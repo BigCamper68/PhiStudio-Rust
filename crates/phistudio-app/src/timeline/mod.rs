@@ -162,13 +162,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         };
         navigation_row(ui, "notes-navigation-scroll", |ui| {
             app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
-                "editor.timeline.notes.title" if notes_header.width() >= 170. => {
-                    ui.label(
-                        egui::RichText::new(crate::i18n::tr("Notes"))
-                            .size(12.)
-                            .color(text()),
-                    );
-                }
                 "editor.timeline.notes.camera"
                     if ui
                         .add_sized(
@@ -429,15 +422,19 @@ pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, widt
             x += 1.;
             true
         }
-        Some("x") => ui
-            .add_sized(
-                [width, 28.],
+        Some("x") => {
+            // Center the field's two-point outer margins around the 28-point row.
+            // Let only the visible frame participate in horizontal layout.
+            let (_, slot) = ui.allocate_space(vec2(width, 28.));
+            ui.place(
+                slot.expand2(vec2(0., 2.)),
                 crate::numeric::Value::new(&mut x)
                     .speed(0.05)
                     .prefix("X ")
                     .max_decimals(2),
             )
-            .changed(),
+            .changed()
+        }
         _ => false,
     };
     if changed {

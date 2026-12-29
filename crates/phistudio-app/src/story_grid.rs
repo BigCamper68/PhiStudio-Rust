@@ -239,7 +239,7 @@ pub fn finish(app: &mut Workbench, d: StoryGesture) {
         app.apply_story(d.id, d.kind, Some(d.event));
     }
 }
-fn tint(kind: StoryKind) -> Color32 {
+pub(crate) fn tint(kind: StoryKind) -> Color32 {
     match kind {
         StoryKind::ScaleX => tap(),
         StoryKind::ScaleY => accent(),

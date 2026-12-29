@@ -2,31 +2,41 @@
 use super::*;
 use egui::{Atom, Rect, Shape, Stroke, TextureId, pos2, vec2};
 
-pub(super) fn note_icon(kind: NoteKind, skin: &phistudio_prpr::EditorSkin) -> Atom<'static> {
+pub(super) fn note_button(
+    ui: &mut Ui,
+    kind: NoteKind,
+    skin: &phistudio_prpr::EditorSkin,
+    selected: bool,
+) -> egui::Response {
     let image = match kind {
         NoteKind::Tap => skin.normal.tap,
         NoteKind::Hold => skin.normal.hold,
         NoteKind::Flick => skin.normal.flick,
         NoteKind::Drag => skin.normal.drag,
     };
-    Atom::paint(vec2(24., 16.), move |ui, args| {
-        let [x0, y0, x1, y1] = image.uv;
-        let uv = Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
-        let size = Vec2::from(image.size);
-        let scale = (22. / size.x).min(14. / size.y);
-        let mut scaled = size * scale;
-        if kind == NoteKind::Hold {
-            // Shorten the long axis without cropping the head or tail.
-            if scaled.x > scaled.y {
-                scaled.x *= 0.85;
-            } else {
-                scaled.y *= 0.85;
-            }
-        }
-        let bounds = Rect::from_center_size(args.rect.center(), scaled);
-        ui.painter_at(args.rect)
-            .image(TextureId::User(image.id), bounds, uv, Color32::WHITE);
-    })
+    // Reserve the original icon slot, then use the button padding for the artwork.
+    let slot = Atom::custom(egui::IdSalt::new("note-texture"), vec2(24., 16.));
+    let response = ui.add(egui::Button::selectable(selected, slot));
+    let inner = response.rect.shrink2(vec2(2., 4.));
+    let size = Vec2::from(image.size);
+    let mut scaled = size * (inner.width() / size.x).min(inner.height() / size.y);
+    if kind == NoteKind::Hold {
+        // Preserve both ends of the texture, including on horizontal skins.
+        let length = if size.x > size.y {
+            &mut scaled.x
+        } else {
+            &mut scaled.y
+        };
+        *length *= 0.85 * 0.75;
+    }
+    let [x0, y0, x1, y1] = image.uv;
+    ui.painter_at(inner).image(
+        TextureId::User(image.id),
+        Rect::from_center_size(inner.center(), scaled),
+        Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)),
+        Color32::WHITE,
+    );
+    response
 }
 
 pub(super) fn tool_icon(erase: bool, ink: Color32) -> Atom<'static> {

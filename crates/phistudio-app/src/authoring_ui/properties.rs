@@ -48,55 +48,11 @@ impl Workbench {
         let title = crate::i18n::tr(id.kind.label());
         let layer = crate::i18n::format("Layer {0}", &[id.layer.to_string()]);
         let meta = format!("{layer} · #{}", id.index + 1);
-        ui.horizontal(|ui| {
-            let width = ui.available_width();
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let info = rows::single_line(ui, &meta, width * 0.47, font, muted());
-            let name = rows::single_line(
-                ui,
-                &title,
-                (width - info.size().x - 6.).max(1.),
-                egui::TextStyle::Body.resolve(ui.style()),
-                channel,
-            );
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(width, 24.), egui::Sense::hover());
-            let painter = ui.painter_at(rect);
-            painter.galley(
-                rect.left_center() - egui::vec2(0., name.size().y * 0.5),
-                name,
-                channel,
-            );
-            painter.galley(
-                rect.right_center() - egui::vec2(info.size().x, info.size().y * 0.5),
-                info,
-                muted(),
-            );
-            response.on_hover_text(format!("{title} · {meta}"));
-        });
+        event_heading(ui, &title, &meta, channel);
         let editable = id.layer < 4;
         ui.add_enabled_ui(editable, |ui| {
             ui.push_id("event-fields", |ui| {
-                let form = crate::form::Form::new(
-                    ui,
-                    &[
-                        "Start beat",
-                        "End beat",
-                        "Start value",
-                        "End value",
-                        "Constant value",
-                        "Link group",
-                        "Easing",
-                        "Easing left",
-                        "Easing right",
-                    ],
-                );
-                form.field(ui, "Start beat", |ui| {
-                    crate::beat_input::edit(ui, &mut draft.start, self.transport.beat);
-                });
-                form.field(ui, "End beat", |ui| {
-                    crate::beat_input::edit(ui, &mut draft.end, self.transport.beat);
-                });
+                let form = event_form(ui, &mut draft.start, &mut draft.end, self.transport.beat);
                 let mut edited_end = false;
                 for (label, value) in [
                     ("Start value", &mut draft.event.start),
@@ -210,4 +166,58 @@ impl Workbench {
             self.open_custom_easing(key);
         }
     }
+}
+
+pub(crate) fn event_heading(ui: &mut egui::Ui, title: &str, meta: &str, channel: egui::Color32) {
+    ui.horizontal(|ui| {
+        let width = ui.available_width();
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let info = rows::single_line(ui, meta, width * 0.47, font, muted());
+        let name = rows::single_line(
+            ui,
+            title,
+            (width - info.size().x - 6.).max(1.),
+            egui::TextStyle::Body.resolve(ui.style()),
+            channel,
+        );
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 24.), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.galley(
+            rect.left_center() - egui::vec2(0., name.size().y * 0.5),
+            name,
+            channel,
+        );
+        painter.galley(
+            rect.right_center() - egui::vec2(info.size().x, info.size().y * 0.5),
+            info,
+            muted(),
+        );
+        response.on_hover_text(format!("{title} · {meta}"));
+    });
+}
+
+pub(crate) fn event_form(
+    ui: &mut egui::Ui,
+    start: &mut String,
+    end: &mut String,
+    playhead: f64,
+) -> crate::form::Form {
+    let form = crate::form::Form::new(
+        ui,
+        &[
+            "Start beat",
+            "End beat",
+            "Start value",
+            "End value",
+            "Constant value",
+            "Link group",
+            "Easing",
+            "Easing left",
+            "Easing right",
+        ],
+    );
+    for (label, text) in [("Start beat", start), ("End beat", end)] {
+        form.field(ui, label, |ui| crate::beat_input::edit(ui, text, playhead));
+    }
+    form
 }

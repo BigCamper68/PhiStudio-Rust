@@ -1011,6 +1011,7 @@ fn toolbar_note_textures_replace_labels_only_when_enabled() {
     let mut skin = crate::timeline::tests::style();
     skin.tap.id = 71;
     skin.hold.id = 72;
+    skin.hold.size = [100., 200.];
     skin.flick.id = 73;
     skin.drag.id = 74;
     app.skin = Some(phistudio_prpr::EditorSkin {
@@ -1046,8 +1047,30 @@ fn toolbar_note_textures_replace_labels_only_when_enabled() {
                 if let Some(mesh) = texture {
                     assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2)));
                     assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8)));
-                    let width = mesh.calc_bounds().width();
-                    assert!((width - if id == 72 { 18.7 } else { 22. }).abs() < 0.1);
+                    let key = format!("editor.toolbar.{}", label.to_ascii_lowercase());
+                    let [x, y, w, h] = app
+                        .plugins
+                        .composition
+                        .frame
+                        .nodes
+                        .iter()
+                        .find(|node| node.id == key)
+                        .unwrap()
+                        .rect;
+                    let button = Rect::from_min_size(pos2(x, y), vec2(w, h));
+                    let bounds = mesh.calc_bounds();
+                    assert_eq!(
+                        button.size(),
+                        vec2(38., 36.),
+                        "{label} at {size:?}, {bounds:?}"
+                    );
+                    assert!(button.contains_rect(bounds));
+                    assert!(bounds.center().distance(button.center()) < 0.1);
+                    if id == 72 {
+                        assert!((bounds.height() - (h - 8.) * 0.85 * 0.75).abs() < 0.1);
+                    } else {
+                        assert!((bounds.width() - (w - 4.)).abs() < 0.1);
+                    }
                 }
             }
         }
@@ -1102,6 +1125,60 @@ fn fields_match_in_height_and_center_text_before_and_during_numeric_editing() {
                 (center.y - rect.center().y).abs() <= 1.,
                 "{label}: {center:?} {rect:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn grid_header_controls_share_a_baseline() {
+    use crate::advanced_ui::RightMode;
+    for (mode, title) in [
+        (RightMode::Events, "Events"),
+        (RightMode::Shaders, "Shaders"),
+        (RightMode::NoiseFields, "Noise Fields"),
+    ] {
+        let mut app = Workbench::new(ChartDocument::empty("Header", 120.).unwrap(), None);
+        app.advanced.right_mode = mode;
+        let ctx = context();
+        let size = vec2(1440., 800.);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw(&mut app, &ctx, size, vec![]);
+        let labels: Vec<_> = texts(&out)
+            .filter(|(_, t)| t.pos.y > 38. && t.pos.y < 70.)
+            .map(|(_, t)| {
+                (
+                    t.galley.job.text.as_str(),
+                    t.pos.y + t.galley.size().y * 0.5,
+                )
+            })
+            .collect();
+        let y = labels.iter().find(|(text, _)| *text == title).unwrap().1;
+        if mode == RightMode::Events {
+            assert!(!labels.iter().any(|(text, _)| *text == "Notes"));
+        } else {
+            let controls: &[&str] = if mode == RightMode::Shaders {
+                &["<", "X ", "1.00", ">", "New:", "Select effect"]
+            } else {
+                &[
+                    "<",
+                    "X ",
+                    "1.00",
+                    ">",
+                    "rpe-next",
+                    "Subtract",
+                    "Select field",
+                ]
+            };
+            for &prefix in controls {
+                let center = labels
+                    .iter()
+                    .find(|(text, _)| text.starts_with(prefix))
+                    .unwrap()
+                    .1;
+                assert!((center - y).abs() <= 0.5, "{labels:?}");
+            }
         }
     }
 }

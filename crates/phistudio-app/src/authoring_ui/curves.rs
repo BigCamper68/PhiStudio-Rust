@@ -146,18 +146,24 @@ fn easing_fields_impl(ui: &mut egui::Ui, form: &crate::form::Form, event: &mut L
         }
         return;
     }
-    easing_picker(ui, form, &mut event.easing_type);
-    easing_window(ui, form, &mut event.easing_left, &mut event.easing_right);
+    standard_easing_fields(
+        ui,
+        form,
+        &mut event.easing_type,
+        &mut event.easing_left,
+        &mut event.easing_right,
+    );
 }
 
 pub(crate) fn standard_easing_fields(
     ui: &mut egui::Ui,
+    form: &crate::form::Form,
     easing: &mut i32,
-    [left, right]: &mut [f64; 2],
+    left: &mut f64,
+    right: &mut f64,
 ) {
-    let form = crate::form::Form::new(ui, &["Easing", "Easing left", "Easing right"]);
-    easing_picker(ui, &form, easing);
-    easing_window(ui, &form, left, right);
+    easing_picker(ui, form, easing);
+    easing_window(ui, form, left, right);
 }
 
 /// Keep the graph inside the selectable label so the whole row responds to a tap.
@@ -261,7 +267,9 @@ pub(crate) fn key_easing_properties(ui: &mut egui::Ui, raw: &mut serde_json::Val
         let (standard, window) = key_easing_settings(raw);
         let mut easing = standard;
         let mut bounds = window;
-        standard_easing_fields(ui, &mut easing, &mut bounds);
+        let form = crate::form::Form::new(ui, &["Easing", "Easing left", "Easing right"]);
+        let [left, right] = &mut bounds;
+        standard_easing_fields(ui, &form, &mut easing, left, right);
         if easing != standard {
             raw["easingType"] = json!(easing);
         }

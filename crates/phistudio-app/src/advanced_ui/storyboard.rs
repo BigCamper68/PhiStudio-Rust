@@ -67,6 +67,7 @@ impl Workbench {
             index,
             start: event.start_time.to_string(),
             end: event.end_time.to_string(),
+            link_endpoints: false,
             event,
             revision: self.editor.revision(),
         });
@@ -74,7 +75,6 @@ impl Workbench {
 
     pub(crate) fn story_properties(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Storyboard);
-        ui.strong(crate::i18n::tr("Storyboard properties"));
         let Some(id) = self.advanced.story_selected else {
             ui.label(crate::i18n::tr("Use + Event and drag a track to create a storyboard event. Select an event to edit it."));
             return;
@@ -101,14 +101,12 @@ impl Workbench {
         if let Some(event) = self.custom_easing.take_story(&curve_key(&d)) {
             d.event = event;
         }
-        ui.label({
-            let __i18n_arg_0 = &(d.line);
-            let __i18n_arg_1 = &(crate::i18n::tr(d.kind.label()));
-            crate::i18n::format(
-                "L{0} · {1}",
-                &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
-            )
-        });
+        crate::authoring_ui::event_heading(
+            ui,
+            &crate::i18n::tr(d.kind.label()),
+            &format!("L{} · #{}", d.line, id.index + 1),
+            crate::story_grid::tint(d.kind),
+        );
         let count = self.story_selection().len();
         if count > 1 {
             ui.label(crate::i18n::format(
@@ -119,26 +117,12 @@ impl Workbench {
                 self.open_panel(crate::workbench::Panel::Tools);
             }
         }
-        let mut apply = false;
-        let mut delete = false;
         let mut apply_selection = false;
         let mut apply_easing = false;
         ui.push_id("story-fields", |ui| {
-            let form = crate::form::Form::new(
-                ui,
-                &[
-                    "Start beat",
-                    "End beat",
-                    "Start value",
-                    "End value",
-                    "Link group",
-                ],
-            );
-            for (label, text) in [("Start beat", &mut d.start), ("End beat", &mut d.end)] {
-                form.field(ui, label, |ui| {
-                    crate::beat_input::edit(ui, text, self.transport.beat);
-                });
-            }
+            let form =
+                crate::authoring_ui::event_form(ui, &mut d.start, &mut d.end, self.transport.beat);
+            let mut edited_end = false;
             for (end, label, value) in [
                 (false, "Start value", &mut d.event.start),
                 (true, "End value", &mut d.event.end),
@@ -154,7 +138,8 @@ impl Workbench {
                     }
                     StoryKind::Text => {
                         let mut text = value.as_str().unwrap_or_default().to_owned();
-                        if ui.text_edit_singleline(&mut text).changed() {
+                        if ui.add(crate::form::text_field(ui, &mut text)).changed() {
+                            edited_end = end;
                             *value = serde_json::json!(text);
                         }
                     }
@@ -162,20 +147,36 @@ impl Workbench {
                         let mut n = value.as_f64().unwrap_or(0.);
                         if ui
                             .add(
-                                crate::numeric::Value::new(&mut n)
+                                crate::numeric::Value::field(&mut n)
                                     .speed(0.02)
                                     .max_decimals(5),
                             )
                             .changed()
                         {
+                            edited_end = end;
                             *value = serde_json::json!(n);
                         }
                     }
                 });
             }
-            easing_properties(ui, &mut d.event);
+            form.field(ui, "Constant value", |ui| {
+                crate::theme::checkbox(
+                    ui,
+                    &mut d.link_endpoints,
+                    crate::i18n::tr("Link endpoints"),
+                );
+            });
+            if d.link_endpoints && d.event.start != d.event.end {
+                if edited_end {
+                    d.event.start.clone_from(&d.event.end);
+                } else {
+                    d.event.end.clone_from(&d.event.start);
+                }
+            }
+            ui.separator();
+            easing_properties(ui, &form, &mut d.event);
             form.field(ui, "Link group", |ui| {
-                ui.add(crate::numeric::Value::new(&mut d.event.linkgroup).range(0..=i32::MAX))
+                ui.add(crate::numeric::Value::field(&mut d.event.linkgroup).range(0..=i32::MAX))
             });
         });
         let edit_curve = crate::theme::rows::row(ui, "Edit custom easing…");
@@ -189,26 +190,24 @@ impl Workbench {
             self.open_story_easing(curve_key(&d));
         }
         draw_story_curve(ui, &d.event);
-        ui.vertical(|ui| {
-            let button = crate::theme::rows::row(ui, "Apply storyboard event");
-            ui.ctx().data_mut(|data| {
-                data.insert_temp(egui::Id::unique("story-custom-easing-apply"), button.rect)
-            });
-            apply = button.clicked();
-            delete =
-                crate::theme::rows::enabled_row(ui, "Delete storyboard event", d.index.is_some())
-                    .clicked();
+        let button = crate::theme::rows::row(ui, "Apply event");
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(egui::Id::unique("story-custom-easing-apply"), button.rect)
         });
+        let apply = button.clicked();
+        let delete =
+            crate::theme::rows::enabled_row(ui, "Delete event", d.index.is_some()).clicked();
         if count > 1 {
-            apply_selection = ui
-                .button({
-                    let __i18n_arg_0 = &(crate::i18n::tr(d.kind.label()));
-                    crate::i18n::format(
-                        "Apply values and easing to selected {0} events",
-                        std::slice::from_ref(__i18n_arg_0),
-                    )
-                })
-                .clicked();
+            let action = "Apply values and easing to selected {0} events";
+            apply_selection = crate::theme::rows::caption_button(
+                ui,
+                action,
+                crate::i18n::format(action, &[crate::i18n::tr(d.kind.label())]),
+                true,
+                false,
+                ui.available_width(),
+            )
+            .clicked();
             apply_easing =
                 crate::theme::rows::row(ui, "Apply easing to all selected events").clicked();
         }
@@ -257,7 +256,7 @@ impl Workbench {
     }
 }
 
-fn easing_properties(ui: &mut egui::Ui, event: &mut StoryEvent) {
+fn easing_properties(ui: &mut egui::Ui, form: &crate::form::Form, event: &mut StoryEvent) {
     if event.custom_easing.is_some() || event.bezier != 0 {
         ui.strong(crate::i18n::tr(if event.custom_easing.is_some() {
             "Custom easing"
@@ -277,9 +276,13 @@ fn easing_properties(ui: &mut egui::Ui, event: &mut StoryEvent) {
             event.bezier = 0;
         }
     } else {
-        let mut window = [event.easing_left, event.easing_right];
-        crate::authoring_ui::standard_easing_fields(ui, &mut event.easing_type, &mut window);
-        [event.easing_left, event.easing_right] = window;
+        crate::authoring_ui::standard_easing_fields(
+            ui,
+            form,
+            &mut event.easing_type,
+            &mut event.easing_left,
+            &mut event.easing_right,
+        );
     }
 }
 
