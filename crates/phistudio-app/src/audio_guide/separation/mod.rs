@@ -377,8 +377,7 @@ impl Separation {
         }
         if self.result.is_some() || !self.imported.is_empty() {
             self.sources(ui);
-            if ui
-                .checkbox(&mut self.show_spectrum, tr("Show stem spectrograms"))
+            if crate::theme::checkbox(ui, &mut self.show_spectrum, tr("Show stem spectrograms"))
                 .changed()
             {
                 self.clear_spectra();
@@ -470,7 +469,7 @@ fn stem_checkbox(
     name: &str,
 ) -> egui::Response {
     let mut on = selected.contains(&id);
-    let response = ui.checkbox(&mut on, name);
+    let response = crate::theme::checkbox(ui, &mut on, name);
     if response.changed() {
         if on {
             selected.push(id);

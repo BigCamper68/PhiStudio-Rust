@@ -21,8 +21,8 @@ impl Action {
             Self::Preview => "Preview",
             Self::Properties => "Properties",
             Self::Line(_) => "Current line",
-            Self::Undo => "Undo · Ctrl+Z",
-            Self::Redo => "Redo · Ctrl+Shift+Z",
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
         });
         let response = ui.add_enabled(enabled, |ui: &mut Ui| {
             let (_, response) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -124,6 +124,10 @@ impl Action {
                 ));
             }
         }
-        response.on_hover_text(label)
+        if matches!(self, Self::Save | Self::Undo | Self::Redo) {
+            response
+        } else {
+            response.on_hover_text(label)
+        }
     }
 }

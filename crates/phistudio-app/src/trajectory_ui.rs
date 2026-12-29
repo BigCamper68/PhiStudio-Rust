@@ -278,11 +278,13 @@ impl Workbench {
         number(ui, "Trim end", &mut state.spec.trim[1]);
         easing(ui, "X time", &mut state.spec.easing[0]);
         easing(ui, "Y time", &mut state.spec.easing[1]);
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut state.spec.tangent,
             crate::i18n::tr("Follow trajectory tangent"),
         );
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut state.spec.simplify,
             crate::i18n::tr("Simplify generated events"),
         );

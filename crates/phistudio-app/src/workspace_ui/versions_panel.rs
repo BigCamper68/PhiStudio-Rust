@@ -17,9 +17,7 @@ impl Workbench {
         let browse = state.page == Page::Browse;
         let list = browse && !state.compact_detail;
         ui.spacing_mut().interact_size.y = 32.;
-        // Legacy UI. This toolbar wraps at narrow widths. Use the VUI-1 Tools
-        // selector and theme::rows for new panels.
-        ui.horizontal_wrapped(|ui| {
+        crate::theme::rows::strip(ui, |ui| {
             if list {
                 if ui
                     .button(RichText::new(tr("+ Create version")).color(crate::theme::accent()))
@@ -315,28 +313,26 @@ fn selected_details(
                 state.name = title.clone();
                 state.page = Page::Copy;
             }
-            // Legacy UI. Keep the existing wrapping version actions together.
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Compare")).clicked() {
-                    *action = Some(Action::Compare(id.clone(), None));
-                }
-                if ui.button(tr("Edit version")).clicked() {
-                    state.name = title.clone();
-                    state.description = entry.details.description.clone();
-                    state.page = Page::Edit;
-                }
-                if ui
-                    .button(tr(if entry.details.pinned { "Unpin" } else { "Pin" }))
-                    .clicked()
-                {
-                    *action = Some(Action::Edit(
-                        id.clone(),
-                        title.clone(),
-                        entry.details.description.clone(),
-                        !entry.details.pinned,
-                    ));
-                }
-            });
+            let [compare, edit] =
+                crate::theme::rows::pair(ui, ("Compare", true), ("Edit version", true));
+            if compare.clicked() {
+                *action = Some(Action::Compare(id.clone(), None));
+            }
+            if edit.clicked() {
+                state.name = title.clone();
+                state.description = entry.details.description.clone();
+                state.page = Page::Edit;
+            }
+            if crate::theme::rows::row(ui, if entry.details.pinned { "Unpin" } else { "Pin" })
+                .clicked()
+            {
+                *action = Some(Action::Edit(
+                    id.clone(),
+                    title.clone(),
+                    entry.details.description.clone(),
+                    !entry.details.pinned,
+                ));
+            }
             if !entry.details.description.is_empty() {
                 ui.separator();
                 ui.label(&entry.details.description);
@@ -345,10 +341,7 @@ fn selected_details(
         Page::Edit => form(ui, state, Some(entry), action),
         Page::Delete => {
             ui.label(tr("Remove this version from history?"));
-            if ui
-                .button(RichText::new(tr("Confirm delete")).color(crate::theme::flick()))
-                .clicked()
-            {
+            if crate::theme::rows::row(ui, "Confirm delete").clicked() {
                 *action = Some(Action::Delete(id.clone()));
             }
         }

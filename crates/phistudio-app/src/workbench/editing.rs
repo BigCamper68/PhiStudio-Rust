@@ -85,6 +85,9 @@ impl Workbench {
     }
 
     pub(crate) fn history_step(&mut self, redo: bool) {
+        if self.guard_inspector(move |app| app.history_step(redo)) {
+            return;
+        }
         self.request_editor_action(if redo {
             phistudio_sdk::EditorAction::Redo
         } else {

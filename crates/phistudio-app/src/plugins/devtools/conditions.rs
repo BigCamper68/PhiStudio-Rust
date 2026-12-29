@@ -184,7 +184,7 @@ fn rules(ui: &mut egui::Ui, set: &mut Conditions) {
                 }
                 _ => {}
             }
-            ui.checkbox(&mut r.invert, tr("Invert"));
+            crate::theme::checkbox(ui, &mut r.invert, tr("Invert"));
             if rows::row(ui, "Remove").clicked() {
                 remove = Some(i);
             }

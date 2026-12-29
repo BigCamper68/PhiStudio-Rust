@@ -63,6 +63,9 @@ impl Workbench {
         if self.noise.animation == keys && (!keys || self.noise.track == track) {
             return;
         }
+        if self.guard_inspector(move |app| app.focus_noise(keys, track)) {
+            return;
+        }
         self.reset_noise_form();
         self.noise.animation = keys;
         self.noise.track = track;

@@ -60,6 +60,7 @@ impl Workbench {
         self.video_window(ctx);
         self.project_dialogs(ctx);
         self.panel_windows(ctx);
+        self.inspector_prompt(ctx);
         self.advanced_windows(ctx);
         self.audio_guide_window(ctx);
         self.audio_notes_window(ctx);

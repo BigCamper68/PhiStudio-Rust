@@ -75,6 +75,10 @@ impl Workbench {
             .cloned()
     }
     pub(super) fn shader_navigate(&mut self, page: ShaderPage, parameter: Option<String>) {
+        if self.inspector_dirty() {
+            self.guard_inspector(move |app| app.shader_navigate(page, parameter));
+            return;
+        }
         self.reset_shader_form();
         self.shaders.selection.clear();
         self.shaders.page = page;
@@ -107,6 +111,11 @@ impl Workbench {
     pub(crate) fn shader_back(&mut self) -> bool {
         if self.advanced.right_mode != RightMode::Shaders {
             return false;
+        }
+        if self.guard_inspector(|app| {
+            app.shader_back();
+        }) {
+            return true;
         }
         match self.shaders.page {
             ShaderPage::Animation => self.shader_navigate(ShaderPage::Parameters, None),
@@ -170,8 +179,8 @@ impl Workbench {
             ShaderPage::Tempo => "FX BPM",
         };
         TouchCombo::from_id_salt("shader-inspector-page")
-            .width(90.)
-            .selected_text(crate::i18n::tr(label(page)))
+            .width(ui.available_width())
+            .selected_text(rows::combo(ui, crate::i18n::tr(label(page))))
             .touch_show_ui(ui, |ui| {
                 for value in [
                     ShaderPage::Effect,

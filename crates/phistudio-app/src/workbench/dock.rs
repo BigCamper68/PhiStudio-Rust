@@ -32,6 +32,8 @@ pub(crate) struct Dock {
     detached: Vec<Panel>,
     pub(super) return_to_preview: bool,
     properties_visible: bool,
+    pub(super) leave: Option<super::inspector_edits::PendingLeave>,
+    pub(super) validation_error: Option<String>,
 }
 
 impl Dock {
@@ -156,6 +158,12 @@ impl Workbench {
     }
 
     pub(crate) fn open_panel(&mut self, page: Panel) {
+        if page != Panel::Properties
+            && self.windows.dock.current() == Some(Panel::Properties)
+            && self.guard_inspector(move |app| app.open_panel(page))
+        {
+            return;
+        }
         if self.shell_without_sidebar() {
             self.set_floating(page, true);
             return;
@@ -235,6 +243,11 @@ impl Workbench {
             return true;
         }
         if self.windows.dock.current() == Some(Panel::Properties) {
+            if self.guard_inspector(|app| {
+                app.panel_back();
+            }) {
+                return true;
+            }
             self.reset_dedicated_form();
             self.windows.dock.properties_visible = false;
         }
@@ -485,7 +498,7 @@ impl Workbench {
         }
         let visible = self.windows.floating_properties
             || (self.windows.sidebar && self.windows.dock.current() == Some(Panel::Properties));
-        if self.windows.dock.properties_visible && !visible {
+        if self.windows.dock.properties_visible && !visible && !self.inspector_dirty() {
             self.reset_dedicated_form();
         }
         self.windows.dock.properties_visible = visible;
@@ -530,11 +543,16 @@ impl Workbench {
                 {
                     scroll = scroll.vertical_scroll_offset(0.);
                 }
-                scroll.touch_show_y(ui, |ui| self.panel_content(ui, page));
+                self.scroll_panel(ui, page, scroll);
             });
         if dock {
             self.open_panel(page);
         } else if !open {
+            if page == Panel::Properties
+                && self.guard_inspector(move |app| app.set_floating(page, false))
+            {
+                return;
+            }
             self.set_floating(page, false);
         }
     }

@@ -233,6 +233,15 @@ pub(crate) fn begin_dual(
     } else {
         app.noise.track
     };
+    if app.inspector_dirty()
+        && (app.noise.animation != keys
+            || track != app.noise.track
+            || additive
+            || app.timeline.tool != Tool::Select)
+    {
+        app.guard_inspector(|_| {});
+        return None;
+    }
     app.focus_noise(keys, track);
     begin(app, surface, pos, additive)
 }
@@ -284,6 +293,9 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
             offset: app.noise.offset,
             horizontal: None,
         })));
+    }
+    if app.guard_inspector(|_| {}) {
+        return None;
     }
     let start = grid.beat(pos.y);
     let end = start
@@ -590,6 +602,9 @@ pub(crate) fn finish(app: &mut Workbench, gesture: NoiseGesture) {
             } else {
                 ids.last().copied()
             };
+            if app.guard_inspector(move |app| app.select_noise(index, additive)) {
+                return;
+            }
             app.select_noise(index, additive);
             if let Some(i) = index {
                 app.noise.cycle = Some((origin, ids, i, app.editor.revision()));

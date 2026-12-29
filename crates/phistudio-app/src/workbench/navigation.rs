@@ -53,7 +53,8 @@ impl Workbench {
             || self.workflow_modal_open_without_curve()
     }
     fn workflow_modal_open_without_curve(&self) -> bool {
-        self.multiplayer.open
+        self.windows.dock.leave.is_some()
+            || self.multiplayer.open
             || self.plugins.permissions_open()
             || self.plugin_provider_modal()
             || self.plugin_file_hook_modal()
@@ -123,6 +124,9 @@ impl Workbench {
     }
 
     pub fn back(&mut self) {
+        if self.windows.dock.leave.take().is_some() {
+            return;
+        }
         if self.plugins.devtools.open && !self.modal_open() {
             self.plugins.devtools.close();
             self.plugins.composition.original = false;
@@ -265,6 +269,15 @@ impl Workbench {
             return;
         }
         if std::mem::take(&mut self.multi_line.show) {
+            return;
+        }
+        if self.windows.floating_properties
+            && !self.windows.settings
+            && !self.windows.help
+            && !self.windows.bpm
+            && !self.windows.line_properties
+            && self.guard_inspector(|app| app.windows.floating_properties = false)
+        {
             return;
         }
         if self.windows.close_auxiliary() {

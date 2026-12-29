@@ -151,7 +151,8 @@ impl Workbench {
                             }
                             "editor.windows.compact" => {
                                 if narrow {
-                                    ui.checkbox(
+                                    crate::theme::checkbox(
+                                        ui,
                                         &mut app.options.seek_notes_only,
                                         crate::i18n::tr("Notes range"),
                                     );
@@ -250,7 +251,7 @@ impl Workbench {
                         self.transport.playing,
                     )
                 })
-                .on_hover_text(tr("Play / pause · Space"))
+                .on_hover_text(self.shortcut_hint("Play / pause"))
                 .clicked()
                 {
                     return;
@@ -271,7 +272,9 @@ impl Workbench {
                     } else {
                         36.
                     };
-                    Action::Save.button(ui, Vec2::new(width, 32.), dirty, enabled)
+                    Action::Save
+                        .button(ui, Vec2::new(width, 32.), dirty, enabled)
+                        .on_hover_text(self.shortcut_hint("Save"))
                 } else {
                     face.draw(ui, tr(title.unwrap_or("Save")), enabled, dirty)
                 };
@@ -304,7 +307,9 @@ impl Workbench {
                 } else if let Some(title) = title {
                     ui.add_enabled(enabled, egui::Button::new(tr(title)))
                 } else {
-                    history_button(ui, redo, enabled)
+                    (if redo { Action::Redo } else { Action::Undo })
+                        .button(ui, Vec2::splat(32.), false, enabled)
+                        .on_hover_text(self.shortcut_hint(if redo { "Redo" } else { "Undo" }))
                 };
                 if !response.clicked() {
                     return;

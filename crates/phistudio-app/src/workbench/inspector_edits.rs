@@ -1,0 +1,188 @@
+//! Keep inspector drafts separate from project history until explicit Apply.
+use super::*;
+use crate::{advanced_ui::RightMode, i18n::tr};
+
+pub(super) struct PendingLeave {
+    stamp: (u64, u64),
+    resume: Box<dyn FnOnce(&mut Workbench) + Send + Sync>,
+}
+
+impl Workbench {
+    fn inspector_form(&self) -> Option<(&'static str, bool)> {
+        match self.advanced.right_mode {
+            RightMode::Shaders if self.shaders.selection_len() <= 1 => self.shader_form(),
+            RightMode::NoiseFields if self.noise.selection.len() <= 1 => self.noise_form(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn inspector_dirty(&self) -> bool {
+        self.inspector_form().is_some_and(|(_, dirty)| dirty)
+    }
+
+    fn apply_inspector(&mut self) -> bool {
+        let mode = self.advanced.right_mode;
+        let ok = match mode {
+            RightMode::Shaders => self.apply_shader_form(),
+            RightMode::NoiseFields if self.flush_noise_draft() => {
+                self.reset_noise_form();
+                true
+            }
+            _ => false,
+        };
+        self.windows.dock.validation_error = if ok { None } else { self.error.clone() };
+        ok
+    }
+
+    fn discard_inspector(&mut self) {
+        if self
+            .windows
+            .dock
+            .validation_error
+            .take()
+            .is_some_and(|message| self.error.as_ref() == Some(&message))
+        {
+            self.error = None;
+        }
+        self.reset_dedicated_form();
+    }
+
+    /// Never replay a pointer gesture or carry navigation into another revision.
+    pub(crate) fn guard_inspector(
+        &mut self,
+        resume: impl FnOnce(&mut Self) + Send + Sync + 'static,
+    ) -> bool {
+        if !self.inspector_dirty() {
+            return false;
+        }
+        if self.windows.dock.leave.is_none() {
+            self.windows.dock.leave = Some(PendingLeave {
+                stamp: (self.session, self.editor.revision()),
+                resume: Box::new(resume),
+            });
+        }
+        true
+    }
+
+    pub(crate) fn resolve_inspector(&mut self, apply: bool) {
+        let Some(pending) = self.windows.dock.leave.take() else {
+            return;
+        };
+        if pending.stamp != (self.session, self.editor.revision()) {
+            return;
+        }
+        if apply {
+            if !self.apply_inspector() {
+                return;
+            }
+        } else {
+            self.discard_inspector();
+        }
+        (pending.resume)(self);
+    }
+
+    pub(super) fn inspector_prompt(&mut self, ctx: &egui::Context) {
+        let Some(pending) = &self.windows.dock.leave else {
+            return;
+        };
+        if pending.stamp != (self.session, self.editor.revision()) {
+            self.windows.dock.leave = None;
+            return;
+        }
+        let dialog = egui::Modal::new(egui::Id::unique("inspector-leave")).show(ctx, |ui| {
+            ui.set_width((ctx.viewport_rect().width() - 40.).clamp(120., 320.));
+            ui.strong(tr("Unapplied changes"));
+            ui.label(tr("Apply these changes before leaving?"));
+            if rows::row(ui, "Apply").clicked() {
+                self.resolve_inspector(true);
+            } else if rows::row(ui, "Discard changes").clicked() {
+                self.resolve_inspector(false);
+            } else if rows::row(ui, "Keep editing").clicked() {
+                self.windows.dock.leave = None;
+            }
+        });
+        if dialog.should_close() {
+            self.windows.dock.leave = None;
+        }
+    }
+
+    pub(crate) fn scroll_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        page: Panel,
+        scroll: egui::ScrollArea,
+    ) {
+        let footer = page == Panel::Properties && self.inspector_form().is_some();
+        let height = ui.available_height();
+        let reserve =
+            ui.spacing().interact_size.y.max(36.) + 2. * ui.spacing().item_spacing.y + 18.;
+        let fixed = footer && height >= reserve + 64.;
+        let scroll = if fixed {
+            scroll
+                .auto_shrink([false, false])
+                .max_height(height - reserve)
+        } else {
+            scroll
+        };
+        let body = scroll.touch_show_y(ui, |ui| {
+            self.panel_content(ui, page);
+            if page == Panel::Properties && !fixed {
+                self.inspector_footer(ui);
+            }
+        });
+        if fixed {
+            ui.scope(|ui| {
+                ui.set_max_width(body.inner_rect.width());
+                self.inspector_footer(ui);
+            });
+        }
+    }
+
+    fn inspector_footer(&mut self, ui: &mut egui::Ui) {
+        let Some((key, dirty)) = self.inspector_form() else {
+            return;
+        };
+        self.ui_region(ui, "editor.inspector.footer", |app, ui, id| {
+            if id != "editor.inspector.footer.actions" {
+                return;
+            }
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 18.), Sense::hover());
+            if dirty {
+                let label = rows::single_line(
+                    ui,
+                    &tr("Unapplied changes"),
+                    rect.width(),
+                    egui::TextStyle::Small.resolve(ui.style()),
+                    accent(),
+                );
+                ui.painter_at(rect).galley(
+                    rect.left_center() - egui::vec2(0., label.size().y * 0.5),
+                    label,
+                    accent(),
+                );
+            } else {
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.center().y,
+                    ui.visuals().widgets.noninteractive.bg_stroke,
+                );
+            }
+            let [apply, reset] = rows::pair(ui, (key, dirty), ("Reset edits", dirty));
+            if key == "Apply keyframe" {
+                let id = if app.advanced.right_mode == RightMode::Shaders {
+                    "shader-custom-easing-apply"
+                } else {
+                    "noise-custom-easing-apply"
+                };
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(egui::Id::unique(id), apply.rect));
+            }
+            if apply.clicked() {
+                app.apply_inspector();
+            } else if reset.clicked() {
+                app.discard_inspector();
+            }
+        });
+    }
+}

@@ -103,7 +103,7 @@ impl Workbench {
         }
     }
 
-    fn ui_child(
+    pub(super) fn ui_child(
         &mut self,
         ui: &mut Ui,
         tree: &UiTree,
@@ -318,26 +318,25 @@ impl Workbench {
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
         let shaders = self.advanced.right_mode.dedicated();
         let mut clicked = false;
-        let command = |ui: &mut Ui, fallback: &str| {
-            let label = tr(title.unwrap_or(fallback));
-            if face.stock() && !menu && ui.ctx().viewport_rect().width() >= 960. {
-                let arrow = chevron(11., false);
-                ui.add(egui::Button::new((label, arrow)).frame_when_inactive(false))
-            } else if face.stock() && !menu {
-                ui.add(egui::Button::new(label).frame_when_inactive(false))
-            } else {
-                face.draw(ui, label, true, false)
-            }
+        let command = |ui: &mut Ui, fallback: &str, active: bool| {
+            face.select(ui, tr(title.unwrap_or(fallback)), true, active)
         };
         match key {
             "grid" => {
-                clicked = command(ui, "Grid").clicked();
+                clicked = command(ui, "Grid", self.windows.grid).clicked();
                 if clicked {
                     self.windows.grid = !self.windows.grid;
                 }
             }
             "edit" => {
-                clicked = command(ui, "Edit").clicked();
+                clicked = command(
+                    ui,
+                    "Edit",
+                    self.windows.edit
+                        || (self.windows.sidebar
+                            && self.windows.dock.current() == Some(Panel::Edit)),
+                )
+                .clicked();
                 if clicked {
                     self.toggle_panel(Panel::Edit);
                 }
@@ -345,7 +344,7 @@ impl Workbench {
             "tools" if noise => self.noise_toolbar(ui, face, title),
             "tools" if shaders => self.shader_toolbar(ui, face, title),
             "tools" => {
-                clicked = command(ui, "Tools").clicked();
+                clicked = command(ui, "Tools", self.tools_visible()).clicked();
                 if clicked {
                     self.toggle_panel(Panel::Tools);
                 }
@@ -411,7 +410,7 @@ impl Workbench {
                             &caption,
                         )
                     });
-                    response.on_hover_text(caption)
+                    response
                 } else if stock
                     && matches!(tool, Tool::BoxSelect | Tool::Erase)
                     && ui.ctx().viewport_rect().width() >= 960.
@@ -425,6 +424,11 @@ impl Workbench {
                         ..face
                     }
                     .select(ui, tr(title.unwrap_or(label)), enabled, selected)
+                };
+                let response = if stock {
+                    response.on_hover_text(self.shortcut_hint(label))
+                } else {
+                    response
                 };
                 if selected {
                     let bar = response.rect.shrink2(egui::vec2(6., 2.));

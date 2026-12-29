@@ -1,4 +1,5 @@
 mod dock;
+mod inspector_edits;
 pub(crate) use dock::Panel;
 mod document_view;
 mod state;

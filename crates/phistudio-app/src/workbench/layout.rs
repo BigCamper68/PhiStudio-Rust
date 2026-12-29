@@ -686,9 +686,8 @@ impl Workbench {
                                 V::Monitor => Panel::Monitor,
                                 _ => return,
                             };
-                            egui::ScrollArea::vertical()
-                                .id_salt(view as u8)
-                                .touch_show_y(ui, |ui| self.panel_content(ui, page));
+                            let scroll = egui::ScrollArea::vertical().id_salt(view as u8);
+                            self.scroll_panel(ui, page, scroll);
                         }
                     });
             }

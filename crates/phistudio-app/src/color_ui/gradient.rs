@@ -12,7 +12,7 @@ impl Workbench {
         let options = &mut self.options.theme_gradient;
         ui.strong(tr("Background gradient"));
         ui.add_enabled_ui(self.palette.is_none(), |ui| {
-            ui.checkbox(&mut options.enabled, tr("Enable gradient"));
+            crate::theme::checkbox(ui, &mut options.enabled, tr("Enable gradient"));
         });
 
         let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.), Sense::hover());
@@ -61,7 +61,7 @@ impl Workbench {
                 )
                 .on_hover_text(tr("0° points right. Angles increase clockwise."));
             }
-            ui.checkbox(&mut options.reversed, tr("Reverse gradient direction"));
+            crate::theme::checkbox(ui, &mut options.reversed, tr("Reverse gradient direction"));
             percentage(ui, &mut options.opacity, "Gradient opacity");
             ui.separator();
 
@@ -155,7 +155,7 @@ impl Workbench {
                         .custom_parser(finite_number),
                 );
             }
-            ui.checkbox(&mut animation.reversed, tr("Reverse color animation"));
+            crate::theme::checkbox(ui, &mut animation.reversed, tr("Reverse color animation"));
         });
         if let Some((index, color)) = edit {
             self.open_color(Target::GradientStop(index), color);

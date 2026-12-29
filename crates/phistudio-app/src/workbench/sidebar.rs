@@ -281,13 +281,13 @@ impl Workbench {
                 self.preview.rect = egui::Rect::NOTHING;
             }
             self.dock_header(ui, page);
-            egui::ScrollArea::vertical()
+            let scroll = egui::ScrollArea::vertical()
                 .id_salt(("sidebar-page", self.panel_scroll_key(page)))
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .max_width(ui.available_width())
                 .min_scrolled_height(0.)
-                .max_height(ui.available_height())
-                .touch_show_y(ui, |ui| self.panel_content(ui, page));
+                .max_height(ui.available_height());
+            self.scroll_panel(ui, page, scroll);
             return;
         }
         // egui 0.21's scroll_to_cursor also sends an X target to the

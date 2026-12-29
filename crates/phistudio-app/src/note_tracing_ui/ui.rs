@@ -83,8 +83,8 @@ impl Workbench {
                     ui.selectable_value(&mut state.rate, rate, format!("{rate} Hz"));
                 }
             });
-            ui.checkbox(&mut state.rotation, tr("Track rotation"));
-            ui.checkbox(&mut state.replace, tr("Replace events in range"));
+            crate::theme::checkbox(ui, &mut state.rotation, tr("Track rotation"));
+            crate::theme::checkbox(ui, &mut state.replace, tr("Replace events in range"));
             ui.collapsing(tr("Tracing precision"), |ui| {
                 form.field(ui, "Position tolerance", |ui| {
                     ui.add(

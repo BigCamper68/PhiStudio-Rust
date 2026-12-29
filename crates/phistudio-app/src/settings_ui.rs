@@ -5,13 +5,12 @@ use crate::{
 };
 use phistudio_core::{ComboLabel, HudStyle};
 
-// Legacy UI. These inline pickers wrap their labels. New selectors follow
-// toolkit/ui/mod.rs and theme::rows::combo.
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
-    ui.horizontal_wrapped(|ui| {
+    ui.vertical(|ui| {
         let label = ui.label(tr("HUD style"));
         TouchCombo::from_id_salt("hud-style")
-            .selected_text(tr(style.label()))
+            .width(ui.available_width().min(300.))
+            .selected_text(crate::theme::rows::combo(ui, tr(style.label())))
             .touch_show_ui(ui, |ui| {
                 for choice in HudStyle::ALL {
                     ui.selectable_value(style, choice, tr(choice.label()));
@@ -642,12 +641,15 @@ impl Workbench {
         ui.add(egui::Slider::new(&mut p.chat_limit, 1..=20));
     }
 
-    // Legacy UI. Inline wrapping language selector.
     fn settings_language(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        ui.vertical(|ui| {
             ui.label(crate::i18n::tr("Language"));
             TouchCombo::from_id_salt("interface-language")
-                .selected_text(self.options.language.native_name())
+                .width(ui.available_width().min(300.))
+                .selected_text(crate::theme::rows::combo(
+                    ui,
+                    self.options.language.native_name(),
+                ))
                 .touch_show_ui(ui, |ui| {
                     for language in phistudio_core::Language::ALL {
                         if ui
@@ -784,10 +786,9 @@ impl Workbench {
             &mut self.options.preview_double_hint,
             crate::i18n::tr("Simultaneous note highlight"),
         );
-        ui.add_enabled(
-            phira,
-            egui::Checkbox::new(&mut self.options.preview_accuracy, tr("Show accuracy")),
-        );
+        ui.add_enabled(phira, |ui: &mut egui::Ui| {
+            crate::theme::checkbox(ui, &mut self.options.preview_accuracy, tr("Show accuracy"))
+        });
     }
 
     fn settings_numeric(&mut self, ui: &mut egui::Ui) {

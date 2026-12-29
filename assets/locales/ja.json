@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "ルームがオフラインかコードが無効です",
   "Invalid room directory address": "一覧のアドレスが無効です",
   "Room directory unavailable": "ルーム一覧を取得できません",
-  "Public room": "公開ルーム"
+  "Public room": "公開ルーム",
+  "Fit field to screen": "フィールドを画面に合わせる",
+  "Screen coordinates: X and Y from 0 to 1": "画面座標 X、Y ともに 0 から 1",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "画面座標 X は -675 から 675、Y は -450 から 450",
+  "Unapplied changes": "未適用の変更",
+  "Apply these changes before leaving?": "移動する前に変更を適用しますか？",
+  "Discard changes": "変更を破棄",
+  "Close without applying": "適用せずに閉じる",
+  "Reset text": "テキストをリセット",
+  "Drag to select an area": "ドラッグして範囲を選択",
+  "Swipe to erase objects": "スワイプしてオブジェクトを消去",
+  "Drag upwards to draw an interval": "上にドラッグして区間を作成"
 }

@@ -206,23 +206,42 @@ impl Workbench {
         let mut cancel = false;
         rows::strip(ui, |ui| {
             self.ui_region(ui, "editor.shader.source", |app, ui, id| match id {
-                "editor.shader.source.apply" => {
-                    save = ui
-                        .button(app.ui_section_title(id, "Apply source"))
-                        .clicked()
-                }
-                "editor.shader.source.discard" => {
-                    cancel = ui
-                        .button(app.ui_section_title(id, "Discard edits"))
-                        .clicked()
-                }
-                "editor.shader.source.revert" => {
-                    if ui
-                        .button(app.ui_section_title(id, "Revert source"))
-                        .clicked()
-                        && let Some(code) = &mut app.shaders.code
-                    {
-                        code.text.clone_from(&code.original);
+                "editor.shader.source.apply"
+                | "editor.shader.source.discard"
+                | "editor.shader.source.revert" => {
+                    let key = match id {
+                        "editor.shader.source.apply" => "Apply source",
+                        "editor.shader.source.discard" => "Close without applying",
+                        _ => "Reset text",
+                    };
+                    let label = app.ui_section_title(id, key);
+                    let width = ui
+                        .painter()
+                        .layout_no_wrap(
+                            label.clone(),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            text(),
+                        )
+                        .size()
+                        .x
+                        .ceil()
+                        + 24.;
+                    let enabled = key != "Reset text"
+                        || app
+                            .shaders
+                            .code
+                            .as_ref()
+                            .is_some_and(|code| code.original != code.text);
+                    if rows::caption_button(ui, key, label, enabled, false, width).clicked() {
+                        match id {
+                            "editor.shader.source.apply" => save = true,
+                            "editor.shader.source.discard" => cancel = true,
+                            _ => {
+                                if let Some(code) = &mut app.shaders.code {
+                                    code.text.clone_from(&code.original);
+                                }
+                            }
+                        }
                     }
                 }
                 _ => {}
@@ -252,11 +271,8 @@ impl Workbench {
                 &[count.to_string()],
             ));
         } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr("Project path"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut code.path).desired_width(ui.available_width()),
-                );
+            crate::form::Form::new(ui, &["Project path"]).field(ui, "Project path", |ui| {
+                ui.add(crate::form::text_field(ui, &mut code.path));
             });
             ui.small(tr("Save a source here, then draw its interval with + Shader. Only unused sources can be deleted."));
         }

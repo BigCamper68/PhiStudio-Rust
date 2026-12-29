@@ -262,7 +262,7 @@ fn point_controls(ui: &mut egui::Ui, state: &mut State) {
     {
         state.delete();
     }
-    ui.checkbox(&mut state.multiple, tr("Multiple selection"));
+    crate::theme::checkbox(ui, &mut state.multiple, tr("Multiple selection"));
 }
 fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
     let before = state.draft.clone();

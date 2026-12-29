@@ -480,6 +480,7 @@ const REGIONS: &[(&str, &[&str])] = &[
         &["*snap-time", "*snap-x", "*width", "*minor", "*labels"],
     ),
     ("editor.inspector", &["*plugins", "*body"]),
+    ("editor.inspector.footer", &["*actions"]),
     ("editor.tools", &["*selector", "*plugins", "*body"]),
     ("editor.status", &["*clock", "*message"]),
     ("editor.edit", &["*body"]),

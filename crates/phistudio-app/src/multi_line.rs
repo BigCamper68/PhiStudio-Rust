@@ -453,12 +453,12 @@ impl Workbench {
 
     fn multi_line_controls(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
-        ui.checkbox(&mut self.multi_line.enabled, tr("Edit multiple lines"));
+        crate::theme::checkbox(ui, &mut self.multi_line.enabled, tr("Edit multiple lines"));
         crate::theme::rows::strip(ui, |ui| {
             ui.selectable_value(&mut self.multi_line.events, false, tr("Notes"));
             ui.selectable_value(&mut self.multi_line.events, true, tr("Events / Storyboard"));
             ui.add_enabled_ui(!self.multi_line.events, |ui| {
-                ui.checkbox(&mut self.multi_line.merged, tr("Overlay note lines"));
+                crate::theme::checkbox(ui, &mut self.multi_line.merged, tr("Overlay note lines"));
             });
         });
         ui.label(tr(
@@ -541,7 +541,8 @@ impl Workbench {
                         egui::vec2((ui.available_width() - 90.).max(60.), 32.),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            ui.checkbox(
+                            crate::theme::checkbox(
+                                ui,
                                 &mut checked,
                                 format!("L{} · {}", summary.index, summary.name),
                             )

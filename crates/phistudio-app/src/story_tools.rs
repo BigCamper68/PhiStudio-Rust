@@ -206,7 +206,8 @@ impl Workbench {
             if crate::theme::rows::row(ui, "Invert").clicked() {
                 self.select_all_stories(true);
             }
-            ui.checkbox(
+            crate::theme::checkbox(
+                ui,
                 &mut self.tools.additive,
                 crate::i18n::tr("Add to selection"),
             );
@@ -358,7 +359,8 @@ impl Workbench {
                             .desired_width(90.),
                     );
                 });
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut self.story_tools.move_source,
                     crate::i18n::tr("Move source"),
                 );

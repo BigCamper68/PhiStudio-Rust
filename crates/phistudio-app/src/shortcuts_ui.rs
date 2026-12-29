@@ -55,6 +55,27 @@ pub(crate) fn spelling(key: Key, m: Modifiers) -> String {
     )
 }
 impl Workbench {
+    pub(crate) fn shortcut_hint(&self, action: &str) -> String {
+        let label = crate::i18n::tr(action);
+        let Some((_, key, mods)) = bindings().into_iter().find(|(name, _, _)| *name == action)
+        else {
+            return label;
+        };
+        let default = spelling(key, mods);
+        let binding = self.options.shortcuts.get(&default).unwrap_or(&default);
+        if binding.is_empty() {
+            label
+        } else {
+            format!(
+                "{label} · {}",
+                binding
+                    .strip_prefix("Num")
+                    .filter(|v| v.len() == 1)
+                    .unwrap_or(binding)
+            )
+        }
+    }
+
     pub(crate) fn configured_tool_key(&mut self, key: Key, m: Modifiers) -> bool {
         if self.plugin_key(key, m) {
             return true;

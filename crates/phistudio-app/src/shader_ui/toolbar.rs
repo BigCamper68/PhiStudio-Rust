@@ -30,6 +30,9 @@ impl Workbench {
     }
     pub(crate) fn change_grid_mode(&mut self, next: RightMode) {
         if next != self.advanced.right_mode {
+            if self.guard_inspector(move |app| app.change_grid_mode(next)) {
+                return;
+            }
             self.close_workspace_panels();
             self.reset_dedicated_form();
             self.shaders.selection.clear();

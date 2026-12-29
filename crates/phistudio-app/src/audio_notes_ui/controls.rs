@@ -100,7 +100,11 @@ impl Workbench {
         ui.small(tr(
             "The current/visible range is captured when you build the preview.",
         ));
-        ui.checkbox(&mut state.multiple, tr("Distribute across Multiple lines"));
+        crate::theme::checkbox(
+            ui,
+            &mut state.multiple,
+            tr("Distribute across Multiple lines"),
+        );
         if state.multiple {
             ui.small(format(
                 "{0} target lines",
@@ -131,7 +135,7 @@ impl Workbench {
             number(ui,"Minimum gap (beats)",&mut o.minimum_gap_beats,0.0625,0. ..=256.);
             number(ui,"Maximum notes",&mut o.max_notes,10.,1..=20000);
             ui.small(tr("The maximum keeps the strongest markers. Equal snapped times keep the strongest marker."));
-            ui.checkbox(&mut o.quantize,tr("Quantize generated notes"));
+            crate::theme::checkbox(ui, &mut o.quantize,tr("Quantize generated notes"));
             ui.add_enabled_ui(o.quantize,|ui|{
                 number(ui,"Grid subdivisions per beat",&mut o.division,0.25,1..=1920);
                 if ui.button(tr("Use editor grid")).clicked(){o.division=self.timeline.division;}
@@ -141,16 +145,16 @@ impl Workbench {
             number(ui,"Timing shift (ms)",&mut o.shift_ms,1.,-2000. ..=2000.);
         });
         ui.collapsing(tr("Note types and properties"),|ui|{
-            ui.checkbox(&mut o.per_band,tr("Choose note type by frequency"));
+            crate::theme::checkbox(ui, &mut o.per_band,tr("Choose note type by frequency"));
             if o.per_band {
                 for (i,label) in ["Low (<250 Hz)","Mid (250–2500 Hz)","High (>2500 Hz)"].into_iter().enumerate(){kind(ui,label,&mut o.band_kinds[i]);}
             } else {kind(ui,"Note type",&mut o.kind);}
             if o.kind==NoteKind::Hold || (o.per_band && o.band_kinds.contains(&NoteKind::Hold)) {
                 number(ui,"Hold length (beats)",&mut o.hold_beats,0.125,0.000001..=256.);
-                ui.checkbox(&mut o.trim_holds,tr("Trim holds at the next generated note"));
+                crate::theme::checkbox(ui, &mut o.trim_holds,tr("Trim holds at the next generated note"));
                 ui.small(tr("Attack markers do not estimate sustain length. Holds use this duration and stay inside the chosen range."));
             }
-            ui.checkbox(&mut o.use_creation_defaults,tr("Use new-note defaults"));
+            crate::theme::checkbox(ui, &mut o.use_creation_defaults,tr("Use new-note defaults"));
             if o.use_creation_defaults {
                 ui.small(tr("Properties follow Settings → New note defaults. Disable this option to override them for this generator."));
             } else {
@@ -159,7 +163,7 @@ impl Workbench {
             number(ui,"Size",&mut o.size,0.01,0.000001..=10000.);
             number(ui,"Alpha",&mut o.alpha,1.,0..=255);
             number(ui,"Y offset",&mut o.y_offset,1.,-100000. ..=100000.);
-            ui.checkbox(&mut o.fake,tr("Fake"));
+            crate::theme::checkbox(ui, &mut o.fake,tr("Fake"));
             }
         });
         ui.collapsing(tr("Horizontal placement"), |ui| {
@@ -219,7 +223,7 @@ impl Workbench {
                 }
             });
         }
-        ui.checkbox(&mut state.hide_ghosts, tr("Hide preview notes"));
+        crate::theme::checkbox(ui, &mut state.hide_ghosts, tr("Hide preview notes"));
         ui.small(tr(
             "Translucent notes on the grid are a preview; they cannot be selected until insertion.",
         ));

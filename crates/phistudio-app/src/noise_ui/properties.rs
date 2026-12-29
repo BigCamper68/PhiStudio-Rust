@@ -32,7 +32,7 @@ fn number(
     let changed = form
         .field(ui, label, |ui| {
             ui.add(
-                crate::numeric::Value::new(&mut value)
+                crate::numeric::Value::field(&mut value)
                     .speed(speed)
                     .max_decimals(6),
             )
@@ -50,11 +50,6 @@ impl Workbench {
     pub(crate) fn noise_properties(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::NoiseField);
         self.refresh_noise();
-        ui.strong(crate::i18n::tr(if self.noise.animation {
-            "Noise Field animation"
-        } else {
-            "Noise Field properties"
-        }));
         if let Some(error) = &self.noise.error {
             ui.colored_label(flick(), crate::i18n::tr(error));
         }
@@ -66,9 +61,6 @@ impl Workbench {
         };
         if self.noise.animation {
             self.noise_key_properties(ui);
-            if self.noise.key_selected.is_some() {
-                ui.small(crate::i18n::tr("Apply saves edits in one Undo step. Leaving properties discards unapplied changes."));
-            }
             return;
         }
         let Some(mut d) = self.noise.draft.take() else {
@@ -89,54 +81,6 @@ impl Workbench {
         } else {
             ["bottomLeft", "topRight"]
         };
-        ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Center field").clicked()
-                && let Ok([[a, b], [c, e]]) = noise::bounds(&d.raw)
-            {
-                let (cx, cy) = if format == Format::Native {
-                    (0.5, 0.5)
-                } else {
-                    (0., 0.)
-                };
-                for (key, x, y) in [
-                    (names[0], cx - (c - a) * 0.5, cy - (e - b) * 0.5),
-                    (names[1], cx + (c - a) * 0.5, cy + (e - b) * 0.5),
-                ] {
-                    d.raw[key]["x"] = json!(x);
-                    d.raw[key]["y"] = json!(y);
-                }
-            }
-            if crate::theme::rows::row(ui, "Full screen").clicked() {
-                let (lo, hi) = if format == Format::Native {
-                    ([0., 0.], [1., 1.])
-                } else {
-                    ([-675., -450.], [675., 450.])
-                };
-                for (key, p) in names.into_iter().zip([lo, hi]) {
-                    d.raw[key]["x"] = json!(p[0]);
-                    d.raw[key]["y"] = json!(p[1]);
-                }
-            }
-        });
-        let rgb = noise::color(&d.raw);
-        let color = crate::color_ui::swatch(ui, rgb, "Field color…").clicked();
-        if crate::theme::rows::row(ui, "Reset field color").clicked() {
-            d.raw.as_object_mut().unwrap().shift_remove(noise::COLOR);
-        }
-        let edit_preview = crate::theme::rows::row(ui, "Edit field in Preview").clicked();
-        self.noise_bounds_preview(ui, &mut d.raw, format);
-        if format == Format::Native
-            && let Ok(a) = d.times[0].parse::<Beat>()
-        {
-            ui.small(crate::i18n::format(
-                "Chart time: {0} s",
-                &[format!(
-                    "{:.6}",
-                    self.editor.document().tempo().seconds_at(a.as_f64())
-                )],
-            ));
-        }
-        ui.separator();
         let form = crate::form::Form::new(
             ui,
             &[
@@ -169,10 +113,7 @@ impl Workbench {
             "isInvert"
         };
         let mut subtract = d.raw[invert].as_bool().unwrap_or(false);
-        if ui
-            .checkbox(&mut subtract, crate::i18n::tr("Subtract"))
-            .changed()
-        {
+        if crate::theme::checkbox(ui, &mut subtract, crate::i18n::tr("Subtract")).changed() {
             d.raw[invert] = json!(subtract);
         }
         for (i, label) in [
@@ -191,6 +132,12 @@ impl Workbench {
                 crate::beat_input::edit(ui, &mut d.times[i], self.transport.beat)
             });
         }
+        ui.separator();
+        ui.small(crate::i18n::tr(if format == Format::Native {
+            "Screen coordinates: X and Y from 0 to 1"
+        } else {
+            "Screen coordinates: X from -675 to 675, Y from -450 to 450"
+        }));
         for (point, labels) in names.into_iter().zip([
             ["Bottom left X", "Bottom left Y"],
             ["Top right X", "Top right Y"],
@@ -206,6 +153,57 @@ impl Workbench {
                 );
             }
         }
+        ui.vertical(|ui| {
+            if crate::theme::rows::row(ui, "Center field").clicked()
+                && let Ok([[a, b], [c, e]]) = noise::bounds(&d.raw)
+            {
+                let (cx, cy) = if format == Format::Native {
+                    (0.5, 0.5)
+                } else {
+                    (0., 0.)
+                };
+                for (key, x, y) in [
+                    (names[0], cx - (c - a) * 0.5, cy - (e - b) * 0.5),
+                    (names[1], cx + (c - a) * 0.5, cy + (e - b) * 0.5),
+                ] {
+                    d.raw[key]["x"] = json!(x);
+                    d.raw[key]["y"] = json!(y);
+                }
+            }
+            if crate::theme::rows::row(ui, "Fit field to screen").clicked() {
+                let (lo, hi) = if format == Format::Native {
+                    ([0., 0.], [1., 1.])
+                } else {
+                    ([-675., -450.], [675., 450.])
+                };
+                for (key, p) in names.into_iter().zip([lo, hi]) {
+                    d.raw[key]["x"] = json!(p[0]);
+                    d.raw[key]["y"] = json!(p[1]);
+                }
+            }
+        });
+        let rgb = noise::color(&d.raw);
+        let color = crate::color_ui::swatch(ui, rgb, "Field color…").clicked();
+        if crate::theme::rows::row(ui, "Reset field color").clicked() {
+            d.raw.as_object_mut().unwrap().shift_remove(noise::COLOR);
+        }
+        let edit_preview = crate::theme::rows::row(ui, "Edit field in Preview").clicked();
+        egui::CollapsingHeader::new(crate::i18n::tr("Preview"))
+            .id_salt("noise-field-preview")
+            .default_open(true)
+            .show(ui, |ui| self.noise_bounds_preview(ui, &mut d.raw, format));
+        if format == Format::Native
+            && let Ok(a) = d.times[0].parse::<Beat>()
+        {
+            ui.small(crate::i18n::format(
+                "Chart time: {0} s",
+                &[format!(
+                    "{:.6}",
+                    self.editor.document().tempo().seconds_at(a.as_f64())
+                )],
+            ));
+        }
+        ui.separator();
         self.noise.draft = Some(d);
         if edit_preview {
             self.open_noise_preview_editor();
@@ -214,25 +212,15 @@ impl Workbench {
             self.open_noise_color(None, rgb);
         }
         ui.separator();
-        ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Apply field").clicked() && self.flush_noise_draft() {
-                self.refresh_noise();
-            }
-            if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.reset_noise_form();
-            }
-            if crate::theme::rows::row(ui, "Edit animation").clicked() {
-                self.focus_noise(true, self.noise.track);
-            }
-        });
-        ui.small(crate::i18n::tr(
-            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
-        ));
+        if rows::link(ui, "Edit animation").clicked() {
+            self.focus_noise(true, self.noise.track);
+        }
+        let clean = !self.inspector_dirty();
         ui.vertical(|ui| {
             let [earlier, later] = crate::theme::rows::pair(
                 ui,
-                ("Earlier", index > 0),
-                ("Later", index + 1 < self.noise.rows.len()),
+                ("Earlier", clean && index > 0),
+                ("Later", clean && index + 1 < self.noise.rows.len()),
             );
             if earlier.clicked()
                 && self.noise_actions(
@@ -296,19 +284,26 @@ impl Workbench {
         {
             d.raw = raw;
         }
-        let form = crate::form::Form::new(
-            ui,
+        let labels: &[&str] = if native {
+            if track == Track::Rotate {
+                &["Beat", "Value", "Anchor X", "Anchor Y"]
+            } else {
+                &["Beat", "Value X", "Value Y", "Anchor X", "Anchor Y"]
+            }
+        } else if track == Track::Active {
+            &["Start beat", "End beat", "Ready duration (s)"]
+        } else {
             &[
                 "Start beat",
                 "End beat",
-                "Value X",
-                "Value Y",
                 "Start value",
                 "End value",
                 "Anchor X",
                 "Anchor Y",
-            ],
-        );
+                "Link group",
+            ]
+        };
+        let form = crate::form::Form::new(ui, labels);
         form.field(ui, if native { "Beat" } else { "Start beat" }, |ui| {
             crate::beat_input::edit(ui, &mut d.times[0], self.transport.beat)
         });
@@ -376,7 +371,7 @@ impl Workbench {
             };
             if form
                 .field(ui, "Ready duration (s)", |ui| {
-                    ui.add(crate::numeric::Value::new(&mut ready).speed(0.01))
+                    ui.add(crate::numeric::Value::field(&mut ready).speed(0.01))
                 })
                 .changed()
             {
@@ -399,16 +394,15 @@ impl Workbench {
             } else {
                 number(ui, &form, &mut d.raw, &["start"], "Start value", 0.1);
                 if noise::flag(&d.raw["inst"]) {
-                    d.raw["end"] = d.raw["start"].clone();
+                    if d.raw["start"] != d.raw["end"] {
+                        d.raw["end"] = d.raw["start"].clone();
+                    }
                 } else {
                     number(ui, &form, &mut d.raw, &["end"], "End value", 0.1);
                 }
             }
             let mut instant = noise::flag(&d.raw["inst"]);
-            if ui
-                .checkbox(&mut instant, crate::i18n::tr("Instant"))
-                .changed()
-            {
+            if crate::theme::checkbox(ui, &mut instant, crate::i18n::tr("Instant")).changed() {
                 d.raw["inst"] = json!(u8::from(instant));
                 if instant {
                     d.raw["end"] = d.raw["start"].clone();
@@ -470,8 +464,7 @@ impl Workbench {
                 .show(ui, |ui| {
                     let mut custom = d.raw.get("transformStart").is_some()
                         || d.raw.get("transformEnd").is_some();
-                    if ui
-                        .checkbox(&mut custom, crate::i18n::tr("Custom reference"))
+                    if crate::theme::checkbox(ui, &mut custom, crate::i18n::tr("Custom reference"))
                         .changed()
                     {
                         if custom {
@@ -484,6 +477,8 @@ impl Workbench {
                         }
                     }
                     if custom {
+                        let form =
+                            crate::form::Form::new(ui, &["Reference start", "Reference end"]);
                         number(
                             ui,
                             &form,
@@ -501,8 +496,7 @@ impl Workbench {
                             0.01,
                         );
                         let mut step = noise::flag(&d.raw["transformStep"]);
-                        if ui
-                            .checkbox(&mut step, crate::i18n::tr("Transform step"))
+                        if crate::theme::checkbox(ui, &mut step, crate::i18n::tr("Transform step"))
                             .changed()
                         {
                             d.raw["transformStep"] = json!(step);
@@ -526,21 +520,10 @@ impl Workbench {
         {
             self.open_noise_color(Some((index, end)), rgb);
         }
-        ui.vertical(|ui| {
-            let apply = crate::theme::rows::row(ui, "Apply keyframe");
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::unique("noise-custom-easing-apply"), apply.rect)
-            });
-            if apply.clicked() && self.flush_noise_draft() {
-                self.refresh_noise();
-            }
-            if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.reset_noise_form();
-            }
-            if crate::theme::rows::row(ui, "Delete keyframe").clicked() {
-                self.delete_noise();
-            }
-        });
+        ui.separator();
+        if rows::enabled_row(ui, "Delete keyframe", !self.inspector_dirty()).clicked() {
+            self.delete_noise();
+        }
     }
     pub(crate) fn apply_noise_color(&mut self, keyframe: Option<(usize, bool)>, rgb: [u8; 3]) {
         if let Some((index, end)) = keyframe {

@@ -78,8 +78,8 @@ fn compact(key: &str) -> Option<&'static str> {
         "Open Preview in workspace" => "In workspace",
         "Fullscreen Preview ↗" => "Fullscreen ↗",
         "Append keyframe" => "Add",
-        "Apply keyframe" | "Apply event" | "Apply effect" | "Apply field" | "Apply curve"
-        | "Apply line" | "Apply BPM" => "Apply",
+        "Apply value" | "Apply keyframe" | "Apply event" | "Apply effect" | "Apply field"
+        | "Apply curve" | "Apply line" | "Apply BPM" => "Apply",
         "Delete keyframe" | "Delete event" | "Delete note" | "Delete group" => "Delete",
         "Discard edits" | "Reset edits" => "Reset",
         "Paste at cursor" => "Paste",

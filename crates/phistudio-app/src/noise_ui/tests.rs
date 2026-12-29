@@ -72,6 +72,8 @@ fn animation_keys_in_both_dialects_keep_unknown_json_and_validate_before_committ
         assert!(!app.flush_noise_draft());
         assert_eq!(app.editor.revision(), rev);
         assert!(app.noise_back());
+        assert!(app.noise.animation && app.modal_open());
+        app.resolve_inspector(false);
         assert!(!app.noise.animation);
         assert_eq!(
             app.editor.document().as_json()["judgeLineList"],
@@ -616,7 +618,10 @@ fn field_list_jump_reveals_distant_fields_in_both_axes_without_editing_the_chart
         assert_eq!(app.grid_beat(), 321.);
         let offset = app.noise.offset;
         app.noise.draft.as_mut().unwrap().times[0] = "unfinished".into();
-        assert!(app.jump_noise_field(0, after));
+        assert!(!app.jump_noise_field(0, after));
+        assert!(app.modal_open());
+        assert_eq!(app.noise.selected, Some(1));
+        app.resolve_inspector(false);
         assert_eq!(app.noise.selected, Some(0));
         assert_ne!(app.noise.offset, offset);
         assert_eq!(app.editor.document().as_json(), &saved);
@@ -1004,7 +1009,7 @@ fn new_projects_default_to_next_without_converting_existing_fields() {
 }
 
 #[test]
-fn field_and_keyframe_drafts_are_discarded_on_back_and_never_saved_by_playback() {
+fn field_and_keyframe_drafts_require_confirmation_on_back_and_are_never_saved_by_playback() {
     use crate::workbench::Panel;
     let mut app = app();
     app.noise.format = Format::Next;
@@ -1014,6 +1019,9 @@ fn field_and_keyframe_drafts_are_discarded_on_back_and_never_saved_by_playback()
     app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Draft");
     app.noise_key(egui::Key::Space, Modifiers::NONE);
     app.panel_back();
+    assert!(app.modal_open() && app.inspector_dirty());
+    app.resolve_inspector(false);
+    assert!(!app.inspector_dirty());
     assert_eq!(app.editor.document().as_json(), &original);
     assert_eq!(app.noise.draft.as_ref().unwrap().raw, app.noise.rows[0]);
     app.focus_noise(true, Track::Color);
@@ -1023,6 +1031,9 @@ fn field_and_keyframe_drafts_are_discarded_on_back_and_never_saved_by_playback()
     let revision = app.editor.revision();
     app.apply_noise_color(Some((0, false)), [1, 2, 3]);
     app.panel_back();
+    assert!(app.modal_open() && app.inspector_dirty());
+    app.resolve_inspector(false);
+    assert!(!app.inspector_dirty());
     assert_eq!(app.noise.key_draft.as_ref().unwrap().raw, key);
     assert_eq!(app.editor.revision(), revision);
 }

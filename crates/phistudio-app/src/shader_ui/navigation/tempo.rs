@@ -30,30 +30,33 @@ impl Workbench {
         let mut remove = None;
         let count = rows.len();
         for (i, row) in rows.iter_mut().enumerate() {
-            ui.vertical(|ui| {
-                ui.label(crate::i18n::tr("Beat"));
-                crate::beat_input::sized(ui, &mut row.beat, cursor, 55.);
-                ui.label(crate::i18n::tr("BPM"));
-                ui.add(
-                    crate::numeric::Value::new(&mut row.bpm)
-                        .speed(0.1)
-                        .range(0.001..=10000.),
-                );
-                if count > 1 && ui.small_button(crate::i18n::tr("Delete")).clicked() {
+            ui.push_id(i, |ui| {
+                let form = crate::form::Form::new(ui, &["FX beat", "BPM"]);
+                form.field(ui, "FX beat", |ui| {
+                    crate::beat_input::edit(ui, &mut row.beat, cursor)
+                });
+                form.field(ui, "BPM", |ui| {
+                    ui.add(
+                        crate::numeric::Value::field(&mut row.bpm)
+                            .speed(0.1)
+                            .range(0.001..=10000.),
+                    )
+                });
+                if count > 1 && rows::row(ui, "Delete").clicked() {
                     remove = Some(i);
                 }
+                ui.separator();
             });
         }
         if let Some(i) = remove {
             rows.remove(i);
         }
         let mut add = false;
-        let mut apply = false;
         let mut chart = false;
         ui.vertical(|ui| {
             add = crate::theme::rows::row(ui, "Add BPM change").clicked();
-            apply = crate::theme::rows::row(ui, "Apply BPM").clicked();
-            chart = crate::theme::rows::row(ui, "Use chart BPM").clicked();
+            chart = crate::theme::rows::enabled_row(ui, "Use chart BPM", !self.inspector_dirty())
+                .clicked();
         });
         if add {
             let beat = self
@@ -72,43 +75,6 @@ impl Workbench {
                 bpm: 120.,
             });
         }
-        if apply {
-            let result = self
-                .shaders
-                .tempo_rows
-                .as_ref()
-                .unwrap()
-                .iter()
-                .map(|row| {
-                    let beat = row.beat.parse::<Beat>()?;
-                    let mut raw = row.raw.clone();
-                    if serde_json::from_value::<Beat>(raw["time"].clone()).ok() != Some(beat) {
-                        raw["time"] = json!(beat);
-                    }
-                    if raw["bpm"].as_f64() != Some(row.bpm) {
-                        raw["bpm"] = json!(row.bpm);
-                    }
-                    Ok(raw)
-                })
-                .collect::<Result<Vec<_>, phistudio_core::ChartError>>();
-            match result {
-                Ok(rows) => {
-                    let value = if self.shaders.source["bpm"].is_number()
-                        && rows.len() == 1
-                        && rows[0]["time"] == json!(Beat::ZERO)
-                    {
-                        rows[0]["bpm"].clone()
-                    } else {
-                        json!(rows)
-                    };
-                    if self.shader_command(ShaderAction::Tempo(value)) {
-                        self.shaders.tempo_rows = None;
-                        self.refresh_shaders();
-                    }
-                }
-                Err(e) => self.error = Some(e.to_string()),
-            }
-        }
         if chart
             && self.shader_command(ShaderAction::Tempo(
                 default_shader_extra(self.editor.document())["bpm"].clone(),
@@ -117,5 +83,43 @@ impl Workbench {
             self.shaders.tempo_rows = None;
             self.refresh_shaders();
         }
+    }
+    pub(crate) fn apply_shader_tempo(&mut self) -> bool {
+        let Some(rows) = self.shaders.tempo_rows.as_ref() else {
+            return false;
+        };
+        let result = rows
+            .iter()
+            .map(|row| {
+                let beat = row.beat.parse::<Beat>()?;
+                let mut raw = row.raw.clone();
+                if serde_json::from_value::<Beat>(raw["time"].clone()).ok() != Some(beat) {
+                    raw["time"] = json!(beat);
+                }
+                if raw["bpm"].as_f64() != Some(row.bpm) {
+                    raw["bpm"] = json!(row.bpm);
+                }
+                Ok(raw)
+            })
+            .collect::<Result<Vec<_>, phistudio_core::ChartError>>();
+        match result {
+            Ok(rows) => {
+                let value = if self.shaders.source["bpm"].is_number()
+                    && rows.len() == 1
+                    && rows[0]["time"] == json!(Beat::ZERO)
+                {
+                    rows[0]["bpm"].clone()
+                } else {
+                    json!(rows)
+                };
+                if self.shader_command(ShaderAction::Tempo(value)) {
+                    self.shaders.tempo_rows = None;
+                    self.refresh_shaders();
+                    return true;
+                }
+            }
+            Err(e) => self.error = Some(e.to_string()),
+        }
+        false
     }
 }

@@ -162,7 +162,7 @@ impl Review {
         ui.small(&self.manifest.id);
         for capability in &self.decision.requested.capabilities {
             let mut granted = self.decision.granted.capabilities.contains(capability);
-            if ui.checkbox(&mut granted, tr(capability.title())).changed() {
+            if crate::theme::checkbox(ui, &mut granted, tr(capability.title())).changed() {
                 if granted {
                     self.decision
                         .granted
@@ -184,7 +184,7 @@ impl Review {
             ui.small(tr("Network requests can send data read by the plugin."));
             for origin in &self.decision.requested.network.origins {
                 let mut allowed = self.decision.granted.network.origins.contains(origin);
-                if ui.checkbox(&mut allowed, origin).changed() {
+                if crate::theme::checkbox(ui, &mut allowed, origin).changed() {
                     if allowed {
                         self.decision.granted.network.origins.insert(origin.clone());
                     } else {
@@ -193,7 +193,8 @@ impl Review {
                 }
             }
             if self.decision.requested.network.local_network {
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut self.decision.granted.network.local_network,
                     tr("Allow local network"),
                 );
@@ -204,7 +205,8 @@ impl Review {
             ui.label(tr(
                 "Native code can access the editor process. SDK permissions do not sandbox it.",
             ));
-            ui.checkbox(
+            crate::theme::checkbox(
+                ui,
                 &mut self.decision.granted.native,
                 tr("Trust this native plugin"),
             );

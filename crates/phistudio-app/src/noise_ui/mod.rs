@@ -79,10 +79,12 @@ impl Default for State {
 struct Draft {
     raw: Value,
     times: [String; 4],
+    original_times: [String; 4],
 }
 struct KeyDraft {
     raw: Value,
     times: [String; 2],
+    original_times: [String; 2],
 }
 #[derive(Clone)]
 struct Clipboard {
@@ -122,6 +124,32 @@ impl Workbench {
         self.noise.selection.retain(|i| *i < count);
         self.reset_noise_form();
     }
+    pub(crate) fn noise_form(&self) -> Option<(&'static str, bool)> {
+        if self.noise.cache != Some((self.session, self.editor.revision()))
+            || self.noise.preview_original.is_some()
+            || self.noise.sample_target.is_some()
+        {
+            return None;
+        }
+        let original = self.noise.rows.get(self.noise.selected?)?;
+        if self.noise.animation {
+            let key = self.noise.key_draft.as_ref()?;
+            let source = noise::keys(original, self.noise.track)
+                .ok()?
+                .get(self.noise.key_selected?)?;
+            Some((
+                "Apply keyframe",
+                key.times != key.original_times || key.raw != *source,
+            ))
+        } else {
+            let field = self.noise.draft.as_ref()?;
+            Some((
+                "Apply field",
+                field.times != field.original_times || field.raw != *original,
+            ))
+        }
+    }
+
     pub(crate) fn reset_noise_form(&mut self) {
         self.noise.draft = None;
         self.noise.key_draft = None;
@@ -150,7 +178,11 @@ impl Workbench {
                 .map(|b| b.to_string())
                 .unwrap_or_default();
         }
-        self.noise.draft = Some(Draft { raw, times });
+        self.noise.draft = Some(Draft {
+            raw,
+            original_times: times.clone(),
+            times,
+        });
         if self.noise.animation {
             self.load_noise_key();
         }
@@ -204,7 +236,11 @@ impl Workbench {
                     .unwrap_or_default()
             })
         };
-        self.noise.key_draft = Some(KeyDraft { raw, times });
+        self.noise.key_draft = Some(KeyDraft {
+            raw,
+            original_times: times.clone(),
+            times,
+        });
     }
     #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
     pub(super) fn noise_tick(&self) -> Beat {
@@ -232,6 +268,11 @@ impl Workbench {
         }
         if self.noise.sample_target.is_some() {
             self.close_expanded_preview();
+            return true;
+        }
+        if self.guard_inspector(|app| {
+            app.noise_back();
+        }) {
             return true;
         }
         self.reset_noise_form();

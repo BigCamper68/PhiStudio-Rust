@@ -110,7 +110,7 @@ impl Workbench {
         crate::i18n::window("Playtest").open(&mut open).dialog().resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.]).default_width(330.).show(ctx, |ui| {
                 ui.label(crate::i18n::tr("Play the chart with Phira's original judgement and hit effects."));
-                ui.checkbox(&mut self.options.playtest_from_cursor, crate::i18n::tr("Start from current cursor"));
+                crate::theme::checkbox(ui, &mut self.options.playtest_from_cursor, crate::i18n::tr("Start from current cursor"));
                 ui.add(egui::Slider::new(&mut self.options.playtest_countdown, 1..=3).text(crate::i18n::tr("Countdown (seconds)")));
                 ui.small(crate::i18n::tr("Tap, hold, drag and flick on the fullscreen chart. Tap the HUD pause area to pause."));
                 if ui.add_enabled(!self.files.busy && self.editor.document().note_count() > 0, egui::Button::new(crate::i18n::tr("Start Playtest"))).clicked() { self.start_playtest(); }

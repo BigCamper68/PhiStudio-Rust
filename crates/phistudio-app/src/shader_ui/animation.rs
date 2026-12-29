@@ -2,14 +2,15 @@ use super::*;
 
 impl Workbench {
     pub(super) fn shader_animation_ui(&mut self, ui: &mut egui::Ui) {
+        let clean = !self.inspector_dirty();
         let cursor = self.grid_beat();
         let Some(mut a) = self.shaders.animation.take() else {
             return;
         };
-        let Some(d) = &mut self.shaders.draft else {
+        let Some(d) = &self.shaders.draft else {
             return;
         };
-        let Some(rows) = d.raw["vars"][&a.name].as_array_mut() else {
+        let Some(rows) = d.raw["vars"][&a.name].as_array() else {
             return;
         };
         if a.index >= rows.len() {
@@ -33,6 +34,7 @@ impl Workbench {
 
         let mut next = a.index;
         TouchCombo::from_id_salt("shader-keyframe")
+            .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(ui, {
                 let __i18n_arg_0 = &(a.index + 1);
                 let __i18n_arg_1 = &(rows.len());
@@ -50,42 +52,33 @@ impl Workbench {
                 }
             });
         ui.push_id("shader-keyframe-fields", |ui| {
-            let form = crate::form::Form::new(
-                ui,
-                &[
-                    "Start FX beat",
-                    "End FX beat",
-                    "From",
-                    "From color",
-                    "To",
-                    "To color",
-                ],
-            );
+            let form = crate::form::Form::new(ui, &["Start FX beat", "End FX beat", "From", "To"]);
             form.field(ui, "Start FX beat", |ui| {
                 crate::beat_input::edit(ui, &mut a.start, cursor);
             });
             form.field(ui, "End FX beat", |ui| {
                 crate::beat_input::edit(ui, &mut a.end, cursor);
             });
-            form.field(ui, "From", |ui| uniform_widget(ui, &mut a.raw["start"]));
-            if let Some(rgba) = rgba_value(&a.raw["start"]) {
-                form.field(ui, "From color", |ui| {
-                    if crate::color_ui::swatch(ui, [rgba[0], rgba[1], rgba[2]], "Color palette…")
-                        .clicked()
-                    {
-                        self.open_shader_color(a.name.clone(), Some((a.index, false)), rgba);
-                    }
-                });
-            }
-            form.field(ui, "To", |ui| uniform_widget(ui, &mut a.raw["end"]));
-            if let Some(rgba) = rgba_value(&a.raw["end"]) {
-                form.field(ui, "To color", |ui| {
-                    if crate::color_ui::swatch(ui, [rgba[0], rgba[1], rgba[2]], "Color palette…")
-                        .clicked()
-                    {
-                        self.open_shader_color(a.name.clone(), Some((a.index, true)), rgba);
-                    }
-                });
+            for (key, label, color_label) in [
+                ("start", "From", "Start color…"),
+                ("end", "To", "End color…"),
+            ] {
+                if let Some(rgba) = rgba_value(&a.raw[key]) {
+                    ui.push_id(key, |ui| {
+                        if crate::color_ui::swatch(ui, [rgba[0], rgba[1], rgba[2]], color_label)
+                            .clicked()
+                        {
+                            self.open_shader_color(
+                                a.name.clone(),
+                                Some((a.index, key == "end")),
+                                rgba,
+                            );
+                        }
+                        uniform_widget(ui, &mut a.raw[key]);
+                    });
+                } else {
+                    form.field(ui, label, |ui| uniform_widget(ui, &mut a.raw[key]));
+                }
             }
             crate::authoring_ui::key_easing_properties(ui, &mut a.raw, false);
         });
@@ -99,24 +92,29 @@ impl Workbench {
             self.open_shader_easing(curve_key(&a), tempo);
         }
         draw_key_curve(ui, &a.raw);
-        let mut add = false;
-        let mut remove = false;
-        let mut apply = false;
-        ui.vertical(|ui| {
-            add = crate::theme::rows::row(ui, "Append keyframe").clicked();
-            remove = crate::theme::rows::row(ui, "Delete keyframe").clicked();
-            let button = crate::theme::rows::row(ui, "Apply keyframe");
-            ui.ctx().data_mut(|data| {
-                data.insert_temp(egui::Id::unique("shader-custom-easing-apply"), button.rect)
-            });
-            apply = button.clicked();
-        });
-        ui.small(crate::i18n::tr(
-            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
-        ));
+        let add = rows::enabled_row(ui, "Append keyframe", clean).clicked();
+        let constant = rows::enabled_row(ui, "Use constant", clean).clicked();
+        ui.separator();
+        let remove = rows::enabled_row(ui, "Delete keyframe", clean).clicked();
         let name = a.name.clone();
         let index = a.index;
+        if constant && let Some(d) = &mut self.shaders.draft {
+            d.raw["vars"][&name] = a.raw["start"].clone();
+            if self.apply_shader_draft() {
+                self.shader_navigate(ShaderPage::Parameters, None);
+            }
+            return;
+        }
         self.shaders.animation = Some(a);
+        if next != index
+            && self.guard_inspector(move |app| {
+                if let (Some(d), Some(a)) = (&app.shaders.draft, &app.shaders.animation) {
+                    app.shaders.animation = animation_draft(&d.raw, &a.name, next);
+                }
+            })
+        {
+            return;
+        }
         if next != index || add || remove {
             self.reset_shader_form();
         }
@@ -149,7 +147,7 @@ impl Workbench {
                 self.shaders.animation = animation_draft(&d.raw, &name, next);
             }
         }
-        if (apply || add || remove) && self.apply_shader_draft() {
+        if (add || remove) && self.apply_shader_draft() {
             self.refresh_shaders();
         }
     }

@@ -7,8 +7,8 @@ impl Guide {
     pub fn controls(&mut self, ui: &mut egui::Ui, options: &mut AudioGuideOptions) -> bool {
         use crate::i18n::{format, tr};
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-        ui.checkbox(&mut options.waveform, tr("Waveform behind notes"));
-        ui.checkbox(&mut options.attacks, tr("Sound attack markers"));
+        crate::theme::checkbox(ui, &mut options.waveform, tr("Waveform behind notes"));
+        crate::theme::checkbox(ui, &mut options.attacks, tr("Sound attack markers"));
         ui.small(tr("Attacks mark the start of a sound. Use the note generator to preview and insert notes explicitly."));
         ui.label(tr("Waveform opacity"));
         ui.add(egui::Slider::new(&mut options.opacity, 0.05..=0.6));

@@ -33,20 +33,19 @@ impl Workbench {
             }
             ShaderPage::Effect => {}
         }
-        ui.strong(crate::i18n::tr("Shader properties"));
         if self.shaders.selected.is_none() {
             ui.label(crate::i18n::tr(
                 "Select + Shader, choose a preset above the grid, then draw its interval upwards.",
             ));
             return;
         }
+        let clean = !self.inspector_dirty();
         let Some(mut d) = self.shaders.draft.take() else {
             ui.label(crate::i18n::tr(
                 "Select an effect on the timeline or in the effect list above.",
             ));
             return;
         };
-        let mut apply = false;
 
         ui.label({
             let __i18n_arg_0 = &(d.index + 1);
@@ -56,57 +55,17 @@ impl Workbench {
                 &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
             )
         });
-        let targets = [
-            d.index.checked_sub(1),
-            (d.index + 1 < self.shaders.effects.len()).then_some(d.index + 1),
-        ];
-        let order = crate::theme::rows::pair(
-            ui,
-            ("Earlier", targets[0].is_some()),
-            ("Later", targets[1].is_some()),
-        );
-        for (response, target) in order.into_iter().zip(targets) {
-            if response.clicked()
-                && let Some(target) = target
-                && self.shader_command(ShaderAction::Move {
-                    from: d.index,
-                    to: target,
-                })
-            {
-                self.shaders.selected = Some(target);
-                self.refresh_shaders();
-                return;
-            }
-        }
-        if crate::theme::rows::row(ui, "Copy").clicked() {
-            self.shaders.clipboard = Some(self.shaders.source["effects"][d.index].clone());
-            self.shaders.selection_clipboard.clear();
-        }
-        let paste = crate::theme::rows::enabled_row(
-            ui,
-            "Paste at cursor",
-            self.shaders.clipboard.is_some(),
-        )
-        .clicked();
-        if paste {
-            self.shaders.draft = Some(d);
-            self.paste_shader_effect_at_cursor();
-            return;
-        }
         ui.push_id("shader-effect-fields", |ui| {
-            let form = crate::form::Form::new(ui, &["Start", "End", "Pass"]);
-            form.field(ui, "Start", |ui| {
+            let form = crate::form::Form::new(ui, &["Start FX beat", "End FX beat", "Pass"]);
+            form.field(ui, "Start FX beat", |ui| {
                 crate::beat_input::edit(ui, &mut d.start, self.grid_beat());
             });
-            form.field(ui, "End", |ui| {
+            form.field(ui, "End FX beat", |ui| {
                 crate::beat_input::edit(ui, &mut d.end, self.grid_beat());
             });
             form.field(ui, "Pass", |ui| {
                 let mut global = d.raw["global"].as_bool().unwrap_or(false);
-                if ui
-                    .checkbox(&mut global, crate::i18n::tr("Global"))
-                    .changed()
-                {
+                if crate::theme::checkbox(ui, &mut global, crate::i18n::tr("Global")).changed() {
                     d.raw["global"] = json!(global);
                 }
             });
@@ -114,6 +73,7 @@ impl Workbench {
         ui.small(crate::i18n::tr("Local effects run before the HUD; global effects include it. Order is significant within each pass."));
         let mut shader = d.raw["shader"].as_str().unwrap_or("grayscale").to_owned();
         TouchCombo::from_id_salt("effect-shader")
+            .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(
                 ui,
                 shader.trim_start_matches('/'),
@@ -132,30 +92,49 @@ impl Workbench {
         {
             self.set_grid_beat(start.as_f64());
         }
-        self.shaders.draft = Some(d);
-        ui.separator();
-        ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Apply effect").clicked() {
-                apply = true;
-            }
-            if crate::theme::rows::row(ui, "Reset edits").clicked() {
-                self.reset_shader_form();
-            }
-            if crate::theme::rows::enabled_row(ui, "Source ↗", self.shaders.code.is_none())
-                .clicked()
+        let targets = [
+            d.index.checked_sub(1),
+            (d.index + 1 < self.shaders.effects.len()).then_some(d.index + 1),
+        ];
+        let order = crate::theme::rows::pair(
+            ui,
+            ("Earlier", clean && targets[0].is_some()),
+            ("Later", clean && targets[1].is_some()),
+        );
+        for (response, target) in order.into_iter().zip(targets) {
+            if response.clicked()
+                && let Some(target) = target
+                && self.shader_command(ShaderAction::Move {
+                    from: d.index,
+                    to: target,
+                })
             {
-                self.open_shader_source(&shader);
+                self.shaders.selected = Some(target);
+                self.refresh_shaders();
+                return;
             }
-        });
-        if apply && self.apply_shader_draft() {
-            self.refresh_shaders();
+        }
+        let [copy, paste] = rows::pair(
+            ui,
+            ("Copy", true),
+            ("Paste at cursor", clean && self.shaders.clipboard.is_some()),
+        );
+        if copy.clicked() {
+            self.shaders.clipboard = Some(self.shaders.source["effects"][d.index].clone());
+            self.shaders.selection_clipboard.clear();
+        }
+        if paste.clicked() {
+            self.shaders.draft = Some(d);
+            self.paste_shader_effect_at_cursor();
+            return;
+        }
+        self.shaders.draft = Some(d);
+        if rows::enabled_row(ui, "Source ↗", self.shaders.code.is_none() && clean).clicked() {
+            self.open_shader_source(&shader);
         }
         if open_parameters {
             self.shader_navigate(ShaderPage::Parameters, None);
         }
-        ui.small(crate::i18n::tr(
-            "Apply saves edits in one Undo step. Leaving properties discards unapplied changes.",
-        ));
     }
 
     pub(crate) fn apply_shader_color(

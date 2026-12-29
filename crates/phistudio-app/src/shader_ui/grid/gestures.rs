@@ -37,6 +37,32 @@ pub(crate) fn begin_dual(
     } else {
         None
     };
+    // Decide on a tap at release so an empty-space pan keeps the draft.
+    if app.inspector_dirty() {
+        if !additive
+            && app.timeline.tool == Tool::Select
+            && (app.shaders.page == ShaderPage::Effect && !keys
+                || keys && parameter.as_deref() == app.shaders.animation_track())
+        {
+            surface.camera_x = app.shaders.offsets[usize::from(keys)];
+            let target = hit(app, surface, pos, None);
+            let current = if keys {
+                app.shaders.animation.as_ref().map(|a| a.index)
+            } else {
+                app.shaders.selected
+            };
+            if target != current {
+                return Some(Gesture::Tap {
+                    origin: pos,
+                    grid: surface,
+                    intent: Intent::SelectShader(target, false),
+                    moved: false,
+                });
+            }
+        }
+        app.guard_inspector(|_| {});
+        return None;
+    }
     if additive
         && app.shaders.selection.is_empty()
         && keys == app.shaders.animation_track().is_some()
@@ -224,6 +250,9 @@ pub(crate) fn toggle(app: &mut Workbench, id: Option<usize>) {
 }
 
 pub(crate) fn select(app: &mut Workbench, id: Option<usize>) {
+    if app.guard_inspector(move |app| select(app, id)) {
+        return;
+    }
     app.transport.playing = false;
     app.shaders.selection.clear();
     if let Some(name) = app.shaders.animation_track().map(str::to_owned) {

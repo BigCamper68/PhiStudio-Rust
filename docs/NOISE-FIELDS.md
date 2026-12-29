@@ -20,7 +20,9 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   a field in that list centers its column on the left and seeks to its lifetime,
   including when choosing the current field again after manually panning away.
 - Edit its name, appearance/activation/disappearance, rectangle and RGB color.
-  Geometry, RGB and the miniature rectangle preview appear first in the inspector.
+  The inspector starts with the name and timing. The coordinate hint describes
+  the screen bounds for the field format. **Fit field to screen** resizes the
+  rectangle. Expand **Preview** to edit the miniature.
   **Edit field in Preview** opens a live full-screen geometry editor: drag either
   corner to resize, or the center handle to move the rectangle. Live drafts keep
   their ordinary lifetime, fade, activation and subtraction behavior. All fields
@@ -36,8 +38,9 @@ and uses the same touch scrolling and dropdown controls as the other editors.
   Escape or Back restores the inspector's original draft. Interrupted touch
   gestures restore the current drag without discarding earlier staged edits.
   In the inspector, use **Apply field** or **Apply keyframe** to commit
-  changes in one Undo step. Leaving properties or changing the selection
-  discards unapplied changes. Timeline labels and curves, playback, saving and
+  changes in one Undo step. **Reset edits** restores the committed values.
+  When leaving a modified form, choose **Apply**, **Discard changes** or
+  **Keep editing**. Timeline labels and curves, playback, saving and
   export use committed values.
 - The right grid exposes native Move/Scale/Rotate point keys, or Next
   Activation/Move X/Move Y/Scale X/Scale Y/Rotate interval tracks, plus Color.

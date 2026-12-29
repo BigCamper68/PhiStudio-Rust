@@ -413,6 +413,16 @@ impl Workbench {
     pub(crate) fn noise_key(&mut self, key: egui::Key, modifiers: egui::Modifiers) -> bool {
         use egui::{Key, Modifiers};
         self.refresh_noise();
+        if (modifiers.matches_exact(Modifiers::COMMAND)
+            && matches!(key, Key::A | Key::D | Key::X | Key::V)
+            || modifiers.matches_exact(Modifiers::NONE)
+                && matches!(key, Key::Delete | Key::Backspace))
+            && self.guard_inspector(move |app| {
+                app.noise_key(key, modifiers);
+            })
+        {
+            return true;
+        }
         if modifiers.matches_exact(Modifiers::COMMAND | Modifiers::SHIFT) && key == Key::Z {
             self.history_step(true);
             return true;

@@ -113,10 +113,11 @@ pub(super) fn show(
                 .add_enabled(*enabled, egui::Button::new(labels.tr(text.as_str())))
                 .clicked()
                 .then(|| (id.clone(), Value::Null, true)),
-            Widget::Bool { id, text, value } => ui
-                .checkbox(value, labels.tr(text.as_str()))
-                .changed()
-                .then(|| (id.clone(), json!(*value), false)),
+            Widget::Bool { id, text, value } => {
+                crate::theme::checkbox(ui, value, labels.tr(text.as_str()))
+                    .changed()
+                    .then(|| (id.clone(), json!(*value), false))
+            }
             Widget::Number {
                 id,
                 text,

@@ -105,6 +105,61 @@ impl Workbench {
         }
     }
 
+    pub(crate) fn shader_form(&self) -> Option<(&'static str, bool)> {
+        if self.shaders.key != Some((self.session, self.editor.revision()))
+            || self.shaders.error.is_some()
+        {
+            return None;
+        }
+        if self.shaders.page == ShaderPage::Tempo {
+            let rows = self.shaders.tempo_rows.as_ref()?;
+            let count = self.shaders.source["bpm"].as_array().map_or(1, Vec::len);
+            return Some((
+                "Apply BPM",
+                rows.len() != count
+                    || rows.iter().enumerate().any(|(i, row)| {
+                        self.shaders.source["bpm"]
+                            .as_array()
+                            .is_some_and(|original| original.get(i) != Some(&row.raw))
+                            || row.raw["bpm"].as_f64() != Some(row.bpm)
+                            || row.beat != beat_text(&row.raw["time"])
+                    }),
+            ));
+        }
+        let draft = self.shaders.draft.as_ref()?;
+        let source = &self.shaders.source["effects"][draft.index];
+        let effect = self.shaders.effects.get(draft.index)?;
+        let changed = draft.raw != *source
+            || draft.start != effect.start.to_string()
+            || draft.end != effect.end.to_string();
+        match self.shaders.page {
+            ShaderPage::Animation => {
+                let a = self.shaders.animation.as_ref()?;
+                let key = &source["vars"][&a.name][a.index];
+                Some((
+                    "Apply keyframe",
+                    changed
+                        || a.raw != *key
+                        || a.start != beat_text(&key["startTime"])
+                        || a.end != beat_text(&key["endTime"]),
+                ))
+            }
+            ShaderPage::Parameters => Some(("Apply value", changed)),
+            _ => Some(("Apply effect", changed)),
+        }
+    }
+
+    pub(crate) fn apply_shader_form(&mut self) -> bool {
+        if self.shaders.page == ShaderPage::Tempo {
+            self.apply_shader_tempo()
+        } else if self.apply_shader_draft() {
+            self.reset_shader_form();
+            true
+        } else {
+            false
+        }
+    }
+
     pub(crate) fn reset_shader_form(&mut self) {
         self.refresh_shaders();
         if let Some(index) = self.shaders.selected {
@@ -158,4 +213,9 @@ impl Workbench {
             }
         }
     }
+}
+
+fn beat_text(value: &Value) -> String {
+    use serde::Deserialize;
+    Beat::deserialize(value).unwrap_or(Beat::ZERO).to_string()
 }

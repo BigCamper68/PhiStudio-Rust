@@ -97,6 +97,9 @@ impl Workbench {
         self.timeline.input.cycle = None;
     }
     pub(super) fn jump_shader(&mut self, index: usize, grid: Grid) {
+        if self.guard_inspector(move |app| app.jump_shader(index, grid)) {
+            return;
+        }
         self.select_shader(index);
         if self.shaders.selected != Some(index) {
             return;

@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "房間已離線或代碼無效",
   "Invalid room directory address": "房間目錄位址無效",
   "Room directory unavailable": "房間目錄無法使用",
-  "Public room": "公開房間"
+  "Public room": "公開房間",
+  "Fit field to screen": "將區域鋪滿螢幕",
+  "Screen coordinates: X and Y from 0 to 1": "螢幕座標 X 和 Y 均為 0 到 1",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "螢幕座標 X 從 -675 到 675，Y 從 -450 到 450",
+  "Unapplied changes": "有未套用的變更",
+  "Apply these changes before leaving?": "離開前要套用變更嗎？",
+  "Discard changes": "捨棄變更",
+  "Close without applying": "關閉且不套用",
+  "Reset text": "重設文字",
+  "Drag to select an area": "拖曳以選取區域",
+  "Swipe to erase objects": "滑動以擦除物件",
+  "Drag upwards to draw an interval": "向上拖曳以建立區間"
 }

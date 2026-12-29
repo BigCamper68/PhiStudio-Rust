@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "오프라인 상태이거나 잘못된 코드입니다",
   "Invalid room directory address": "잘못된 방 목록 주소",
   "Room directory unavailable": "방 목록을 사용할 수 없습니다",
-  "Public room": "공개 방"
+  "Public room": "공개 방",
+  "Fit field to screen": "필드를 화면에 맞추기",
+  "Screen coordinates: X and Y from 0 to 1": "화면 좌표 X와 Y 모두 0부터 1까지",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "화면 좌표 X는 -675부터 675까지, Y는 -450부터 450까지",
+  "Unapplied changes": "적용하지 않은 변경 사항",
+  "Apply these changes before leaving?": "나가기 전에 변경 사항을 적용할까요?",
+  "Discard changes": "변경 사항 버리기",
+  "Close without applying": "적용하지 않고 닫기",
+  "Reset text": "텍스트 초기화",
+  "Drag to select an area": "드래그하여 영역 선택",
+  "Swipe to erase objects": "밀어서 오브젝트 지우기",
+  "Drag upwards to draw an interval": "위로 드래그하여 구간 만들기"
 }

@@ -88,6 +88,16 @@ impl Workbench {
         }
         self.refresh_shaders();
         if (modifiers.matches_exact(Modifiers::COMMAND)
+            && matches!(key, Key::A | Key::D | Key::X | Key::V)
+            || modifiers.matches_exact(Modifiers::NONE)
+                && matches!(key, Key::Delete | Key::Backspace))
+            && self.guard_inspector(move |app| {
+                app.shader_key(key, modifiers);
+            })
+        {
+            return true;
+        }
+        if (modifiers.matches_exact(Modifiers::COMMAND)
             && matches!(key, Key::C | Key::X | Key::D | Key::V)
             || modifiers.matches_exact(Modifiers::NONE) && key == Key::Delete)
             && grid::selection_key(self, key)

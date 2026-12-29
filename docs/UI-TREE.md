@@ -39,7 +39,7 @@ Use `tree.get(id)` for a single node or iterate `tree.children[parent]` in displ
 | `editor.file`, `editor.windows` | `editor.file.save`, `editor.windows.history` |
 | `editor.toolbar`, `editor.navigation`, `editor.status` | `editor.toolbar.tap`, `editor.navigation.line`, `editor.status.clock` |
 | `editor.sidebar`, `editor.preview` | `editor.sidebar.preview`, `editor.sidebar.bpm`, `editor.preview.mode` |
-| `editor.inspector`, `editor.tools` | `editor.inspector.body`, `editor.tools.selector` |
+| `editor.inspector`, `editor.inspector.footer`, `editor.tools` | `editor.inspector.body`, `editor.inspector.footer.actions`, `editor.tools.selector` |
 | `editor.edit`, `editor.paste`, `editor.selection`, `editor.clipboard` | Each has a `.body` section |
 | `editor.line`, `editor.monitor`, `editor.bpm`, `editor.groups`, `editor.controls`, `editor.sounds`, `editor.notes`, `editor.lines` | Each has a `.body` section |
 | `editor.overlay` | Movable palettes over the editor |

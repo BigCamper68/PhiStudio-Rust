@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "Room offline or unknown code",
   "Invalid room directory address": "Invalid room directory address",
   "Room directory unavailable": "Room directory unavailable",
-  "Public room": "Public room"
+  "Public room": "Public room",
+  "Fit field to screen": "Fit field to screen",
+  "Screen coordinates: X and Y from 0 to 1": "Screen coordinates: X and Y from 0 to 1",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "Screen coordinates: X from -675 to 675, Y from -450 to 450",
+  "Unapplied changes": "Unapplied changes",
+  "Apply these changes before leaving?": "Apply these changes before leaving?",
+  "Discard changes": "Discard changes",
+  "Close without applying": "Close without applying",
+  "Reset text": "Reset text",
+  "Drag to select an area": "Drag to select an area",
+  "Swipe to erase objects": "Swipe to erase objects",
+  "Drag upwards to draw an interval": "Drag upwards to draw an interval"
 }

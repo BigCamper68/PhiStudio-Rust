@@ -43,7 +43,10 @@ fn text_position(out: &egui::FullOutput, text: &str) -> egui::Pos2 {
     out.shapes
         .iter()
         .find_map(|s| match &s.shape {
-            egui::Shape::Text(t) if t.galley.job.text == text => {
+            egui::Shape::Text(t)
+                if t.galley.job.text == text
+                    && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
+            {
                 Some(t.pos + t.galley.size() * 0.5)
             }
             _ => None,

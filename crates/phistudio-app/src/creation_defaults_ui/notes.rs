@@ -150,18 +150,15 @@ fn note_defaults_controls(
     let mut below = defaults.above != 1;
     let mut fake = defaults.is_fake != 0;
     ui.vertical(|ui| {
-        if ui.checkbox(&mut below, tr("Below the line")).changed() {
+        if crate::theme::checkbox(ui, &mut below, tr("Below the line")).changed() {
             defaults.above = u8::from(!below);
         }
-        if ui.checkbox(&mut fake, tr("Fake")).changed() {
+        if crate::theme::checkbox(ui, &mut fake, tr("Fake")).changed() {
             defaults.is_fake = u8::from(fake);
         }
     });
     let mut area = defaults.judge_area.is_some();
-    if ui
-        .checkbox(&mut area, tr("Custom default judge area"))
-        .changed()
-    {
+    if crate::theme::checkbox(ui, &mut area, tr("Custom default judge area")).changed() {
         defaults.judge_area = area.then_some(1.);
     }
     if let Some(value) = &mut defaults.judge_area {
@@ -174,10 +171,7 @@ fn note_defaults_controls(
         });
     }
     let mut tinted = defaults.tint_hit_effects.is_some();
-    if ui
-        .checkbox(&mut tinted, tr("Custom hit effect color"))
-        .changed()
-    {
+    if crate::theme::checkbox(ui, &mut tinted, tr("Custom hit effect color")).changed() {
         defaults.tint_hit_effects = tinted.then_some([255, 236, 160]);
     }
     let choose_color = defaults

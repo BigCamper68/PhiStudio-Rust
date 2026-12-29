@@ -105,16 +105,14 @@ impl Workbench {
                 }
             });
 
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut p.rotate_with_father,
             crate::i18n::tr("Inherit rotation"),
         );
 
         let mut cover = p.cover != 0;
-        if ui
-            .checkbox(&mut cover, crate::i18n::tr("Cover notes"))
-            .changed()
-        {
+        if crate::theme::checkbox(ui, &mut cover, crate::i18n::tr("Cover notes")).changed() {
             p.cover = u8::from(cover);
         }
 

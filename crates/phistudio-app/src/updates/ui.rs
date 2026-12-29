@@ -6,7 +6,8 @@ use crate::{
 
 impl Workbench {
     pub(crate) fn updates_ui(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.check_updates_on_start,
             tr("Check for updates on startup"),
         );

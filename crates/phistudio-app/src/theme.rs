@@ -94,7 +94,13 @@ pub fn drag() -> Color32 {
 
 pub fn history_button(ui: &mut egui::Ui, redo: bool, enabled: bool) -> egui::Response {
     let action = if redo { Action::Redo } else { Action::Undo };
-    action.button(ui, Vec2::splat(32.), false, enabled)
+    action
+        .button(ui, Vec2::splat(32.), false, enabled)
+        .on_hover_text(crate::i18n::tr(if redo {
+            "Redo · Ctrl+Shift+Z"
+        } else {
+            "Undo · Ctrl+Z"
+        }))
 }
 
 pub(crate) fn field() -> Color32 {

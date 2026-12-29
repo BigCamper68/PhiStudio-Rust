@@ -140,7 +140,8 @@ impl Workbench {
                 if redo.clicked() {
                     self.history_step(true);
                 }
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut self.options.history_jump,
                     crate::i18n::tr("Jump to changed objects on Undo / Redo"),
                 );

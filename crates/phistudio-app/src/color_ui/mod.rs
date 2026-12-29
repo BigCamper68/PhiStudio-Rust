@@ -62,14 +62,37 @@ pub(crate) struct ColorPicker {
     live: bool,
 }
 pub(crate) fn swatch(ui: &mut egui::Ui, rgb: [u8; 3], label: &str) -> egui::Response {
-    let response = ui.add_sized(
-        [ui.available_width().min(160.), 32.],
-        egui::Button::new(crate::i18n::tr(label)),
-    );
-    let rect = Rect::from_min_size(response.rect.min + vec2(6., 6.), vec2(18., 20.));
-    ui.painter()
-        .rect_filled(rect, 2., Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
-    response
+    let label = crate::i18n::tr(label);
+    let width = ui.available_width().clamp(32., 300.);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 32.), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
+    if ui.is_rect_visible(rect) {
+        let fg = crate::theme::ButtonKind::Secondary.paint(ui, &response);
+        let painter = ui.painter_at(rect);
+        let square = Rect::from_min_size(rect.min + vec2(6., 6.), vec2(20., 20.));
+        painter.rect_filled(square, 3., Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+        painter.rect_stroke(
+            square,
+            3.,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        if width >= 56. {
+            let galley = crate::theme::rows::single_line(
+                ui,
+                &label,
+                width - 40.,
+                egui::TextStyle::Button.resolve(ui.style()),
+                fg,
+            );
+            painter.galley(
+                rect.left_center() + vec2(32., -galley.size().y * 0.5),
+                galley,
+                fg,
+            );
+        }
+    }
+    response.on_hover_text(label)
 }
 impl Workbench {
     pub(crate) fn open_note_default_color(&mut self, rgb: [u8; 3]) {
@@ -265,7 +288,8 @@ impl Workbench {
                                         ]);
                                     }
                                     if matches!(p.target, Target::Theme(_)) {
-                                        ui.checkbox(
+                                        crate::theme::checkbox(
+                                            ui,
                                             &mut p.live,
                                             crate::i18n::tr("Live theme preview"),
                                         );

@@ -66,7 +66,8 @@ pub(crate) enum ButtonKind {
 impl ButtonKind {
     pub(super) fn action(key: &str) -> Self {
         match key {
-            "Remove" | "Remove guest" | "Confirm delete" | "Discard recovery" => Self::Danger,
+            "Discard changes" | "Remove" | "Remove guest" | "Confirm delete"
+            | "Discard recovery" => Self::Danger,
             _ if key.starts_with("Delete") || key.starts_with("Discard and") => Self::Danger,
             "Apply" | "Save" | "Create" | "Export" => Self::Primary,
             _ if key.starts_with("Apply ") => Self::Primary,

@@ -17,7 +17,8 @@ impl Workbench {
                     .max(1.);
                 ui.set_width(width);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut self.options.editor_sounds.enabled,
                     tr("Enable editor sounds"),
                 );
@@ -97,7 +98,8 @@ impl Workbench {
         if builtin {
             ui.small(tr("Built-in pack. Duplicate it to customize sounds."));
         }
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut self.options.editor_sounds.mute_during_playback,
             tr("Mute editor sounds during playback"),
         );
@@ -139,8 +141,7 @@ impl Workbench {
             for category in Category::ALL {
                 ui.label(tr(category.label()));
                 let mut custom = pack.category_intervals.contains_key(&category);
-                if ui
-                    .checkbox(&mut custom, tr("Custom category repeat interval"))
+                if crate::theme::checkbox(ui, &mut custom, tr("Custom category repeat interval"))
                     .changed()
                 {
                     if custom {
@@ -298,7 +299,7 @@ impl Workbench {
         let mut rule = original.clone();
         let mut reset = false;
         ui.add_enabled_ui(!builtin, |ui| {
-            ui.checkbox(&mut rule.enabled, tr("Enable this action sound"));
+            crate::theme::checkbox(ui, &mut rule.enabled, tr("Enable this action sound"));
             volume(ui, &mut rule.volume, "Action sound volume");
             ui.label(tr("Action sound pitch")); ui.add(egui::Slider::new(&mut rule.pitch,0.5..=2.));
             TouchCombo::from_id_salt("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
@@ -347,7 +348,8 @@ impl Workbench {
         }
         ui.add_enabled_ui(!builtin, |ui| {
             if rule.files.len() > 1 {
-                ui.checkbox(
+                crate::theme::checkbox(
+                    ui,
                     &mut rule.random,
                     tr("Random variants without immediate repeats"),
                 );

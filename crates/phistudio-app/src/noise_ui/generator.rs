@@ -217,6 +217,9 @@ impl Generator {
 
 impl Workbench {
     pub(super) fn open_noise_generator(&mut self) {
+        if self.guard_inspector(Self::open_noise_generator) {
+            return;
+        }
         self.open_panel(Panel::NoiseGenerator);
         if self.noise.generator.open {
             return;
@@ -370,11 +373,8 @@ impl Workbench {
                 &[plan.values.len().to_string()],
             ));
             let tracking = matches!(generator.input.source, Source::Line | Source::Note);
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button(tr(if generator.playing { "Pause" } else { "Play" }))
-                    .clicked()
-                {
+            ui.vertical(|ui| {
+                if rows::row(ui, if generator.playing { "Pause" } else { "Play" }).clicked() {
                     generator.playing = !generator.playing;
                     generator.full_pattern = false;
                     if generator.preview_beat >= plan.beats[1] - 1e-6 {
@@ -382,9 +382,12 @@ impl Workbench {
                     }
                 }
                 if !tracking
-                    && ui
-                        .checkbox(&mut generator.full_pattern, tr("Show complete pattern"))
-                        .changed()
+                    && crate::theme::checkbox(
+                        ui,
+                        &mut generator.full_pattern,
+                        tr("Show complete pattern"),
+                    )
+                    .changed()
                 {
                     generator.playing = false;
                 }
@@ -658,7 +661,7 @@ fn number<N: egui::emath::Numeric>(
     high: N,
 ) {
     form.field(ui, name, |ui| {
-        ui.add(crate::numeric::Value::new(value).range(low..=high));
+        ui.add(crate::numeric::Value::field(value).range(low..=high));
     });
 }
 
@@ -684,9 +687,12 @@ fn generator_controls(
             (Source::Note, "Track note"),
         ],
     };
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
         for (source, label) in sources {
-            ui.selectable_value(&mut data.source, source, tr(label));
+            if crate::theme::tab(ui, tr(label), width, data.source == source).clicked() {
+                data.source = source;
+            }
         }
     });
     if data.source == Source::Line {
@@ -728,14 +734,14 @@ fn generator_controls(
                 *pick = Some(MediaKind::NoiseFont);
             }
         } else {
-            if ui.button(tr("Choose image…")).clicked() {
+            if rows::row(ui, "Choose image…").clicked() {
                 *pick = Some(MediaKind::NoiseImage);
             }
             if let Some(image) = &state.image {
                 ui.label(image.name());
             }
             number(&form, ui, "Threshold", &mut data.threshold, 0., 1.);
-            ui.checkbox(&mut data.invert_image, tr("Use dark foreground"));
+            crate::theme::checkbox(ui, &mut data.invert_image, tr("Use dark foreground"));
         }
     }
     ui.separator();
@@ -756,7 +762,7 @@ fn generator_controls(
             1,
             64,
         );
-        ui.checkbox(&mut data.rotate, tr("Follow rotation"));
+        crate::theme::checkbox(ui, &mut data.rotate, tr("Follow rotation"));
     } else {
         beat(&form, ui, "Lifetime (beats)", &mut data.lifetime);
         number(
@@ -784,7 +790,7 @@ fn generator_controls(
             16,
             512,
         );
-        ui.checkbox(&mut data.merge, tr("Merge adjacent cells"));
+        crate::theme::checkbox(ui, &mut data.merge, tr("Merge adjacent cells"));
         let orders = [
             "Left to right",
             "Right to left",
@@ -835,7 +841,7 @@ fn generator_controls(
         0.,
         10.,
     );
-    ui.checkbox(&mut data.subtract, tr("Subtract"));
+    crate::theme::checkbox(ui, &mut data.subtract, tr("Subtract"));
 }
 
 fn line_picker(ui: &mut egui::Ui, selected: &mut usize, lines: &[LineSummary]) {

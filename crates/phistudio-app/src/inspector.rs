@@ -355,21 +355,20 @@ impl Workbench {
             for line in self.editor.document().lines() {
                 let mut selected = draft.members.contains(&line.index);
                 let group = self.editor.document().line_group(line.index);
-                if ui
-                    .checkbox(&mut selected, {
-                        let __i18n_arg_0 = &(line.index);
-                        let __i18n_arg_1 = &(line.name);
-                        let __i18n_arg_2 = &(group);
-                        crate::i18n::format(
-                            "L{0} · {1} · group {2}",
-                            &[
-                                __i18n_arg_0.to_string(),
-                                __i18n_arg_1.to_string(),
-                                __i18n_arg_2.to_string(),
-                            ],
-                        )
-                    })
-                    .changed()
+                if crate::theme::checkbox(ui, &mut selected, {
+                    let __i18n_arg_0 = &(line.index);
+                    let __i18n_arg_1 = &(line.name);
+                    let __i18n_arg_2 = &(group);
+                    crate::i18n::format(
+                        "L{0} · {1} · group {2}",
+                        &[
+                            __i18n_arg_0.to_string(),
+                            __i18n_arg_1.to_string(),
+                            __i18n_arg_2.to_string(),
+                        ],
+                    )
+                })
+                .changed()
                 {
                     if selected {
                         draft.members.insert(line.index);

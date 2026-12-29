@@ -156,6 +156,12 @@ fn interval_drag_commits_once_without_applying_pending_uniform_changes() {
     frame(&mut app, &ctx, size, vec![]);
     let grid = crate::grid_input::geometry(app.timeline.area, &app);
     let pos = pos2(effect_x(&app, grid, 0), grid.y(2.));
+    click(&mut app, &ctx, size, pos);
+    assert!(app.modal_open() && app.inspector_dirty());
+    app.resolve_inspector(false);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
     frame(
         &mut app,
         &ctx,
@@ -278,7 +284,7 @@ fn shader_rgba_uses_shared_palette_with_apply_cancel_and_undo() {
 }
 
 #[test]
-fn closing_properties_discards_global_and_apply_commits_it_once() {
+fn closing_properties_preserves_global_until_discard_and_apply_commits_it_once() {
     use crate::workbench::Panel;
     let mut app = app();
     app.add_shader();
@@ -289,6 +295,13 @@ fn closing_properties_discards_global_and_apply_commits_it_once() {
     app.shader_key(egui::Key::Space, egui::Modifiers::NONE);
     assert_eq!(app.editor.document().as_json(), &initial);
     app.panel_back();
+    assert!(app.modal_open());
+    app.back();
+    assert!(!app.modal_open() && app.inspector_dirty());
+    assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
+    app.panel_back();
+    app.resolve_inspector(false);
+    assert!(!app.inspector_dirty());
     app.open_panel(Panel::Properties);
     assert_eq!(
         app.shaders.draft.as_ref().unwrap().raw["global"],
@@ -296,8 +309,10 @@ fn closing_properties_discards_global_and_apply_commits_it_once() {
     );
     assert_eq!(app.editor.history_rows().len(), history);
     app.shaders.draft.as_mut().unwrap().raw["global"] = json!(true);
-    assert!(app.apply_shader_draft());
     app.panel_back();
+    assert!(app.modal_open());
+    app.resolve_inspector(true);
+    assert!(!app.inspector_dirty());
     app.open_panel(Panel::Properties);
     assert_eq!(app.shaders.draft.as_ref().unwrap().raw["global"], true);
     assert_eq!(app.editor.history_rows().len(), history + 1);
@@ -357,7 +372,7 @@ fn library_create_discard_apply_delete_and_undo_use_the_real_sidebar() {
     assert_eq!(app.windows.dock.current(), Some(Panel::ShaderLibrary));
     press(&mut app, "New GLSL");
     assert!(app.shaders.code.is_some());
-    press(&mut app, "Discard edits");
+    press(&mut app, "Close without applying");
     assert!(app.shaders.code.is_none());
     frame(&mut app, &ctx, size, vec![]);
     let center = crate::grid_input::geometry(app.timeline.area, &app)

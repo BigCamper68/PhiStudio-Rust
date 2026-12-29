@@ -34,7 +34,7 @@ impl Workbench {
                 self.shader_navigate(ShaderPage::Animation, None);
                 return;
             }
-            if crate::theme::rows::row(ui, "Use constant").clicked() {
+            if rows::enabled_row(ui, "Use constant", !self.inspector_dirty()).clicked() {
                 if let Some(d) = &mut self.shaders.draft {
                     d.raw["vars"][&name] = value[0]["start"].clone();
                 }
@@ -60,17 +60,13 @@ impl Workbench {
                 self.open_shader_color(name.clone(), None, rgba);
             }
             ui.vertical(|ui| {
-                if crate::theme::rows::row(ui, "Apply value").clicked() && self.apply_shader_draft()
-                {
-                    self.refresh_shaders();
-                }
-                if crate::theme::rows::row(ui, "Animate").clicked() {
+                if rows::enabled_row(ui, "Animate", !self.inspector_dirty()).clicked() {
                     self.shader_create_animation();
                 }
             });
         }
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Reset default").clicked() {
+            if rows::enabled_row(ui, "Reset default", !self.inspector_dirty()).clicked() {
                 self.shaders.animation = None;
                 if let Some(d) = &mut self.shaders.draft
                     && let Some(vars) = d.raw["vars"].as_object_mut()
@@ -80,12 +76,6 @@ impl Workbench {
                 if self.apply_shader_draft() {
                     self.refresh_shaders();
                 }
-            }
-            if crate::theme::rows::row(ui, "Discard edits").clicked() {
-                self.shaders.key = None;
-                self.shaders.animation = None;
-                self.refresh_shaders();
-                self.error = None;
             }
         });
         ui.small(crate::i18n::tr(
@@ -153,25 +143,6 @@ impl Workbench {
             }
         } else {
             self.shader_animation_ui(ui);
-            ui.vertical(|ui| {
-                if crate::theme::rows::row(ui, "Use constant").clicked() {
-                    self.reset_shader_form();
-                    if let Some(a) = self.shaders.animation.take()
-                        && let Some(d) = &mut self.shaders.draft
-                    {
-                        d.raw["vars"][&a.name] = a.raw["start"].clone();
-                    }
-                    if self.apply_shader_draft() {
-                        self.shader_navigate(ShaderPage::Parameters, None);
-                    }
-                }
-                if crate::theme::rows::row(ui, "Discard edits").clicked() {
-                    self.shaders.key = None;
-                    self.shaders.animation = None;
-                    self.refresh_shaders();
-                    self.error = None;
-                }
-            });
         }
     }
 
@@ -192,7 +163,7 @@ impl Workbench {
                         );
                     }
                 });
-            if crate::theme::rows::row(ui, "Add parameter").clicked() {
+            if rows::enabled_row(ui, "Add parameter", !self.inspector_dirty()).clicked() {
                 self.reset_shader_form();
                 let name = self.shaders.new_uniform.trim().to_owned();
                 let value = match self.shaders.uniform_kind {

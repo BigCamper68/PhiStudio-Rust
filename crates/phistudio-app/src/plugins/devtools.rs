@@ -575,7 +575,8 @@ impl Workbench {
             self.plugin_action(Action::Reload);
             dev.consent = false;
         }
-        ui.checkbox(
+        crate::theme::checkbox(
+            ui,
             &mut dev.consent,
             tr("Trust this temporary build with the installed plugin’s permissions"),
         );

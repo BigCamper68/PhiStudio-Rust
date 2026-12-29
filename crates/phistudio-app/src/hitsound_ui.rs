@@ -107,7 +107,7 @@ impl Workbench {
                         .touch_show_y(ui, |ui| {
                             for (index, name) in groups.iter().enumerate() {
                                 let mut checked = state.groups.contains(&index);
-                                if ui.checkbox(&mut checked, name).changed() {
+                                if crate::theme::checkbox(ui, &mut checked, name).changed() {
                                     if checked {
                                         state.groups.insert(index);
                                     } else {

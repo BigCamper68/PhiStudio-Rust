@@ -21,7 +21,7 @@ use crate::{
     theme::*,
     workbench::Workbench,
 };
-use egui::{FontId, Rect, Sense, vec2};
+use egui::{FontId, Rect, vec2};
 pub(crate) mod grid;
 pub(crate) mod layout;
 mod navigation;

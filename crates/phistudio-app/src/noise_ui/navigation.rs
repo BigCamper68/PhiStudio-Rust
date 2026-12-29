@@ -53,7 +53,7 @@ impl Workbench {
                         }
                         "editor.timeline.noise.left.subtract" => {
                             let title = app.ui_section_title(id, "Subtract");
-                            ui.checkbox(&mut app.noise.subtract, title);
+                            crate::theme::checkbox(ui, &mut app.noise.subtract, title);
                         }
                         _ => {
                             if crate::timeline::offset_control(ui, id, &mut app.noise.offset, 80.) {
@@ -103,6 +103,11 @@ impl Workbench {
         if index >= self.noise.rows.len() {
             return false;
         }
+        if self.guard_inspector(move |app| {
+            app.jump_noise_field(index, grid);
+        }) {
+            return false;
+        }
         self.noise.animation = false;
         self.noise.selected = Some(index);
         self.noise.key_selected = None;
@@ -135,11 +140,12 @@ impl Workbench {
         self.ui_region(ui, "editor.noise.toolbar", |app, ui, id| match id {
             "editor.noise.toolbar.generate"
                 if face
-                    .draw(
+                    .select(
                         ui,
                         app.ui_section_title(id, title.unwrap_or("Noise Field generators")),
                         true,
-                        false,
+                        app.windows.dock.current() == Some(crate::workbench::Panel::NoiseGenerator)
+                            && app.windows.sidebar,
                     )
                     .clicked() =>
             {
@@ -162,12 +168,20 @@ impl Workbench {
                 options = json!({});
             }
             let mut single = options["ignoreTripleInversion"].as_bool().unwrap_or(false);
-            if ui
-                .checkbox(&mut single, crate::i18n::tr("Single inversion only"))
+            if crate::theme::checkbox(ui, &mut single, crate::i18n::tr("Single inversion only"))
                 .changed()
             {
                 options["ignoreTripleInversion"] = json!(single);
-                self.noise_actions("Edit Noise Field options", vec![Action::Options(options)]);
+                if self.inspector_dirty() {
+                    self.guard_inspector(move |app| {
+                        app.noise_actions(
+                            "Edit Noise Field options",
+                            vec![Action::Options(options)],
+                        );
+                    });
+                } else {
+                    self.noise_actions("Edit Noise Field options", vec![Action::Options(options)]);
+                }
             }
         }
     }

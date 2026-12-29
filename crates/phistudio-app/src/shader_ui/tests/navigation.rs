@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
+fn shader_actions_fit_in_a_narrow_inspector() {
     let mut app = app();
     app.add_shader();
     let _language = crate::i18n::Scope::enter(phistudio_core::Language::Russian);
@@ -19,12 +19,16 @@ fn shader_actions_keep_full_labels_in_a_narrow_inspector() {
             ctx.root_ui(|root| {
                 egui::CentralPanel::default_margins().show(root, |ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                    app.shader_properties(ui);
+                    app.scroll_panel(
+                        ui,
+                        crate::workbench::Panel::Properties,
+                        egui::ScrollArea::vertical(),
+                    );
                 })
             });
         },
     );
-    for label in ["Apply effect", "Reset edits", "Source ↗"] {
+    for label in ["Apply", "Reset", "Source ↗"] {
         let label = crate::i18n::tr(label);
         let (clip, text) = out
             .shapes
@@ -230,10 +234,19 @@ fn vignette_color_radius_and_animation_have_visible_return_paths() {
         app.shaders.animation.as_mut().unwrap().end = "unfinished".into();
         let out = frame(&mut app, &ctx, size, vec![]);
         click(&mut app, &ctx, size, text_position(&out, "Back to effect"));
+        assert!(app.modal_open() && app.inspector_dirty());
+        for _ in 0..3 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        click(&mut app, &ctx, size, text_position(&out, "Discard changes"));
         assert_eq!(app.shaders.page, ShaderPage::Effect);
         assert!(app.shaders.animation_track().is_none());
         assert!(!app.close_requested);
-        assert!(app.error.is_none(), "Back discards unfinished input");
+        assert!(
+            app.error.is_none(),
+            "Explicit discard clears unfinished input"
+        );
         assert!(app.shaders.animation.is_none());
         app.history_step(false);
         app.refresh_shaders();
@@ -369,4 +382,112 @@ fn rainbow_preset_is_saved_as_an_embedded_shader_source() {
     );
     assert!(app.editor.undo());
     assert_eq!(app.editor.document().as_json(), &before);
+}
+
+#[test]
+fn compact_toolbar_menu_opens_grid_and_expands_on_resize() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let size = vec2(530., 430.);
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let out = frame(&mut app, &ctx, size, vec![]);
+    let more = text_position(&out, "…");
+    assert!(more.y > size.y - 70.);
+    click(&mut app, &ctx, size, more);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let out = frame(&mut app, &ctx, size, vec![]);
+    click(&mut app, &ctx, size, text_position(&out, "Grid"));
+    assert!(app.windows.grid);
+    app.windows.grid = false;
+    let size = vec2(1300., 730.);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let out = frame(&mut app, &ctx, size, vec![]);
+    assert!(text_position(&out, "Grid").y > size.y - 70.);
+}
+
+#[test]
+fn invalid_draft_blocks_apply_and_workspace_switch_until_explicit_discard() {
+    let mut app = app();
+    app.add_shader();
+    let revision = app.editor.revision();
+    app.shaders.draft.as_mut().unwrap().start = "unfinished".into();
+    app.change_grid_mode(RightMode::NoiseFields);
+    assert!(app.modal_open());
+    app.resolve_inspector(true);
+    assert!(app.error.is_some() && app.inspector_dirty());
+    assert!(app.advanced.right_mode == RightMode::Shaders);
+    app.change_grid_mode(RightMode::NoiseFields);
+    app.resolve_inspector(false);
+    assert!(app.advanced.right_mode == RightMode::NoiseFields);
+    assert!(app.error.is_none());
+    assert_eq!(app.editor.revision(), revision);
+}
+
+#[test]
+fn dock_and_window_share_the_same_dirty_footer_and_undo_step() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let size = vec2(1080., 640.);
+    app.add_shader();
+    app.open_panel(Panel::Properties);
+    let original = app.editor.document().as_json().clone();
+    let count = app.editor.history_rows().len();
+    app.shaders.draft.as_mut().unwrap().raw["global"] = json!(true);
+    for floating in [false, true, false] {
+        if floating {
+            app.windows.floating_properties = true;
+        } else {
+            app.open_panel(Panel::Properties);
+        }
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let out = frame(&mut app, &ctx, size, vec![]);
+        assert!(text_position(&out, "Unapplied changes").y < size.y);
+        assert!(app.inspector_dirty() && !app.modal_open());
+        assert_eq!(app.editor.document().as_json(), &original);
+    }
+    let out = frame(&mut app, &ctx, size, vec![]);
+    click(&mut app, &ctx, size, text_position(&out, "Apply effect"));
+    assert!(!app.inspector_dirty());
+    assert_eq!(app.editor.history_rows().len(), count + 1);
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+}
+
+#[test]
+fn fx_tempo_draft_resets_without_history_and_applies_once() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let size = vec2(1100., 700.);
+    app.open_panel(Panel::Properties);
+    app.shader_navigate(ShaderPage::Tempo, None);
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let original = app.editor.document().as_json().clone();
+    assert!(!app.inspector_dirty());
+    app.shaders.tempo_rows.as_mut().unwrap()[0].bpm = 155.;
+    let out = frame(&mut app, &ctx, size, vec![]);
+    click(&mut app, &ctx, size, text_position(&out, "Reset edits"));
+    assert!(!app.inspector_dirty());
+    assert_eq!(app.editor.document().as_json(), &original);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    app.shaders.tempo_rows.as_mut().unwrap()[0].bpm = 155.;
+    app.shader_back();
+    assert!(app.modal_open());
+    app.resolve_inspector(true);
+    assert_eq!(app.grid_bpm(), 155.);
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
 }

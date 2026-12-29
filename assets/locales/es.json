@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "Sala desconectada o código desconocido",
   "Invalid room directory address": "Dirección de directorio no válida",
   "Room directory unavailable": "Directorio no disponible",
-  "Public room": "Pública"
+  "Public room": "Pública",
+  "Fit field to screen": "Ajustar campo a la pantalla",
+  "Screen coordinates: X and Y from 0 to 1": "Coordenadas de pantalla X e Y de 0 a 1",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "Coordenadas de pantalla X de -675 a 675, Y de -450 a 450",
+  "Unapplied changes": "Cambios sin aplicar",
+  "Apply these changes before leaving?": "¿Aplicar los cambios antes de salir?",
+  "Discard changes": "Descartar cambios",
+  "Close without applying": "Cerrar sin aplicar",
+  "Reset text": "Restablecer texto",
+  "Drag to select an area": "Arrastra para seleccionar un área",
+  "Swipe to erase objects": "Desliza para borrar objetos",
+  "Drag upwards to draw an interval": "Arrastra hacia arriba para crear un intervalo"
 }

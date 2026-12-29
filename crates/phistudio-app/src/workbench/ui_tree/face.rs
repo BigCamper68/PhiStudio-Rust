@@ -60,7 +60,9 @@ impl Face {
         enabled: bool,
     ) -> egui::Response {
         if self.original() {
-            return ui.add_enabled(enabled, egui::Checkbox::new(state, label));
+            return ui.add_enabled(enabled, |ui: &mut Ui| {
+                crate::theme::checkbox(ui, state, label)
+            });
         }
         let mut r = self.draw(ui, label, enabled, *state);
         if r.clicked() {

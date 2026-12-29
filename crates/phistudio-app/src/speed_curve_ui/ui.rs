@@ -544,7 +544,7 @@ fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
     }
     ui.collapsing(tr("Graph view and snapping"), |ui| {
         crate::theme::rows::strip(ui, |ui| {
-            ui.checkbox(&mut state.snap, tr("Snap distance"));
+            crate::theme::checkbox(ui, &mut state.snap, tr("Snap distance"));
             ui.label(tr("Distance step"));
             ui.add(
                 crate::numeric::Value::new(&mut state.snap_step)

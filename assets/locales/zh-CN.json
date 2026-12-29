@@ -2906,5 +2906,16 @@
   "Room offline or unknown code": "房间已离线或代码无效",
   "Invalid room directory address": "房间目录地址无效",
   "Room directory unavailable": "房间目录不可用",
-  "Public room": "公开房间"
+  "Public room": "公开房间",
+  "Fit field to screen": "将区域铺满屏幕",
+  "Screen coordinates: X and Y from 0 to 1": "屏幕坐标 X 和 Y 均为 0 到 1",
+  "Screen coordinates: X from -675 to 675, Y from -450 to 450": "屏幕坐标 X 从 -675 到 675，Y 从 -450 到 450",
+  "Unapplied changes": "有未应用的更改",
+  "Apply these changes before leaving?": "离开前应用更改吗？",
+  "Discard changes": "放弃更改",
+  "Close without applying": "关闭且不应用",
+  "Reset text": "重置文本",
+  "Drag to select an area": "拖动以选择区域",
+  "Swipe to erase objects": "滑动以擦除对象",
+  "Drag upwards to draw an interval": "向上拖动以创建区间"
 }
