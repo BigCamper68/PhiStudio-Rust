@@ -398,10 +398,10 @@ impl Workbench {
                     && let Tool::Place(kind) = tool
                     && let Some(skin) = self.skin.as_ref()
                 {
-                    let response = ui.add_enabled(enabled, |ui: &mut Ui| {
-                        icons::note_button(ui, kind, skin, selected)
-                    });
                     let caption = tr(label);
+                    let response = ui.add_enabled(enabled, |ui: &mut Ui| {
+                        icons::note_button(ui, kind, skin, selected, &caption)
+                    });
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
                             egui::Role::Button,

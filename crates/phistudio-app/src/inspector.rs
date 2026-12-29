@@ -364,19 +364,19 @@ impl Workbench {
     }
     fn group_line_list(&mut self, ui: &mut egui::Ui, members: &mut BTreeSet<usize>) {
         let lines = self.line_summaries();
-        // Like Storyboard tools, size the nested list from the parent viewport,
-        // not from the space left after its scrollable controls.
+        // Leave one row of the surrounding panel reachable above the list
+        // when scrolled to the bottom, with the move action directly below.
         let row = ui.spacing().interact_size.y;
         let gap = ui.spacing().item_spacing.y;
-        let available = ui.clip_rect().height() - row.max(36.) - gap;
-        let count = if available >= 7. * row + 6. * gap {
-            7.
-        } else {
+        let available = (ui.clip_rect().height() - row.max(36.) - gap - row).max(row);
+        let count = if available >= 6. * row + 5. * gap {
             6.
+        } else {
+            (available / 26.).floor().clamp(1., 5.)
         };
-        let row = row.min((available / count).floor().max(26.));
-        let spacing = ((available - count * row) / (count - 1.)).clamp(0., gap);
-        let height = (count * row + (count - 1.) * spacing).min(available.max(row));
+        let row = row.min((available / count).floor());
+        let spacing = ((available - count * row) / (count - 1.).max(1.)).clamp(0., gap);
+        let height = count * row + (count - 1.) * spacing;
         egui::ScrollArea::vertical()
             .id_salt("group-lines")
             .min_scrolled_height(height)

@@ -385,17 +385,18 @@ fn rainbow_preset_is_saved_as_an_embedded_shader_source() {
 }
 
 #[test]
-fn compact_toolbar_menu_opens_grid_and_expands_on_resize() {
+fn narrow_toolbar_scrolls_to_grid_and_expands_on_resize() {
     let mut app = app();
     let ctx = egui::Context::default();
-    let size = vec2(530., 430.);
+    let size = vec2(440., 430.);
     for _ in 0..4 {
         frame(&mut app, &ctx, size, vec![]);
     }
     let out = frame(&mut app, &ctx, size, vec![]);
-    let more = text_position(&out, "…");
-    assert!(more.y > size.y - 70.);
-    click(&mut app, &ctx, size, more);
+    let select = text_position(&out, "Select");
+    let strip = crate::scroll::at(&ctx, select).unwrap();
+    assert_eq!(strip.axis, 0);
+    assert!(crate::scroll::move_by(&ctx, strip, -strip.max_offset));
     for _ in 0..3 {
         frame(&mut app, &ctx, size, vec![]);
     }

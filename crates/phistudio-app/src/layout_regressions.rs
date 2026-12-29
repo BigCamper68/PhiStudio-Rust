@@ -1022,54 +1022,87 @@ fn toolbar_note_textures_replace_labels_only_when_enabled() {
         grid: None,
     });
     assert!(!app.options.toolbar_note_textures);
-    for size in [vec2(1280., 800.), vec2(873., 393.)] {
-        for enabled in [false, true] {
-            app.options.toolbar_note_textures = enabled;
-            for _ in 0..3 {
-                draw(&mut app, &ctx, size, vec![]);
-            }
-            let out = draw(&mut app, &ctx, size, vec![]);
-            let visible = |key: &str| {
-                texts(&out).any(|(_, t)| t.pos.y > size.y - 70. && t.galley.job.text == key)
-            };
-            assert!(visible("Select"));
-            for (id, label) in [(71, "Tap"), (72, "Hold"), (73, "Flick"), (74, "Drag")] {
-                assert_eq!(visible(label), !enabled, "{label} at {size:?}");
-                let texture = out.shapes.iter().find_map(|s| {
-                    let Shape::Mesh(mesh) = &s.shape else {
-                        return None;
-                    };
-                    (mesh.texture_id == egui::TextureId::User(id)
-                        && mesh.vertices.iter().all(|v| v.pos.y > size.y - 70.))
-                    .then_some(mesh)
-                });
-                assert_eq!(texture.is_some(), enabled, "{label} at {size:?}");
-                if let Some(mesh) = texture {
-                    assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2)));
-                    assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8)));
-                    let key = format!("editor.toolbar.{}", label.to_ascii_lowercase());
-                    let [x, y, w, h] = app
-                        .plugins
-                        .composition
-                        .frame
-                        .nodes
-                        .iter()
-                        .find(|node| node.id == key)
-                        .unwrap()
-                        .rect;
-                    let button = Rect::from_min_size(pos2(x, y), vec2(w, h));
-                    let bounds = mesh.calc_bounds();
+    for language in Language::ALL {
+        app.options.language = language;
+        let _scope = crate::i18n::Scope::enter(language);
+        for size in [vec2(1280., 800.), vec2(873., 393.), vec2(712., 335.)] {
+            let mut original = None;
+            for enabled in [false, true] {
+                app.options.toolbar_note_textures = enabled;
+                for _ in 0..3 {
+                    draw(&mut app, &ctx, size, vec![]);
+                }
+                let out = draw(&mut app, &ctx, size, vec![]);
+                let bounds: Vec<_> = app
+                    .plugins
+                    .composition
+                    .frame
+                    .nodes
+                    .iter()
+                    .filter(|node| node.id.starts_with("editor.toolbar."))
+                    .map(|node| (node.id.clone(), node.rect))
+                    .collect();
+                assert_eq!(
+                    original.get_or_insert_with(|| bounds.clone()),
+                    &bounds,
+                    "{language:?} at {size:?}"
+                );
+                let visible = |key: &str| {
+                    texts(&out).any(|(_, t)| t.pos.y > size.y - 70. && t.galley.job.text == key)
+                };
+                assert!(visible(&crate::i18n::tr("Select")));
+                assert!(!visible("…"));
+                if language == Language::English {
+                    for command in ["Grid", "Edit", "Tools", "Add"] {
+                        assert!(
+                            texts(&out).any(|(clip, t)| {
+                                t.pos.y > size.y - 70.
+                                    && t.galley.job.text == command
+                                    && clip
+                                        .contains_rect(Rect::from_min_size(t.pos, t.galley.size()))
+                            }),
+                            "{command} clipped at {size:?}, textures={enabled}"
+                        );
+                    }
+                }
+                for (id, label) in [(71, "Tap"), (72, "Hold"), (73, "Flick"), (74, "Drag")] {
                     assert_eq!(
-                        button.size(),
-                        vec2(38., 36.),
-                        "{label} at {size:?}, {bounds:?}"
+                        visible(&crate::i18n::tr(label)),
+                        !enabled,
+                        "{label} at {size:?}"
                     );
-                    assert!(button.contains_rect(bounds));
-                    assert!(bounds.center().distance(button.center()) < 0.1);
-                    if id == 72 {
-                        assert!((bounds.height() - (h - 8.) * 0.85 * 0.75).abs() < 0.1);
-                    } else {
-                        assert!((bounds.width() - (w - 4.)).abs() < 0.1);
+                    let texture = out.shapes.iter().find_map(|s| {
+                        let Shape::Mesh(mesh) = &s.shape else {
+                            return None;
+                        };
+                        (mesh.texture_id == egui::TextureId::User(id)
+                            && mesh.vertices.iter().all(|v| v.pos.y > size.y - 70.))
+                        .then_some(mesh)
+                    });
+                    assert_eq!(texture.is_some(), enabled, "{label} at {size:?}");
+                    if let Some(mesh) = texture {
+                        assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.1, 0.2)));
+                        assert!(mesh.vertices.iter().any(|v| v.uv == pos2(0.6, 0.8)));
+                        let key = format!("editor.toolbar.{}", label.to_ascii_lowercase());
+                        let [x, y, w, h] = app
+                            .plugins
+                            .composition
+                            .frame
+                            .nodes
+                            .iter()
+                            .find(|node| node.id == key)
+                            .unwrap()
+                            .rect;
+                        let button = Rect::from_min_size(pos2(x, y), vec2(w, h));
+                        let bounds = mesh.calc_bounds();
+                        assert_eq!(button.height(), 36., "{label} at {size:?}");
+                        assert!(button.contains_rect(bounds));
+                        assert!(bounds.center().distance(button.center()) < 0.1);
+                        if id == 72 {
+                            assert!((bounds.height() - (h - 8.) * 0.85 * 0.75).abs() < 0.1);
+                        } else {
+                            assert!((bounds.width() - (w - 4.)).abs() < 0.1);
+                        }
                     }
                 }
             }
@@ -1363,7 +1396,7 @@ fn bpm_list_fills_the_panel_and_keeps_add_at_the_bottom_while_editing() {
 }
 
 #[test]
-fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
+fn group_members_show_five_or_six_lines_and_retain_the_selection() {
     use crate::workbench::Panel;
     let mut raw = ChartDocument::empty("Groups", 120.)
         .unwrap()
@@ -1392,7 +1425,7 @@ fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
     let out = draw(&mut app, &ctx, size, vec![]);
     assert!(!texts(&out).any(|(_, t)| matches!(t.galley.job.text.as_str(), "Up" | "Down")));
     let lines = visible_lines(&out);
-    assert_eq!(lines.len(), 7, "{lines:?}");
+    assert_eq!(lines.len(), 6, "{lines:?}");
     let list = crate::scroll::at(&ctx, lines[0].1).unwrap();
     assert!(crate::scroll::move_by(&ctx, list, -list.max_offset));
     let end = visible_lines(&draw(&mut app, &ctx, size, vec![]));
@@ -1415,7 +1448,7 @@ fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
     assert!(crate::scroll::move_by(&ctx, outer, -outer.max_offset));
     let out = draw(&mut app, &ctx, small, vec![]);
     let compact = visible_lines(&out);
-    assert_eq!(compact.len(), 6, "{compact:?}");
+    assert_eq!(compact.len(), 5, "{compact:?}");
     let inner = crate::scroll::at(&ctx, compact[0].1).unwrap();
     assert_ne!(inner.id, outer.id);
     let move_row = button(&out, "Move checked lines to selected group");

@@ -25,7 +25,7 @@ Use the [shared palette](../crates/phistudio-app/src/theme.rs), including semant
 
 ## Legacy UI
 
-Source markers apply to the nearby block or function. Files may mix generations. The [existing SDK flow renderer](../crates/phistudio-app/src/plugins/widgets/legacy.rs) preserves the wrapping behavior of `Widget::Row`, tab headers and inline values. The stock toolbar moves its secondary actions into a touch-scrollable menu when they no longer fit. Custom toolbar layouts retain their horizontal scroll behavior.
+Source markers apply to the nearby block or function. Files may mix generations. The [existing SDK flow renderer](../crates/phistudio-app/src/plugins/widgets/legacy.rs) preserves the wrapping behavior of `Widget::Row`, tab headers and inline values. The bottom toolbar keeps all actions in one horizontally scrollable row. Navigation stays fixed on the right.
 
 Keep the behavior of existing plugins and the underlying editor commands. For new or redesigned controls, choose the VUI-2 pattern above. Avoid `horizontal_wrapped` for action groups. Wrapping prose and free-flow content is still appropriate.
 

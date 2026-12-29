@@ -7,6 +7,7 @@ pub(super) fn note_button(
     kind: NoteKind,
     skin: &phistudio_prpr::EditorSkin,
     selected: bool,
+    caption: &str,
 ) -> egui::Response {
     let image = match kind {
         NoteKind::Tap => skin.normal.tap,
@@ -14,8 +15,17 @@ pub(super) fn note_button(
         NoteKind::Flick => skin.normal.flick,
         NoteKind::Drag => skin.normal.drag,
     };
-    // Reserve the original icon slot, then use the button padding for the artwork.
-    let slot = Atom::custom(egui::IdSalt::new("note-texture"), vec2(24., 16.));
+    // Give the texture the same slot as the localized text. The button
+    // supplies identical padding and hit bounds in both display modes.
+    let caption_size = egui::WidgetText::from(caption)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        )
+        .size();
+    let slot = Atom::custom(egui::IdSalt::new("note-texture"), caption_size);
     let response = ui.add(egui::Button::selectable(selected, slot));
     let inner = response.rect.shrink2(vec2(2., 4.));
     let size = Vec2::from(image.size);
