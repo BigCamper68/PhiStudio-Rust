@@ -5,6 +5,7 @@ use super::worker::Source;
 use crate::{
     i18n::{format, tr},
     scroll::TouchCombo,
+    theme::rows,
 };
 use phistudio_audio::{
     Control,
@@ -296,7 +297,7 @@ impl Separation {
         let old_mode = *mode;
         let model = TouchCombo::from_id_salt("stem-separation-model")
             .width(ui.available_width())
-            .selected_text(tr(model_name(*mode)))
+            .selected_text(rows::combo(ui, tr(model_name(*mode))))
             .touch_show_ui(ui, |ui| {
                 for entry in [
                     StemSeparation::Off,
@@ -328,8 +329,7 @@ impl Separation {
                 &[bytes.div_ceil(1_000_000).to_string()],
             ));
             if let (Some(source), Some(root)) = (self.source.clone(), self.root.clone()) {
-                let separate =
-                    ui.add_enabled(!self.pending, egui::Button::new(tr("Separate music")));
+                let separate = rows::enabled_row(ui, "Separate music", !self.pending);
                 widget_rect(ui, "stem-separate", separate.rect);
                 if separate.clicked() {
                     let preparing = Arc::new(AtomicBool::new(true));
@@ -362,7 +362,7 @@ impl Separation {
             } else {
                 ui.small(tr("Preparing stem preview…"));
             }
-            let cancel = ui.button(tr("Cancel"));
+            let cancel = rows::row(ui, "Cancel");
             widget_rect(ui, "stem-cancel", cancel.rect);
             if cancel.clicked() {
                 self.cancel();
@@ -383,8 +383,7 @@ impl Separation {
                 self.clear_spectra();
             }
         }
-        ui.add_enabled(self.can_import(), egui::Button::new(tr("Import stem…")))
-            .clicked()
+        rows::enabled_row(ui, "Import stem…", self.can_import()).clicked()
     }
 
     fn selection_label(&self) -> &str {
@@ -411,7 +410,7 @@ impl Separation {
         ui.add_enabled_ui(!self.pending, |ui| {
             let source = TouchCombo::from_id_salt("stem-playback-source")
                 .width(ui.available_width())
-                .selected_text(tr(self.selection_label()))
+                .selected_text(rows::combo(ui, tr(self.selection_label())))
                 .touch_show_ui(ui, |ui| {
                     let original = ui.selectable_label(selected.is_empty(), tr(source_name(None)));
                     if original.clicked() {

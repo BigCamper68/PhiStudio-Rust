@@ -1490,3 +1490,98 @@ fn control_point_actions_keep_the_curve_draft_across_docking() {
     assert_eq!(app.editor.document().as_json(), &original);
     assert!(!app.editor.can_undo());
 }
+
+fn check_resize(app: &mut Workbench, title: &str) {
+    let ctx = context();
+    let size = vec2(1200., 1100.);
+    let window = || crate::window::visible_rect(&ctx, egui::Id::unique(title)).unwrap();
+    for _ in 0..5 {
+        draw(app, &ctx, size, vec![]);
+    }
+    // Cross the old plot height limits, then resize again from the corner.
+    for delta in [
+        vec2(0., 42.),
+        vec2(-120., 200.),
+        vec2(50., 42.),
+        vec2(0., -80.),
+    ] {
+        let before = window();
+        let start = if delta.x == 0. {
+            before.shrink(1.).center_bottom()
+        } else {
+            before.shrink(1.).right_bottom()
+        };
+        let end = start + delta;
+        let press = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![Event::PointerMoved(start)],
+            vec![press(start, true)],
+            vec![Event::PointerMoved(start + delta.normalized() * 6.)],
+            vec![Event::PointerMoved(end)],
+            vec![press(end, false)],
+            vec![],
+        ] {
+            draw(app, &ctx, size, events);
+            assert!(
+                (window().min - before.min).length() < 2.
+                    && window().height() >= before.height() + delta.y.min(0.) - 2.,
+                "{title}: {before:?} -> {:?}",
+                window()
+            );
+        }
+        assert!(
+            (window().size() - before.size() - delta).abs().max_elem() < 3.,
+            "{title}: {before:?} -> {:?}",
+            window()
+        );
+    }
+}
+
+#[test]
+fn resize_audio_notes_without_shrinking_on_grab() {
+    let mut app = Workbench::new(ChartDocument::empty("Audio", 120.).unwrap(), None);
+    app.open_audio_notes();
+    check_resize(&mut app, "Notes from audio markers");
+}
+
+#[test]
+fn resize_speed_curve_without_shrinking_on_grab() {
+    let mut app = Workbench::new(
+        ChartDocument::from_value(
+            serde_json::from_str(include_str!(
+                "../../../assets/charts/phistudio-demo.rpe.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap(),
+        None,
+    );
+    app.select(Some(phistudio_core::NoteId { line: 0, index: 0 }));
+    app.open_speed_curve();
+    check_resize(&mut app, "Note speed curve");
+}
+
+#[test]
+fn resize_custom_easing_without_shrinking_on_grab() {
+    let mut app = Workbench::new(ChartDocument::empty("Curve", 120.).unwrap(), None);
+    let id = EventId {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        index: 0,
+    };
+    let event = app.editor.document().event(id).unwrap();
+    app.open_custom_easing(crate::custom_easing_ui::DraftKey {
+        session: app.session,
+        revision: app.editor.revision(),
+        id,
+        times: [event.start_time.to_string(), event.end_time.to_string()],
+        event,
+    });
+    check_resize(&mut app, "Custom easing editor");
+}

@@ -166,6 +166,7 @@ impl Workbench {
                 ])
             })
             .show(ctx, |ui| {
+                ui.take_available_height();
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 if blocked || apply.is_some() {
                     ui.disable()
@@ -336,7 +337,7 @@ impl Workbench {
                             + 8.
                     })
                 });
-                let height = (ui.available_height() - 10. - error_height).clamp(64., 640.);
+                let height = (ui.available_height() - error_height).max(64.);
                 if state.profile.is_some() {
                     let changed = graph::canvas(
                         ui,

@@ -271,7 +271,7 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
                             for label in ["Attack selection","Density and timing","Note types and properties","Horizontal placement","Existing notes and overlaps"] {
                                 let mut state=egui::collapsing_header::CollapsingState::load_with_default_open(ctx,ui.make_persistent_id(crate::i18n::tr(label)),true);state.set_open(true);state.store(ctx);
                             }
-                            app.audio_note_controls(ui);measured=ui.min_rect().width();
+                            app.audio_note_controls(ui, false);measured=ui.min_rect().width();
                         });
                     }));
                     },
@@ -574,12 +574,8 @@ fn changing_attack_slider_during_background_selection_keeps_the_control_in_place
             _ => None,
         })
         .unwrap();
-    let p = egui::pos2(
-        label.left() + 40.,
-        label.bottom()
-            + ctx.global_style().spacing.item_spacing.y
-            + ctx.global_style().spacing.interact_size.y * 0.5,
-    );
+    // The slider shares a row with its caption, after the measured label column.
+    let p = egui::pos2(label.left() + 160., label.center().y);
     let before = app.options.audio_guide.sensitivity;
     let button = |pos, pressed| egui::Event::PointerButton {
         pos,
@@ -795,4 +791,30 @@ fn preview_audio_is_passive_and_stops_on_stale_input_close_or_fake_notes() {
         );
     }
     assert_eq!(app.editor.document().as_json(), &before);
+}
+
+#[test]
+fn preview_error_reveals_its_message_without_moving_the_actions() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let mut style = crate::theme::style();
+    style.animation_time = 0.;
+    ctx.set_global_style(style);
+    for _ in 0..4 {
+        input_frame(&mut app, &ctx, vec![]);
+    }
+    let before = input_frame(&mut app, &ctx, vec![]);
+    let build = text_position(&before, "Build note preview");
+    let reason = "Invalid preview range";
+    app.audio_notes.error = Some(reason.into());
+    let out = input_frame(&mut app, &ctx, vec![]);
+    let details = text_position(&out, "Preview failed — show details");
+    input_click(&mut app, &ctx, details);
+    for _ in 0..20 {
+        input_frame(&mut app, &ctx, vec![]);
+    }
+    let after = input_frame(&mut app, &ctx, vec![]);
+    let message = text_position(&after, reason);
+    assert!(crate::scroll::at(&ctx, message).is_some());
+    assert!((text_position(&after, "Build note preview") - build).length() < 2.);
 }

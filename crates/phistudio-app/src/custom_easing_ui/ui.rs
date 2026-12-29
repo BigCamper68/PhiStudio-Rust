@@ -97,6 +97,7 @@ impl Workbench {
                         .max_size([max_width, max_height])
                 });
         window.show(ctx, |ui| {
+            ui.take_available_height();
             self.plugin_context_menu(ui,phistudio_sdk::ContextTarget::CustomEasing);
             let plot_id = ui.scope_id().with("visible-curve-plot");
             let over_plot = ctx
@@ -133,7 +134,7 @@ impl Workbench {
                             if ui.available_width() < 360. { ui.toggle_value(&mut state.animate, tr("Preview")); }
                             details(ui, &mut state, (ui.available_height() - reserve).max(32.));
                         } else {
-                            let height = (ui.available_height() - reserve).clamp(100., 510.);
+                            let height = (ui.available_height() - reserve).max(100.);
                             plot = graph::canvas(ui, &mut state, height);
                         }
                     } else {
@@ -141,7 +142,7 @@ impl Workbench {
                         let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
                         let control_rows = if ui.available_width() < 520. { 4. } else { 2. };
                         let reserve = details_height + row * control_rows + ui.spacing().item_spacing.y;
-                        let height = (ui.available_height() - reserve).clamp(110., 510.);
+                        let height = (ui.available_height() - reserve).max(110.);
                         plot = graph::canvas(ui, &mut state, height);
                         details(ui, &mut state, details_height);
                         crate::theme::rows::strip(ui,|ui| {

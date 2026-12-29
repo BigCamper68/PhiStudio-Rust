@@ -1,20 +1,38 @@
 use super::{Guide, Status};
-use crate::scroll::{TouchCombo, TouchScroll as _};
+use crate::{
+    form::Form,
+    scroll::{TouchCombo, TouchScroll as _},
+    theme::rows,
+};
 use phistudio_core::AudioGuideOptions;
 use std::sync::atomic::Ordering;
 
 impl Guide {
-    pub fn controls(&mut self, ui: &mut egui::Ui, options: &mut AudioGuideOptions) -> bool {
+    pub fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        options: &mut AudioGuideOptions,
+        slider_width: Option<f32>,
+    ) -> bool {
         use crate::i18n::{format, tr};
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+        let form = GuideForm::new(ui, slider_width);
         crate::theme::checkbox(ui, &mut options.waveform, tr("Waveform behind notes"));
+        form.slider(
+            ui,
+            "Waveform opacity",
+            egui::Slider::new(&mut options.opacity, 0.05..=0.6),
+        );
+        form.slider(
+            ui,
+            "Waveform gain",
+            egui::Slider::new(&mut options.gain, 0.25..=8.).logarithmic(true),
+        );
+        ui.separator();
         crate::theme::checkbox(ui, &mut options.attacks, tr("Sound attack markers"));
         ui.small(tr("Attacks mark the start of a sound. Use the note generator to preview and insert notes explicitly."));
-        ui.label(tr("Waveform opacity"));
-        ui.add(egui::Slider::new(&mut options.opacity, 0.05..=0.6));
-        ui.label(tr("Waveform gain"));
-        ui.add(egui::Slider::new(&mut options.gain, 0.25..=8.).logarithmic(true));
-        Self::attack_controls(ui, options);
+        Self::attack_fields(ui, options, &form);
+        ui.separator();
         match &self.status {
             _ if !options.waveform && !options.attacks && !self.generation_requested => {
                 ui.small(tr("Audio guides are disabled."));
@@ -35,7 +53,7 @@ impl Guide {
                         "Analyzing audio…"
                     })),
                 );
-                if ui.button(tr("Cancel audio analysis")).clicked() {
+                if rows::row(ui, "Cancel audio analysis").clicked() {
                     self.cancel();
                 }
                 ui.ctx()
@@ -64,36 +82,46 @@ impl Guide {
         if self.source.is_some()
             && !self.working
             && self.manual_cancel
-            && ui.button(tr("Analyze audio again")).clicked()
+            && rows::row(ui, "Analyze audio again").clicked()
         {
             self.start();
         }
-        ui.separator();
-        let generate = ui.button(tr("Generate notes from markers…")).clicked();
-        if ui.button(tr("Reset audio guide settings")).clicked() {
+        let generate = rows::link(ui, "Generate notes from markers…").clicked();
+        if rows::row(ui, "Reset audio guide settings").clicked() {
             *options = AudioGuideOptions::default();
             self.manual_cancel = false;
         }
         generate
     }
     pub(crate) fn attack_controls(ui: &mut egui::Ui, options: &mut AudioGuideOptions) {
+        Self::attack_fields(ui, options, &GuideForm::new(ui, None));
+    }
+
+    fn attack_fields(ui: &mut egui::Ui, options: &mut AudioGuideOptions, form: &GuideForm) {
         use crate::i18n::tr;
-        ui.label(tr("Attack sensitivity"));
-        ui.add(egui::Slider::new(&mut options.sensitivity, 0. ..=1.))
-            .on_hover_text(tr(
-                "Higher sensitivity shows weaker attacks and may include more false detections.",
-            ));
-        ui.label(tr("Minimum attack gap (ms)"));
-        ui.add(egui::Slider::new(&mut options.min_gap_ms, 20..=500));
-        ui.label(tr("Frequency focus"));
-        TouchCombo::from_id_salt("audio-guide-band")
-            .width(ui.available_width())
-            .selected_text(tr(band_name(options.band)))
-            .touch_show_ui(ui, |ui| {
-                for (i, name) in BANDS.iter().enumerate() {
-                    ui.selectable_value(&mut options.band, i, tr(name));
-                }
-            });
+        form.slider(
+            ui,
+            "Attack sensitivity",
+            egui::Slider::new(&mut options.sensitivity, 0. ..=1.),
+        )
+        .on_hover_text(tr(
+            "Higher sensitivity shows weaker attacks and may include more false detections.",
+        ));
+        form.slider(
+            ui,
+            "Minimum attack gap (ms)",
+            egui::Slider::new(&mut options.min_gap_ms, 20..=500),
+        );
+        form.fields.field(ui, "Frequency focus", |ui| {
+            TouchCombo::from_id_salt("audio-guide-band")
+                .width(ui.available_width())
+                .selected_text(rows::combo(ui, tr(band_name(options.band))))
+                .touch_show_ui(ui, |ui| {
+                    for (i, name) in BANDS.iter().enumerate() {
+                        ui.selectable_value(&mut options.band, i, tr(name));
+                    }
+                });
+        });
         ui.horizontal_wrapped(|ui| {
             for (color, name) in [
                 (egui::Color32::from_rgb(245, 190, 100), BANDS[1]),
@@ -120,7 +148,7 @@ impl Guide {
                     )
                     .text(tr("Analyzing audio…")),
                 );
-                if ui.button(tr("Cancel audio analysis")).clicked() {
+                if rows::row(ui, "Cancel audio analysis").clicked() {
                     self.cancel();
                 }
                 ui.ctx()
@@ -134,7 +162,7 @@ impl Guide {
         if self.source.is_some()
             && !self.working
             && self.manual_cancel
-            && ui.button(tr("Analyze audio again")).clicked()
+            && rows::row(ui, "Analyze audio again").clicked()
         {
             self.want_attacks = true;
             self.start();
@@ -161,6 +189,44 @@ impl Guide {
         self.source.as_ref().map(|s| s.0.length())
     }
 }
+
+struct GuideForm {
+    fields: Form,
+    slider_width: Option<f32>,
+}
+
+impl GuideForm {
+    fn new(ui: &egui::Ui, slider_width: Option<f32>) -> Self {
+        // Settings specifies a common rail width across cards. Floating windows
+        // instead stretch their rails to the right edge of the value column.
+        let fields = Form::with_value_width(
+            ui,
+            &[
+                "Waveform opacity",
+                "Waveform gain",
+                "Attack sensitivity",
+                "Minimum attack gap (ms)",
+                "Frequency focus",
+            ],
+            slider_width.map_or(160., |width| width + 56.),
+        );
+        Self {
+            fields,
+            slider_width,
+        }
+    }
+
+    fn slider(&self, ui: &mut egui::Ui, label: &str, slider: egui::Slider<'_>) -> egui::Response {
+        self.fields.field(ui, label, |ui| {
+            let width = ui.available_width() - ui.spacing().item_spacing.x;
+            let rail = self.slider_width.unwrap_or(width - 56.).max(36.);
+            ui.spacing_mut().interact_size.x = (width - rail).clamp(46., 56.);
+            ui.spacing_mut().slider_width = rail;
+            ui.add(slider)
+        })
+    }
+}
+
 const BANDS: [&str; 4] = [
     "All frequencies",
     "Low (<250 Hz)",
@@ -202,6 +268,7 @@ impl crate::workbench::Workbench {
                 if self.modal_open() {
                     ui.disable()
                 };
+                ui.take_available_height();
                 egui::ScrollArea::vertical()
                     .id_salt("audio-guide-controls-scroll")
                     .max_height(ui.available_height().max(80.))
@@ -211,9 +278,9 @@ impl crate::workbench::Workbench {
                             .stems
                             .controls(ui, &mut self.options.audio_guide.separation);
                         ui.separator();
-                        ui.spacing_mut().slider_width =
-                            (ui.available_width() - 80.).clamp(40., 280.);
-                        generate = self.audio_guide.controls(ui, &mut self.options.audio_guide);
+                        generate =
+                            self.audio_guide
+                                .controls(ui, &mut self.options.audio_guide, None);
                     });
             });
         self.audio_guide.show = open;

@@ -440,68 +440,77 @@ impl Workbench {
                     ui.disable()
                 };
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                let height = (ui.available_height() - 90.).max(20.);
-                let scroll = egui::ScrollArea::vertical()
-                    .id_salt("audio-note-generator-scroll")
-                    .max_height(height)
-                    .touch_show_y(ui, |ui| {
-                        self.audio_note_controls(ui);
-                        focus = ui
-                            .add_enabled(
-                                valid && count > 0,
-                                egui::Button::new(crate::i18n::tr("Show first preview note")),
-                            )
-                            .clicked();
-                        ui.small(crate::i18n::tr(
-                            "Collapse this window to inspect the preview on the grid.",
-                        ));
-                    });
-                ui.separator();
-                if self.audio_notes.pending.is_some() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spinner();
-                        ui.label(crate::i18n::tr("Building note preview…"));
-                    });
-                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
-                } else if self.audio_notes.error.is_some() {
-                    if ui
-                        .small_button(crate::i18n::tr("Preview failed — show details"))
-                        .clicked()
-                    {
-                        let mut state = crate::scroll::Position::from_state(&scroll.state);
-                        state.offset.y = 0.;
-                        state.store(ui.ctx(), scroll.id);
-                    }
-                } else if valid {
-                    ui.label(crate::i18n::format(
-                        "Preview: {0} notes",
-                        &[count.to_string()],
-                    ));
-                } else if self.audio_notes.preview.is_some() {
-                    ui.small(crate::i18n::tr(
-                        "The preview is out of date. Build it again before inserting notes.",
-                    ));
-                }
-                let pending = self.audio_notes.pending.is_some();
-                let action = if pending {
-                    "Cancel preview"
-                } else {
-                    "Build note preview"
-                };
-                let insert = crate::i18n::format("Insert {0} notes", &[count.to_string()]);
-                let [build, add] = crate::theme::rows::pair(
-                    ui,
-                    (action, pending || key.is_some()),
-                    (&insert, valid && count > 0),
-                );
-                if build.clicked() {
-                    if let Some(p) = self.audio_notes.pending.take() {
-                        p.cancel.store(true, Ordering::Release);
+                // Lay out the actions first so the scroll area uses exactly the remaining
+                // height, even when a preview status appears or wraps.
+                ui.take_available_height();
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    let mut show_details = false;
+                    let pending = self.audio_notes.pending.is_some();
+                    let action = if pending {
+                        "Cancel preview"
                     } else {
-                        preview = true;
+                        "Build note preview"
+                    };
+                    let insert = crate::i18n::format("Insert {0} notes", &[count.to_string()]);
+                    let [build, add] = ui
+                        .scope(|ui| {
+                            // Match the row height so a bottom-up layout cannot grow on every frame.
+                            ui.spacing_mut().interact_size.y =
+                                ui.spacing().interact_size.y.max(36.);
+                            crate::theme::rows::pair(
+                                ui,
+                                (action, pending || key.is_some()),
+                                (&insert, valid && count > 0),
+                            )
+                        })
+                        .inner;
+                    if pending {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spinner();
+                            ui.label(crate::i18n::tr("Building note preview…"));
+                        });
+                        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                    } else if self.audio_notes.error.is_some() {
+                        show_details = ui
+                            .small_button(crate::i18n::tr("Preview failed — show details"))
+                            .clicked();
+                    } else if valid {
+                        ui.label(crate::i18n::format(
+                            "Preview: {0} notes",
+                            &[count.to_string()],
+                        ));
+                    } else if self.audio_notes.preview.is_some() {
+                        ui.small(crate::i18n::tr(
+                            "The preview is out of date. Build it again before inserting notes.",
+                        ));
                     }
-                }
-                apply = add.clicked();
+                    ui.separator();
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("audio-note-generator-scroll")
+                            .min_scrolled_height(0.)
+                            .touch_show_y(ui, |ui| {
+                                self.audio_note_controls(ui, show_details);
+                                focus = crate::theme::rows::enabled_row(
+                                    ui,
+                                    "Show first preview note",
+                                    valid && count > 0,
+                                )
+                                .clicked();
+                                ui.small(crate::i18n::tr(
+                                    "Collapse this window to inspect the preview on the grid.",
+                                ));
+                            });
+                    });
+                    if build.clicked() {
+                        if let Some(p) = self.audio_notes.pending.take() {
+                            p.cancel.store(true, Ordering::Release);
+                        } else {
+                            preview = true;
+                        }
+                    }
+                    apply = add.clicked();
+                });
             });
         if !open {
             self.audio_notes.close();

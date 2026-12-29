@@ -967,7 +967,11 @@ impl Workbench {
         egui::CollapsingHeader::new(tr("Audio guide"))
             .open((!self.windows.settings_navigation.query.is_empty()).then_some(true))
             .show(ui, |ui| {
-                if self.audio_guide.controls(ui, &mut self.options.audio_guide) {
+                if self.audio_guide.controls(
+                    ui,
+                    &mut self.options.audio_guide,
+                    Some(ui.spacing().slider_width),
+                ) {
                     self.open_audio_notes();
                 }
             });
