@@ -1,8 +1,11 @@
 //! Native line-scoped controls, line groups and note sounds.
 use crate::{
     files::FileRequest,
+    form::Form,
+    i18n::tr,
     media::{MediaFile, MediaKind},
-    scroll::TouchCombo,
+    scroll::{TouchCombo, TouchScroll as _},
+    theme::{self, rows},
     workbench::Workbench,
 };
 use phistudio_core::{Command, ControlKind, ControlPoint, GroupAction, NoteId, NoteKind};
@@ -185,14 +188,12 @@ impl Workbench {
             let mut action = None;
             let mut switch = None;
 
-            ui.label({
-                let __i18n_arg_0 = &(draft.line);
-                crate::i18n::format(
-                    "Line {0} · distance-based controls",
-                    &[__i18n_arg_0.to_string()],
-                )
-            });
+            ui.strong(crate::i18n::format(
+                "Line {0} · distance-based controls",
+                &[draft.line.to_string()],
+            ));
             TouchCombo::from_id_salt("control-kind")
+                .width(ui.available_width())
                 .selected_text(crate::theme::rows::combo(
                     ui,
                     crate::i18n::tr(draft.kind.label()),
@@ -210,57 +211,63 @@ impl Workbench {
             ui.small(crate::i18n::tr("Distance is in native RPE units, not beats. Easing belongs to the segment arriving at a point."));
             draw_control(ui, &draft.points);
             let mut remove = None;
+            let form = Form::new(ui, &["Distance", "Value", "Easing"]);
             for (i, point) in draft.points.iter_mut().enumerate() {
                 ui.push_id(i, |ui| {
-                    ui.vertical(|ui| {
-                        ui.label(format!("#{}", i + 1));
-                        ui.label(crate::i18n::tr("Distance"));
-                        ui.add(crate::numeric::Value::new(&mut point.x).speed(5.));
-                        ui.label(crate::i18n::tr("Value"));
-                        ui.add(crate::numeric::Value::new(&mut point.value).speed(0.01));
-                        if ui.small_button(crate::i18n::tr("Remove")).clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                    TouchCombo::from_id_salt("incoming-easing")
-                        .selected_text(crate::theme::rows::combo(ui, {
-                            let __i18n_arg_0 = &(crate::i18n::tr(
-                                crate::authoring_ui::EASINGS
-                                    .get((point.easing - 1).max(0) as usize)
-                                    .unwrap_or(&"Unknown"),
-                            ));
-                            crate::i18n::format("Incoming: {0}", std::slice::from_ref(__i18n_arg_0))
-                        }))
-                        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
-                            crate::authoring_ui::easing_options(ui, &mut point.easing, false);
+                    ui.horizontal(|ui| {
+                        ui.strong(format!("#{}", i + 1));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let size = egui::vec2(ui.available_width().min(104.), 32.);
+                            if theme::ButtonKind::Danger
+                                .sized(ui, "Remove", size, true)
+                                .clicked()
+                            {
+                                remove = Some(i);
+                            }
                         });
+                    });
+                    form.field(ui, "Distance", |ui| {
+                        ui.add(crate::numeric::Value::field(&mut point.x).speed(5.));
+                    });
+                    form.field(ui, "Value", |ui| {
+                        ui.add(crate::numeric::Value::field(&mut point.value).speed(0.01));
+                    });
+                    crate::authoring_ui::easing_picker(
+                        ui,
+                        &form,
+                        "Easing",
+                        &mut point.easing,
+                        false,
+                    );
+                    ui.separator();
                 });
             }
             if let Some(i) = remove {
                 draft.points.remove(i);
             }
-            ui.vertical(|ui| {
-                if crate::theme::rows::enabled_row(ui, "Add point", draft.points.len() < 1024)
-                    .clicked()
-                {
-                    let x = draft.points.iter().map(|p| p.x).fold(-100., f64::max) + 100.;
-                    draft.points.push(ControlPoint {
-                        source: None,
-                        x,
-                        value: 1.,
-                        easing: 1,
-                    });
-                }
-                if crate::theme::rows::row(ui, "Apply curve").clicked() {
-                    action = Some(Some(draft.points.clone()));
-                }
-                if crate::theme::rows::row(ui, "Reset to identity").clicked() {
-                    action = Some(None);
-                }
-                if crate::theme::rows::row(ui, "Reload").clicked() {
-                    switch = Some(draft.kind);
-                }
-            });
+            let [add, reload] = rows::pair(
+                ui,
+                ("Add point", draft.points.len() < 1024),
+                ("Reload", true),
+            );
+            if add.clicked() {
+                let x = draft.points.iter().map(|p| p.x).fold(-100., f64::max) + 100.;
+                draft.points.push(ControlPoint {
+                    source: None,
+                    x,
+                    value: 1.,
+                    easing: 1,
+                });
+            }
+            if reload.clicked() {
+                switch = Some(draft.kind);
+            }
+            if rows::row(ui, "Reset to identity").clicked() {
+                action = Some(None);
+            }
+            if rows::row(ui, "Apply curve").clicked() {
+                action = Some(Some(draft.points.clone()));
+            }
             if let Some(kind) = switch {
                 self.open_controls(kind);
             } else if let Some(points) = action {
@@ -304,80 +311,45 @@ impl Workbench {
                 .members
                 .retain(|i| *i < self.editor.document().line_count());
 
-            for (i, name) in names.iter().enumerate() {
-                if ui
-                    .selectable_label(draft.selected == i, format!("{i} · {name}"))
-                    .clicked()
-                {
-                    draft.selected = i;
-                    draft.name = name.clone();
-                }
+            let caption = format!("{} · {}", draft.selected, names[draft.selected]);
+            TouchCombo::from_id_salt("line-group")
+                .width(ui.available_width())
+                .selected_text(rows::combo(ui, caption))
+                .touch_show_ui(ui, |ui| {
+                    for (i, name) in names.iter().enumerate() {
+                        if ui
+                            .selectable_label(draft.selected == i, format!("{i} · {name}"))
+                            .clicked()
+                        {
+                            draft.selected = i;
+                            draft.name = name.clone();
+                        }
+                    }
+                });
+            Form::new(ui, &["Name"]).text(ui, "Name", &mut draft.name);
+            if rows::row(ui, "Add group").clicked() {
+                action = Some(GroupAction::Add(draft.name.clone()));
             }
-            ui.text_edit_singleline(&mut draft.name);
-            ui.vertical(|ui| {
-                if crate::theme::rows::row(ui, "Add group").clicked() {
-                    action = Some(GroupAction::Add(draft.name.clone()));
-                }
-                if crate::theme::rows::row(ui, "Rename").clicked() {
-                    action = Some(GroupAction::Rename {
-                        index: draft.selected,
-                        name: draft.name.clone(),
-                    });
-                }
-                if crate::theme::rows::enabled_row(ui, "Delete group", draft.selected > 0).clicked()
-                {
-                    action = Some(GroupAction::Delete(draft.selected));
-                }
-                if crate::theme::rows::enabled_row(ui, "Up", draft.selected > 1).clicked() {
-                    action = Some(GroupAction::Move {
-                        from: draft.selected,
-                        to: draft.selected - 1,
-                    });
-                    draft.selected -= 1;
-                }
-                if crate::theme::rows::enabled_row(
-                    ui,
-                    "Down",
-                    draft.selected > 0 && draft.selected + 1 < names.len(),
-                )
-                .clicked()
-                {
-                    action = Some(GroupAction::Move {
-                        from: draft.selected,
-                        to: draft.selected + 1,
-                    });
-                    draft.selected += 1;
-                }
-            });
+            if rows::row(ui, "Rename").clicked() {
+                action = Some(GroupAction::Rename {
+                    index: draft.selected,
+                    name: draft.name.clone(),
+                });
+            }
+            if rows::enabled_row(ui, "Delete group", draft.selected > 0).clicked() {
+                action = Some(GroupAction::Delete(draft.selected));
+            }
             ui.small(crate::i18n::tr("Deleting a group moves its lines to group 0. Lines and parent links keep their indices."));
             ui.separator();
-            ui.strong(crate::i18n::tr("Lines to move"));
-            for line in self.editor.document().lines() {
-                let mut selected = draft.members.contains(&line.index);
-                let group = self.editor.document().line_group(line.index);
-                if crate::theme::checkbox(ui, &mut selected, {
-                    let __i18n_arg_0 = &(line.index);
-                    let __i18n_arg_1 = &(line.name);
-                    let __i18n_arg_2 = &(group);
-                    crate::i18n::format(
-                        "L{0} · {1} · group {2}",
-                        &[
-                            __i18n_arg_0.to_string(),
-                            __i18n_arg_1.to_string(),
-                            __i18n_arg_2.to_string(),
-                        ],
-                    )
-                })
-                .changed()
-                {
-                    if selected {
-                        draft.members.insert(line.index);
-                    } else {
-                        draft.members.remove(&line.index);
-                    }
-                }
-            }
-            if crate::theme::rows::row(ui, "Move checked lines to selected group").clicked() {
+            ui.strong(tr("Lines to move"));
+            self.group_line_list(ui, &mut draft.members);
+            if rows::enabled_row(
+                ui,
+                "Move checked lines to selected group",
+                !draft.members.is_empty(),
+            )
+            .clicked()
+            {
                 action = Some(GroupAction::Assign {
                     lines: draft.members.iter().copied().collect(),
                     group: draft.selected,
@@ -389,6 +361,80 @@ impl Workbench {
             }
             self.inspector.groups = Some(draft);
         }
+    }
+    fn group_line_list(&mut self, ui: &mut egui::Ui, members: &mut BTreeSet<usize>) {
+        let lines = self.line_summaries();
+        // Keep the entire nested viewport reachable above the move action,
+        // even at the bottom of a short, scrollable landscape panel.
+        let gap = ui.spacing().item_spacing.y;
+        let row = ui.spacing().interact_size.y;
+        let available = ui.clip_rect().height() - row.max(36.) - gap;
+        let compact = available < 7. * (row + gap) + row + 14.;
+        let margin: i8 = if compact { 3 } else { 6 };
+        let slider_height = if compact { 24. } else { row };
+        let spacing = if compact { 0. } else { gap };
+        let budget = available - 2. * (f32::from(margin) + 1.) - slider_height;
+        let line_height = if compact {
+            (budget / 6.).floor().clamp(26., row)
+        } else {
+            row
+        };
+        let count = if compact {
+            (budget / line_height).floor().clamp(1., 6.)
+        } else {
+            7.
+        };
+        let height = count * line_height + (count - 1.) * spacing;
+        egui::Frame::new()
+            .fill(theme::base())
+            .stroke(egui::Stroke::new(1., theme::border()))
+            .corner_radius(4)
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = spacing;
+                ui.spacing_mut().interact_size.y = slider_height;
+                let list = egui::ScrollArea::vertical()
+                    .id_salt("group-lines")
+                    .min_scrolled_height(height)
+                    .max_height(height)
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .touch_show_y(ui, |ui| {
+                        ui.spacing_mut().interact_size.y = line_height;
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        for line in lines.iter() {
+                            let mut selected = members.contains(&line.index);
+                            let group = self.editor.document().line_group(line.index);
+                            let label = crate::i18n::format(
+                                "L{0} · {1} · group {2}",
+                                &[line.index.to_string(), line.name.clone(), group.to_string()],
+                            );
+                            if theme::checkbox(ui, &mut selected, &label)
+                                .on_hover_text(label)
+                                .changed()
+                            {
+                                if selected {
+                                    members.insert(line.index);
+                                } else {
+                                    members.remove(&line.index);
+                                }
+                            }
+                        }
+                    });
+                // Keep touch, wheel and the bottom slider on one scroll position.
+                let end = list.content_size.y - list.inner_rect.height();
+                if end > 0.5 {
+                    let mut position = crate::scroll::Position::from_state(&list.state);
+                    ui.spacing_mut().slider_width = ui.available_width();
+                    let slider = ui.add(
+                        egui::Slider::new(&mut position.offset.y, 0. ..=end).show_value(false),
+                    );
+                    crate::scroll::reserve(ui, slider.rect.intersect(ui.clip_rect()));
+                    if slider.changed() {
+                        position.store(ui.ctx(), list.id);
+                        ui.ctx().request_repaint();
+                    }
+                }
+            });
     }
     pub(crate) fn sounds_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(mut draft) = self.inspector.sound.take() {
@@ -487,7 +533,12 @@ impl Workbench {
     }
 }
 fn draw_control(ui: &mut egui::Ui, points: &[ControlPoint]) {
-    let rect = crate::plot::square(ui);
+    let width = ui.available_width();
+    let (frame, _) = ui.allocate_exact_size(
+        egui::vec2(width, (width * 0.48).clamp(88., 156.)),
+        egui::Sense::hover(),
+    );
+    let rect = frame.shrink(8.);
     let mut points = points.to_vec();
     points.sort_by(|a, b| a.x.total_cmp(&b.x));
     if points.len() == 2
@@ -505,7 +556,15 @@ fn draw_control(ui: &mut egui::Ui, points: &[ControlPoint]) {
         .collect();
     let low = samples.iter().copied().fold(0., f32::min);
     let high = samples.iter().copied().fold(1., f32::max).max(low + 0.1);
-    ui.painter().rect_filled(rect, 2., crate::theme::base());
+    ui.painter().rect_filled(frame, 4., theme::base());
+    let grid = egui::Stroke::new(1., theme::border());
+    for i in 1..4 {
+        let t = i as f32 * 0.25;
+        ui.painter()
+            .vline(rect.left() + t * rect.width(), rect.y_range(), grid);
+        ui.painter()
+            .hline(rect.x_range(), rect.top() + t * rect.height(), grid);
+    }
     ui.painter().add(egui::Shape::line(
         samples
             .into_iter()

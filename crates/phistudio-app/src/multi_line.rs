@@ -1,4 +1,5 @@
 //! Editor-only line views; object IDs always retain their source line.
+use crate::theme::rows;
 use crate::{grid_input::Grid, scroll::TouchScroll as _, workbench::Workbench};
 use egui::{Pos2, Rect, pos2};
 
@@ -380,14 +381,13 @@ impl Workbench {
         crate::i18n::window("Multiple lines")
             .open(&mut open)
             .default_pos([48., 56.])
-            .default_width(700.)
-            .default_height(560.)
-            // Also enlarge a small window restored from an earlier version.
+            .default_width(600.)
+            .default_height(490.)
             .resize(|r| {
-                r.min_size([max_size.x.min(640.), max_size.y.min(280.)])
+                r.min_size([max_size.x.min(490.), max_size.y.min(324.)])
                     .max_size(max_size)
             })
-            .show(ctx, |ui| {
+            .show_with_state(ctx, |ui, expanded| {
                 if self.modal_open() {
                     ui.disable()
                 };
@@ -400,17 +400,40 @@ impl Workbench {
                     self.multi_line.widths,
                 );
                 let height = ui.available_height();
-                // Sibling viewports keep settings from consuming the line list's
-                // height, including when the window is restored or scaled down.
-                ui.columns(2, |columns| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("multiple-lines-controls")
-                        .max_height(height)
-                        .touch_show_y(&mut columns[0], |ui| self.multi_line_controls(ui));
-                    egui::ScrollArea::vertical()
-                        .id_salt("multiple-lines-list")
-                        .max_height(height)
-                        .touch_show_y(&mut columns[1], |ui| self.multi_line_list(ui));
+                // Keep both panes independently scrollable. Fit the list to the
+                // settings when restored from a taller window.
+                ui.horizontal_top(|ui| {
+                    let gap = 16.;
+                    let width = ui.available_width() - gap;
+                    let settings = width * 0.58;
+                    let left = ui
+                        .vertical(|ui| {
+                            ui.set_width(settings);
+                            egui::ScrollArea::vertical()
+                                .id_salt("multiple-lines-controls")
+                                .max_height(height)
+                                .touch_show_y(ui, |ui| self.multi_line_controls(ui));
+                        })
+                        .response
+                        .rect;
+                    let list_height = if expanded {
+                        height
+                    } else {
+                        left.height().min(height)
+                    };
+                    ui.painter().vline(
+                        left.right() + gap * 0.5,
+                        left.top()..=left.top() + list_height,
+                        egui::Stroke::new(1., crate::theme::border()),
+                    );
+                    ui.add_space(gap - ui.spacing().item_spacing.x);
+                    ui.vertical(|ui| {
+                        ui.set_width(width - settings);
+                        egui::ScrollArea::vertical()
+                            .id_salt("multiple-lines-list")
+                            .max_height(list_height)
+                            .touch_show_y(ui, |ui| self.multi_line_list(ui));
+                    });
                 });
 
                 self.multi_line.lines.sort_unstable();
@@ -454,21 +477,44 @@ impl Workbench {
     fn multi_line_controls(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
         crate::theme::checkbox(ui, &mut self.multi_line.enabled, tr("Edit multiple lines"));
-        crate::theme::rows::strip(ui, |ui| {
-            ui.selectable_value(&mut self.multi_line.events, false, tr("Notes"));
-            ui.selectable_value(&mut self.multi_line.events, true, tr("Events / Storyboard"));
-            ui.add_enabled_ui(!self.multi_line.events, |ui| {
-                crate::theme::checkbox(ui, &mut self.multi_line.merged, tr("Overlay note lines"));
-            });
+        ui.horizontal(|ui| {
+            let width = ui.available_width() - ui.spacing().item_spacing.x;
+            for (events, label, fraction) in
+                [(false, "Notes", 0.34), (true, "Events / Storyboard", 0.66)]
+            {
+                if crate::theme::tab(
+                    ui,
+                    tr(label),
+                    width * fraction,
+                    self.multi_line.events == events,
+                )
+                .clicked()
+                {
+                    self.multi_line.events = events;
+                }
+            }
         });
-        ui.label(tr(
+        ui.add_enabled_ui(!self.multi_line.events, |ui| {
+            crate::theme::checkbox(ui, &mut self.multi_line.merged, tr("Overlay note lines"));
+        });
+        ui.small(tr(
             "New objects go to the current line. Select objects to edit their original lines.",
         ));
+        ui.separator();
         let index = usize::from(self.multi_line.events);
         ui.collapsing(tr("Groups"), |ui| {
             if let Ok(groups) = self.editor.document().group_names() {
                 for (group, name) in groups.iter().enumerate() {
-                    if ui.button(name).clicked() {
+                    if rows::caption_button(
+                        ui,
+                        "Groups",
+                        name.clone(),
+                        true,
+                        false,
+                        ui.available_width(),
+                    )
+                    .clicked()
+                    {
                         self.multi_line.lines = (0..self.editor.document().line_count())
                             .filter(|i| self.editor.document().line_group(*i) == group)
                             .collect();
@@ -478,12 +524,18 @@ impl Workbench {
                 }
             }
         });
-        ui.label(tr("Line column width"));
+        let label = ui.label(tr("Line column width"));
         if self.multi_line.widths[index] < 80. {
             self.multi_line.widths[index] = if index == 0 { 280. } else { 360. };
         }
-        ui.add(egui::Slider::new(&mut self.multi_line.widths[index], 80. ..=1200.).suffix(" px"));
-        if ui.button(tr("Fit line columns")).clicked()
+        ui.scope(|ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() - 72.).max(40.);
+            ui.add(
+                egui::Slider::new(&mut self.multi_line.widths[index], 80. ..=1200.).suffix(" px"),
+            )
+            .labelled_by(label.id);
+        });
+        if rows::row(ui, "Fit line columns").clicked()
             && let Some(base) = self.multi_line.base
         {
             let width = if self.multi_line.events {
@@ -496,35 +548,39 @@ impl Workbench {
                 / self.multi_line.lines.len().max(1) as f32)
                 .max(80.);
         }
-        ui.label(tr("Lines: numbers, ranges, group names or all"));
-        ui.add(
-            egui::TextEdit::singleline(&mut self.multi_line.expression)
-                .desired_width(ui.available_width()),
+        ui.separator();
+        crate::form::wide_text(
+            ui,
+            "Lines: numbers, ranges, group names or all",
+            &mut self.multi_line.expression,
         );
-        crate::theme::rows::strip(ui, |ui| {
-            if ui.button(tr("Apply")).clicked() {
-                match parse_lines(&self.multi_line.expression, self.editor.document()) {
-                    Ok(lines) => {
-                        self.multi_line.lines = lines;
-                        self.multi_line.enabled = true;
-                        self.multi_line.error = None;
-                    }
-                    Err(e) => self.multi_line.error = Some(e),
+        let [apply, clear] = rows::pair(ui, ("Apply", true), ("Clear", true));
+        let [all, current] = rows::pair(ui, ("All lines", true), ("Current line only", true));
+        if apply.clicked() {
+            match parse_lines(&self.multi_line.expression, self.editor.document()) {
+                Ok(lines) => {
+                    self.multi_line.lines = lines;
+                    self.multi_line.enabled = true;
+                    self.multi_line.error = None;
                 }
+                Err(e) => self.multi_line.error = Some(e),
             }
-            if ui.button(tr("All lines")).clicked() {
-                self.multi_line.lines = (0..self.editor.document().line_count()).collect();
-                self.multi_line.enabled = true;
-            }
-            if ui.button(tr("Current line only")).clicked() {
-                self.multi_line.lines = vec![self.line];
-                self.multi_line.enabled = false;
-            }
-            if ui.button(tr("Clear")).clicked() {
-                self.multi_line.lines.clear();
-                self.multi_line.enabled = false;
-            }
-        });
+        }
+        if all.clicked() {
+            self.multi_line.lines = (0..self.editor.document().line_count()).collect();
+            self.multi_line.enabled = true;
+        }
+        if current.clicked() {
+            self.multi_line.lines = vec![self.line];
+            self.multi_line.enabled = false;
+        }
+        if clear.clicked() {
+            self.multi_line.lines.clear();
+            self.multi_line.enabled = false;
+        }
+        if clear.clicked() || current.clicked() || all.clicked() {
+            self.multi_line.error = None;
+        }
         if let Some(error) = &self.multi_line.error {
             ui.colored_label(ui.visuals().error_fg_color, tr(error));
         }
@@ -533,19 +589,31 @@ impl Workbench {
     fn multi_line_list(&mut self, ui: &mut egui::Ui) {
         use crate::i18n::tr;
         let summaries = self.line_summaries();
+        let current = tr("Current");
+        let button_width = (ui
+            .painter()
+            .layout_no_wrap(
+                current.clone(),
+                egui::TextStyle::Button.resolve(ui.style()),
+                crate::theme::text(),
+            )
+            .size()
+            .x
+            + 16.)
+            .min(ui.available_width() * 0.46);
         for summary in summaries.iter() {
-            crate::theme::rows::strip(ui, |ui| {
+            ui.horizontal(|ui| {
                 let mut checked = self.multi_line.lines.contains(&summary.index);
+                let label = format!("L{} · {}", summary.index, summary.name);
+                let width = ui.available_width() - button_width - ui.spacing().item_spacing.x;
                 if ui
                     .allocate_ui_with_layout(
-                        egui::vec2((ui.available_width() - 90.).max(60.), 32.),
+                        egui::vec2(width, 32.),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            crate::theme::checkbox(
-                                ui,
-                                &mut checked,
-                                format!("L{} · {}", summary.index, summary.name),
-                            )
+                            ui.set_min_width(width);
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                            crate::theme::checkbox(ui, &mut checked, &label).on_hover_text(&label)
                         },
                     )
                     .inner
@@ -559,7 +627,10 @@ impl Workbench {
                     self.multi_line.enabled = !self.multi_line.lines.is_empty();
                 }
                 if ui
-                    .selectable_label(self.line == summary.index, tr("Current"))
+                    .add_sized(
+                        [button_width, 32.],
+                        egui::Button::selectable(self.line == summary.index, &current).truncate(),
+                    )
                     .clicked()
                 {
                     self.line = summary.index;

@@ -1304,3 +1304,158 @@ fn text_tool_fields_share_a_value_column_and_fit_narrow_panels() {
     }
     assert_eq!(app.editor.document().as_json(), &original);
 }
+
+#[test]
+fn bpm_list_fills_the_panel_and_keeps_add_at_the_bottom_while_editing() {
+    use crate::workbench::Panel;
+    let mut raw = ChartDocument::empty("Tempo", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    raw["BPMList"] = serde_json::Value::Array(
+        (0..40)
+            .map(|i| serde_json::json!({"bpm":120+i,"startTime":[4*i,0,1]}))
+            .collect(),
+    );
+    for size in [vec2(873., 393.), vec2(1100., 800.)] {
+        let ctx = context();
+        let mut app = Workbench::new(ChartDocument::from_value(raw.clone()).unwrap(), None);
+        app.open_panel(Panel::Bpm);
+        let add_center = |out: &FullOutput| {
+            texts(out)
+                .find_map(|(clip, t)| {
+                    let center = t.pos + t.galley.size() * 0.5;
+                    (t.galley.job.text == "+ BPM change" && clip.contains(center)).then_some(center)
+                })
+                .expect("BPM action should be visible")
+        };
+        let mut previous = None;
+        for editing in [false, true] {
+            if editing {
+                tap_label(&mut app, &ctx, size, "+ BPM change");
+                assert!(app.bpm_draft.is_some());
+            }
+            for _ in 0..4 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let out = draw(&mut app, &ctx, size, vec![]);
+            let add = add_center(&out);
+            let sidebar = panel(&ctx);
+            assert!(
+                (sidebar.bottom() - add.y - 26.).abs() < 2.,
+                "{size:?} {sidebar:?} {add:?}"
+            );
+            let list =
+                crate::scroll::at(&ctx, pos2(sidebar.center().x, sidebar.top() + 60.)).unwrap();
+            assert!(list.max_offset > 0.);
+            if let Some(bottom) = previous {
+                assert!(list.rect.bottom() < bottom - 90.);
+            } else {
+                assert!((list.rect.bottom() + 23. - add.y).abs() < 2.);
+            }
+            previous = Some(list.rect.bottom());
+            assert!(crate::scroll::move_by(&ctx, list, -list.max_offset));
+            let out = draw(&mut app, &ctx, size, vec![]);
+            assert_eq!(add, add_center(&out));
+        }
+        assert_eq!(app.editor.document().as_json(), &raw);
+    }
+}
+
+#[test]
+fn group_members_scroll_seven_at_a_time_and_retain_the_selection() {
+    use crate::workbench::Panel;
+    let mut raw = ChartDocument::empty("Groups", 120.)
+        .unwrap()
+        .as_json()
+        .clone();
+    raw["judgeLineList"] = serde_json::Value::Array(vec![raw["judgeLineList"][0].clone(); 20]);
+    let mut app = Workbench::new(ChartDocument::from_value(raw.clone()).unwrap(), None);
+    app.open_groups();
+    app.open_panel(Panel::Groups);
+    let ctx = context();
+    let size = vec2(1080., 840.);
+    for _ in 0..5 {
+        draw(&mut app, &ctx, size, vec![]);
+    }
+    let visible_lines = |out: &FullOutput| {
+        texts(out)
+            .filter_map(|(clip, t)| {
+                let label = &t.galley.job.text;
+                (label.starts_with('L')
+                    && label.contains(" · ")
+                    && clip.contains(t.pos + t.galley.size() * 0.5))
+                .then(|| (label.clone(), t.pos + t.galley.size() * 0.5))
+            })
+            .collect::<Vec<_>>()
+    };
+    let out = draw(&mut app, &ctx, size, vec![]);
+    assert!(!texts(&out).any(|(_, t)| matches!(t.galley.job.text.as_str(), "Up" | "Down")));
+    let lines = visible_lines(&out);
+    assert_eq!(lines.len(), 7, "{lines:?}");
+    let list = crate::scroll::at(&ctx, lines[0].1).unwrap();
+    assert!(crate::scroll::move_by(&ctx, list, -list.max_offset));
+    let end = visible_lines(&draw(&mut app, &ctx, size, vec![]));
+    assert!(end.last().unwrap().0.starts_with("L19 · "));
+    tap_label(&mut app, &ctx, size, &end.last().unwrap().0);
+    // The bottom slider must drive the same viewport as a swipe.
+    let start = list.rect.left_bottom() + vec2(3., 21.);
+    for pressed in [true, false] {
+        draw(
+            &mut app,
+            &ctx,
+            size,
+            vec![
+                Event::PointerMoved(start),
+                Event::PointerButton {
+                    pos: start,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    let top = visible_lines(&draw(&mut app, &ctx, size, vec![]));
+    assert_eq!(top[0].0, lines[0].0);
+    tap_label(&mut app, &ctx, size, "↗");
+    tap_label(&mut app, &ctx, size, "Dock in sidebar");
+    assert_eq!(app.windows.dock.current(), Some(Panel::Groups));
+
+    let small = vec2(873., 393.);
+    for _ in 0..5 {
+        draw(&mut app, &ctx, small, vec![]);
+    }
+    scroll(&ctx, panel(&ctx), f32::MAX);
+    let compact = visible_lines(&draw(&mut app, &ctx, small, vec![]));
+    assert_eq!(compact.len(), 6, "{compact:?}");
+    assert_eq!(
+        app.inspector.groups.as_ref().unwrap().members,
+        [0, 19].into()
+    );
+    assert_eq!(app.editor.document().as_json(), &raw);
+}
+
+#[test]
+fn control_point_actions_keep_the_curve_draft_across_docking() {
+    use crate::workbench::Panel;
+    let mut app = Workbench::new(ChartDocument::empty("Controls", 120.).unwrap(), None);
+    let original = app.editor.document().as_json().clone();
+    app.open_controls(phistudio_core::ControlKind::Position);
+    app.open_panel(Panel::Controls);
+    let ctx = context();
+    let size = vec2(1080., 910.);
+    let count = |app: &Workbench| app.inspector.control.as_ref().unwrap().points.len();
+    let before = count(&app);
+    let tap = |app: &mut Workbench, label: &str| tap_label(app, &ctx, size, label);
+    tap(&mut app, "Add point");
+    assert_eq!(count(&app), before + 1);
+    tap(&mut app, "↗");
+    tap(&mut app, "Dock in sidebar");
+    assert_eq!(count(&app), before + 1);
+    tap(&mut app, "Remove");
+    assert_eq!(count(&app), before);
+    tap(&mut app, "Reload");
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(!app.editor.can_undo());
+}

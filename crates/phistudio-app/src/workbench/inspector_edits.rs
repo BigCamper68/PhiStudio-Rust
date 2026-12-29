@@ -124,6 +124,13 @@ impl Workbench {
         } else {
             scroll
         };
+        // The BPM list has its own scrollbar. The outer one is only needed
+        // when even the editor and a single list row exceed the panel height.
+        let scroll = if page == Panel::Bpm {
+            scroll.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        } else {
+            scroll
+        };
         let body = scroll.touch_show_y(ui, |ui| {
             self.panel_content(ui, page);
             if page == Panel::Properties && !fixed {

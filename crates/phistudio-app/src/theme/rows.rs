@@ -77,10 +77,14 @@ fn compact(key: &str) -> Option<&'static str> {
     Some(match key {
         "Open Preview in workspace" => "In workspace",
         "Fullscreen Preview ↗" => "Fullscreen ↗",
-        "Append keyframe" => "Add",
+        "Append keyframe" | "Add point" => "Add",
+        "Reload" => "Refresh",
+        "Reset to identity" => "Reset",
         "Apply value" | "Apply keyframe" | "Apply event" | "Apply effect" | "Apply field"
         | "Apply curve" | "Apply line" | "Apply BPM" => "Apply",
-        "Delete keyframe" | "Delete event" | "Delete note" | "Delete group" => "Delete",
+        "Delete keyframe" | "Delete event" | "Delete note" | "Delete group" | "Delete BPM" => {
+            "Delete"
+        }
         "Discard edits" | "Reset edits" => "Reset",
         "Paste at cursor" => "Paste",
         "Duplicate" => "Make copy",
@@ -90,7 +94,7 @@ fn compact(key: &str) -> Option<&'static str> {
         "Note speed curve…" => "Speed curve",
         "Edit custom easing…" => "Custom easing",
         "Transform and batch tools…" => "Transform / arrange",
-        "Move checked lines to selected group" => "Move selected",
+        "Move checked lines to selected group" => "Move",
         "Split selected events at cursor" => "Split at cursor",
         "Subdivide selected events" => "Subdivide",
         "Join continuous linear events" => "Join linear events",

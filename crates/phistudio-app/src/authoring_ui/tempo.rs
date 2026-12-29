@@ -3,9 +3,9 @@ use super::*;
 impl Workbench {
     pub(crate) fn bpm_ui(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Bpm);
-        let mut rows = self.editor.document().bpm_changes();
-        rows.sort_by_key(|(_, v)| v.start);
-        let first = rows[0].0;
+        let mut changes = self.editor.document().bpm_changes();
+        changes.sort_by_key(|(_, v)| v.start);
+        let first = changes[0].0;
         let revision = self.editor.revision();
         if self
             .bpm_draft
@@ -15,29 +15,33 @@ impl Workbench {
             self.bpm_draft = None;
         }
         let selected = self.bpm_draft.as_ref().and_then(|v| v.index);
+        let gap = ui.spacing().item_spacing.y;
+        let action = ui.spacing().interact_size.y.max(36.);
+        // Reserve the bottom action and, while editing, two fields and an action pair.
+        // On very short screens the enclosing panel can still scroll past one list row.
+        let editor = if self.bpm_draft.is_some() {
+            2. * (32. + gap) + action + gap
+        } else {
+            0.
+        };
+        let height = (ui.available_height() - action - gap - editor).max(36.);
         egui::ScrollArea::vertical()
             .id_salt("bpm-list")
-            .max_height(140.)
-            .touch_show(ui, |ui| {
-                for (index, change) in &rows {
+            .min_scrolled_height(0.)
+            .max_height(height)
+            .touch_show_y(ui, |ui| {
+                ui.set_min_height(height);
+                for (index, change) in &changes {
+                    let label = crate::i18n::format(
+                        "Beat {0}  ·  {1} BPM{2}",
+                        &[
+                            change.start.to_string(),
+                            format!("{:.3}", change.bpm),
+                            crate::i18n::tr(if *index == first { "  ·  first" } else { "" }),
+                        ],
+                    );
                     if ui
-                        .selectable_label(selected == Some(*index), {
-                            let __i18n_arg_0 = &(change.start);
-                            let __i18n_arg_1 = &(change.bpm);
-                            let __i18n_arg_2 = &(crate::i18n::tr(if *index == first {
-                                "  ·  first"
-                            } else {
-                                ""
-                            }));
-                            crate::i18n::format(
-                                "Beat {0}  ·  {1} BPM{2}",
-                                &[
-                                    __i18n_arg_0.to_string(),
-                                    format!("{:.3}", __i18n_arg_1),
-                                    __i18n_arg_2.to_string(),
-                                ],
-                            )
-                        })
+                        .selectable_label(selected == Some(*index), label)
                         .clicked()
                     {
                         self.bpm_draft = Some(BpmDraft {
@@ -49,11 +53,45 @@ impl Workbench {
                     }
                 }
             });
-        if crate::theme::rows::row(ui, "+ BPM change").clicked() {
+        if let Some(draft) = self.bpm_draft.as_mut() {
+            let form = crate::form::Form::new(ui, &["Beat", "BPM"]);
+            form.field(ui, "Beat", |ui| {
+                ui.add_enabled_ui(draft.index != Some(first), |ui| {
+                    crate::beat_input::edit(ui, &mut draft.start, self.transport.beat);
+                });
+            });
+            form.number(ui, "BPM", &mut draft.bpm, 0.1, 5);
+            let [apply, delete] = rows::pair(
+                ui,
+                ("Apply BPM", true),
+                ("Delete BPM", draft.index.is_some_and(|v| v != first)),
+            );
+            if apply.clicked() {
+                match draft.start.parse::<Beat>() {
+                    Ok(start) => {
+                        let change = BpmChange {
+                            start,
+                            bpm: draft.bpm,
+                        };
+                        let command = draft.index.map_or(Command::AddBpm(change), |index| {
+                            Command::UpdateBpm { index, change }
+                        });
+                        self.commit_authoring(command);
+                    }
+                    Err(e) => self.error = Some(e.to_string()),
+                }
+            } else if delete.clicked()
+                && let Some(index) = draft.index
+            {
+                self.commit_authoring(Command::DeleteBpm(index));
+            }
+        }
+        if rows::row(ui, "+ BPM change").clicked() {
             let at = Beat::from_grid(self.transport.beat, self.timeline.division)
                 .unwrap_or(Beat::ZERO)
                 .max(
-                    rows.last()
+                    changes
+                        .last()
                         .unwrap()
                         .1
                         .start
@@ -66,56 +104,6 @@ impl Workbench {
                 start: at.to_string(),
                 bpm: self.editor.document().tempo().bpm_at(self.transport.beat),
             });
-        }
-        let Some(draft) = self.bpm_draft.as_mut() else {
-            ui.small(crate::i18n::tr("Select a BPM entry or add a change."));
-            return;
-        };
-        ui.separator();
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Beat"));
-            let response = ui.add_enabled(
-                draft.index != Some(first),
-                egui::TextEdit::singleline(&mut draft.start).desired_width(155.),
-            );
-            crate::beat_input::fill(ui, &response, &mut draft.start, self.transport.beat);
-        });
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("BPM"));
-            ui.add(
-                crate::numeric::Value::new(&mut draft.bpm)
-                    .speed(0.1)
-                    .max_decimals(5),
-            );
-        });
-        let apply = crate::theme::rows::row(ui, "Apply BPM").clicked();
-        let delete = crate::theme::rows::enabled_row(
-            ui,
-            "Delete BPM",
-            draft.index.is_some_and(|v| v != first),
-        )
-        .clicked();
-        if apply {
-            match draft.start.parse::<Beat>() {
-                Ok(start) => {
-                    let change = BpmChange {
-                        start,
-                        bpm: draft.bpm,
-                    };
-                    let command =
-                        draft
-                            .index
-                            .map_or(Command::AddBpm(change), |index| Command::UpdateBpm {
-                                index,
-                                change,
-                            });
-                    self.commit_authoring(command);
-                }
-                Err(e) => self.error = Some(e.to_string()),
-            }
-        } else if delete {
-            let index = draft.index.unwrap();
-            self.commit_authoring(Command::DeleteBpm(index));
         }
     }
 }
