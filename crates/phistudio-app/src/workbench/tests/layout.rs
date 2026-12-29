@@ -204,12 +204,13 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
         }
     }
     assert!(!labels.contains_key("Link X/Y"));
-    let notes = labels["Notes"];
     let x = labels["X 0"];
-    let events = labels["Events"];
-    assert!((notes.y - x.y).abs() < 2., "{notes:?} {x:?}");
-    assert!((events.y - x.y).abs() < 2.);
     let lock = labels["Lock X"];
+    let events = labels["Events"];
+    // Only the transport bar above the grid still has a Notes label.
+    assert!(labels["Notes"].y < x.y - 2.);
+    assert!((lock.y - x.y).abs() < 2., "{lock:?} {x:?}");
+    assert!((events.y - x.y).abs() < 2.);
     frame(
         &mut app,
         &ctx,
@@ -507,4 +508,69 @@ fn grid_release_opens_note_properties_without_an_extra_frame() {
     );
     assert_eq!(app.windows.dock.current(), Some(Panel::Properties));
     assert_eq!(app.draft.unwrap().id, NoteId { line: 0, index: 0 });
+}
+
+#[test]
+fn resize_handles_outside_visible_edges_own_the_whole_drag() {
+    for floating in [true, false] {
+        let mut app = Workbench::new(ChartDocument::empty("Resize", 120.).unwrap(), None);
+        app.windows.floating_properties = floating;
+        app.transport.beat = 4.;
+        let ctx = egui::Context::default();
+        let size = Vec2::new(1280., 800.);
+        let window =
+            || crate::window::visible_rect(&ctx, egui::Id::unique("floating-properties")).unwrap();
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![], false);
+        }
+        let edge = if floating {
+            window().right_bottom()
+        } else {
+            app.timeline.area.right_center()
+        };
+        let start = if floating {
+            edge + egui::vec2(6., 6.)
+        } else {
+            edge - egui::vec2(6., 0.)
+        };
+        let end = start + egui::vec2(if floating { 36. } else { -36. }, 90.);
+        assert!(app.timeline.area.contains(start));
+        let mut router = crate::touch::TouchRouter::default();
+        for (phase, pos) in [
+            (egui::TouchPhase::Start, start),
+            (egui::TouchPhase::Move, end),
+            (egui::TouchPhase::End, end),
+        ] {
+            let (events, canceled) =
+                router.event_with_context(&ctx, phase, 1, pos, ctx.input(|i| i.time) + 0.02);
+            frame(&mut app, &ctx, size, events, canceled);
+            assert!(
+                !app.timeline.input.is_scrubbing(),
+                "{phase:?}, floating={floating}"
+            );
+            assert_eq!(app.transport.beat, 4., "{phase:?}, floating={floating}");
+        }
+        let after = if floating {
+            window().right()
+        } else {
+            app.timeline.area.right()
+        };
+        assert!(
+            (edge.x - after).abs() > 20.,
+            "resize did not move {floating}"
+        );
+        // The next gesture on an uncovered part of the grid should still pan.
+        let pos = egui::pos2(150., 550.);
+        frame(
+            &mut app,
+            &ctx,
+            size,
+            vec![
+                pointer(pos, true),
+                pointer(pos + egui::vec2(0., 48.), false),
+            ],
+            false,
+        );
+        assert!(app.transport.beat > 4.);
+    }
 }

@@ -109,7 +109,19 @@ struct DragState {
 }
 
 impl Widget for Value<'_> {
-    fn ui(mut self, ui: &mut Ui) -> Response {
+    fn ui(self, ui: &mut Ui) -> Response {
+        if !self.fill {
+            return self.show(ui);
+        }
+        // DragValue inherits text alignment from the row on focus. Give the
+        // full-width editor the same left alignment as its resting value.
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| self.show(ui))
+            .inner
+    }
+}
+
+impl Value<'_> {
+    fn show(mut self, ui: &mut Ui) -> Response {
         let mut options = ui
             .data_mut(|d| {
                 d.get_temp::<phistudio_core::NumericDragOptions>(egui::Id::unique(

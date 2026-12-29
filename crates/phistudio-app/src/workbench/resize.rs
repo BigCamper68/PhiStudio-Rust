@@ -33,8 +33,7 @@ impl Workbench {
             }
             (presses, origin, first_release, last_release)
         });
-        // egui 0.21 checks the latest position when capturing a resize. A MOVE
-        // batched with DOWN can already be beyond its narrow resize strip.
+        // A MOVE batched with DOWN can already be beyond the resize strip.
         let capture = presses == 1
             && origin.is_some_and(|pos| {
                 panel.outer_rect.y_range().contains(pos.y)
@@ -43,7 +42,11 @@ impl Workbench {
                     && ctx.layer_id_at(pos) == Some(egui::LayerId::background())
             });
         let resize_id = id.with("__resize");
-        let owned = ctx.is_being_dragged(resize_id);
+        // egui can capture the handle just outside the painted panel. Include
+        // the press before the drag threshold and the final release frame.
+        let owned = ctx.read_response(resize_id).is_some_and(|response| {
+            response.is_pointer_button_down_on() || response.dragged() || response.drag_stopped()
+        });
         if !capture && !owned {
             return false;
         }

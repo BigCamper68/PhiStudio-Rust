@@ -71,19 +71,14 @@ pub(crate) fn show(
         }
     }
     let input = Rect::from_min_max(pos2(frame.left(), grid.rect.top()), area.max);
-    if !app.modal_open() {
+    if !app.modal_open() && !resizing && !response.dragged() {
         let chat = app.chat_button(grid);
         grid_input::handle(
             app,
             &events,
             grid,
             input,
-            |pos| {
-                !chat.contains(pos)
-                    && !resizing
-                    && !response.dragged()
-                    && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
-            },
+            |pos| !chat.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()),
             canceled,
         );
     } else {

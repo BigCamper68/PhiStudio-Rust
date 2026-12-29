@@ -62,6 +62,15 @@ fn current_beat_label(painter: &egui::Painter, left: f32, y: f32, beat: f64) -> 
 }
 
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
+    // Resize handles extend outside the window, where layer_id_at still
+    // reports the grid. Respect the widget that actually captured the drag.
+    let ctx = ui.ctx();
+    let resizing = resizing_sidebar
+        || ctx
+            .dragged_id()
+            .or_else(|| ctx.drag_stopped_id())
+            .and_then(|id| ctx.read_response(id))
+            .is_some_and(|response| response.layer_id != ui.layer_id());
     if app.noise_note_picker_active() {
         ui.horizontal_wrapped(|ui| {
             app.ui_region(ui, "editor.noise.picker", |app, ui, id| match id {
@@ -87,12 +96,12 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         if app.shader_source_view(ui) {
             return;
         }
-        crate::shader_ui::timeline::show(app, ui, canceled, resizing_sidebar);
+        crate::shader_ui::timeline::show(app, ui, canceled, resizing);
         return;
     }
     if app.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields {
         app.refresh_noise();
-        crate::noise_ui::timeline::show(app, ui, canceled, resizing_sidebar);
+        crate::noise_ui::timeline::show(app, ui, canceled, resizing);
         return;
     }
     app.multi_line
@@ -243,7 +252,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     app.timeline.hover = ui.input(|i| i.pointer.hover_pos());
     let events = ui.input(|i| i.events.clone());
     let input_area = Rect::from_min_max(pos2(area.left(), grid.rect.top()), area.max);
-    if !app.modal_open() {
+    if !app.modal_open() && !resizing && !splitter.dragged() {
         let chat = app.chat_button(grid);
         grid_input::handle(
             app,
@@ -252,7 +261,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             input_area,
             |pos| {
                 !chat.contains(pos)
-                    && !resizing_sidebar
                     && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
                     && (pos.x <= grid.rect.right() || pos.x >= grid.event_rect.left())
             },

@@ -1182,3 +1182,48 @@ fn grid_header_controls_share_a_baseline() {
         }
     }
 }
+
+#[test]
+fn numeric_form_value_keeps_its_left_edge_when_focused() {
+    let ctx = context();
+    crate::theme::apply(&ctx, &Default::default());
+    let mut number = 246;
+    let mut left = None;
+    for frame in 0..4 {
+        let output = crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    vec2(320., if frame < 2 { 400. } else { 200. }),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| {
+                        let form = crate::form::Form::new(ui, &["Start value"]);
+                        form.field(ui, "Start value", |ui| {
+                            let response = ui.add(crate::numeric::Value::field(&mut number));
+                            if frame == 1 {
+                                response.request_focus();
+                            }
+                            if frame >= 2 {
+                                assert!(response.has_focus());
+                            }
+                        });
+                    })
+                });
+            },
+        );
+        let (_, text) = texts(&output)
+            .find(|(_, t)| t.galley.job.text == "246")
+            .unwrap();
+        let x = *left.get_or_insert(text.pos.x);
+        assert!(
+            (text.pos.x - x).abs() <= 1.,
+            "frame {frame}: {x} -> {}",
+            text.pos.x
+        );
+    }
+}
