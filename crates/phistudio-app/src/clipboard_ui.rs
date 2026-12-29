@@ -171,8 +171,8 @@ impl Workbench {
             paint_preview(ui, &preview);
             ui.vertical(|ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut state.name)
-                        .desired_width(170.)
+                    crate::form::text_field(ui, &mut state.name)
+                        .desired_width(ui.available_width())
                         .hint_text(crate::i18n::tr("Name")),
                 );
                 if crate::theme::rows::row(ui, "Rename").clicked() {
@@ -183,10 +183,7 @@ impl Workbench {
                 if crate::theme::rows::row(ui, "Activate clipboard").clicked() {
                     state.send(Job::Activate(id.clone(), assets.clone(), self.session));
                 }
-                if ui
-                    .button(crate::i18n::tr(if pinned { "Unpin" } else { "Pin" }))
-                    .clicked()
-                {
+                if crate::theme::rows::row(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
                     state.send(Job::Pin(id.clone(), !pinned));
                 }
                 if crate::theme::rows::row(ui, "Remove").clicked() {

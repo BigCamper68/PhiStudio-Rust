@@ -1227,3 +1227,80 @@ fn numeric_form_value_keeps_its_left_edge_when_focused() {
         );
     }
 }
+
+#[test]
+fn text_tool_fields_share_a_value_column_and_fit_narrow_panels() {
+    let mut app = Workbench::new(ChartDocument::empty("Text layout", 120.).unwrap(), None);
+    app.tools.page = crate::toolkit::Page::Text;
+    app.text_composition.spec.center = [21.5, 35.5];
+    app.text_composition.spec.rotation = 47.5;
+    app.text_composition.spec.tracking = 3.5;
+    let original = app.editor.document().as_json().clone();
+    for language in Language::ALL {
+        app.options.language = language;
+        let _scope = crate::i18n::Scope::enter(language);
+        let ctx = context();
+        crate::theme::apply(&ctx, &Default::default());
+        for width in [156., 300., 420.] {
+            let output = crate::gui::run_headless(
+                ctx.clone(),
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1800.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins()
+                            .frame(egui::Frame::new())
+                            .show(root, |ui| app.tools_content(ui));
+                    })
+                },
+            );
+            let mut column = None;
+            for (key, value) in [
+                ("Center X", "21.5"),
+                ("Center Y", "35.5"),
+                ("Rotate", "47.5"),
+                ("Letter spacing", "3.5"),
+                ("Line spacing", "1.3"),
+                ("Outline flatness", "1.5"),
+            ] {
+                let center = |label: &str| {
+                    let (_, t) = texts(&output)
+                        .find(|(_, t)| t.galley.job.text == label)
+                        .unwrap_or_else(|| panic!("Missing {label} at {width} in {language:?}"));
+                    t.pos + t.galley.size() * 0.5
+                };
+                let point = center(value);
+                let label = center(&crate::i18n::tr(key));
+                let field = output
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        Shape::Rect(r)
+                            if r.fill == crate::theme::field() && r.rect.contains(point) =>
+                        {
+                            Some(r.rect)
+                        }
+                        _ => None,
+                    })
+                    .unwrap();
+                assert!(
+                    field.width() >= 87. && (field.right() - width).abs() <= 1.,
+                    "{key} {language:?} {width} {field:?}"
+                );
+                assert!((field.height() - 28.).abs() <= 1.);
+                assert_eq!(*column.get_or_insert(field.x_range()), field.x_range());
+                if width >= 300. {
+                    assert!(
+                        label.x < field.left() && (point.y - label.y).abs() <= 2.,
+                        "{language:?} {key} {label:?} {field:?}"
+                    );
+                } else {
+                    assert!(!field.contains(label));
+                }
+            }
+        }
+    }
+    assert_eq!(app.editor.document().as_json(), &original);
+}

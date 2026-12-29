@@ -30,6 +30,7 @@ impl ImportedFont {
                 .unwrap_or_default(),
         };
         TouchCombo::from_id_salt("generator-font")
+            .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(ui, caption))
             .touch_show_ui(ui, |ui| {
                 ui.selectable_value(&mut choice, Some(Font::Phira), tr("Phira font"));
@@ -106,12 +107,6 @@ impl TextState {
         self.preview = None;
     }
 }
-fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
-    ui.vertical(|ui| {
-        ui.label(crate::i18n::tr(label));
-        ui.add(crate::numeric::Value::new(value).speed(0.1).max_decimals(3));
-    });
-}
 impl Workbench {
     pub(crate) fn text_composition_ui(&mut self, ui: &mut egui::Ui) {
         let mut state = std::mem::take(&mut self.text_composition);
@@ -137,11 +132,30 @@ impl Workbench {
             "The first generated line controls the position and rotation of the text.",
         ));
         ui.label(crate::i18n::tr("Text"));
-        ui.add(egui::TextEdit::multiline(&mut state.spec.text).desired_rows(2));
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Name"));
-            ui.text_edit_singleline(&mut state.spec.name);
-        });
+        ui.add(
+            egui::TextEdit::multiline(&mut state.spec.text)
+                .desired_rows(2)
+                .desired_width(ui.available_width()),
+        );
+        let form = crate::form::Form::new(
+            ui,
+            &[
+                "Name",
+                "Start beat",
+                "End beat",
+                "Text height",
+                "Center X",
+                "Center Y",
+                "Rotate",
+                "Letter spacing",
+                "Line spacing",
+                "Outline flatness",
+                "Stroke width",
+                "Point spacing",
+                "Note size",
+            ],
+        );
+        form.text(ui, "Name", &mut state.spec.name);
         let modes = [
             (Mode::Lines, "Judge lines"),
             (Mode::Tap, "Fake Tap"),
@@ -149,6 +163,7 @@ impl Workbench {
             (Mode::Flick, "Fake Flick"),
         ];
         TouchCombo::from_id_salt("text-composition-mode")
+            .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(
                 ui,
                 crate::i18n::tr(modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1),
@@ -166,27 +181,21 @@ impl Workbench {
             state.preview = None;
             state.worker = None;
         }
-        for (label, value) in [
-            ("Start beat", &mut state.start),
-            ("End beat", &mut state.end),
-        ] {
-            ui.vertical(|ui| {
-                ui.label(crate::i18n::tr(label));
-                crate::beat_input::sized(ui, value, self.transport.beat, 100.);
-            });
-        }
-        number(ui, "Text height", &mut state.spec.height);
-        number(ui, "Center X", &mut state.spec.center[0]);
-        number(ui, "Center Y", &mut state.spec.center[1]);
-        number(ui, "Rotate", &mut state.spec.rotation);
-        number(ui, "Letter spacing", &mut state.spec.tracking);
-        number(ui, "Line spacing", &mut state.spec.line_spacing);
-        number(ui, "Outline flatness", &mut state.spec.flatness);
+        ui.separator();
+        form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
+        form.beat(ui, "End beat", &mut state.end, self.transport.beat);
+        form.number(ui, "Text height", &mut state.spec.height, 0.1, 3);
+        form.number(ui, "Center X", &mut state.spec.center[0], 0.1, 3);
+        form.number(ui, "Center Y", &mut state.spec.center[1], 0.1, 3);
+        form.number(ui, "Rotate", &mut state.spec.rotation, 0.1, 3);
+        form.number(ui, "Letter spacing", &mut state.spec.tracking, 0.1, 3);
+        form.number(ui, "Line spacing", &mut state.spec.line_spacing, 0.1, 3);
+        form.number(ui, "Outline flatness", &mut state.spec.flatness, 0.1, 3);
         if state.spec.mode == Mode::Lines {
-            number(ui, "Stroke width", &mut state.spec.thickness);
+            form.number(ui, "Stroke width", &mut state.spec.thickness, 0.1, 3);
         } else {
-            number(ui, "Point spacing", &mut state.spec.spacing);
-            number(ui, "Note size", &mut state.spec.note_size);
+            form.number(ui, "Point spacing", &mut state.spec.spacing, 0.1, 3);
+            form.number(ui, "Note size", &mut state.spec.note_size, 0.1, 3);
         }
         let parsed = (|| {
             state.spec.start = state.start.parse::<phistudio_core::Beat>()?;

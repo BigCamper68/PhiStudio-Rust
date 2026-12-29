@@ -4,6 +4,27 @@ use crate::{
     scroll::TouchCombo,
     theme,
 };
+fn options<T: Copy + PartialEq + std::fmt::Display>(
+    ui: &mut egui::Ui,
+    current: &mut T,
+    choices: &[T],
+    suffix: &str,
+) {
+    ui.spacing_mut().item_spacing.x = 2.;
+    ui.spacing_mut().button_padding.x = 2.;
+    ui.columns(choices.len(), |cells| {
+        for (cell, &choice) in cells.iter_mut().zip(choices) {
+            let button = egui::Button::selectable(*current == choice, format!("{choice}{suffix}"));
+            if cell
+                .add_sized([cell.available_width(), 32.], button)
+                .clicked()
+            {
+                *current = choice;
+            }
+        }
+    });
+}
+
 impl Workbench {
     pub(crate) fn note_tracing_ui(&mut self, ui: &mut egui::Ui) {
         if self
@@ -23,34 +44,29 @@ impl Workbench {
         } else {
             ui.label(tr("Choose a source note"));
         }
-        if ui
-            .add_enabled(selected, egui::Button::new(tr("Use selected note")))
-            .clicked()
-        {
+        if theme::rows::enabled_row(ui, "Use selected note", selected).clicked() {
             self.select_trace_source();
         }
         {
             let state = &mut self.note_tracing;
-            let form = crate::form::Form::new(
+            let form = crate::form::Form::with_value_width(
                 ui,
                 &[
                     "Start beat",
                     "End beat",
                     "Destination",
                     "Layer",
-                    "Position tolerance",
-                    "Rotation tolerance (degrees)",
+                    "Sample rate",
                 ],
+                152.,
             );
-            form.field(ui, "Start beat", |ui| {
-                crate::beat_input::edit(ui, &mut state.start, self.transport.beat)
-            });
-            form.field(ui, "End beat", |ui| {
-                crate::beat_input::edit(ui, &mut state.end, self.transport.beat)
-            });
+            form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
+            form.beat(ui, "End beat", &mut state.end, self.transport.beat);
             form.field(ui, "Destination", |ui| {
                 TouchCombo::from_id_salt("note-trace-destination")
-                    .selected_text(
+                    .width(ui.available_width())
+                    .selected_text(theme::rows::combo(
+                        ui,
                         state
                             .destination
                             .and_then(|index| lines.get(index))
@@ -58,7 +74,7 @@ impl Workbench {
                                 || tr("New judgment line"),
                                 |line| format!("L{} · {}", line.index, line.name),
                             ),
-                    )
+                    ))
                     .touch_show_ui(ui, |ui| {
                         ui.selectable_value(&mut state.destination, None, tr("New judgment line"));
                         for line in lines.iter() {
@@ -71,31 +87,28 @@ impl Workbench {
                     });
             });
             form.field(ui, "Layer", |ui| {
-                ui.horizontal(|ui| {
-                    for layer in 0..4 {
-                        ui.selectable_value(&mut state.layer, layer, layer.to_string());
-                    }
-                });
+                options(ui, &mut state.layer, &[0, 1, 2, 3], "");
             });
-            crate::theme::rows::strip(ui, |ui| {
-                ui.label(tr("Sample rate"));
-                for rate in [60, 120, 240] {
-                    ui.selectable_value(&mut state.rate, rate, format!("{rate} Hz"));
-                }
+            form.field(ui, "Sample rate", |ui| {
+                options(ui, &mut state.rate, &[60, 120, 240], " Hz");
             });
             crate::theme::checkbox(ui, &mut state.rotation, tr("Track rotation"));
             crate::theme::checkbox(ui, &mut state.replace, tr("Replace events in range"));
             ui.collapsing(tr("Tracing precision"), |ui| {
+                let form = crate::form::Form::new(
+                    ui,
+                    &["Position tolerance", "Rotation tolerance (degrees)"],
+                );
                 form.field(ui, "Position tolerance", |ui| {
                     ui.add(
-                        crate::numeric::Value::new(&mut state.tolerance)
+                        crate::numeric::Value::field(&mut state.tolerance)
                             .speed(0.01)
                             .range(0.001..=100.),
                     )
                 });
                 form.field(ui, "Rotation tolerance (degrees)", |ui| {
                     ui.add(
-                        crate::numeric::Value::new(&mut state.angle_tolerance)
+                        crate::numeric::Value::field(&mut state.angle_tolerance)
                             .speed(0.001)
                             .range(0.001..=180.),
                     )
@@ -114,9 +127,10 @@ impl Workbench {
         if let Err(error) = &key {
             ui.small(tr(error));
         }
-        let preview = ui.add_enabled(
+        let preview = theme::rows::enabled_row(
+            ui,
+            "Preview tracing",
             key.is_ok() && self.note_tracing.pending.is_none() && self.render_error.is_none(),
-            egui::Button::new(tr("Preview tracing")),
         );
         ui.ctx()
             .data_mut(|d| d.insert_temp(egui::Id::unique("note-tracing-preview"), preview.rect));
@@ -144,7 +158,7 @@ impl Workbench {
             }
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(16));
-            if ui.button(tr("Cancel")).clicked() {
+            if theme::rows::row(ui, "Cancel").clicked() {
                 self.note_tracing.cancel();
             }
         }
@@ -166,10 +180,7 @@ impl Workbench {
             if let Err(error) = &prepared.edit {
                 ui.colored_label(theme::flick(), tr(error));
             }
-            let response = ui.add_enabled(
-                prepared.edit.is_ok(),
-                egui::Button::new(tr("Apply tracing")),
-            );
+            let response = theme::rows::enabled_row(ui, "Apply tracing", prepared.edit.is_ok());
             ui.ctx()
                 .data_mut(|d| d.insert_temp(egui::Id::unique("note-tracing-apply"), response.rect));
             apply = response.clicked();

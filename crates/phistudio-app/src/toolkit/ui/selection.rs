@@ -35,6 +35,7 @@ impl Workbench {
                 crate::i18n::tr("Add to selection"),
             );
         });
+        let form = Form::new(ui, &["Select every Nth note", "Select every Nth event"]);
         for (label, step) in [
             ("Select every Nth note", &mut self.tools.note_selection_step),
             (
@@ -42,9 +43,12 @@ impl Workbench {
                 &mut self.tools.event_selection_step,
             ),
         ] {
-            ui.vertical(|ui| {
-                ui.label(crate::i18n::tr(label));
-                ui.add(crate::numeric::Value::new(step).speed(1.).range(1..=20_000));
+            form.field(ui, label, |ui| {
+                ui.add(
+                    crate::numeric::Value::field(step)
+                        .speed(1.)
+                        .range(1..=20_000),
+                );
             });
         }
         ui.small(RichText::new(crate::i18n::tr("Drag Box across either grid. Add toggles individual objects; Shift/Ctrl also toggles on desktop. The beat ruler scrolls while Box is active.")).color(muted()));
@@ -60,10 +64,11 @@ impl Workbench {
                 (Scope::Both, "Notes and events"),
             ],
         );
-        beat_position(ui, "From beat", &mut self.tools.start, self.transport.beat);
-        beat_position(ui, "To beat", &mut self.tools.end, self.transport.beat);
-        number(ui, "Minimum X", &mut self.tools.x_range[0]);
-        number(ui, "Maximum X", &mut self.tools.x_range[1]);
+        let form = Form::new(ui, &["From beat", "To beat", "Minimum X", "Maximum X"]);
+        form.beat(ui, "From beat", &mut self.tools.start, self.transport.beat);
+        form.beat(ui, "To beat", &mut self.tools.end, self.transport.beat);
+        form.number(ui, "Minimum X", &mut self.tools.x_range[0], 1., 5);
+        form.number(ui, "Maximum X", &mut self.tools.x_range[1], 1., 5);
         choice(
             ui,
             "select-kind",

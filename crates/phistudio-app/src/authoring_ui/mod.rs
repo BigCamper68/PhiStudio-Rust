@@ -1,8 +1,8 @@
 mod curves;
 
 pub(crate) use curves::{
-    draw_curve, draw_sampled_curve, easing_option, easing_options, event_easing_fields,
-    key_easing_properties, key_easing_settings, standard_easing_fields,
+    draw_curve, draw_sampled_curve, easing_option, easing_options, easing_picker,
+    event_easing_fields, key_easing_properties, key_easing_settings, standard_easing_fields,
 };
 mod events;
 mod line;

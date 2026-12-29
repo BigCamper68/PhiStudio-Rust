@@ -8,6 +8,10 @@ pub(crate) struct Form {
 
 impl Form {
     pub(crate) fn new(ui: &Ui, labels: &[&str]) -> Self {
+        Self::with_value_width(ui, labels, 88.)
+    }
+
+    pub(crate) fn with_value_width(ui: &Ui, labels: &[&str], min_width: f32) -> Self {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let color = ui.visuals().text_color();
         let labels: Vec<_> = labels.iter().map(crate::i18n::tr).collect();
@@ -24,7 +28,7 @@ impl Form {
         // Reserve a usable numeric input; only long labels need a wrapped column.
         let label_width = natural
             .min(120.)
-            .min((ui.available_width() - 88. - 8.).max(0.));
+            .min((ui.available_width() - min_width - 8.).max(0.));
         let wrapped: Vec<_> = labels
             .iter()
             .map(|label| {
@@ -41,6 +45,31 @@ impl Form {
             label_width,
             stacked,
         }
+    }
+
+    pub(crate) fn text(&self, ui: &mut Ui, label: &str, value: &mut String) {
+        self.field(ui, label, |ui| ui.add(text_field(ui, value)));
+    }
+
+    pub(crate) fn beat(&self, ui: &mut Ui, label: &str, value: &mut String, cursor: f64) {
+        self.field(ui, label, |ui| crate::beat_input::edit(ui, value, cursor));
+    }
+
+    pub(crate) fn number(
+        &self,
+        ui: &mut Ui,
+        label: &str,
+        value: &mut f64,
+        speed: f64,
+        decimals: usize,
+    ) {
+        self.field(ui, label, |ui| {
+            ui.add(
+                crate::numeric::Value::field(value)
+                    .speed(speed)
+                    .max_decimals(decimals),
+            )
+        });
     }
 
     pub(crate) fn field<R>(
@@ -103,6 +132,15 @@ impl Form {
         })
         .inner
     }
+}
+
+/// Give long expressions and sequences the full width of the panel.
+pub(crate) fn wide_text(ui: &mut Ui, label: &str, value: &mut String) {
+    Form {
+        label_width: 0.,
+        stacked: true,
+    }
+    .text(ui, label, value);
 }
 
 /// Keep the total row width fixed, giving unused clear-button space to the field.

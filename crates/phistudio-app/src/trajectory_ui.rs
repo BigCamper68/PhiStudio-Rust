@@ -34,23 +34,6 @@ impl Default for TrajectoryState {
         }
     }
 }
-fn number(ui: &mut egui::Ui, key: &str, value: &mut f64) {
-    crate::theme::rows::strip(ui, |ui| {
-        ui.label(crate::i18n::tr(key));
-        ui.add(crate::numeric::Value::new(value).speed(0.5).max_decimals(4));
-    });
-}
-fn easing(ui: &mut egui::Ui, key: &str, value: &mut i32) {
-    TouchCombo::from_id_salt(key)
-        .selected_text(format!(
-            "{}: {}",
-            crate::i18n::tr(key),
-            crate::i18n::tr(crate::authoring_ui::EASINGS[(*value - 1).clamp(0, 28) as usize])
-        ))
-        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
-            crate::authoring_ui::easing_options(ui, value, false);
-        });
-}
 fn curves() -> Vec<phistudio_prpr::EventCurve> {
     (1..=29)
         .map(|easing_type| {
@@ -97,9 +80,39 @@ impl Workbench {
             }
         }
         ui.strong(crate::i18n::tr("Motion generator"));
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(crate::i18n::tr("Layer"));
-            ui.add(crate::numeric::Value::new(&mut self.events.layer).range(0..=3));
+        let form = crate::form::Form::new(
+            ui,
+            &[
+                "Layer",
+                "Name",
+                "Start beat",
+                "End beat",
+                "Step in beats",
+                "Parameter start",
+                "Parameter end",
+                "Radius X",
+                "Radius Y",
+                "Cycles",
+                "Frequency X",
+                "Frequency Y",
+                "Phase (radians)",
+                "Random seed",
+                "Center X",
+                "Center Y",
+                "Scale X",
+                "Scale Y",
+                "Rotate",
+                "Trim start",
+                "Trim end",
+                "X time",
+                "Y time",
+                "X tolerance",
+                "Y tolerance",
+                "Rotation tolerance",
+            ],
+        );
+        form.field(ui, "Layer", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.events.layer).range(0..=3));
         });
         ui.small(crate::i18n::format("Creates paired Move X / Move Y intervals on line {0}, layer {1}. Existing events must leave this range free.",&[self.line.to_string(),self.events.layer.to_string()]));
         let entries = self.editor.document().as_json()["judgeLineList"][self.line]
@@ -116,11 +129,14 @@ impl Workbench {
         }
         let mut load = None;
         TouchCombo::from_id_salt("trajectory-recipes")
-            .selected_text(if state.selected.is_some() {
-                state.name.clone()
-            } else {
-                crate::i18n::tr("New trajectory")
-            })
+            .selected_text(rows::combo(
+                ui,
+                if state.selected.is_some() {
+                    state.name.clone()
+                } else {
+                    crate::i18n::tr("New trajectory")
+                },
+            ))
             .touch_show_ui(ui, |ui| {
                 if ui
                     .selectable_label(state.selected.is_none(), crate::i18n::tr("New trajectory"))
@@ -161,12 +177,9 @@ impl Workbench {
                 Err(error) => self.error = Some(error.to_string()),
             }
         }
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(crate::i18n::tr("Name"));
-            ui.text_edit_singleline(&mut state.name);
-        });
+        form.text(ui, "Name", &mut state.name);
         TouchCombo::from_id_salt("trajectory-shape")
-            .selected_text(crate::i18n::tr(state.spec.shape.label()))
+            .selected_text(rows::combo(ui, crate::i18n::tr(state.spec.shape.label())))
             .touch_show_ui(ui, |ui| {
                 for shape in Shape::ALL {
                     if ui
@@ -185,48 +198,30 @@ impl Workbench {
                     }
                 }
             });
-        for (key, value) in [
-            ("Start beat", &mut state.start),
-            ("End beat", &mut state.end),
-        ] {
-            crate::theme::rows::strip(ui, |ui| {
-                ui.label(crate::i18n::tr(key));
-                crate::beat_input::sized(ui, value, self.transport.beat, 110.);
-            });
-        }
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(crate::i18n::tr("Step in beats"));
-            ui.add(egui::TextEdit::singleline(&mut state.step).desired_width(110.));
-        });
+        form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
+        form.beat(ui, "End beat", &mut state.end, self.transport.beat);
+        form.text(ui, "Step in beats", &mut state.step);
         if matches!(state.spec.shape, Shape::Formula | Shape::Polar) {
-            for i in 0..2 {
-                ui.label(crate::i18n::tr(if state.spec.shape == Shape::Polar {
-                    if i == 0 {
-                        "Radius expression"
-                    } else {
-                        "Angle expression (radians)"
-                    }
-                } else if i == 0 {
-                    "X(t)"
-                } else {
-                    "Y(t)"
-                }));
-                let expressions = if state.spec.shape == Shape::Polar {
+            let (labels, expressions) = if state.spec.shape == Shape::Polar {
+                (
+                    ["Radius expression", "Angle expression (radians)"],
                     state
                         .spec
                         .polar_expressions
-                        .get_or_insert_with(|| state.spec.expressions.clone())
-                } else {
-                    &mut state.spec.expressions
-                };
-                ui.text_edit_singleline(&mut expressions[i]);
+                        .get_or_insert_with(|| state.spec.expressions.clone()),
+                )
+            } else {
+                (["X(t)", "Y(t)"], &mut state.spec.expressions)
+            };
+            for (label, expression) in labels.into_iter().zip(expressions) {
+                crate::form::wide_text(ui, label, expression);
             }
-            number(ui, "Parameter start", &mut state.spec.parameter[0]);
-            number(ui, "Parameter end", &mut state.spec.parameter[1]);
+            form.number(ui, "Parameter start", &mut state.spec.parameter[0], 0.5, 4);
+            form.number(ui, "Parameter end", &mut state.spec.parameter[1], 0.5, 4);
         } else {
-            number(ui, "Radius X", &mut state.spec.radius[0]);
+            form.number(ui, "Radius X", &mut state.spec.radius[0], 0.5, 4);
             if state.spec.shape != Shape::Circle {
-                number(ui, "Radius Y", &mut state.spec.radius[1]);
+                form.number(ui, "Radius Y", &mut state.spec.radius[1], 0.5, 4);
             }
             if !matches!(
                 state.spec.shape,
@@ -238,7 +233,7 @@ impl Workbench {
                     | Shape::Hexagon
                     | Shape::Octagon
             ) {
-                number(ui, "Cycles", &mut state.spec.turns);
+                form.number(ui, "Cycles", &mut state.spec.turns, 0.5, 4);
             }
             if matches!(
                 state.spec.shape,
@@ -251,33 +246,34 @@ impl Workbench {
                     | Shape::Superellipse
                     | Shape::Star
             ) {
-                number(ui, "Frequency X", &mut state.spec.frequency[0]);
+                form.number(ui, "Frequency X", &mut state.spec.frequency[0], 0.5, 4);
             }
             if matches!(
                 state.spec.shape,
                 Shape::Lissajous | Shape::Epitrochoid | Shape::Hypotrochoid
             ) {
-                number(ui, "Frequency Y", &mut state.spec.frequency[1]);
+                form.number(ui, "Frequency Y", &mut state.spec.frequency[1], 0.5, 4);
             }
             if state.spec.shape == Shape::Lissajous {
-                number(ui, "Phase (radians)", &mut state.spec.phase);
+                form.number(ui, "Phase (radians)", &mut state.spec.phase, 0.5, 4);
             }
             if state.spec.shape == Shape::RandomLoop {
-                crate::theme::rows::strip(ui, |ui| {
-                    ui.label(crate::i18n::tr("Random seed"));
-                    ui.add(crate::numeric::Value::new(&mut state.spec.seed));
+                form.field(ui, "Random seed", |ui| {
+                    ui.add(crate::numeric::Value::field(&mut state.spec.seed));
                 });
             }
         }
-        number(ui, "Center X", &mut state.spec.center[0]);
-        number(ui, "Center Y", &mut state.spec.center[1]);
-        number(ui, "Scale X", &mut state.spec.scale[0]);
-        number(ui, "Scale Y", &mut state.spec.scale[1]);
-        number(ui, "Rotate", &mut state.spec.rotation);
-        number(ui, "Trim start", &mut state.spec.trim[0]);
-        number(ui, "Trim end", &mut state.spec.trim[1]);
-        easing(ui, "X time", &mut state.spec.easing[0]);
-        easing(ui, "Y time", &mut state.spec.easing[1]);
+        ui.separator();
+        form.number(ui, "Center X", &mut state.spec.center[0], 0.5, 4);
+        form.number(ui, "Center Y", &mut state.spec.center[1], 0.5, 4);
+        form.number(ui, "Scale X", &mut state.spec.scale[0], 0.5, 4);
+        form.number(ui, "Scale Y", &mut state.spec.scale[1], 0.5, 4);
+        form.number(ui, "Rotate", &mut state.spec.rotation, 0.5, 4);
+        form.number(ui, "Trim start", &mut state.spec.trim[0], 0.5, 4);
+        form.number(ui, "Trim end", &mut state.spec.trim[1], 0.5, 4);
+        for (label, value) in ["X time", "Y time"].into_iter().zip(&mut state.spec.easing) {
+            crate::authoring_ui::easing_picker(ui, &form, label, value, false);
+        }
         crate::theme::checkbox(
             ui,
             &mut state.spec.tangent,
@@ -290,10 +286,16 @@ impl Workbench {
         );
         ui.small(crate::i18n::tr("The preview follows the sampled events. Use a smaller step for finer curves. Tolerances are measured against the unsimplified samples."));
         if state.spec.simplify {
-            number(ui, "X tolerance", &mut state.spec.tolerance[0]);
-            number(ui, "Y tolerance", &mut state.spec.tolerance[1]);
+            form.number(ui, "X tolerance", &mut state.spec.tolerance[0], 0.5, 4);
+            form.number(ui, "Y tolerance", &mut state.spec.tolerance[1], 0.5, 4);
             if state.spec.tangent {
-                number(ui, "Rotation tolerance", &mut state.spec.tolerance[2]);
+                form.number(
+                    ui,
+                    "Rotation tolerance",
+                    &mut state.spec.tolerance[2],
+                    0.5,
+                    4,
+                );
             }
         }
         let parsed = (|| {
@@ -380,16 +382,12 @@ impl Workbench {
                 let ready = state.preview.as_ref().is_some_and(|p| {
                     p.key == key && p.result.as_ref().is_ok_and(|(edit, _)| !edit.is_noop())
                 });
-                if ui
-                    .add_enabled(
-                        ready,
-                        egui::Button::new(crate::i18n::tr(if state.selected.is_some() {
-                            "Rebuild trajectory"
-                        } else {
-                            "Generate motion"
-                        })),
-                    )
-                    .clicked()
+                let action = if state.selected.is_some() {
+                    "Rebuild trajectory"
+                } else {
+                    "Generate motion"
+                };
+                if rows::enabled_row(ui, action, ready).clicked()
                     && let Some(preview) = state.preview.take()
                     && let Ok((edit, _)) = preview.result
                 {
@@ -424,9 +422,9 @@ impl Workbench {
             ui.small(crate::i18n::tr(
                 "Detach keeps the events and removes their editable recipe.",
             ));
-            crate::theme::rows::strip(ui, |ui| {
+            ui.vertical(|ui| {
                 for (label, delete) in [("Detach trajectory", false), ("Delete trajectory", true)] {
-                    if ui.button(crate::i18n::tr(label)).clicked() {
+                    if rows::row(ui, label).clicked() {
                         match trajectories::detach(self.editor.document(), self.line, &id, delete)
                             .and_then(|e| e.apply(&mut self.editor))
                         {

@@ -1,7 +1,7 @@
 use super::*;
 
 impl Workbench {
-    pub(super) fn generator_range_ui(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn generator_range_ui(&mut self, ui: &mut egui::Ui, form: &Form) {
         ui.vertical(|ui| {
             if crate::theme::rows::row(ui, "Use selection bounds").clicked() {
                 self.selection_bounds();
@@ -12,14 +12,30 @@ impl Workbench {
                     .to_string();
             }
         });
-        beat_position(ui, "Start beat", &mut self.tools.start, self.transport.beat);
-        beat_position(ui, "End beat", &mut self.tools.end, self.transport.beat);
-        beat_field(ui, "Step in beats", &mut self.tools.step);
+        form.beat(ui, "Start beat", &mut self.tools.start, self.transport.beat);
+        form.beat(ui, "End beat", &mut self.tools.end, self.transport.beat);
+        form.text(ui, "Step in beats", &mut self.tools.step);
     }
 
     pub(super) fn note_generator_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(crate::i18n::tr("Note generator")).strong());
-        self.generator_range_ui(ui);
+        let form = Form::new(
+            ui,
+            &[
+                "Start beat",
+                "End beat",
+                "Step in beats",
+                "From X",
+                "To X",
+                "Control 1 X",
+                "Control 2 X",
+                "Easing",
+                "Cycles",
+                "Hold length",
+                "Random seed",
+            ],
+        );
+        self.generator_range_ui(ui, &form);
         choice(
             ui,
             "note-pattern",
@@ -34,20 +50,19 @@ impl Workbench {
             ],
         );
         choice(ui, "generate-kind", &mut self.tools.note_kind, &KINDS);
-        number(ui, "From X", &mut self.tools.pattern_x[0]);
-        number(ui, "To X", &mut self.tools.pattern_x[1]);
+        form.number(ui, "From X", &mut self.tools.pattern_x[0], 1., 5);
+        form.number(ui, "To X", &mut self.tools.pattern_x[1], 1., 5);
         if self.tools.pattern == tools::Pattern::Bezier {
-            number(ui, "Control 1 X", &mut self.tools.controls[0]);
-            number(ui, "Control 2 X", &mut self.tools.controls[1]);
+            form.number(ui, "Control 1 X", &mut self.tools.controls[0], 1., 5);
+            form.number(ui, "Control 2 X", &mut self.tools.controls[1], 1., 5);
         }
-        easing(ui, &mut self.tools.easing);
-        number(ui, "Cycles", &mut self.tools.cycles);
+        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
+        form.number(ui, "Cycles", &mut self.tools.cycles, 1., 5);
         if self.tools.note_kind == NoteKind::Hold {
-            beat_field(ui, "Hold length", &mut self.tools.hold_length);
+            form.text(ui, "Hold length", &mut self.tools.hold_length);
         }
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Random seed"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.seed));
+        form.field(ui, "Random seed", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.tools.seed));
         });
         crate::theme::checkbox(
             ui,

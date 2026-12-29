@@ -47,9 +47,17 @@ impl Workbench {
                 });
             self.apply_tool(edit);
         }
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Equal beat intervals"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.parts).range(2..=256));
+        let form = Form::new(
+            ui,
+            &[
+                "Equal beat intervals",
+                "Easing",
+                "Easing left",
+                "Easing right",
+            ],
+        );
+        form.field(ui, "Equal beat intervals", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.tools.parts).range(2..=256));
         });
         if crate::theme::rows::row(ui, "Subdivide selected events").clicked() {
             self.apply_tool(tools::subdivide_events(
@@ -75,9 +83,9 @@ impl Workbench {
         if crate::theme::rows::row(ui, "Reverse events in time").clicked() {
             self.transform_selection(Transform::ReverseTime);
         }
-        easing(ui, &mut self.tools.easing);
-        number(ui, "Easing left", &mut self.tools.curve_window[0]);
-        number(ui, "Easing right", &mut self.tools.curve_window[1]);
+        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
+        form.number(ui, "Easing left", &mut self.tools.curve_window[0], 1., 5);
+        form.number(ui, "Easing right", &mut self.tools.curve_window[1], 1., 5);
         if crate::theme::rows::row(ui, "Apply easing to selection").clicked() {
             self.transform_selection(Transform::Curve {
                 easing: self.tools.easing,

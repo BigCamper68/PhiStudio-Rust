@@ -162,7 +162,7 @@ pub(crate) fn standard_easing_fields(
     left: &mut f64,
     right: &mut f64,
 ) {
-    easing_picker(ui, form, easing);
+    easing_picker(ui, form, "Easing", easing, true);
     easing_window(ui, form, left, right);
 }
 
@@ -205,8 +205,14 @@ pub(crate) fn easing_options(ui: &mut egui::Ui, easing: &mut i32, numbered: bool
     }
 }
 
-fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) {
-    form.field(ui, "Easing", |ui| {
+pub(crate) fn easing_picker(
+    ui: &mut egui::Ui,
+    form: &crate::form::Form,
+    label: &str,
+    easing: &mut i32,
+    numbered: bool,
+) {
+    form.field(ui, label, |ui| {
         TouchCombo::from_id_salt("easing")
             .width(ui.available_width())
             .selected_text(crate::theme::rows::combo(
@@ -219,7 +225,7 @@ fn easing_picker(ui: &mut egui::Ui, form: &crate::form::Form, easing: &mut i32) 
                 ),
             ))
             .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
-                easing_options(ui, easing, true);
+                easing_options(ui, easing, numbered);
             });
     });
 }

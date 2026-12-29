@@ -48,8 +48,24 @@ impl Workbench {
                 &[__i18n_arg_0.to_string()],
             )
         });
-        beat_field(ui, "Shift beats", &mut self.tools.shift);
-        number(ui, "Shift note X", &mut self.tools.shift_x);
+        let form = Form::new(
+            ui,
+            &[
+                "Shift beats",
+                "Shift note X",
+                "Mirror center X",
+                "Time scale",
+                "Arrange from X",
+                "Arrange to X",
+                "Hold length",
+                "Destination line",
+                "Layer",
+                "Additional copies",
+                "Repeat every",
+            ],
+        );
+        form.text(ui, "Shift beats", &mut self.tools.shift);
+        form.number(ui, "Shift note X", &mut self.tools.shift_x, 1., 5);
         if crate::theme::rows::row(ui, "Apply shift").clicked() {
             let edit = self.tools.shift.parse::<Beat>().and_then(|beats| {
                 tools::transform(
@@ -63,7 +79,7 @@ impl Workbench {
             });
             self.apply_tool(edit);
         }
-        number(ui, "Mirror center X", &mut self.tools.mirror);
+        form.number(ui, "Mirror center X", &mut self.tools.mirror, 1., 5);
         ui.vertical(|ui| {
             if crate::theme::rows::row(ui, "Mirror X · M").clicked() {
                 self.transform_selection(Transform::MirrorX(self.tools.mirror));
@@ -78,7 +94,7 @@ impl Workbench {
                 self.transform_selection(Transform::AlignTime);
             }
         });
-        beat_field(ui, "Time scale", &mut self.tools.factor);
+        form.text(ui, "Time scale", &mut self.tools.factor);
         if crate::theme::rows::row(ui, "Scale from selection start").clicked() {
             let edit = self.tools.factor.parse::<Beat>().and_then(|factor| {
                 tools::transform(
@@ -90,8 +106,8 @@ impl Workbench {
             self.apply_tool(edit);
         }
         ui.separator();
-        number(ui, "Arrange from X", &mut self.tools.pattern_x[0]);
-        number(ui, "Arrange to X", &mut self.tools.pattern_x[1]);
+        form.number(ui, "Arrange from X", &mut self.tools.pattern_x[0], 1., 5);
+        form.number(ui, "Arrange to X", &mut self.tools.pattern_x[1], 1., 5);
         if crate::theme::rows::row(ui, "Distribute note X evenly").clicked() {
             self.transform_selection(Transform::ArrangeX {
                 from: self.tools.pattern_x[0],
@@ -99,7 +115,7 @@ impl Workbench {
             });
         }
         choice(ui, "convert-kind", &mut self.tools.note_kind, &KINDS);
-        beat_field(ui, "Hold length", &mut self.tools.hold_length);
+        form.text(ui, "Hold length", &mut self.tools.hold_length);
         if crate::theme::rows::row(ui, "Convert note type").clicked() {
             let edit = self
                 .tools
@@ -130,14 +146,14 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Destination line"));
+        form.field(ui, "Destination line", |ui| {
             ui.add(
-                crate::numeric::Value::new(&mut self.tools.target_line)
+                crate::numeric::Value::field(&mut self.tools.target_line)
                     .range(0..=self.editor.document().line_count() - 1),
             );
-            ui.label(crate::i18n::tr("Layer"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.target_layer).range(0..=3));
+        });
+        form.field(ui, "Layer", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.tools.target_layer).range(0..=3));
         });
         ui.vertical(|ui| {
             for (label, copy) in [
@@ -156,11 +172,10 @@ impl Workbench {
             }
         });
         ui.separator();
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Additional copies"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.repeat_count).range(1..=4096));
+        form.field(ui, "Additional copies", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.tools.repeat_count).range(1..=4096));
         });
-        beat_field(ui, "Repeat every", &mut self.tools.repeat_spacing);
+        form.text(ui, "Repeat every", &mut self.tools.repeat_spacing);
         if crate::theme::rows::row(ui, "Repeat selection").clicked() {
             let edit = self
                 .tools
@@ -223,15 +238,29 @@ impl Workbench {
                 (Profile::Random, "Seeded random"),
             ],
         );
-        number(ui, "From / value", &mut self.tools.values[0]);
-        number(ui, "To", &mut self.tools.values[1]);
-        easing(ui, &mut self.tools.easing);
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Sequence"));
-            ui.add(egui::TextEdit::singleline(&mut self.tools.sequence).desired_width(220.));
-        });
-        number(ui, "Cycles", &mut self.tools.cycles);
-        number(ui, "Random disturbance ±", &mut self.tools.disturbance);
+        let form = Form::new(
+            ui,
+            &[
+                "From / value",
+                "To",
+                "Easing",
+                "Cycles",
+                "Random disturbance ±",
+                "Random seed",
+            ],
+        );
+        form.number(ui, "From / value", &mut self.tools.values[0], 1., 5);
+        form.number(ui, "To", &mut self.tools.values[1], 1., 5);
+        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
+        crate::form::wide_text(ui, "Sequence", &mut self.tools.sequence);
+        form.number(ui, "Cycles", &mut self.tools.cycles, 1., 5);
+        form.number(
+            ui,
+            "Random disturbance ±",
+            &mut self.tools.disturbance,
+            1.,
+            5,
+        );
         let chain = self.tools.field == ValueField::ChainEventValues;
         let mut multipliers = self.tools.uses_multipliers();
         if crate::theme::checkbox(
@@ -250,9 +279,8 @@ impl Workbench {
                 self.tools.multiply_sequence = multipliers;
             }
         }
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Random seed"));
-            ui.add(crate::numeric::Value::new(&mut self.tools.seed));
+        form.field(ui, "Random seed", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.tools.seed));
         });
         ui.small(RichText::new(crate::i18n::tr("Values follow start-beat order. Equal-beat objects keep source order. Every field change retains custom hitsound/control data.")).color(muted()));
         match self.profile_values() {

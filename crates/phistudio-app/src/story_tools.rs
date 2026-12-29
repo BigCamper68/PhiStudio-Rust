@@ -244,21 +244,29 @@ impl Workbench {
             .max_height(height)
             .touch_show(ui, |ui| {
                 ui.label(crate::i18n::tr("Select time range (beats)"));
-                ui.vertical(|ui| {
-                    crate::beat_input::sized(
-                        ui,
-                        &mut self.story_tools.range[0],
-                        self.transport.beat,
-                        90.,
-                    );
-                    ui.label(crate::i18n::tr("To"));
-                    crate::beat_input::sized(
-                        ui,
-                        &mut self.story_tools.range[1],
-                        self.transport.beat,
-                        90.,
-                    );
-                });
+                let form = crate::form::Form::new(
+                    ui,
+                    &[
+                        "From beat",
+                        "To beat",
+                        "Shift (beats)",
+                        "Time scale",
+                        "Copies",
+                        "Spacing (beats)",
+                    ],
+                );
+                form.beat(
+                    ui,
+                    "From beat",
+                    &mut self.story_tools.range[0],
+                    self.transport.beat,
+                );
+                form.beat(
+                    ui,
+                    "To beat",
+                    &mut self.story_tools.range[1],
+                    self.transport.beat,
+                );
                 if crate::theme::rows::row(ui, "Select range").clicked() {
                     let result = (|| {
                         let start = self.story_tools.range[0].parse::<Beat>()?;
@@ -289,10 +297,7 @@ impl Workbench {
                 ui.separator();
                 ui.strong(crate::i18n::tr("Time transforms"));
                 ui.vertical(|ui| {
-                    ui.label(crate::i18n::tr("Shift (beats)"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.story_tools.shift).desired_width(90.),
-                    );
+                    form.text(ui, "Shift (beats)", &mut self.story_tools.shift);
                     if crate::theme::rows::row(ui, "Shift").clicked() {
                         let edit = self.story_tools.shift.parse::<Beat>().and_then(|beats| {
                             story_tools::transform(
@@ -305,10 +310,7 @@ impl Workbench {
                     }
                 });
                 ui.vertical(|ui| {
-                    ui.label(crate::i18n::tr("Time scale"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.story_tools.scale).desired_width(90.),
-                    );
+                    form.text(ui, "Time scale", &mut self.story_tools.scale);
                     if crate::theme::rows::row(ui, "Scale").clicked() {
                         let edit = self.story_tools.scale.parse::<Beat>().and_then(|factor| {
                             story_tools::transform(
@@ -350,15 +352,12 @@ impl Workbench {
                             });
                         }
                     });
-                ui.vertical(|ui| {
-                    ui.label(crate::i18n::tr("Copies"));
-                    ui.add(crate::numeric::Value::new(&mut self.story_tools.count).range(1..=2000));
-                    ui.label(crate::i18n::tr("Spacing (beats)"));
+                form.field(ui, "Copies", |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.story_tools.spacing)
-                            .desired_width(90.),
+                        crate::numeric::Value::field(&mut self.story_tools.count).range(1..=2000),
                     );
                 });
+                form.text(ui, "Spacing (beats)", &mut self.story_tools.spacing);
                 crate::theme::checkbox(
                     ui,
                     &mut self.story_tools.move_source,

@@ -1,9 +1,10 @@
-//! VUI-1. Reference implementation for page selectors and resizable panel content.
+//! VUI-2. Reference implementation for page selectors and resizable panel content.
 mod events;
 mod generators;
 mod selection;
 mod transform;
 use super::*;
+use crate::form::Form;
 use crate::scroll::TouchCombo;
 use std::fmt::Debug;
 
@@ -14,7 +15,7 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
     options: &[(T, &str)],
 ) {
     TouchCombo::from_id_salt(id)
-        .width(ui.available_width().min(300.))
+        .width(ui.available_width())
         .selected_text(crate::theme::rows::combo(
             ui,
             crate::i18n::tr(
@@ -29,38 +30,6 @@ pub(crate) fn choice<T: Copy + PartialEq + Debug>(
                 ui.selectable_value(value, *option, crate::i18n::tr(*label));
             }
         });
-}
-fn beat_position(ui: &mut egui::Ui, label: &str, value: &mut String, cursor: f64) {
-    ui.vertical(|ui| {
-        ui.label(crate::i18n::tr(label));
-        crate::beat_input::sized(ui, value, cursor, 130.);
-    });
-}
-fn beat_field(ui: &mut egui::Ui, label: &str, value: &mut String) {
-    ui.vertical(|ui| {
-        ui.label(crate::i18n::tr(label));
-        ui.add(egui::TextEdit::singleline(value).desired_width(130.));
-    });
-}
-fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
-    ui.vertical(|ui| {
-        ui.label(crate::i18n::tr(label));
-        ui.add(crate::numeric::Value::new(value).speed(1.).max_decimals(5));
-    });
-}
-fn easing(ui: &mut egui::Ui, value: &mut i32) {
-    ui.vertical(|ui| {
-        ui.label(crate::i18n::tr("Easing"));
-        TouchCombo::from_id_salt("tool-easing")
-            .width(ui.available_width().min(300.))
-            .selected_text(crate::theme::rows::combo(
-                ui,
-                crate::i18n::tr(crate::authoring_ui::EASINGS[(*value - 1).clamp(0, 28) as usize]),
-            ))
-            .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
-                crate::authoring_ui::easing_options(ui, value, true);
-            });
-    });
 }
 const KINDS: [(NoteKind, &str); 4] = [
     (NoteKind::Tap, "Tap"),
@@ -122,7 +91,7 @@ impl Workbench {
                     .map(|p| app.ui_section_title(p.0, p.2))
                     .unwrap_or_default();
                 TouchCombo::from_id_salt("tools-page")
-                    .width(ui.available_width().min(300.))
+                    .width(ui.available_width())
                     .selected_text(crate::theme::rows::combo(ui, selected))
                     .touch_show_ui(ui, |ui| {
                         app.ui_region(ui, "editor.tools.pages", |app, ui, id| {
