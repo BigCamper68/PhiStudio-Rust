@@ -28,17 +28,13 @@ pub(super) fn note_button(
     let slot = Atom::custom(egui::IdSalt::new("note-texture"), caption_size);
     let response = ui.add(egui::Button::selectable(selected, slot));
     let inner = response.rect.shrink2(vec2(2., 4.));
-    let size = Vec2::from(image.size);
-    let mut scaled = size * (inner.width() / size.x).min(inner.height() / size.y);
-    if kind == NoteKind::Hold {
-        // Preserve both ends of the texture, including on horizontal skins.
-        let length = if size.x > size.y {
-            &mut scaled.x
-        } else {
-            &mut scaled.y
-        };
-        *length *= 0.85 * 0.75;
-    }
+    // Fit the whole hold atlas region into a short, wide toolbar icon.
+    let size = if kind == NoteKind::Hold {
+        vec2(4., 1.)
+    } else {
+        Vec2::from(image.size)
+    };
+    let scaled = size * (inner.width() / size.x).min(inner.height() / size.y);
     let [x0, y0, x1, y1] = image.uv;
     ui.painter_at(inner).image(
         TextureId::User(image.id),

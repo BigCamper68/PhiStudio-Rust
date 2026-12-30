@@ -1098,10 +1098,9 @@ fn toolbar_note_textures_replace_labels_only_when_enabled() {
                         assert_eq!(button.height(), 36., "{label} at {size:?}");
                         assert!(button.contains_rect(bounds));
                         assert!(bounds.center().distance(button.center()) < 0.1);
+                        assert!((bounds.width() - (w - 4.)).abs() < 0.1);
                         if id == 72 {
-                            assert!((bounds.height() - (h - 8.) * 0.85 * 0.75).abs() < 0.1);
-                        } else {
-                            assert!((bounds.width() - (w - 4.)).abs() < 0.1);
+                            assert!((bounds.height() * 4. - bounds.width()).abs() < 0.1);
                         }
                     }
                 }
