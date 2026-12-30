@@ -14,7 +14,7 @@ pub(crate) async fn run(
     let mut raw = app.editor.document().as_json().clone();
     raw["judgeLineList"][0]["notes"][0]["startTime"] = serde_json::json!([4, 0, 1]);
     raw["judgeLineList"][0]["notes"][0]["endTime"] = serde_json::json!([4, 0, 1]);
-    raw["judgeLineList"][0]["eventLayers"][0]["speedEvents"] = serde_json::json!([{"startTime":[0,0,1],"endTime":[8,0,1],"start":10.,"end":10.,"easingType":1}]);
+    raw["judgeLineList"][0]["eventLayers"][0]["speedEvents"] = serde_json::json!([{"startTime":[0,0,1],"endTime":[8,0,1],"start":2.,"end":24.,"easingType":1}]);
     let fixture = ChartDocument::from_value(raw)?;
     app.replace_document(fixture, None, None);
     app.select(Some(NoteId { line: 0, index: 0 }));
@@ -118,15 +118,23 @@ pub(crate) async fn run(
     }
     let edited = app.editor.document().as_json().clone();
     app.speed_curve.mode = Mode::Edit;
-    if let Some(index) = app
-        .speed_curve
-        .points
-        .iter()
-        .position(|p| p.beat == Beat::new(2, 0, 1).unwrap())
-    {
-        app.speed_curve.selected = Some(index);
-    }
-    for language in [Language::English, Language::Russian] {
+    ensure!(
+        app.speed_curve
+            .selected
+            .and_then(|i| app.speed_curve.points.get(i))
+            .is_some_and(|p| p.beat == Beat::new(2, 0, 1).unwrap()),
+        "Adding a point did not preserve the selection"
+    );
+    app.transport.beat = 1.25;
+    for (language, suffix, view, hidden) in [
+        (Language::English, "-view", true, false),
+        (Language::Russian, "-view", true, false),
+        (Language::English, "-wide", false, true),
+        (Language::English, "", false, false),
+        (Language::Russian, "", false, false),
+    ] {
+        app.speed_curve.view_settings = view;
+        app.speed_curve.inspector_hidden = hidden;
         app.options.language = language;
         for frame in 0..5 {
             set_default_camera();
@@ -158,7 +166,7 @@ pub(crate) async fn run(
             "Speed curve window exceeds the viewport: {rect:?}"
         );
         get_screen_data().export_png(
-            out.join(format!("speed-curve-{}.png", language.code()))
+            out.join(format!("speed-curve-{}{suffix}.png", language.code()))
                 .to_str()
                 .unwrap(),
         );

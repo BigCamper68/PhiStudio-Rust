@@ -31,8 +31,13 @@ fn context() -> egui::Context {
     ctx.set_fonts(crate::fonts::definitions());
     ctx
 }
-fn frame(ctx: &egui::Context, app: &mut Workbench, events: Vec<egui::Event>, canceled: bool) {
-    let _ = crate::gui::run_headless(
+fn frame(
+    ctx: &egui::Context,
+    app: &mut Workbench,
+    events: Vec<egui::Event>,
+    canceled: bool,
+) -> egui::FullOutput {
+    crate::gui::run_headless(
         ctx.clone(),
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1280., 800.))),
@@ -40,7 +45,7 @@ fn frame(ctx: &egui::Context, app: &mut Workbench, events: Vec<egui::Event>, can
             ..Default::default()
         },
         |ctx| app.ui(ctx, canceled),
-    );
+    )
 }
 fn wait(ctx: &egui::Context, app: &mut Workbench, condition: impl Fn(&Workbench) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -105,6 +110,72 @@ fn add(ctx: &egui::Context, app: &mut Workbench) {
             && app.speed_curve.worker.is_none()
     });
 }
+#[test]
+fn docked_panel_tracks_the_edited_point_and_preserves_it_during_navigation() {
+    let ctx = context();
+    let mut app = app();
+    add(&ctx, &mut app);
+    let revision = app.editor.revision();
+    let selected = app.speed_curve.selected.unwrap();
+    let node = app.speed_curve.points[selected].clone();
+    assert_eq!(node.beat.as_f64(), 2.);
+    assert!(!node.fixed);
+    app.speed_curve.mode = Mode::Edit;
+
+    let click_caption = |app: &mut Workbench, label: &str| {
+        let output = frame(&ctx, app, vec![], false);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing control {label}"));
+        click(&ctx, app, pos);
+    };
+    click_caption(&mut app, "Graph view");
+    assert!(app.speed_curve.view_settings);
+    let snap = app.speed_curve.snap;
+    click_caption(&mut app, "Snap distance");
+    assert_ne!(app.speed_curve.snap, snap);
+
+    let pos = point(&ctx, &app, 2., node.distance);
+    click(&ctx, &mut app, pos);
+    assert!(!app.speed_curve.view_settings);
+    let rect = ctx
+        .data_mut(|d| d.get_temp::<egui::Rect>(egui::Id::unique("speed-curve-plot")))
+        .unwrap();
+    let cursor = point(&ctx, &app, app.transport.beat, 0.);
+    let start = point(&ctx, &app, app.speed_curve.play_range[0].as_f64(), 0.);
+    let target = point(&ctx, &app, 1., 0.);
+    for pos in [
+        pos2(cursor.x, rect.top() + 4.),
+        pos2(start.x, rect.bottom() + 9.),
+    ] {
+        let to = pos2(target.x, pos.y);
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                button(pos, true),
+                egui::Event::PointerMoved(to),
+                button(to, false),
+            ],
+            false,
+        );
+        assert_eq!(app.speed_curve.selected, Some(selected));
+    }
+    assert_eq!(app.speed_curve.play_range[0], Beat::ONE);
+    assert!((app.transport.beat - 1.).abs() < 0.001);
+
+    click_caption(&mut app, "4   /   0.00");
+    assert!(app.speed_curve.points[app.speed_curve.selected.unwrap()].fixed);
+    assert_eq!(app.editor.revision(), revision);
+}
+
 #[test]
 fn real_canvas_add_and_drag_commit_once_and_cancellation_keeps_the_document() {
     let ctx = context();

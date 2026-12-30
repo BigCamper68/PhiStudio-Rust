@@ -1,7 +1,9 @@
 //! Lazy, single-note distance editing. Only the latest worker result may commit.
 mod graph;
+mod inspector;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) mod probe;
+mod toolbar;
 mod ui;
 use crate::workbench::Workbench;
 use phistudio_core::{
@@ -61,6 +63,8 @@ pub(crate) struct State {
     pointer: Option<graph::PointerGesture>,
     navigation: graph::Navigation,
     context: Option<egui::Pos2>,
+    inspector_hidden: bool,
+    view_settings: bool,
     looping: bool,
     play_range: [Beat; 2],
     target: Option<Target>,
@@ -98,6 +102,8 @@ impl Default for State {
             pointer: None,
             navigation: Default::default(),
             context: None,
+            inspector_hidden: false,
+            view_settings: false,
             looping: false,
             play_range: [Beat::ZERO, Beat::new(8, 0, 1).unwrap()],
             target: None,
@@ -238,18 +244,10 @@ impl State {
                             self.points = profile.points.clone();
                             self.selected = selected
                                 .and_then(|beat| self.points.iter().position(|p| p.beat == beat));
-                            if self.fit_view {
-                                self.start = profile.range[0].as_f64();
-                                self.span = profile.range[1].as_f64() - self.start;
-                                self.limit = profile
-                                    .samples
-                                    .iter()
-                                    .map(|p| p[1].abs())
-                                    .fold(100., f64::max)
-                                    * 1.15;
-                                self.fit_view = false;
-                            }
                             self.profile = Some(Arc::new(profile));
+                            if self.fit_view {
+                                self.fit_graph();
+                            }
                             self.preview = None;
                             self.error = None;
                         }
@@ -343,6 +341,19 @@ impl State {
     }
     fn navigation_end(&self) -> f64 {
         self.navigation_limit
+    }
+    fn fit_graph(&mut self) {
+        self.fit_view = self.profile.is_none();
+        if let Some(profile) = &self.profile {
+            self.start = profile.range[0].as_f64();
+            self.span = profile.range[1].as_f64() - self.start;
+            self.limit = profile
+                .samples
+                .iter()
+                .map(|p| p[1].abs())
+                .fold(100., f64::max)
+                * 1.15;
+        }
     }
     fn clamp_view(&mut self) {
         self.span = self.span.clamp(0.05, self.navigation_end().max(0.05));

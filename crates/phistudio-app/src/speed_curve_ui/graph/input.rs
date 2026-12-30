@@ -45,6 +45,8 @@ pub(super) fn handle(
     if held {
         let pos = state.pointer.as_ref().unwrap().origin;
         state.cancel();
+        state.selected = view.nearest(&state.points, pos);
+        state.view_settings = state.selected.is_none();
         state.context = Some(pos);
         return false;
     }
@@ -56,15 +58,18 @@ pub(super) fn handle(
                 button: PointerButton::Primary,
                 pressed: true,
                 ..
-            } if view.rect.intersect(ui.clip_rect()).contains(pos)
+            } if view
+                .rect
+                .expand2(vec2(10., 18.))
+                .intersect(ui.clip_rect())
+                .contains(pos)
                 && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
                 && !egui::Popup::is_any_open(ui.ctx()) =>
             {
                 if state.commit_pending {
                     continue;
                 }
-                state.error = None;
-                state.selected = view.nearest(&state.points, pos);
+                let nearest = view.nearest(&state.points, pos);
                 let cursor_x = view.point(*cursor, 0.).x;
                 let range_edge = state
                     .play_range
@@ -72,23 +77,31 @@ pub(super) fn handle(
                     .position(|b| (view.point(b.as_f64(), 0.).x - pos.x).abs() < 14.);
                 let action = if pos.y < view.rect.top() + 16. && (cursor_x - pos.x).abs() < 14. {
                     Action::Seek
-                } else if pos.y > view.rect.bottom() - 18. && range_edge.is_some() {
+                } else if pos.y > view.rect.bottom() - 8.
+                    && let Some(edge) = range_edge
+                {
                     Action::Range {
-                        edge: range_edge.unwrap(),
+                        edge,
                         before: state.play_range,
                     }
+                } else if !view.rect.contains(pos) && nearest.is_none() {
+                    continue;
                 } else if state.mode == Mode::Edit
-                    && state.selected.is_none()
+                    && nearest.is_none()
                     && (cursor_x - pos.x).abs() < 10.
                 {
                     Action::Seek
-                } else if (state.mode == Mode::Edit && state.selected.is_some())
-                    || state.mode == Mode::Add
+                } else if (state.mode == Mode::Edit && nearest.is_some()) || state.mode == Mode::Add
                 {
                     Action::Point
                 } else {
                     Action::Pan { start: state.start }
                 };
+                state.error = None;
+                if matches!(action, Action::Point) && state.mode == Mode::Edit {
+                    state.selected = nearest;
+                    state.view_settings = false;
+                }
                 state.pointer = Some(PointerGesture {
                     origin: pos,
                     mode: state.mode,
@@ -128,6 +141,9 @@ pub(super) fn handle(
                     continue;
                 }
                 match pointer.mode {
+                    Mode::Edit if matches!(pointer.action, Action::Pan { .. }) => {
+                        state.selected = None;
+                    }
                     Mode::Edit => {
                         if let Some(before) = state.drag.as_ref() {
                             if state.points != *before {
@@ -143,6 +159,7 @@ pub(super) fn handle(
                         changed |= add_point(state, view, division, pos);
                     }
                     Mode::Delete if !pointer.moved && view.rect.contains(pos) => {
+                        state.selected = view.nearest(&state.points, pointer.origin);
                         let count = state.points.len();
                         state.delete_selected();
                         changed |= state.points.len() != count;
@@ -158,6 +175,7 @@ pub(super) fn handle(
             } if view.rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()) => {
                 state.cancel();
                 state.selected = view.nearest(&state.points, pos);
+                state.view_settings = state.selected.is_none();
                 state.context = Some(pos);
             }
             _ => {}

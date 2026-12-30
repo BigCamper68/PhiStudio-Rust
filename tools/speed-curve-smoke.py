@@ -28,13 +28,13 @@ def xdo(*args):
 
 
 def click(x, y):
-    xdo("mousemove", "--sync", x, y)
+    xdo("mousemove", x, y)
     xdo("click", "1")
     time.sleep(0.2)
 
 
 def key(keys):
-    xdo("key", "--clearmodifiers", keys)
+    xdo("key", "--clearmodifiers", "--delay", "100", keys)
     time.sleep(0.15)
 
 
@@ -74,10 +74,11 @@ with (OUTPUT / "editor.log").open("w") as log:
         click(31, 756)  # Select tool.
         click(421, 512)
         capture_window(window, OUTPUT / "properties.png")
-        click(1060, 640)  # Note speed curve in the actual note inspector.
+        click(1060, 705)  # Note speed curve in the actual note inspector.
+        time.sleep(0.7)  # Let the native profile worker finish before capturing the graph.
         capture_window(window, OUTPUT / "opened.png")
-        click(150, 138)  # Add point.
-        xdo("mousemove", "--sync", 263, 435)
+        click(315, 113)  # Add point.
+        xdo("mousemove", "--sync", 444, 435)
         xdo("mousedown", "1")
         time.sleep(0.3)  # The runtime must retain capture over multiple frames.
         xdo("mouseup", "1")
@@ -87,26 +88,35 @@ with (OUTPUT / "editor.log").open("w") as log:
         assert added["judgeLineList"][0]["notes"] == before["judgeLineList"][0]["notes"]
         (OUTPUT / "added.json").write_text(json.dumps(added, indent=2))
         capture_window(window, OUTPUT / "added.png")
-        click(60, 138)  # Edit point.
-        xdo("mousemove", "--sync", 263, 435)
+        click(210, 113)  # Edit point.
+        xdo("mousemove", "--sync", 444, 435)
         xdo("mousedown", "1")
-        for y in range(435, 465, 3):
-            xdo("mousemove", "--sync", 263, y)
+        for y in range(446, 480, 4):
+            xdo("mousemove", "--sync", 444, y)
             time.sleep(0.04)
         xdo("mouseup", "1")
         edited = saved(lambda raw: raw != added, "Main loop canceled the point drag")
         (OUTPUT / "dragged.json").write_text(json.dumps(edited, indent=2))
         capture_window(window, OUTPUT / "dragged.png")
-        click(292, 20)  # Actual main-window Undo, reachable after selection clears.
+        click(984, 270)  # Distance in the docked point editor.
+        key("ctrl+a")
+        xdo("type", "225")
+        key("Return")
+        saved(lambda raw: raw["judgeLineList"][0]["phiStudioSpeedCurves"]["0"][0]["points"][1]["distance"] == 225,
+              "The docked distance field did not commit to the selected point")
+        capture_window(window, OUTPUT / "distance.png")
+        click(368, 18)
+        saved(lambda raw: raw == edited, "One Undo did not restore the dragged point")
+        click(368, 18)  # Actual main-window Undo, reachable after selection clears.
         saved(lambda raw: raw == added, "One Undo did not restore the added point")
-        click(292, 20)  # Actual main-window Undo, reachable after selection clears.
+        click(368, 18)  # Actual main-window Undo, reachable after selection clears.
         saved(lambda raw: raw == before, "Second Undo did not restore the complete original chart")
-        click(331, 20)  # Actual main-window Redo.
+        click(405, 18)  # Actual main-window Redo.
         saved(lambda raw: raw == added, "Redo did not restore the point")
-        click(331, 20)  # Actual main-window Redo.
+        click(405, 18)  # Actual main-window Redo.
         saved(lambda raw: raw == edited, "Redo did not restore the drag")
         (OUTPUT / "result.json").write_text(json.dumps({
-            "main_loop": True, "point_add": True, "point_drag": True,
+            "main_loop": True, "point_add": True, "point_drag": True, "point_field": True,
             "exact_undo_redo": True, "pass": True,
         }, indent=2))
         print("Speed curve main-loop smoke PASS:", OUTPUT)

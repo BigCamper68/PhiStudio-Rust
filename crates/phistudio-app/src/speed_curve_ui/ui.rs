@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     i18n::{format, tr},
-    scroll::{TouchCombo, TouchScroll as _},
+    theme,
 };
 use phistudio_core::Command;
 impl Workbench {
@@ -154,175 +154,32 @@ impl Workbench {
                 open = false;
             }
         }
+        let screen = ctx.viewport_rect();
+        let size = (screen.size() - egui::vec2(24., 36.))
+            .clamp(egui::vec2(180., 180.), egui::vec2(960., 680.));
         crate::i18n::window("Note speed curve")
             .open(&mut open)
-            .default_width(820.)
-            .default_height((ctx.viewport_rect().height() - 110.).clamp(200., 680.))
-            .default_pos([16., 32.])
+            .default_size(size)
+            .default_pos(egui::pos2(
+                screen.center().x - size.x * 0.5,
+                screen.top() + ((screen.height() - size.y) * 0.5).min(44.),
+            ))
             .resize(|r| {
-                r.max_size([
-                    (ctx.viewport_rect().width() - 32.).max(180.),
-                    (ctx.viewport_rect().height() - 80.).max(160.),
-                ])
+                r.min_size(egui::vec2(320., 194.).min(size))
+                    .max_size((screen.size() - egui::vec2(12., 16.)).max(size))
             })
             .show(ctx, |ui| {
                 ui.take_available_height();
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 if blocked || apply.is_some() {
                     ui.disable()
-                };
-                if id.is_none() {
+                }
+                let Some(id) = id else {
                     ui.label(tr("Select exactly one note to edit its speed curve."));
                     return;
-                }
-                if let Some(id) = id {
-                    ui.strong(format(
-                        "Line {0} · Note {1}",
-                        &[(id.line + 1).to_string(), (id.index + 1).to_string()],
-                    ));
-                }
-                ui.small(tr(
-                    "Speed events belong to the judge line and affect all its notes.",
-                ));
-                let compact = ui.available_width() < 620.;
-                crate::theme::rows::strip(ui, |ui| {
-                    for (mode, label) in [
-                        (Mode::Edit, "Edit point"),
-                        (Mode::Add, "Add point"),
-                        (Mode::Delete, "Delete point"),
-                    ] {
-                        if ui
-                            .selectable_value(
-                                &mut state.mode,
-                                mode,
-                                if compact {
-                                    match mode {
-                                        Mode::Edit => "✎",
-                                        Mode::Add => "+",
-                                        Mode::Delete => "−",
-                                    }
-                                    .to_owned()
-                                } else {
-                                    tr(label)
-                                },
-                            )
-                            .on_hover_text(tr(label))
-                            .clicked()
-                        {
-                            state.cancel();
-                        }
-                    }
-                    if !compact {
-                        ui.label(tr("Layer"));
-                    }
-                    let old = state.layer;
-                    let wrap = ui.style().wrap_mode;
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    TouchCombo::from_id_salt("speed-curve-layer")
-                        .width(56.)
-                        .selected_text(state.layer.to_string())
-                        .touch_show_ui(ui, |ui| {
-                            for layer in 0..4 {
-                                ui.selectable_value(&mut state.layer, layer, layer.to_string());
-                            }
-                        });
-                    ui.style_mut().wrap_mode = wrap;
-                    if old != state.layer {
-                        state.selected = None;
-                        if let Some(source) = &state.source {
-                            expand_nonlinear_range(source, state.layer, &mut state.range);
-                            state.range_text = state.range.map(|b| b.to_string());
-                        }
-                        state.load();
-                    }
-                    if ui.button(tr("Fit graph")).clicked() {
-                        state.fit_view = true;
-                        if let Some(profile) = &state.profile {
-                            state.start = profile.range[0].as_f64();
-                            state.span = profile.range[1].as_f64() - state.start;
-                            state.limit = profile
-                                .samples
-                                .iter()
-                                .map(|p| p[1].abs())
-                                .fold(100., f64::max)
-                                * 1.15;
-                            state.fit_view = false;
-                        }
-                    }
-                    if ui.button(tr("Reload")).clicked() {
-                        if state.source.is_some() {
-                            state.load();
-                        } else {
-                            state.target = None;
-                        }
-                    }
-                    if ui
-                        .button(if compact {
-                            if self.transport.playing {
-                                "Ⅱ".to_owned()
-                            } else {
-                                "▶".to_owned()
-                            }
-                        } else {
-                            tr(if self.transport.playing {
-                                "Pause"
-                            } else {
-                                "Play"
-                            })
-                        })
-                        .on_hover_text(tr(if self.transport.playing {
-                            "Pause"
-                        } else {
-                            "Play"
-                        }))
-                        .clicked()
-                    {
-                        if !self.transport.playing
-                            && (self.transport.beat < state.play_range[0].as_f64()
-                                || self.transport.beat >= state.play_range[1].as_f64())
-                        {
-                            self.transport.beat = state.play_range[0].as_f64();
-                        }
-                        self.transport.playing = !self.transport.playing;
-                    }
-                    ui.toggle_value(
-                        &mut state.looping,
-                        if compact {
-                            "↻".to_owned()
-                        } else {
-                            tr("Loop range")
-                        },
-                    )
-                    .on_hover_text(tr("Loop range"));
-                    if ui
-                        .button(if compact {
-                            "⋯".to_owned()
-                        } else {
-                            tr("Curve actions…")
-                        })
-                        .on_hover_text(tr("Curve actions…"))
-                        .clicked()
-                    {
-                        state.context = Some(ui.next_widget_position());
-                    }
-                    for (redo, label, enabled) in [
-                        (false, "Undo", self.editor.can_undo()),
-                        (true, "Redo", self.editor.can_redo()),
-                    ] {
-                        let response = if compact {
-                            crate::theme::history_button(ui, redo, enabled && !state.commit_pending)
-                        } else {
-                            ui.add_enabled(
-                                enabled && !state.commit_pending,
-                                egui::Button::new(tr(label)),
-                            )
-                        };
-                        if response.on_hover_text(tr(label)).clicked() {
-                            state.cancel();
-                            history = Some(redo);
-                        }
-                    }
-                });
+                };
+                let layout = Layout::new(ui);
+                history = self.curve_toolbar(ui, &mut state, layout != Layout::Popup);
                 let error_height = state.error.as_ref().map_or(0., |error| {
                     ui.fonts_mut(|fonts| {
                         fonts
@@ -337,25 +194,42 @@ impl Workbench {
                             + 8.
                     })
                 });
-                let height = (ui.available_height() - error_height).max(64.);
-                if state.profile.is_some() {
-                    let changed = graph::canvas(
-                        ui,
-                        &mut state,
-                        self.timeline.division,
-                        &mut self.transport.beat,
+                let height = (ui.available_height() - error_height).max(88.);
+                let inline = !state.inspector_hidden && layout != Layout::Popup;
+                let width = ui.available_width();
+                let gap = ui.spacing().item_spacing;
+                let (canvas_width, canvas_height) = match layout {
+                    Layout::Side if inline => (
+                        width - (width * 0.30).round().clamp(240., 306.) - gap.x,
                         height,
-                    );
-                    if changed {
-                        self.transport.playing = false;
-                    }
-                } else {
-                    ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
-                        if state.worker.is_some() || state.clock_waiting {
-                            ui.spinner();
-                            ui.label(tr("Loading speed curve…"));
-                        }
+                    ),
+                    Layout::Below if inline => (width, (height * 0.48).max(height - 360.)),
+                    _ => (width, height),
+                };
+                let size = egui::vec2(canvas_width, canvas_height);
+                if inline && layout == Layout::Side {
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(canvas_width, height),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| self.curve_canvas(ui, &mut state, id, size),
+                        );
+                        ui.vertical(|ui| {
+                            inspector::docked(ui, &mut state, self.transport.beat, height)
+                        });
                     });
+                } else {
+                    ui.allocate_ui(egui::vec2(width, canvas_height), |ui| {
+                        self.curve_canvas(ui, &mut state, id, size)
+                    });
+                    if inline {
+                        inspector::docked(
+                            ui,
+                            &mut state,
+                            self.transport.beat,
+                            height - canvas_height - gap.y,
+                        );
+                    }
                 }
                 if let Some(error) = &state.error {
                     ui.colored_label(crate::theme::flick(), tr(error));
@@ -372,16 +246,18 @@ impl Workbench {
                 .open(&mut context_open)
                 .resizable(false)
                 .default_pos(anchor)
-                .default_width((ctx.viewport_rect().width() - 56.).min(430.))
+                .default_width((screen.width() - 32.).min(336.))
                 .show(ctx, |ui| {
-                    if blocked { ui.disable() };
+                    if blocked || apply.is_some() {
+                        ui.disable()
+                    }
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                    egui::ScrollArea::vertical().id_salt("curve-context-scroll")
-                        .max_height((ctx.viewport_rect().height() - 150.).max(100.))
-                        .touch_show_y(ui, |ui| {
-                            ui.small(tr("Drag empty space to pan. Pinch to zoom distance; spread horizontally to zoom time. Drag the white playhead to seek. Drag the bottom range handles to set playback bounds."));
-                            curve_controls(ui, &mut state, self.transport.beat);
-                        });
+                    inspector::show(
+                        ui,
+                        &mut state,
+                        self.transport.beat,
+                        (screen.height() - 96.).clamp(90., 520.),
+                    );
                 });
             if !context_open {
                 state.context = None;
@@ -395,13 +271,7 @@ impl Workbench {
                 history = Some(ctx.input(|i| i.modifiers.shift));
             }
             if ctx.input(|i| i.key_pressed(egui::Key::Space)) {
-                if !self.transport.playing
-                    && (self.transport.beat < state.play_range[0].as_f64()
-                        || self.transport.beat >= state.play_range[1].as_f64())
-                {
-                    self.transport.beat = state.play_range[0].as_f64();
-                }
-                self.transport.playing = !self.transport.playing;
+                self.toggle_curve_playback(&state);
             }
             if ctx
                 .input(|i| (i.modifiers.command || i.modifiers.ctrl) && i.key_pressed(egui::Key::S))
@@ -422,10 +292,57 @@ impl Workbench {
             && self.speed_curve.open
             && self.session == self.speed_curve.target.map_or(u64::MAX, |t| t.session)
         {
+            let revision = self.editor.revision();
             self.execute(Command::EditSpeedCurve(edit));
+            if self.editor.revision() != revision {
+                // The draft is now the committed curve. Do not roll its selected beat
+                // back to the old point at the same index while loading the revision.
+                self.speed_curve.preview = None;
+            } else {
+                self.speed_curve.cancel();
+            }
         }
         if let Some(redo) = history {
             self.history_step(redo);
+        }
+    }
+    fn curve_canvas(&mut self, ui: &mut egui::Ui, state: &mut State, id: NoteId, size: egui::Vec2) {
+        ui.set_width(size.x);
+        let status = size.y >= 166.;
+        let status_height = if size.x < 455. { 36. } else { 20. };
+        let plot_height = size.y
+            - if status {
+                status_height + ui.spacing().item_spacing.y
+            } else {
+                0.
+            };
+        if state.profile.is_some() {
+            let selected = state.selected;
+            if graph::canvas(
+                ui,
+                state,
+                self.timeline.division,
+                &mut self.transport.beat,
+                plot_height,
+            ) {
+                self.transport.playing = false;
+            }
+            if state.selected.is_some() && state.selected != selected {
+                state.view_settings = false;
+            }
+        } else {
+            ui.allocate_ui_with_layout(
+                egui::vec2(size.x, plot_height),
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                |ui| {
+                    if state.worker.is_some() || state.clock_waiting {
+                        ui.spinner().on_hover_text(tr("Loading speed curve…"));
+                    }
+                },
+            );
+        }
+        if status {
+            note_status(ui, id, status_height);
         }
     }
 }
@@ -446,159 +363,62 @@ impl State {
         self.request_fit(true);
     }
 }
-fn curve_controls(ui: &mut egui::Ui, state: &mut State, cursor: f64) {
-    if let Some(index) = state.selected.filter(|i| *i < state.points.len()) {
-        let original = state.points.clone();
-        let mut preview = false;
-        let mut commit = false;
-        ui.add_enabled_ui(!state.busy(), |ui| {
-            crate::theme::rows::strip(ui, |ui| {
-                let fixed = state.points[index].fixed;
-                ui.label(tr("Beat"));
-                let mut beat = state.points[index].beat.as_f64();
-                let r = ui.add_enabled(
-                    !fixed,
-                    crate::numeric::Value::new(&mut beat)
-                        .speed(0.25)
-                        .max_decimals(6),
-                );
-                let filled = crate::beat_input::position(ui, &r, cursor);
-                if (filled.is_some() || r.changed())
-                    && let Ok(beat) = Beat::from_grid(filled.unwrap_or(beat), 1920)
-                {
-                    let left = index.checked_sub(1).map(|i| state.points[i].beat);
-                    let right = state.points.get(index + 1).map(|p| p.beat);
-                    if left.is_none_or(|l| beat > l) && right.is_none_or(|r| beat < r) {
-                        state.points[index].beat = beat;
-                        preview = true;
-                    }
-                }
-                commit |= filled.is_some() || r.drag_stopped() || r.lost_focus();
-                ui.label(tr("Distance"));
-                let r = ui.add_enabled(
-                    !fixed,
-                    crate::numeric::Value::new(&mut state.points[index].distance)
-                        .speed(5.)
-                        .range(-1e9..=1e9)
-                        .max_decimals(3),
-                );
-                preview |= r.changed();
-                commit |= r.drag_stopped() || r.lost_focus();
-                if ui
-                    .add_enabled(!fixed, egui::Button::new(tr("Delete point")))
-                    .clicked()
-                {
-                    state.delete_selected();
-                }
-            });
-            if index < state.points.len() {
-                let mut easing = state.points[index].easing;
-                let enabled = index + 1 < state.points.len()
-                    && state.source.as_ref().is_none_or(|s| {
-                        s.note.kind != phistudio_core::NoteKind::Hold
-                            || state.points[index].beat < s.note.start_time
-                    });
-                ui.add_enabled_ui(enabled, |ui| {
-                    ui.label(tr("Outgoing distance easing"));
-                    TouchCombo::from_id_salt("speed-distance-easing")
-                        .selected_text(
-                            easing
-                                .and_then(|e| crate::authoring_ui::EASINGS.get((e - 1) as usize))
-                                .map_or_else(|| tr("Original curve"), tr),
-                        )
-                        .touch_show_list(ui, crate::authoring_ui::EASING_LIST_WIDTH, |ui| {
-                            ui.selectable_value(&mut easing, None, tr("Original curve"));
-                            let mut id = easing.unwrap_or_default();
-                            crate::authoring_ui::easing_options(ui, &mut id, true);
-                            easing = (id != 0).then_some(id);
-                        });
-                });
-                if easing != state.points[index].easing {
-                    state.points[index].easing = easing;
-                    preview = true;
-                    commit = true;
-                }
-            }
-        });
-        if preview {
-            if state.drag.is_none() {
-                state.drag = Some(original);
-            }
-            state.request_fit(false);
+#[derive(PartialEq)]
+enum Layout {
+    Side,
+    Below,
+    Popup,
+}
+
+impl Layout {
+    fn new(ui: &egui::Ui) -> Self {
+        if ui.available_width() >= 680. && ui.available_height() >= 220. {
+            Self::Side
+        } else if ui.available_height() >= 425. {
+            Self::Below
+        } else {
+            Self::Popup
         }
-        if commit && state.drag.take().is_some() {
-            state.request_fit(true);
-        }
+    }
+}
+
+fn note_status(ui: &mut egui::Ui, id: NoteId, height: f32) {
+    let title = format(
+        "Line {0} · Note {1}",
+        &[(id.line + 1).to_string(), (id.index + 1).to_string()],
+    );
+    let notice = tr("Speed events belong to the judge line and affect all its notes.");
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    let at = rect.min + egui::vec2(0., 10.);
+    let label = painter.text(
+        at,
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::proportional(12.),
+        theme::accent(),
+    );
+    let start = if height > 20. {
+        at + egui::vec2(0., 16.)
     } else {
-        ui.small(tr(
-            "Select a point. Add or delete points with the graph tools.",
-        ));
-    }
-    if let Some(point) = state.selected.and_then(|i| state.points.get(i))
-        && let Some(profile) = state.preview.as_ref().or(state.profile.as_deref())
-        && let Some((_, total, layer)) = profile.speeds.iter().find(|p| p.0 == point.beat)
-    {
-        ui.small(format(
-            "Line speed: {0} · Layer speed: {1}",
-            &[format!("{total:.3}"), format!("{layer:.3}")],
-        ));
-    }
-    ui.collapsing(tr("Graph view and snapping"), |ui| {
-        crate::theme::rows::strip(ui, |ui| {
-            crate::theme::checkbox(ui, &mut state.snap, tr("Snap distance"));
-            ui.label(tr("Distance step"));
-            ui.add(
-                crate::numeric::Value::new(&mut state.snap_step)
-                    .speed(1.)
-                    .range(0.001..=1e6),
-            );
-            ui.label(tr("Distance range"));
-            ui.add(
-                crate::numeric::Value::new(&mut state.limit)
-                    .speed(50.)
-                    .range(1. ..=1e9),
-            );
-            if ui.button("−").clicked() {
-                state.span =
-                    (state.span * 1.5).min(state.range[1].as_f64() - state.range[0].as_f64());
-            }
-            if ui.button("+").clicked() {
-                state.span = (state.span / 1.5)
-                    .max((state.range[1].as_f64() - state.range[0].as_f64()).min(0.05));
-            }
-        });
-        let low = state.range[0].as_f64();
-        let high = (state.range[1].as_f64() - state.span).max(low);
-        state.clamp_view();
-        ui.add(egui::Slider::new(&mut state.start, low..=high).text(tr("Pan graph")));
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(tr("Work range"));
-            for text in &mut state.range_text {
-                crate::beat_input::sized(ui, text, cursor, 80.);
-            }
-            if ui
-                .add_enabled(
-                    !state.commit_pending && state.source.is_some(),
-                    egui::Button::new(tr("Load range")),
-                )
-                .clicked()
-            {
-                match (
-                    state.range_text[0].parse::<Beat>(),
-                    state.range_text[1].parse::<Beat>(),
-                ) {
-                    (Ok(a), Ok(b)) if a >= Beat::ZERO && b > a => {
-                        state.range = [a, b];
-                        state.play_range = [a, b];
-                        state.fit_view = true;
-                        state.selected = None;
-                        state.load();
-                    }
-                    _ => state.error = Some("Choose an ordered, nonnegative work range".into()),
-                }
-            }
-        });
-    });
+        at + egui::vec2(label.width() + 10., 0.)
+    };
+    let galley = theme::rows::single_line(
+        ui,
+        &notice,
+        (rect.right() - start.x).max(1.),
+        egui::FontId::proportional(11.),
+        theme::caption(),
+    );
+    painter.galley(
+        start - egui::vec2(0., galley.size().y * 0.5),
+        galley,
+        theme::caption(),
+    );
+    response.on_hover_text(notice);
 }
 
 // Do not truncate an imported nonlinear event merely to establish the initial view.
