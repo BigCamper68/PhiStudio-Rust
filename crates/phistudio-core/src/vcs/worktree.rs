@@ -181,8 +181,7 @@ pub fn save_working_copy(
     package::publish_generation(&workspace, &dir)?;
     // The descriptor is the commit point. Leftover markers after interruption
     // must be recognized as already published on a repeated Save.
-    if fs::remove_file(dir.join(MARKER)).is_ok() {
-        let _ = fs::remove_file(dir.join(".phistudio-vcs-draft-owner"));
-    }
+    // Retain the ownership marker for safe collection after a later Save.
+    let _ = fs::remove_file(dir.join(MARKER));
     Ok(true)
 }

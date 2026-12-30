@@ -952,6 +952,8 @@ impl Guest {
         starting_revision: u64,
         root: &std::path::Path,
     ) -> Result<()> {
+        // Keep the transfer cache alive from the first offset through publication and retries.
+        let _lease = phistudio_core::storage_cleanup::Session::open(root)?;
         self.admitted = true;
         let mut manifest = media::receive(wire, root, Some(&bridge.tx), self.assets.as_deref())?;
         let mut local: Option<Snapshot> = None;

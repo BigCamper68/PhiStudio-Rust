@@ -99,6 +99,10 @@ fn run(task: Task, control: &Control) -> Result<Outcome> {
             preparing,
         } => {
             let frames = stems::output_frames(&source)?;
+            fs::create_dir_all(&root)?;
+            let _lease = phistudio_core::storage_cleanup::Session::open(
+                root.parent().context("Missing model workspace")?,
+            )?;
             let model_dir = root.join("open-unmix");
             fs::create_dir_all(&model_dir)?;
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -225,7 +229,9 @@ async fn download(
             .is_none_or(|bytes| bytes == spec.bytes as u64),
         "Unexpected model download size"
     );
-    let mut pending = tempfile::NamedTempFile::new_in(directory)?;
+    let mut pending = tempfile::Builder::new()
+        .prefix(".phistudio-download-")
+        .tempfile_in(directory)?;
     let mut received = 0;
     while let Some(chunk) = while_current(response.chunk(), control).await? {
         control.check()?;

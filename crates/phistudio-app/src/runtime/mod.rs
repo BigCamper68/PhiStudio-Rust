@@ -84,6 +84,15 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         })
         .await??;
     }
+    let maintenance = storage_root
+        .as_deref()
+        .map(phistudio_core::storage_cleanup::Session::open)
+        .transpose()?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let _scratch = storage_root
+        .as_deref()
+        .map(files::cleanup::desktop_temporary)
+        .transpose()?;
     let document = match &options.chart {
         Some(path) if storage_root.is_none() => load_chart(path)?,
         _ if options.chart.is_none()
@@ -188,6 +197,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
     app.resource_warning = preview.resource_warning().map(str::to_owned);
     let mut gui = gui::Gui::new();
     let mut interface_sounds = crate::editor_sounds::Engine::new(preview.create_interface_audio()?);
+    app.workspace.storage.attach(maintenance);
     app.start_plugins(storage_root.clone());
     app.audio_guide.set_storage_root(storage_root.clone());
     app.updates.set_cache_root(storage_root.clone());

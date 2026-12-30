@@ -1040,3 +1040,51 @@ fn saved_resource_and_option_changes_need_a_backup() {
     );
     assert_eq!(repo.history().unwrap().len(), 1);
 }
+
+#[test]
+fn unused_worktrees_must_be_verified_and_unreferenced() {
+    use storage_cleanup::unused_drafts;
+    let mut f = Fixture::new();
+    let mut repo = f.repo();
+    let v1 = repo.state.head_id().unwrap().to_owned();
+    f.note(1, 1.);
+    let v2 = repo.create_version(&f.working(), "v2", "").unwrap();
+    let mut copies = vec![];
+    for id in [&v1, &v2].into_iter().cycle().take(6) {
+        let copy = repo
+            .restore_checked(id, &f.working(), false)
+            .unwrap()
+            .unwrap();
+        copies.push(copy.location.chart.parent().unwrap().to_owned());
+        f.accept(copy);
+    }
+    drop(repo);
+    let root = f.root.path();
+    let scan = |protected: &[PathBuf]| unused_drafts(root, &f.workspace, protected).unwrap();
+    let active = f.location.chart.clone();
+    assert_eq!(scan(std::slice::from_ref(&active)).len(), 5);
+    assert!(vcs::save_working_copy(root, &active, f.editor.document(), &f.options).unwrap());
+    let list = scan(&[]);
+    assert_eq!(list.len(), 5);
+    assert!(!list.contains(&copies[5]));
+    fs::write(copies[0].join("cover.bin"), b"unique changes").unwrap();
+    fs::write(copies[1].join("new-file"), b"unique").unwrap();
+    fs::remove_file(copies[2].join(".phistudio-vcs-draft-owner")).unwrap();
+    save_recovery(
+        root,
+        &RecoverySnapshot {
+            document: f.editor.document().clone(),
+            location: Some(ProjectLocation {
+                chart: copies[3].join("chart.json"),
+                assets: Some(copies[3].clone()),
+            }),
+            beat: 0.,
+            line: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(scan(&[]), vec![copies[4].clone()]);
+    assert!(scan(&[copies[4].join("chart.json")]).is_empty());
+    fs::write(root.join("recovery/session.json"), b"{").unwrap();
+    assert!(unused_drafts(root, &f.workspace, &[]).is_err());
+}

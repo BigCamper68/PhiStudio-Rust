@@ -173,12 +173,11 @@ fn remove_slot(entry: &Path) -> Result<(), ChartError> {
     Ok(())
 }
 
-fn purge_entry(root: &Path, entry: &Path, info: Option<TrashRecord>) -> Result<(), ChartError> {
-    if let Some(info) = info
-        && optional(fs::symlink_metadata(
-            library::projects_root(root)?.join(&info.folder),
-        ))?
-        .is_none()
+fn purge_entry(root: &Path, entry: &Path, info: TrashRecord) -> Result<(), ChartError> {
+    if optional(fs::symlink_metadata(
+        library::projects_root(root)?.join(&info.folder),
+    ))?
+    .is_none()
     {
         let versions = root.join("versions");
         if directory(&versions)? {
@@ -206,7 +205,7 @@ pub fn discard_trashed_project(root: &Path, trash: &TrashedProject) -> Result<()
     let root = root.canonicalize()?;
     let _lock = lock(&root)?;
     let info = entry_record(&root, trash)?;
-    purge_entry(&root, &trash.entry, Some(info))
+    purge_entry(&root, &trash.entry, info)
 }
 
 /// Remove old Undo slots after a restart, including those left by older builds.
@@ -234,20 +233,21 @@ pub fn clean_project_trash(root: &Path) -> Result<(), ChartError> {
                 }
                 let path = entry.path();
                 let purge = (|| {
-                    let lease = record_file(&path)?;
-                    if let Some(file) = &lease {
-                        match FileExt::try_lock_exclusive(file) {
-                            Ok(()) => {}
-                            Err(error)
-                                if error.raw_os_error()
-                                    == fs2::lock_contended_error().raw_os_error() =>
-                            {
-                                return Ok(());
-                            }
-                            Err(error) => return Err(error.into()),
+                    // A matching folder name alone does not establish ownership.
+                    let Some(file) = record_file(&path)? else {
+                        return Ok(());
+                    };
+                    match FileExt::try_lock_exclusive(&file) {
+                        Ok(()) => {}
+                        Err(error)
+                            if error.raw_os_error()
+                                == fs2::lock_contended_error().raw_os_error() =>
+                        {
+                            return Ok(());
                         }
+                        Err(error) => return Err(error.into()),
                     }
-                    let info = lease.as_ref().map(record).transpose()?;
+                    let info = record(&file)?;
                     purge_entry(&root, &path, info)
                 })();
                 if let Err(error) = purge {

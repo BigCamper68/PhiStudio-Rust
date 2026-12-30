@@ -23,7 +23,8 @@ use crate::{
 };
 
 pub(crate) use generation::{
-    active_root, describe_created_project, generation_description, publish_generation,
+    active_root, describe_created_project, generation_description, projected_description,
+    publish_generation,
 };
 use serde::{Deserialize, Serialize};
 #[path = "../package_manifest.rs"]

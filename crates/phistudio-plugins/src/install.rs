@@ -161,6 +161,14 @@ fn copy_file(
 
 /// Remove from discovery atomically; personal storage and project data survive.
 pub fn retire_package(library: &Path, id: &str) -> Result<PathBuf, String> {
+    retire(library, id, false)
+}
+
+pub(crate) fn retire_for_update(library: &Path, id: &str) -> Result<PathBuf, String> {
+    retire(library, id, true)
+}
+
+fn retire(library: &Path, id: &str, updating: bool) -> Result<PathBuf, String> {
     if !valid_id(id) {
         return Err("Invalid plugin ID".into());
     }
@@ -171,10 +179,17 @@ pub fn retire_package(library: &Path, id: &str) -> Result<PathBuf, String> {
     }
     let trash = library.join(".removed");
     fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+    if !trash.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Err("Invalid removed plugin directory".into());
+    }
     let holding = tempfile::Builder::new()
         .prefix(id)
         .tempdir_in(&trash)
         .map_err(|e| e.to_string())?;
+    // A package can be the only rollback copy until the replacement succeeds.
+    if updating {
+        fs::write(holding.path().join(".updating"), b"").map_err(|e| e.to_string())?;
+    }
     let destination = holding.path().join(id);
     fs::rename(path, &destination).map_err(|e| e.to_string())?;
     let _ = holding.keep();

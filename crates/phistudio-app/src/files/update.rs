@@ -396,7 +396,8 @@ impl FileManager {
                 }
             }
         }
-        if app.files.busy {
+        app.poll_storage();
+        if app.files.busy || app.workspace.storage.applying() {
             return;
         }
         if let Some(request) = app.files.request.take() {

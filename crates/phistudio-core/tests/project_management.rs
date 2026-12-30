@@ -225,3 +225,30 @@ fn cleaning_trash_never_follows_a_link_into_saved_data() {
     assert!(!trash.entry().exists());
     assert_eq!(fs::read(&payload).unwrap(), b"untouched");
 }
+
+#[test]
+fn unmarked_trash_and_active_workspaces_are_protected() {
+    use phistudio_core::storage_cleanup::Session;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let unrelated = root.join("Trash/deleted-Example");
+    fs::create_dir_all(&unrelated).unwrap();
+    fs::write(unrelated.join("notes.txt"), b"keep").unwrap();
+    clean_project_trash(root).unwrap();
+    assert!(unrelated.join("notes.txt").exists());
+    let first = Session::open(root).unwrap();
+    let second = Session::open(root).unwrap();
+    assert!(
+        first
+            .exclusive(|_| panic!("other instance active"))
+            .is_err()
+    );
+    assert!(
+        second
+            .exclusive(|_| panic!("first instance active"))
+            .is_err()
+    );
+    drop(second);
+    first.exclusive(|_| {}).unwrap();
+    first.exclusive(|_| {}).unwrap();
+}

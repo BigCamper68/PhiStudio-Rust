@@ -10,6 +10,7 @@ mod merge;
 mod operations;
 mod repository;
 mod tree;
+mod unused_drafts;
 mod worktree;
 pub use crate::branches::{Conflict, Side};
 use crate::{
@@ -27,6 +28,7 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
+pub(crate) use unused_drafts::candidates;
 pub use worktree::{WorkingCopy, is_working_copy, save_working_copy};
 
 pub struct Working<'a> {

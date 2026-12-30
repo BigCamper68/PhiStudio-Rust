@@ -479,6 +479,10 @@ const REGIONS: &[(&str, &[&str])] = &[
         "editor.settings.grid",
         &["*snap-time", "*snap-x", "*width", "*minor", "*labels"],
     ),
+    (
+        "editor.settings.storage",
+        &["*usage", "*actions", "*resources", "*automatic"],
+    ),
     ("editor.inspector", &["*plugins", "*body"]),
     ("editor.inspector.footer", &["*actions"]),
     ("editor.tools", &["*selector", "*plugins", "*body"]),

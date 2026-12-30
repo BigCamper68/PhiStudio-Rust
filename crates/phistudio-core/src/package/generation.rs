@@ -64,7 +64,21 @@ pub(crate) fn generation_description(
     assets: &Path,
     options: ProjectOptions,
 ) -> Result<(), ChartError> {
-    let mut description = read_description(generation)?.unwrap_or_else(|| Description {
+    let description = projected(read_description(generation)?, chart, assets, options)?;
+    described_project(generation, &description)?;
+    crate::storage::write_json(
+        &generation.join(DESCRIPTION),
+        &preserved_description(generation, &description)?,
+    )
+}
+
+fn projected(
+    source: Option<Description>,
+    chart: &Path,
+    assets: &Path,
+    options: ProjectOptions,
+) -> Result<Description, ChartError> {
+    let mut description = source.unwrap_or_else(|| Description {
         phistudio_workspace: 1,
         source_name: "Version.pez".into(),
         assets: assets.to_owned(),
@@ -84,15 +98,34 @@ pub(crate) fn generation_description(
     description.charts[index].options = options;
     description.assets = assets.to_owned();
     description.suggested = Some(index);
-    described_project(generation, &description)?;
-    crate::storage::write_json(
-        &generation.join(DESCRIPTION),
-        &preserved_description(generation, &description)?,
-    )
+    Ok(description)
+}
+
+/// Reconstruct exactly the descriptor written by generation_description without writing to disk.
+pub(crate) fn projected_description(
+    raw: serde_json::Value,
+    chart: &Path,
+    assets: &Path,
+    options: ProjectOptions,
+) -> Result<serde_json::Value, ChartError> {
+    let source = serde_json::from_value(raw.clone())?;
+    merge_description(raw, &projected(source, chart, assets, options)?)
 }
 
 pub(super) fn preserved_description(
     folder: &Path,
+    description: &Description,
+) -> Result<serde_json::Value, ChartError> {
+    let path = folder.join(DESCRIPTION);
+    let raw = if path.exists() {
+        crate::json_io::read(File::open(path)?.take(8 * MIB + 1))?
+    } else {
+        serde_json::Value::Null
+    };
+    merge_description(raw, description)
+}
+fn merge_description(
+    mut raw: serde_json::Value,
     description: &Description,
 ) -> Result<serde_json::Value, ChartError> {
     fn overlay(raw: &mut serde_json::Value, known: serde_json::Value, level: u8) {
@@ -121,12 +154,6 @@ pub(super) fn preserved_description(
             *raw = known;
         }
     }
-    let path = folder.join(DESCRIPTION);
-    let mut raw = if path.exists() {
-        crate::json_io::read(File::open(path)?.take(8 * MIB + 1))?
-    } else {
-        serde_json::Value::Null
-    };
     overlay(&mut raw, serde_json::to_value(description)?, 0);
     Ok(raw)
 }

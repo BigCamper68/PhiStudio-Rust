@@ -86,6 +86,10 @@ pub(super) fn receive(
             }
         }
         out.flush()?;
+        // A verified cache hit counts as recent use even if no blocks were sent.
+        if offset == file.size {
+            let _ = out.set_modified(std::time::SystemTime::now());
+        }
         if !file.verified(&path)? {
             out.set_len(0)?;
             anyhow::bail!("Resource checksum mismatch")

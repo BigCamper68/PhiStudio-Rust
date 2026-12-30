@@ -202,7 +202,7 @@ pub fn review(
 
 #[derive(Debug)]
 pub(super) struct Removed {
-    folder: tempfile::TempDir,
+    pub(super) folder: tempfile::TempDir,
     names: Vec<String>,
 }
 
@@ -278,7 +278,7 @@ pub fn remove_reviewed(
         return Err(invalid("Invalid media directory"));
     }
     let mut removed = Removed {
-        folder: tempfile::tempdir_in(base)?,
+        folder: tempfile::Builder::new().prefix("undo-").tempdir_in(base)?,
         names: Vec::new(),
     };
     let mut sources = Vec::new();
@@ -291,6 +291,9 @@ pub fn remove_reviewed(
         }
         sources.push(source);
     }
+    // Mark the destructive phase. Interrupted rollback can leave the only surviving copy here.
+    let pending = removed.folder.path().join("pending");
+    fs::File::create_new(&pending)?.sync_all()?;
     for (file, source) in selected.iter().zip(sources) {
         if let Err(error) = fs::remove_file(source) {
             if let Err(rollback) = removed.restore(assets) {
@@ -302,6 +305,7 @@ pub fn remove_reviewed(
         }
         removed.names.push(file.name.clone());
     }
+    let _ = fs::remove_file(pending);
     Ok(ResourceUndo {
         name: first.name.clone(),
         assets: assets.into(),

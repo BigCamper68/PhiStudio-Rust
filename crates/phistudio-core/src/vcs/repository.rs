@@ -13,6 +13,13 @@ impl Drop for Repository {
 }
 impl Repository {
     pub fn open(root: &Path, workspace: &Path, working: &Working<'_>) -> Result<Self, ChartError> {
+        Self::open_inner(root, workspace, Some(working))
+    }
+    pub(super) fn open_inner(
+        root: &Path,
+        workspace: &Path,
+        working: Option<&Working<'_>>,
+    ) -> Result<Self, ChartError> {
         let workspace = library::checked_workspace(root, workspace)?;
         let root = root.canonicalize()?;
         let folder = versions::folder(&root, &workspace)?;
@@ -26,7 +33,11 @@ impl Repository {
             .create(true)
             .truncate(false)
             .open(lock_path)?;
-        fs2::FileExt::lock_exclusive(&lock)?;
+        if working.is_some() {
+            fs2::FileExt::lock_exclusive(&lock)?;
+        } else {
+            fs2::FileExt::try_lock_exclusive(&lock)?;
+        }
         let path = folder.join("repository.json");
         let state = if path.exists() {
             let meta = fs::symlink_metadata(&path)?;
@@ -35,6 +46,7 @@ impl Repository {
             }
             crate::json_io::read(fs::File::open(path)?.take(4 * 1024 * 1024 + 1))?
         } else {
+            let working = working.ok_or_else(|| invalid("Missing project repository"))?;
             let old = crate::branches::load(&root, &workspace)?;
             let mut branches: BTreeMap<String, String> = old
                 .heads

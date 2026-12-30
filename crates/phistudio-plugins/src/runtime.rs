@@ -1041,7 +1041,12 @@ impl Worker {
                             .into(),
                     );
                 }
-                let previous = retire_package(&library, id)?;
+                let _lease = phistudio_core::storage_cleanup::Session::open(
+                    self.root.as_deref().ok_or("Missing plugin library")?,
+                )
+                .map_err(|e| e.to_string())?;
+                let previous = crate::install::retire_for_update(&library, id)?;
+                let marker = previous.with_file_name(".updating");
                 self.host.uninstall(id);
                 self.package_roots.remove(id);
                 let result = self.run(Action::Install(Box::new(source)), registry);
@@ -1059,6 +1064,12 @@ impl Worker {
                         .install(package.manifest, instance, grant)
                         .map_err(|e| e.to_string())?;
                     self.package_roots.insert(id.clone(), library.join(id));
+                }
+                let _ = std::fs::remove_file(&marker);
+                if result.is_err()
+                    && let Some(empty) = marker.parent()
+                {
+                    let _ = std::fs::remove_dir(empty);
                 }
                 return result;
             }
@@ -1151,6 +1162,10 @@ impl Worker {
                 if matches!(info.manifest.backend, Backend::Builtin) {
                     return Err("Bundled plugins can be disabled but not removed".into());
                 }
+                let _lease = phistudio_core::storage_cleanup::Session::open(
+                    self.root.as_deref().ok_or("Missing plugin library")?,
+                )
+                .map_err(|e| e.to_string())?;
                 retire_package(&self.library()?, &id)?;
                 self.host.uninstall(&id);
                 self.package_roots.remove(&id);

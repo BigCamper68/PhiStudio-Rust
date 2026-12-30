@@ -250,7 +250,9 @@ shortcuts. Panel descriptions render in windows, the sidebar or the inspector.
 Packages live under `<workspace>/plugins/<id>`. Enabled state and settings live
 in `plugins-state.json`, personal JSON data in `plugins-data/<id>.json`.
 Removing a package moves it into `plugins/.removed` and preserves settings and
-personal/project data. Reload reopens modules and restores validated settings.
+personal/project data. Storage settings let users clear retired packages manually
+or adjust automatic removal (seven days by default). Interrupted catalog updates
+retain their rollback package. Reload reopens modules and restores validated settings.
 Changing projects retains the host but invalidates pending document edits.
 
 `Runtime` is the asynchronous application-facing operator API. `Host` remains

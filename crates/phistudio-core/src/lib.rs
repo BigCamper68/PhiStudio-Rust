@@ -45,6 +45,7 @@ mod recovery;
 pub mod resources;
 pub mod room_assets;
 mod storage;
+pub mod storage_cleanup;
 pub mod story_tools;
 mod timing;
 pub mod tools;

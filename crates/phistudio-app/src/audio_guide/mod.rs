@@ -103,6 +103,9 @@ impl Guide {
         self.stems.set_root(root);
     }
 
+    pub(crate) fn cache_directory(&self) -> Option<PathBuf> {
+        self.cache_root.as_ref().map(|dir| dir.path().to_owned())
+    }
     pub(crate) fn discard_cache(&mut self) {
         if let Some(previous) = self.cache_root.take() {
             self.cache_root = temporary_cache();

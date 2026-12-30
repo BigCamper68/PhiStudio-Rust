@@ -283,16 +283,36 @@ impl Category {
                     ],
                 },
             ],
-            Self::Storage => &[Group {
-                draw: Workbench::settings_recovery,
-                labels: &[
-                    "Recovery interval (s)",
-                    "Automatic versions",
-                    "Interval (min)",
-                    "Versions to keep",
-                    "Preferences are saved automatically, separately from chart data.",
-                ],
-            }],
+            Self::Storage => &[
+                Group {
+                    draw: Workbench::settings_storage,
+                    labels: &[
+                        "Storage usage",
+                        "Clear cache",
+                        "Temporary files",
+                        "Unused working copies",
+                        "Removed plugins",
+                        "Separation models",
+                        "Unused editor sounds",
+                        "Automatic cleanup",
+                        "Scan project resources",
+                        "Room cache limit (MiB)",
+                        "Keep downloads (days)",
+                        "Keep partial files (hours)",
+                        "Keep removed plugins (days)",
+                    ],
+                },
+                Group {
+                    draw: Workbench::settings_recovery,
+                    labels: &[
+                        "Recovery interval (s)",
+                        "Automatic versions",
+                        "Interval (min)",
+                        "Versions to keep",
+                        "Preferences are saved automatically, separately from chart data.",
+                    ],
+                },
+            ],
             Self::About => &[Group {
                 draw: Workbench::about_ui,
                 labels: &[

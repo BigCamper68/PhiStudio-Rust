@@ -35,6 +35,7 @@ type Audition = Option<Option<(phistudio_prpr::ResourceAudioClip, f64)>>;
 pub(crate) struct WorkspaceState {
     #[cfg(test)]
     rect: egui::Rect,
+    pub storage: crate::storage_ui::Storage,
     pub root: Option<PathBuf>,
     pub view: Option<View>,
     pub patterns: Vec<patterns::PatternSummary>,
@@ -61,6 +62,7 @@ impl Default for WorkspaceState {
         Self {
             #[cfg(test)]
             rect: egui::Rect::NOTHING,
+            storage: Default::default(),
             root: None,
             view: None,
             patterns: vec![],
@@ -243,7 +245,7 @@ mod tests;
 #[cfg(test)]
 mod close_regressions;
 
-fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64) -> String {
     match bytes {
         0..=1023 => format!("{bytes} B"),
         1024..=1048575 => format!("{:.1} KiB", bytes as f64 / 1024.),

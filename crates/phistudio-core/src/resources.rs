@@ -68,6 +68,14 @@ enum Backup {
     Group(cleanup::Removed),
 }
 impl ResourceUndo {
+    pub fn backup_path(&self) -> Option<&Path> {
+        match &self.before {
+            Some(Backup::File(file)) => Some(file.path()),
+            Some(Backup::Group(removed)) => Some(removed.folder.path()),
+            None => None,
+        }
+    }
+
     /// Actual destinations after import deduplication and filename sanitization.
     pub fn imported_names(&self) -> impl Iterator<Item = &str> {
         self.after
@@ -294,7 +302,12 @@ fn copy(source: &Path, destination: &Path) -> Result<(), ChartError> {
 fn backup(root: &Path, p: &Path) -> Result<tempfile::NamedTempFile, ChartError> {
     let folder = root.join("resource-undo");
     fs::create_dir_all(&folder)?;
-    let mut out = tempfile::NamedTempFile::new_in(folder)?;
+    if !fs::symlink_metadata(&folder)?.is_dir() {
+        return Err(invalid("Invalid resource backup directory"));
+    }
+    let mut out = tempfile::Builder::new()
+        .prefix("undo-")
+        .tempfile_in(folder)?;
     let mut input = fs::File::open(p)?;
     std::io::copy(&mut input, &mut out)?;
     out.flush()?;

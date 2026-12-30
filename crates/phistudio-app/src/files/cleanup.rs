@@ -1,3 +1,4 @@
+use phistudio_core::storage_cleanup::generated;
 use std::{fs, io, path::Path};
 
 fn absent_ok<T>(result: io::Result<T>) -> io::Result<()> {
@@ -13,13 +14,35 @@ fn clear_directory(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn workspace(root: &Path) -> anyhow::Result<()> {
-    crate::multiplayer::storage::cleanup(root)?;
+    let rooms = crate::multiplayer::storage::cleanup(root);
     let trash = phistudio_core::clean_project_trash(root);
-    let audio = clear_directory(&root.join("audio-analysis-cache"));
+    let audio = old_audio(&root.join("audio-analysis-cache"));
     let exports = old_exports(&root.join("export-cache"));
+    rooms?;
     trash?;
     audio?;
     exports?;
+    Ok(())
+}
+
+fn old_audio(path: &Path) -> io::Result<()> {
+    if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Ok(());
+    }
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if entry.file_type()?.is_file()
+            && name
+                .to_str()
+                .and_then(|s| s.strip_prefix("v1-"))
+                .and_then(|s| s.strip_suffix(".bin"))
+                .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric()))
+        {
+            absent_ok(fs::remove_file(entry.path()))?;
+        }
+    }
+    let _ = fs::remove_dir(path);
     Ok(())
 }
 
@@ -36,11 +59,15 @@ fn old_exports(path: &Path) -> io::Result<()> {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         let kind = entry.file_type()?;
-        if kind.is_dir() && name.starts_with("phistudio-video-") {
+        if kind.is_dir() && generated(&name, "phistudio-video-") {
             clear_directory(&entry.path())?;
         } else if kind.is_file()
-            && ((name.starts_with("phistudio-export-") && name.ends_with(".pez"))
-                || (name.starts_with("phistudio-history-") && name.ends_with(".zip")))
+            && (name
+                .strip_suffix(".pez")
+                .is_some_and(|s| generated(s, "phistudio-export-"))
+                || name
+                    .strip_suffix(".zip")
+                    .is_some_and(|s| generated(s, "phistudio-history-")))
         {
             absent_ok(fs::remove_file(entry.path()))?;
         }
@@ -49,35 +76,28 @@ fn old_exports(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(any(test, target_os = "android", target_os = "ios"))]
-fn old_staging(path: &Path, prefixes: &[&str]) -> io::Result<()> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(error) => return absent_ok(Err::<(), _>(error)),
-    };
-    if meta.is_dir() {
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir()
-                && prefixes.iter().any(|prefix| {
-                    entry
-                        .file_name()
-                        .to_str()
-                        .and_then(|name| name.strip_prefix(*prefix))
-                        .is_some_and(|id| {
-                            id.len() == 6 && id.bytes().all(|ch| ch.is_ascii_alphanumeric())
-                        })
-                })
-            {
-                clear_directory(&entry.path())?;
-            }
-        }
+pub(crate) const RUNTIME_OWNER: &[u8] = b"PhiStudio runtime v1";
+
+/// Keep desktop exports, audio analysis and plugin scratch files inside a
+/// per-process directory so a later launch can reclaim interrupted work.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) fn desktop_temporary(root: &Path) -> io::Result<tempfile::TempDir> {
+    let dir = root.join(".runtime");
+    fs::create_dir_all(&dir)?;
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err(io::Error::other("Invalid temporary storage directory"));
     }
-    Ok(())
+    let session = tempfile::Builder::new()
+        .prefix("session-")
+        .tempdir_in(dir)?;
+    fs::write(session.path().join(".owner"), RUNTIME_OWNER)?;
+    tempfile::env::override_temp_dir(session.path())
+        .map_err(|_| io::Error::other("Temporary storage root changed"))?;
+    Ok(session)
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) fn mobile_temporary(root: &Path, path: std::path::PathBuf) -> io::Result<()> {
+pub(crate) fn mobile_temporary(_root: &Path, path: std::path::PathBuf) -> io::Result<()> {
     use std::sync::OnceLock;
     static INITIALIZED: OnceLock<std::path::PathBuf> = OnceLock::new();
     if let Some(active) = INITIALIZED.get() {
@@ -87,15 +107,8 @@ pub(crate) fn mobile_temporary(root: &Path, path: std::path::PathBuf) -> io::Res
             Err(io::Error::other("Temporary storage root changed"))
         };
     }
-    let stale = [
-        clear_directory(&path),
-        old_staging(&root.join("staging"), &["project-", "generation-"]),
-        old_staging(&root.join("projects"), &[".importing-"]),
-    ];
-    for result in stale {
-        if let Err(error) = result {
-            eprintln!("Could not clean temporary storage: {error}");
-        }
+    if let Err(error) = clear_directory(&path) {
+        eprintln!("Could not clean temporary storage: {error}");
     }
     fs::create_dir_all(&path)?;
     if !fs::symlink_metadata(&path)?.is_dir() {
@@ -143,18 +156,12 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_import_cleanup_keeps_published_and_unrecognized_folders() {
+    fn cleanup_preserves_unrecognized_names() {
         let root = tempfile::tempdir().unwrap();
-        for id in [
-            ".importing-AbC123",
-            "project-import-AbC345",
-            ".importing-not-a-stage",
-        ] {
-            fs::create_dir(root.path().join(id)).unwrap();
-        }
-        old_staging(root.path(), &[".importing-"]).unwrap();
-        assert!(!root.path().join(".importing-AbC123").exists());
-        assert!(root.path().join("project-import-AbC345").exists());
-        assert!(root.path().join(".importing-not-a-stage").exists());
+        let cache = root.path().join("export-cache");
+        fs::create_dir_all(cache.join("phistudio-video-custom-folder")).unwrap();
+        fs::write(cache.join("phistudio-export-manual-copy.pez"), b"keep").unwrap();
+        workspace(root.path()).unwrap();
+        assert_eq!(fs::read_dir(cache).unwrap().count(), 2);
     }
 }
