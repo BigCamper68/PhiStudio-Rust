@@ -167,6 +167,46 @@ pub enum Gesture {
     },
 }
 
+impl Gesture {
+    pub(crate) fn box_points(&self) -> Option<(Pos2, Pos2)> {
+        use crate::{noise_ui::grid::NoiseGesture, shader_ui::grid::ShaderGesture};
+        match self {
+            Self::Box {
+                origin, current, ..
+            } => Some((*origin, *current)),
+            Self::Shader(d) => match **d {
+                ShaderGesture::Box {
+                    origin, current, ..
+                } => Some((origin, current)),
+                _ => None,
+            },
+            Self::Noise(d) => match **d {
+                NoiseGesture::Box {
+                    origin, current, ..
+                } => Some((origin, current)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    pub(crate) fn eraser(&self) -> Option<Pos2> {
+        use crate::{noise_ui::grid::NoiseGesture, shader_ui::grid::ShaderGesture};
+        match self {
+            Self::Erase { last, .. } => Some(*last),
+            Self::Shader(d) => match **d {
+                ShaderGesture::Erase { last, .. } => Some(last),
+                _ => None,
+            },
+            Self::Noise(d) => match **d {
+                NoiseGesture::Erase { last, .. } => Some(last),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
 struct Pinch {
     grid: Grid,
     center: Pos2,

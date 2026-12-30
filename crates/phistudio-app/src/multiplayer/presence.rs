@@ -272,6 +272,7 @@ impl Workbench {
             }
             let color = p.color().linear_multiply(m.fade);
             let mut label = None;
+            let mut reaches_divider = false;
             for (panels, is_event) in [(&notes, false), (&events, true)] {
                 if let Some((_, pane)) = panels
                     .iter()
@@ -282,8 +283,15 @@ impl Workbench {
                     } else {
                         pane.rect.intersect(grid.rect)
                     };
+                    let left =
+                        if is_event && reaches_divider && rect.left() == grid.event_rect.left() {
+                            grid.rect.right()
+                        } else {
+                            rect.left()
+                        };
+                    reaches_divider = rect.right() == grid.rect.right();
                     painter.line_segment(
-                        [pos2(rect.left(), y), pos2(rect.right(), y)],
+                        [pos2(left, y), pos2(rect.right(), y)],
                         Stroke::new(
                             1.25_f32,
                             color.linear_multiply(f32::from(opt.opacity) / 100.),

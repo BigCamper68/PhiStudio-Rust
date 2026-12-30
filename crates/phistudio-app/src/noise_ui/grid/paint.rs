@@ -39,34 +39,6 @@ pub(crate) fn paint(app: &Workbench, painter: &egui::Painter, grid: Grid) {
             egui::Color32::WHITE,
         );
     }
-    if let Some(Gesture::Noise(gesture)) = &app.timeline.drag {
-        match &**gesture {
-            NoiseGesture::Box {
-                origin,
-                current,
-                grid,
-                ..
-            } => {
-                let p = painter.with_clip_rect(grid.rect);
-                let r = Rect::from_two_pos(*origin, *current);
-                p.rect_filled(r, 0., accent().gamma_multiply(0.15));
-                p.rect_stroke(
-                    r,
-                    0.,
-                    Stroke::new(1_f32, accent()),
-                    egui::StrokeKind::Middle,
-                );
-            }
-            NoiseGesture::Erase { last, grid, .. } => {
-                painter.with_clip_rect(grid.rect).circle_stroke(
-                    *last,
-                    14.,
-                    Stroke::new(1_f32, flick()),
-                );
-            }
-            _ => {}
-        }
-    }
 }
 pub(super) fn header_label(p: &egui::Painter, track: Track, width: f32) -> String {
     let full = crate::i18n::tr(track.label());

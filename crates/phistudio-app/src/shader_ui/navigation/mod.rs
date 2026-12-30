@@ -138,7 +138,8 @@ impl Workbench {
             self.ui_region(ui, "editor.timeline.shaders.left", |app, ui, id| {
                 if id == "editor.timeline.shaders.left.preset" {
                     app.shader_preset_picker(ui);
-                } else if crate::timeline::offset_control(ui, id, &mut app.shaders.offsets[0], 64.)
+                } else if id == "editor.timeline.shaders.left.x"
+                    && crate::timeline::offset_control(ui, &mut app.shaders.offsets[0])
                 {
                     app.timeline.cancel_gesture();
                 }

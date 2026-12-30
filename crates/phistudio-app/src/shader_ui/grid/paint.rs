@@ -181,26 +181,4 @@ fn paint_rows(app: &Workbench, p: &egui::Painter, grid: Grid, name: Option<&str>
             );
         }
     }
-    if let Some(Gesture::Shader(d)) = &app.timeline.drag
-        && let ShaderGesture::Box {
-            origin,
-            current,
-            keys: box_keys,
-            ..
-        } = &**d
-        && *box_keys == keys
-    {
-        p.rect_stroke(
-            Rect::from_two_pos(*origin, *current),
-            0.,
-            Stroke::new(1_f32, accent()),
-            egui::StrokeKind::Middle,
-        );
-    }
-    if let Some(Gesture::Shader(d)) = &app.timeline.drag
-        && let ShaderGesture::Erase { last, .. } = &**d
-        && app.shaders.animation_track() == name
-    {
-        p.circle_stroke(*last, 14., Stroke::new(1_f32, flick()));
-    }
 }

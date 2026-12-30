@@ -143,14 +143,15 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             Sense::drag(),
         )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    let dragging = dragging_divider(app, &splitter);
     if !app.modal_open()
-        && splitter.dragged()
+        && dragging
         && let Some(pos) = splitter.interact_pointer_pos()
     {
         app.timeline.split =
             ((pos.x - initial.rect.left()) / initial.full_rect().width()).clamp(0.35, 0.7);
     }
-    let divider_active = splitter.hovered() || splitter.dragged();
+    let divider_active = splitter.hovered() || dragging;
 
     let grid = grid_input::geometry(area, app);
     if app.options.preview_behind_grid {
@@ -190,9 +191,12 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                 "editor.timeline.notes.lock" => {
                     let locked = app.options.lock_horizontal;
                     if ui
-                        .selectable_label(
-                            locked,
-                            crate::i18n::tr(if locked { "X locked" } else { "Lock X" }),
+                        .add(
+                            egui::Button::selectable(
+                                locked,
+                                crate::i18n::tr(if locked { "X locked" } else { "Lock X" }),
+                            )
+                            .fill(Color32::TRANSPARENT),
                         )
                         .on_hover_text(crate::i18n::tr(
                             "Lock horizontal note-grid navigation; keep vertical scrubbing",
@@ -249,7 +253,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     app.timeline.hover = ui.input(|i| i.pointer.hover_pos());
     let events = ui.input(|i| i.events.clone());
     let input_area = Rect::from_min_max(pos2(area.left(), grid.rect.top()), area.max);
-    if !app.modal_open() && !resizing && !splitter.dragged() {
+    if !app.modal_open() && !resizing && !dragging {
         let chat = app.chat_button(grid);
         grid_input::handle(
             app,
@@ -271,7 +275,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         ui,
         grid,
         frame.top() + NAVIGATION_HEIGHT,
-        canceled || resizing || splitter.dragged(),
+        canceled || resizing || dragging,
     );
     // Keep whole glyphs in the draw list until they leave the viewport. Scissoring
     // hides only the part beyond an edge, including half-pixel grid strokes.
@@ -308,6 +312,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         }
     }
 
+    paint_divider(&painter, grid, frame.top(), divider_active);
     app.paint_peer_lines(&grid_painter, grid);
     note_surface::paint(app, ui, &grid_painter, grid, frame, show_audio_guide);
 
@@ -340,8 +345,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         }
     }
     app.line = original_line;
-    app.grid_cursors(ui, grid, canceled);
-    app.chat_overlay(ui, grid);
 
     let line = app.line;
     if let Some((_, panel)) = app
@@ -351,34 +354,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     {
         crate::selection_scaling::paint(app, &painter.with_clip_rect(grid.rect), panel);
     }
-
-    if let Some(Gesture::Box {
-        origin, current, ..
-    }) = &app.timeline.drag
-    {
-        let p = painter.with_clip_rect(viewport);
-        let rect = Rect::from_two_pos(*origin, *current);
-        selection_box(&p, rect, accent());
-    }
-    if let Some(Gesture::Erase { last, .. }) = &app.timeline.drag {
-        painter
-            .with_clip_rect(viewport)
-            .circle_stroke(*last, 14., Stroke::new(1_f32, flick()));
-    }
-
-    let split_rect = Rect::from_min_max(
-        pos2(grid.rect.right(), frame.top()),
-        pos2(grid.event_rect.left(), frame.bottom()),
-    );
-    painter.rect_filled(
-        split_rect,
-        0.,
-        if divider_active { raised() } else { base() },
-    );
-    painter.line_segment(
-        [split_rect.center_top(), split_rect.center_bottom()],
-        Stroke::new(1_f32, border()),
-    );
 
     let y = grid.baseline();
     if grid.rect.contains(pos2(grid.rect.center().x, y)) {
@@ -409,6 +384,48 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             );
         }
     }
+    paint_overlays(app, ui, grid, &grid_painter, canceled);
+}
+
+// A press and a move can arrive in one frame. egui hit-tests the last
+// position, while the grid router starts the gesture at the actual press.
+fn dragging_divider(app: &Workbench, response: &egui::Response) -> bool {
+    response.dragged()
+        && !app.timeline.input.is_scrubbing()
+        && (!response.drag_started()
+            || response.ctx.input(|i| {
+                i.pointer
+                    .press_origin()
+                    .is_some_and(|p| response.rect.contains(p))
+            }))
+}
+
+fn paint_divider(p: &egui::Painter, grid: Grid, top: f32, active: bool) {
+    let rect = Rect::from_min_max(pos2(grid.rect.right(), top), grid.event_rect.left_bottom());
+    p.rect_filled(rect, 0., if active { raised() } else { base() });
+    p.line_segment(
+        [rect.center_top(), rect.center_bottom()],
+        Stroke::new(1_f32, border()),
+    );
+}
+
+// Gestures span the divider even when the edited objects belong to one pane.
+fn paint_overlays(
+    app: &mut Workbench,
+    ui: &mut egui::Ui,
+    grid: Grid,
+    p: &egui::Painter,
+    canceled: bool,
+) {
+    app.grid_cursors(ui, grid, canceled);
+    if let Some(drag) = &app.timeline.drag {
+        if let Some((origin, current)) = drag.box_points() {
+            selection_box(p, Rect::from_two_pos(origin, current), accent());
+        } else if let Some(last) = drag.eraser() {
+            p.circle_stroke(last, 14., Stroke::new(1_f32, flick()));
+        }
+    }
+    app.chat_overlay(ui, grid);
 }
 
 pub(crate) fn selection_box(p: &egui::Painter, rect: Rect, color: Color32) {
@@ -422,32 +439,19 @@ pub(crate) fn selection_box(p: &egui::Painter, rect: Rect, color: Color32) {
 }
 
 /// Shared controls for the shader and noise timeline cameras.
-pub(crate) fn offset_control(ui: &mut egui::Ui, id: &str, offset: &mut f64, width: f32) -> bool {
+pub(crate) fn offset_control(ui: &mut egui::Ui, offset: &mut f64) -> bool {
     let mut x = *offset + 1.;
-    let changed = match id.rsplit('.').next() {
-        Some("previous") if ui.add_sized([32., 28.], egui::Button::new("<")).clicked() => {
-            x -= 1.;
-            true
-        }
-        Some("next") if ui.add_sized([32., 28.], egui::Button::new(">")).clicked() => {
-            x += 1.;
-            true
-        }
-        Some("x") => {
-            // Center the field's two-point outer margins around the 28-point row.
-            // Let only the visible frame participate in horizontal layout.
-            let (_, slot) = ui.allocate_space(vec2(width, 28.));
-            ui.place(
-                slot.expand2(vec2(0., 2.)),
-                crate::numeric::Value::new(&mut x)
-                    .speed(0.05)
-                    .prefix("X ")
-                    .max_decimals(2),
-            )
-            .changed()
-        }
-        _ => false,
-    };
+    // Center the field's two-point outer margins around the 28-point row.
+    let (_, slot) = ui.allocate_space(vec2(64., 28.));
+    let changed = ui
+        .place(
+            slot.expand2(vec2(0., 2.)),
+            crate::numeric::Value::new(&mut x)
+                .speed(0.05)
+                .prefix("X ")
+                .max_decimals(2),
+        )
+        .changed();
     if changed {
         *offset = x - 1.;
     }
@@ -487,6 +491,17 @@ fn event_group_header(
 
 pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&mut egui::Ui)) {
     use crate::scroll::TouchScroll as _;
+    let widgets = &mut ui.visuals_mut().widgets;
+    for state in [
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.bg_stroke.color = Color32::TRANSPARENT;
+        state.weak_bg_fill = Color32::TRANSPARENT;
+        state.expansion = 0.;
+    }
     ui.spacing_mut().interact_size.y = 28.;
     ui.spacing_mut().scroll.bar_width = 3.;
     ui.spacing_mut().scroll.bar_inner_margin = 1.;

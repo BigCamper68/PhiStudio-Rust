@@ -496,6 +496,12 @@ impl Workbench {
             self.windows.dock.remove(page);
             self.panel_window(ctx, page);
         }
+        // Check after all dock/float transitions so moving the same panel keeps its draft.
+        let line_visible = self.windows.line_properties
+            || (self.windows.sidebar && self.windows.dock.current() == Some(Panel::Line));
+        if !line_visible {
+            self.line_draft = None;
+        }
         let visible = self.windows.floating_properties
             || (self.windows.sidebar && self.windows.dock.current() == Some(Panel::Properties));
         if self.windows.dock.properties_visible && !visible && !self.inspector_dirty() {

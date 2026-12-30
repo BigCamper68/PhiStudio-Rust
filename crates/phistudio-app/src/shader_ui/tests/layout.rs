@@ -40,9 +40,9 @@ fn shader_navigation_and_lane_labels_match_the_other_workspaces() {
         assert!(!label.galley.elided);
         let gap = field.width() - label.galley.size().x;
         assert!((28. ..=42.).contains(&gap), "{field:?} {gap}");
-        let next = text_position(&out, ">");
-        assert!((preset.y - next.y).abs() < 1.);
-        assert!(preset.x > next.x && preset.x < shader_grid.rect.right());
+        let offset = text_position(&out, "X ");
+        assert!((preset.y - offset.y).abs() < 1.);
+        assert!(preset.x > offset.x && preset.x < shader_grid.rect.right());
         click(&mut app, &ctx, size, preset);
         let out_menu = frame(&mut app, &ctx, size, vec![]);
         let grayscale = text_position(&out_menu, "grayscale");

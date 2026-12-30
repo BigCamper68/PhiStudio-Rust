@@ -74,13 +74,13 @@ target/debug/examples/ui-layout-probe artifacts/tree-ui-explorer ui-explorer 873
 
 Check for `ui.tree.v2` and call the editor service with the same versioned query as `ui_tree`. Use `ui_tree_v2` for all style fields or `ui_frame` for the previous frame of rendered controls. Legacy `ui_tree` omits new style keys for strict API 1 clients. Each `UiBounds` carries the ID, parent, clipped allocation in logical points and enabled state of the enclosing UI. Rectangles can overlap, especially around compound sections. Convert to physical pixels with `pixels_per_point`. Hidden, collapsed and fully clipped nodes have no rectangle. A control can still reject an action according to its own state.
 
-Each dedicated timeline has separate navigation controls. The following IDs are sections that can be reordered within their native row. Only visible controls report bounds.
+Each dedicated timeline has separate navigation controls. The following IDs are sections that can be reordered within their native row. Only visible controls report bounds. The former `previous` and `next` IDs in both left rows are reserved for compatibility with saved profiles.
 
 | Region | Control suffixes |
 | --- | --- |
-| `editor.timeline.shaders.left` | `previous`, `x`, `next`, `preset` |
+| `editor.timeline.shaders.left` | `x`, `preset` |
 | `editor.timeline.shaders.right` | `mode`, `effect`, `parameter` |
-| `editor.timeline.noise.left` | `previous`, `x`, `next`, `format`, `subtract` |
+| `editor.timeline.noise.left` | `x`, `format`, `subtract` |
 | `editor.timeline.noise.right` | `mode`, `field` |
 | `editor.shader.inspector` | `page`, `back` |
 | `editor.shader.source` | `apply`, `discard`, `revert` |

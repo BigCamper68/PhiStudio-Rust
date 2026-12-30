@@ -53,13 +53,25 @@ impl Workbench {
                         }
                         "editor.timeline.noise.left.subtract" => {
                             let title = app.ui_section_title(id, "Subtract");
-                            crate::theme::checkbox(ui, &mut app.noise.subtract, title);
+                            // Keep the unchecked box visible against the grid background.
+                            ui.scope(|ui| {
+                                let widgets = &mut ui.visuals_mut().widgets;
+                                for state in [
+                                    &mut widgets.inactive,
+                                    &mut widgets.hovered,
+                                    &mut widgets.active,
+                                ] {
+                                    state.bg_stroke.color = crate::theme::border();
+                                }
+                                crate::theme::checkbox(ui, &mut app.noise.subtract, title);
+                            });
                         }
-                        _ => {
-                            if crate::timeline::offset_control(ui, id, &mut app.noise.offset, 80.) {
-                                app.timeline.cancel_gesture();
-                            }
+                        "editor.timeline.noise.left.x"
+                            if crate::timeline::offset_control(ui, &mut app.noise.offset) =>
+                        {
+                            app.timeline.cancel_gesture();
                         }
+                        _ => {}
                     });
                 }
             },

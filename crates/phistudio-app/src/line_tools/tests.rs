@@ -341,3 +341,41 @@ fn docked_texture_link_and_reset_keep_changes_in_the_line_draft() {
     assert_eq!(app.editor.document().line_properties(0).unwrap(), original);
     assert!(!app.editor.can_undo());
 }
+
+#[test]
+fn leaving_line_properties_discards_the_draft_but_redocking_keeps_it() {
+    use crate::workbench::Panel;
+    let mut app = app();
+    let original = app.editor.document().line_properties(0).unwrap();
+    let ctx = Context::default();
+    let size = vec2(1200., 900.);
+    let render = |app: &mut Workbench| {
+        frame(app, &ctx, size);
+    };
+    app.open_panel(Panel::Line);
+    render(&mut app);
+    app.line_draft.as_mut().unwrap().properties.name = "Draft".into();
+    app.windows.line_properties = true;
+    render(&mut app);
+    app.open_panel(Panel::Line);
+    render(&mut app);
+    assert_eq!(app.line_draft.as_ref().unwrap().properties.name, "Draft");
+    app.open_panel(Panel::Groups);
+    render(&mut app);
+    assert!(app.line_draft.is_none());
+    assert!(app.panel_back());
+    render(&mut app);
+    assert_eq!(app.line_draft.as_ref().unwrap().properties, original);
+    app.line_draft.as_mut().unwrap().properties.name = "Draft".into();
+    assert!(app.panel_back());
+    render(&mut app);
+    assert!(app.line_draft.is_none());
+    app.windows.line_properties = true;
+    render(&mut app);
+    app.line_draft.as_mut().unwrap().properties.name = "Floating".into();
+    app.windows.line_properties = false;
+    render(&mut app);
+    assert!(app.line_draft.is_none());
+    assert_eq!(app.editor.document().line_properties(0).unwrap(), original);
+    assert!(!app.editor.can_undo());
+}

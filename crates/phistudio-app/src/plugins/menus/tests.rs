@@ -1294,9 +1294,7 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
             RightMode::Shaders,
             "shaders",
             &[
-                ("left.previous", "<"),
                 ("left.x", "X"),
-                ("left.next", ">"),
                 ("left.preset", "New: chromatic"),
                 ("right.mode", "Shaders"),
                 ("right.effect", "Select effect"),
@@ -1306,9 +1304,7 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
             RightMode::NoiseFields,
             "noise",
             &[
-                ("left.previous", "<"),
                 ("left.x", "X"),
-                ("left.next", ">"),
                 ("left.format", "rpe-next"),
                 ("left.subtract", "Subtract"),
                 ("right.mode", "Noise Fields"),
@@ -1321,27 +1317,20 @@ fn dedicated_navigation_pick_targets_each_control_without_activating_it() {
         for &(suffix, text) in controls {
             app.plugins.devtools.open = true;
             app.plugins.devtools.picking = true;
-            let size = egui::vec2(1000., 720.);
-            // DragValue precision depends on pixel density and input settings.
-            let pos = if suffix == "left.x" {
-                let left = control_at_size(&mut app, &ctx, "<", size);
-                let right = control_at_size(&mut app, &ctx, ">", size);
-                left + (right - left) * 0.5
-            } else {
-                // "Select field" also appears as a hint painted on the empty grid.
-                let out = frame(&mut app, &ctx, vec![]);
-                out.shapes
-                    .iter()
-                    .filter_map(|s| match &s.shape {
-                        egui::Shape::Text(t) if t.galley.job.text == text => {
-                            let center = t.pos + t.galley.rect.center().to_vec2();
-                            s.clip_rect.contains(center).then_some(center)
-                        }
-                        _ => None,
-                    })
-                    .min_by(|a, b| a.y.total_cmp(&b.y))
-                    .unwrap_or_else(|| panic!("Missing {text}"))
-            };
+            // "Select field" also appears as a hint painted on the empty grid.
+            let out = frame(&mut app, &ctx, vec![]);
+            let pos = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text.trim() == text => {
+                        let center = t.pos + t.galley.rect.center().to_vec2();
+                        s.clip_rect.contains(center).then_some(center)
+                    }
+                    _ => None,
+                })
+                .min_by(|a, b| a.y.total_cmp(&b.y))
+                .unwrap_or_else(|| panic!("Missing {text}"));
             pick_at(&mut app, &ctx, pos);
             assert_eq!(
                 app.plugins.devtools.selected,

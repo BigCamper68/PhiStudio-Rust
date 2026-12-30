@@ -44,6 +44,24 @@ impl Cursor {
     }
 }
 
+// A marker can move through the divider, but not through a neighbouring
+// line column or into the surrounding editor controls.
+fn marker_bounds(grid: Grid, pane: Grid, right: bool) -> Rect {
+    if right {
+        let mut visible = pane.event_rect.intersect(grid.event_rect);
+        if visible.is_positive() && visible.left() == grid.event_rect.left() {
+            visible.min.x = grid.rect.right();
+        }
+        visible
+    } else {
+        let mut visible = pane.rect.intersect(grid.rect);
+        if visible.is_positive() && visible.right() == grid.rect.right() {
+            visible.max.x = grid.event_rect.left();
+        }
+        visible
+    }
+}
+
 impl Workbench {
     pub(super) fn selected_keys(&self) -> Vec<u64> {
         let selection = self.selection();
@@ -168,12 +186,15 @@ impl Workbench {
         touch: bool,
         gesture: bool,
     ) -> Option<Cursor> {
-        // Keep the initiating pane while dragging beyond its clip rectangle.
-        let frozen = if gesture {
+        // Dedicated gestures store only the edited surface. Project both
+        // corners through the initiating pane of the complete timeline.
+        let selection = self.timeline.drag.as_ref().and_then(Gesture::box_points);
+        let frozen = if !gesture {
+            None
+        } else if let Some((origin, _)) = selection {
+            Some((grid, grid.event_rect.contains(origin)))
+        } else {
             match &self.timeline.drag {
-                Some(Gesture::Box { origin, grid, .. }) => {
-                    Some((*grid, grid.event_rect.contains(*origin)))
-                }
                 Some(
                     Gesture::Create { grid, .. }
                     | Gesture::Resize { grid, .. }
@@ -181,8 +202,6 @@ impl Workbench {
                 ) => Some((*grid, false)),
                 _ => None,
             }
-        } else {
-            None
         };
         let (line, pane, right, pos) = if let Some((pane, right)) = frozen {
             // Keep unbounded coordinates for Box and Hold previews.
@@ -197,13 +216,11 @@ impl Workbench {
                 return None;
             }
             let right = grid.event_rect.distance_sq_to_pos(pos) < grid.rect.distance_sq_to_pos(pos);
-            let viewport = if right { grid.event_rect } else { grid.rect };
             let (line, pane, visible) = self
                 .line_panels(grid, right)
                 .into_iter()
                 .filter_map(|(line, pane)| {
-                    let rect = if right { pane.event_rect } else { pane.rect };
-                    let visible = viewport.intersect(rect);
+                    let visible = marker_bounds(grid, pane, right);
                     (visible.is_positive() && (captured || visible.contains(pos)))
                         .then_some((line, pane, visible))
                 })
@@ -225,55 +242,44 @@ impl Workbench {
         };
         let surface = self.surface(right);
         let rect = if right { pane.event_rect } else { pane.rect };
-        let x = if surface == 0 {
-            pane.camera_x + pane.x_delta(pos.x - rect.center().x)
-        } else {
-            f64::from((pos.x - rect.left()) / rect.width())
-        };
-        let preview = if gesture && self.options.presence.share_selection {
-            match &self.timeline.drag {
-                Some(Gesture::Box {
-                    origin, current, ..
-                }) => Some([
-                    if right {
-                        f64::from((origin.x - rect.left()) / rect.width())
-                    } else {
-                        pane.camera_x + pane.x_delta(origin.x - rect.center().x)
-                    },
-                    pane.raw_beat(origin.y),
-                    x,
-                    pane.raw_beat(current.y),
-                ]),
-                _ => None,
+        let project_x = |x: f32| {
+            if surface == 0 {
+                pane.camera_x + pane.x_delta(x - rect.center().x)
+            } else {
+                f64::from((x - rect.left()) / rect.width())
             }
-        } else {
-            None
         };
-        // The finger can leave its originating pane while a draft continues
-        // beyond the viewport. Only the marker is bounded on this device.
-        let (x, y) = if touch && frozen.is_some() {
-            let viewport = if right { grid.event_rect } else { grid.rect };
-            let clip = rect.intersect(viewport);
+        let preview = selection
+            .filter(|_| gesture && self.options.presence.share_selection)
+            .map(|(origin, current)| {
+                [
+                    project_x(origin.x),
+                    pane.raw_beat(origin.y),
+                    project_x(current.x),
+                    pane.raw_beat(current.y),
+                ]
+            });
+        // Bound only the touch marker, never the draft or selection corners.
+        let point = if touch && frozen.is_some() {
+            let clip = if selection.is_some() {
+                grid.full_rect()
+            } else {
+                marker_bounds(grid, pane, right)
+            };
             if !clip.is_positive() {
                 return None;
             }
-            let point = clip.clamp(pos);
-            let x = if surface == 0 {
-                pane.camera_x + pane.x_delta(point.x - rect.center().x)
-            } else {
-                f64::from((point.x - rect.left()) / rect.width())
-            };
-            (x, point.y)
+            clip.clamp(pos)
         } else {
-            (x, pos.y)
+            pos
         };
         let cursor = Cursor {
-            selection_box: matches!(self.timeline.drag, Some(Gesture::Box { .. })),
+            selection_box: selection.is_some(),
             preview,
             line,
             surface,
-            x,
-            beat: grid.raw_beat(y),
+            x: project_x(point.x),
+            beat: grid.raw_beat(point.y),
             touch,
             alpha: 1.,
         };
@@ -350,32 +356,30 @@ impl Workbench {
                     continue;
                 };
                 let rect = if right { pane.event_rect } else { pane.rect };
-                let clip = rect.intersect(if right { grid.event_rect } else { grid.rect });
-                let x = if c.surface == 0 {
-                    pane.x(c.x)
+                let clip = if c.selection_box {
+                    grid.full_rect()
                 } else {
-                    rect.left() + c.x as f32 * rect.width()
+                    marker_bounds(grid, pane, right)
                 };
-                let pos = pos2(x, pane.y(c.beat));
-                let p = ui.painter_at(clip);
+                let project = |x: f64, beat: f64| {
+                    let x = if c.surface == 0 {
+                        pane.x(x)
+                    } else {
+                        rect.left() + x as f32 * rect.width()
+                    };
+                    pos2(x, pane.y(beat))
+                };
+                let pos = project(c.x, c.beat);
+                let p = ui.painter_at(grid.full_rect());
                 let color = peer
                     .color()
                     .linear_multiply(c.alpha * f32::from(opt.cursor_opacity.min(100)) / 100.);
                 if opt.previews
+                    && c.selection_box
                     && let Some([x1, b1, x2, b2]) = c.preview
                 {
-                    let map = |x: f64| {
-                        if c.surface == 0 {
-                            pane.x(x)
-                        } else {
-                            rect.left() + x as f32 * rect.width()
-                        }
-                    };
-                    let r =
-                        Rect::from_two_pos(pos2(map(x1), pane.y(b1)), pos2(map(x2), pane.y(b2)));
-                    if c.selection_box {
-                        crate::timeline::selection_box(&ui.painter_at(grid.full_rect()), r, color);
-                    }
+                    let r = Rect::from_two_pos(project(x1, b1), project(x2, b2));
+                    crate::timeline::selection_box(&p, r, color);
                 }
                 // A different viewport must never turn a distant beat into
                 // a touch on its own edge.
@@ -620,5 +624,90 @@ mod tests {
                     if note.kind == NoteKind::Hold && note.x == 10. && note.end_time.as_f64() == 4.));
             }));
         });
+    }
+
+    #[test]
+    fn peers_see_touch_mouse_and_box_across_the_divider() {
+        let (mut host, _) = super::super::tests::room();
+        host.multiplayer.open = false;
+        host.timeline.tool = crate::workbench::Tool::BoxSelect;
+        let ctx = Context::default();
+        let area = Rect::from_min_size(pos2(0., 0.), vec2(680., 340.));
+        for mode in [
+            RightMode::Events,
+            RightMode::Storyboard,
+            RightMode::Shaders,
+            RightMode::NoiseFields,
+        ] {
+            host.advanced.right_mode = mode;
+            let grid = geometry(area, &host);
+            let seam = grid.rect.right_center() + vec2(6., 0.);
+            let origin = seam - vec2(90., 40.);
+            let end = seam + vec2(45., 55.);
+            for _ in 0..2 {
+                let output = crate::gui::run_headless(
+                    ctx.clone(),
+                    RawInput {
+                        screen_rect: Some(area),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        ctx.root_ui(|root| {
+                            egui::CentralPanel::default_margins().show(root, |ui| {
+                                host.timeline.cancel_gesture();
+                                let mut peer = host.peer();
+                                let Some(mouse) = host.point_cursor(ui, grid, seam, false, false)
+                                else {
+                                    return;
+                                };
+                                peer.cursor = Some(mouse);
+                                let finger =
+                                    host.point_cursor(ui, grid, seam, true, false).unwrap();
+                                let events = [
+                                    Event::PointerButton {
+                                        pos: origin,
+                                        button: egui::PointerButton::Primary,
+                                        pressed: true,
+                                        modifiers: egui::Modifiers::NONE,
+                                    },
+                                    Event::PointerMoved(end),
+                                ];
+                                crate::grid_input::handle(
+                                    &mut host,
+                                    &events,
+                                    grid,
+                                    area,
+                                    |_| true,
+                                    false,
+                                );
+                                let drag = host.point_cursor(ui, grid, end, true, true).unwrap();
+                                assert!(drag.selection_box && drag.preview.is_some());
+                                peer.touches = vec![finger, drag];
+                                host.multiplayer.peers = vec![peer];
+                                host.grid_cursors(ui, grid, false);
+                            })
+                        });
+                    },
+                );
+                if host.multiplayer.peers.is_empty() {
+                    continue;
+                }
+                let shapes = || {
+                    output
+                        .shapes
+                        .iter()
+                        .filter(|s| s.clip_rect.contains_rect(grid.full_rect()))
+                };
+                for pos in [seam, end] {
+                    assert!(shapes().any(|s| matches!(&s.shape, egui::Shape::Circle(c) if c.center.distance(pos) < 0.1)));
+                }
+                assert!(shapes().any(
+                    |s| matches!(&s.shape, egui::Shape::Path(p) if p.points[0].distance(seam) < 0.1)
+                ));
+                assert!(shapes().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect.min.distance(origin) < 0.1 && r.rect.max.distance(end) < 0.1)));
+            }
+            assert!(!host.multiplayer.peers.is_empty());
+            host.multiplayer.peers.clear();
+        }
     }
 }

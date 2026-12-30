@@ -48,8 +48,9 @@ pub(crate) fn show(
             Sense::drag(),
         )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    let dragging = dragging_divider(app, &response);
     if !app.modal_open()
-        && response.dragged()
+        && dragging
         && let Some(pos) = response.interact_pointer_pos()
     {
         app.timeline.split =
@@ -71,14 +72,18 @@ pub(crate) fn show(
         }
     }
     let input = Rect::from_min_max(pos2(frame.left(), grid.rect.top()), area.max);
-    if !app.modal_open() && !resizing && !response.dragged() {
+    if !app.modal_open() && !resizing && !dragging {
         let chat = app.chat_button(grid);
         grid_input::handle(
             app,
             &events,
             grid,
             input,
-            |pos| !chat.contains(pos) && ui.ctx().layer_id_at(pos) == Some(ui.layer_id()),
+            |pos| {
+                !splitter.contains(pos)
+                    && !chat.contains(pos)
+                    && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
+            },
             canceled,
         );
     } else {
@@ -118,27 +123,14 @@ pub(crate) fn show(
             beat_label(&q, grid.rect.left(), y, beat);
         }
     }
+    paint_divider(&p, grid, frame.top(), response.hovered() || dragging);
     app.paint_peer_lines(&q, grid);
     paint(app, &p, grid);
-    app.grid_cursors(ui, grid, canceled);
-    app.chat_overlay(ui, grid);
-    p.rect_filled(
-        splitter,
-        0.,
-        if response.hovered() || response.dragged() {
-            raised()
-        } else {
-            base()
-        },
-    );
-    p.line_segment(
-        [splitter.center_top(), splitter.center_bottom()],
-        Stroke::new(1_f32, border()),
-    );
     let y = grid.baseline();
     q.line_segment(
         [pos2(grid.rect.left(), y), pos2(grid.event_rect.right(), y)],
         Stroke::new(1.5_f32, accent()),
     );
     current_beat_label(&q, frame.left(), y, app.grid_beat());
+    paint_overlays(app, ui, grid, &q, canceled);
 }

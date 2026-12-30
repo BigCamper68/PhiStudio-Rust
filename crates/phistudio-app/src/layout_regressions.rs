@@ -1191,18 +1191,11 @@ fn grid_header_controls_share_a_baseline() {
         if mode == RightMode::Events {
             assert!(!labels.iter().any(|(text, _)| *text == "Notes"));
         } else {
+            assert!(!labels.iter().any(|(text, _)| matches!(*text, "<" | ">")));
             let controls: &[&str] = if mode == RightMode::Shaders {
-                &["<", "X ", "1.00", ">", "New:", "Select effect"]
+                &["X ", "1.00", "New:", "Select effect"]
             } else {
-                &[
-                    "<",
-                    "X ",
-                    "1.00",
-                    ">",
-                    "rpe-next",
-                    "Subtract",
-                    "Select field",
-                ]
+                &["X ", "1.00", "rpe-next", "Subtract", "Select field"]
             };
             for &prefix in controls {
                 let center = labels
@@ -1584,4 +1577,138 @@ fn resize_custom_easing_without_shrinking_on_grab() {
         event,
     });
     check_resize(&mut app, "Custom easing editor");
+}
+
+#[test]
+fn grid_gestures_cross_the_divider_above_its_background() {
+    use crate::{advanced_ui::RightMode, workbench::Tool};
+    for mode in [
+        RightMode::Events,
+        RightMode::Storyboard,
+        RightMode::Shaders,
+        RightMode::NoiseFields,
+    ] {
+        let mut app = Workbench::new(ChartDocument::empty("Grid gestures", 120.).unwrap(), None);
+        app.advanced.right_mode = mode;
+        let ctx = context();
+        let size = vec2(1080., 600.);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let grid = crate::grid_input::geometry(app.timeline.area, &app);
+        let seam = grid.rect.right_center() + vec2(6., 0.);
+        let start = seam - vec2(80., 50.);
+        for tool in [Tool::BoxSelect, Tool::Erase] {
+            app.timeline.tool = tool;
+            let end = if tool == Tool::Erase {
+                seam
+            } else {
+                seam + vec2(75., 45.)
+            };
+            let out = draw(
+                &mut app,
+                &ctx,
+                size,
+                vec![
+                    Event::PointerMoved(start),
+                    Event::PointerButton {
+                        pos: start,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                    Event::PointerMoved(end),
+                ],
+            );
+            let divider = out
+                .shapes
+                .iter()
+                .rposition(|s| {
+                    matches!(&s.shape, Shape::Rect(r)
+                if r.rect.contains(seam) && (r.rect.width()-12.).abs() < 0.1)
+                })
+                .unwrap();
+            let bounds = if tool == Tool::Erase {
+                Rect::from_center_size(seam, vec2(28., 28.))
+            } else {
+                Rect::from_two_pos(start, end)
+            };
+            let visible = out.shapes[divider + 1..].iter().any(|s| {
+                s.clip_rect.contains_rect(bounds)
+                    && match &s.shape {
+                        Shape::Circle(c) => {
+                            tool == Tool::Erase && c.center == end && c.radius == 14.
+                        }
+                        Shape::Rect(r) => {
+                            tool == Tool::BoxSelect && r.rect == bounds && r.stroke.width > 0.
+                        }
+                        _ => false,
+                    }
+            });
+            assert!(
+                visible,
+                "mode {} eraser {}",
+                mode as u8,
+                tool == Tool::Erase
+            );
+            app.timeline.cancel_gesture();
+            draw(
+                &mut app,
+                &ctx,
+                size,
+                vec![Event::PointerButton {
+                    pos: end,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+    }
+}
+
+#[test]
+fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
+    let mut app = Workbench::new(ChartDocument::empty("Grid header", 120.).unwrap(), None);
+    let ctx = context();
+    let size = vec2(1200., 700.);
+    app.options.lock_horizontal = true;
+    for _ in 0..3 {
+        draw(&mut app, &ctx, size, vec![]);
+    }
+    let out = draw(&mut app, &ctx, size, vec![]);
+    let center = |label: &str| {
+        let (_, text) = texts(&out)
+            .find(|(_, t)| t.galley.job.text == label)
+            .unwrap();
+        text.pos + text.galley.rect.center().to_vec2()
+    };
+    let pos = center("Audio guide");
+    let pressed = draw(
+        &mut app,
+        &ctx,
+        size,
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    for point in [pos, center("X locked"), center("Events")] {
+        for s in &pressed.shapes {
+            if let Shape::Rect(r) = &s.shape
+                && r.rect.contains(point)
+                && r.rect.height() <= 32.
+            {
+                assert!(r.stroke.is_empty());
+                if point != center("Events") {
+                    assert_eq!(r.fill, egui::Color32::TRANSPARENT);
+                }
+            }
+        }
+    }
 }
