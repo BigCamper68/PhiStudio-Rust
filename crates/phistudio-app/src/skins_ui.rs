@@ -23,11 +23,13 @@ impl Workbench {
             .as_ref()
             .and_then(|id| self.skins.entries.iter().find(|e| &e.id == id));
         TouchCombo::from_id_salt("resource-skin")
-            .wrap()
-            .width(ui.available_width().min(330.))
-            .selected_text(selected.map_or_else(
-                || crate::i18n::tr("Phigros Official · Default"),
-                |e| e.name.clone(),
+            .width(ui.available_width())
+            .selected_text(crate::theme::rows::combo(
+                ui,
+                selected.map_or_else(
+                    || crate::i18n::tr("Phigros Official · Default"),
+                    |e| e.name.clone(),
+                ),
             ))
             .touch_show_ui(ui, |ui| {
                 ui.selectable_value(

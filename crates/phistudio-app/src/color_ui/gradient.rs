@@ -1,8 +1,9 @@
 use super::{Target, Workbench};
-use crate::scroll::TouchCombo;
 use crate::{
     i18n::{format, tr},
-    theme::gradient,
+    scroll::TouchCombo,
+    settings_ui::controls::{pages, percent, slider, slider_form},
+    theme::{self, gradient, rows},
 };
 use egui::{Color32, Sense, Stroke, vec2};
 use phistudio_core::{GradientAnimationMode, GradientFill, GradientStop, ThemeGradient};
@@ -10,152 +11,60 @@ use phistudio_core::{GradientAnimationMode, GradientFill, GradientStop, ThemeGra
 impl Workbench {
     pub(crate) fn gradient_settings(&mut self, ui: &mut egui::Ui) {
         let options = &mut self.options.theme_gradient;
-        ui.strong(tr("Background gradient"));
-        ui.add_enabled_ui(self.palette.is_none(), |ui| {
-            crate::theme::checkbox(ui, &mut options.enabled, tr("Enable gradient"));
-        });
-
-        let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.), Sense::hover());
-        gradient::paint(ui.painter(), preview, options);
-        ui.painter().rect_stroke(
-            preview,
-            0.,
-            Stroke::new(1_f32, crate::theme::border()),
-            egui::StrokeKind::Middle,
-        );
-
+        let searching = self.windows.settings_navigation.searching();
         let mut edit = None;
-        ui.add_enabled_ui(options.enabled && self.palette.is_none(), |ui| {
-            let animation = &mut options.animation;
-            let name = if animation.enabled {
-                "Stop gradient animation"
-            } else {
-                "Animate gradient"
-            };
-            if ui.button(tr(name)).clicked() {
-                animation.enabled = !animation.enabled;
-                gradient::update_clock(ui.ctx(), options);
-            }
-            ui.label(tr("Gradient fill"));
-            TouchCombo::from_id_salt("gradient-fill")
-                .selected_text(tr(fill_name(options.fill)))
-                .touch_show_ui(ui, |ui| {
-                    for fill in [
-                        GradientFill::Linear,
-                        GradientFill::Radial,
-                        GradientFill::Conic,
-                    ] {
-                        ui.selectable_value(&mut options.fill, fill, tr(fill_name(fill)));
-                    }
-                });
-            if options.fill == GradientFill::Radial {
-                percentage(ui, &mut options.center[0], "Center X");
-                percentage(ui, &mut options.center[1], "Center Y");
-            } else {
-                ui.label(tr("Gradient angle"));
-                ui.add(
-                    egui::Slider::new(&mut options.angle, 0. ..=360.)
-                        .step_by(1.)
-                        .suffix("°")
-                        .custom_parser(finite_number),
-                )
-                .on_hover_text(tr("0° points right. Angles increase clockwise."));
-            }
-            crate::theme::checkbox(ui, &mut options.reversed, tr("Reverse gradient direction"));
-            percentage(ui, &mut options.opacity, "Gradient opacity");
-            ui.separator();
-
-            let id = ui.scope_id().with("gradient-selected-stop");
-            let mut selected = ui
-                .ctx()
-                .data_mut(|data| data.get_temp::<usize>(id))
-                .unwrap_or(0)
-                .min(options.stops.len() - 1);
-            ui.label(tr("Color stops"));
-            crate::theme::rows::strip(ui, |ui| {
-                for (index, stop) in options.stops.iter().enumerate() {
-                    let [r, g, b, _] = stop.color;
-                    let label =
-                        egui::RichText::new((index + 1).to_string()).color(contrast([r, g, b]));
-                    let border = if index == selected {
-                        Stroke::new(2_f32, crate::theme::accent())
-                    } else {
-                        Stroke::new(1_f32, crate::theme::border())
-                    };
-                    if ui
-                        .add(
-                            egui::Button::new(label)
-                                .fill(Color32::from_rgb(r, g, b))
-                                .stroke(border)
-                                .min_size(vec2(32., 32.)),
-                        )
-                        .on_hover_text(format("Color stop {0}", &[(index + 1).to_string()]))
-                        .clicked()
-                    {
-                        selected = index;
-                    }
-                }
+        ui.add_enabled_ui(self.palette.is_none(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(tr("Background gradient"));
+                ui.add_space(6.);
+                theme::checkbox(ui, &mut options.enabled, tr("Enable gradient"));
             });
-            let stop = &mut options.stops[selected];
-            percentage(ui, &mut stop.position, "Stop position");
-            let mut opacity = f32::from(stop.color[3]) / 255.;
-            if percentage(ui, &mut opacity, "Stop opacity").changed() {
-                stop.color[3] = (opacity * 255.).round() as u8;
+            let (preview, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 72.), Sense::hover());
+            // Show the saved gradient even while the editor background is disabled.
+            let p = ui.painter_at(preview);
+            if options.enabled {
+                gradient::paint(&p, preview, options);
+            } else {
+                let mut sample = options.clone();
+                sample.enabled = true;
+                sample.animation.enabled = false;
+                gradient::paint(&p, preview, &sample);
             }
-            let color = stop.color;
-            ui.vertical(|ui| {
-                if crate::theme::rows::row(ui, "Edit stop color…").clicked() {
-                    edit = Some((selected, color));
-                }
-                if crate::theme::rows::enabled_row(
-                    ui,
-                    "Add color stop",
-                    options.stops.len() < ThemeGradient::MAX_STOPS,
-                )
-                .clicked()
-                {
-                    add_stop(&mut options.stops);
-                    selected = options.stops.len() - 1;
-                }
-                if crate::theme::rows::enabled_row(ui, "Remove color stop", options.stops.len() > 2)
-                    .clicked()
-                {
-                    options.stops.remove(selected);
-                    selected = selected.min(options.stops.len() - 1);
-                }
-            });
-            ui.ctx().data_mut(|data| data.insert_temp(id, selected));
-            ui.separator();
-
-            let animation = &mut options.animation;
-            ui.label(tr("Color animation"));
-            TouchCombo::from_id_salt("gradient-animation-mode")
-                .selected_text(tr(animation_name(animation.mode)))
-                .touch_show_ui(ui, |ui| {
-                    for mode in [
-                        GradientAnimationMode::Cycle,
-                        GradientAnimationMode::Oscillate,
-                    ] {
-                        ui.selectable_value(&mut animation.mode, mode, tr(animation_name(mode)));
-                    }
-                });
-            ui.label(tr("Cycle duration"));
-            ui.add(
-                egui::Slider::new(&mut animation.seconds, 1. ..=120.)
-                    .step_by(0.5)
-                    .suffix(" s")
-                    .custom_parser(finite_number),
+            p.rect_stroke(
+                preview,
+                0.,
+                Stroke::new(1., theme::border()),
+                egui::StrokeKind::Inside,
             );
-            if animation.mode == GradientAnimationMode::Oscillate {
-                ui.label(tr("Hue range"));
-                ui.add(
-                    egui::Slider::new(&mut animation.hue_swing, 0. ..=180.)
-                        .step_by(1.)
-                        .suffix("°")
-                        .custom_parser(finite_number),
-                );
+            if !options.enabled && !searching {
+                return;
             }
-            crate::theme::checkbox(ui, &mut animation.reversed, tr("Reverse color animation"));
+            ui.add_enabled_ui(options.enabled, |ui| {
+                // Search reveals every matching control without changing the active page.
+                if searching {
+                    animate(ui, options);
+                    fill_settings(ui, options);
+                    ui.separator();
+                    ui.strong(tr("Color stops"));
+                    edit = stop_settings(ui, options);
+                    ui.separator();
+                    animation_settings(ui, options);
+                } else {
+                    match pages(
+                        ui,
+                        "gradient-page",
+                        ["Gradient fill", "Color stops", "Animation"],
+                    ) {
+                        0 => fill_settings(ui, options),
+                        1 => edit = stop_settings(ui, options),
+                        _ => {
+                            animate(ui, options);
+                            animation_settings(ui, options);
+                        }
+                    }
+                }
+            });
         });
         if let Some((index, color)) = edit {
             self.open_color(Target::GradientStop(index), color);
@@ -163,17 +72,178 @@ impl Workbench {
     }
 }
 
-fn percentage(ui: &mut egui::Ui, value: &mut f32, label: &str) -> egui::Response {
-    ui.label(tr(label));
-    ui.add(
-        egui::Slider::new(value, 0. ..=1.)
-            .custom_formatter(|value, _| format!("{:.0}%", value * 100.))
-            .custom_parser(|text| {
-                finite_number(text.trim().trim_end_matches('%')).map(|n| n / 100.)
-            }),
-    )
+fn fill_settings(ui: &mut egui::Ui, options: &mut ThemeGradient) {
+    let form = slider_form(
+        ui,
+        &[
+            "Gradient fill",
+            "Center X",
+            "Center Y",
+            "Gradient angle",
+            "Gradient opacity",
+        ],
+    );
+    form.field(ui, "Gradient fill", |ui| {
+        TouchCombo::from_id_salt("gradient-fill")
+            .width(ui.available_width())
+            .selected_text(rows::combo(ui, tr(fill_name(options.fill))))
+            .touch_show_ui(ui, |ui| {
+                for fill in [
+                    GradientFill::Linear,
+                    GradientFill::Radial,
+                    GradientFill::Conic,
+                ] {
+                    ui.selectable_value(&mut options.fill, fill, tr(fill_name(fill)));
+                }
+            });
+    });
+    if options.fill == GradientFill::Radial {
+        slider(ui, &form, "Center X", percent(&mut options.center[0]));
+        slider(ui, &form, "Center Y", percent(&mut options.center[1]));
+    } else {
+        slider(
+            ui,
+            &form,
+            "Gradient angle",
+            egui::Slider::new(&mut options.angle, 0. ..=360.)
+                .step_by(1.)
+                .suffix("°")
+                .custom_parser(finite_number),
+        )
+        .on_hover_text(tr("0° points right. Angles increase clockwise."));
+    }
+    slider(ui, &form, "Gradient opacity", percent(&mut options.opacity));
+    theme::checkbox(ui, &mut options.reversed, tr("Reverse gradient direction"));
 }
 
+fn stop_settings(ui: &mut egui::Ui, options: &mut ThemeGradient) -> Option<(usize, [u8; 4])> {
+    let id = egui::Id::unique("gradient-selected-stop");
+    let mut selected = ui
+        .data_mut(|d| d.get_temp::<usize>(id))
+        .unwrap_or_default()
+        .min(options.stops.len() - 1);
+    // Keep indices stable for the palette while presenting stops in spatial order.
+    let mut order: Vec<_> = (0..options.stops.len()).collect();
+    order.sort_by(|&a, &b| {
+        options.stops[a]
+            .position
+            .total_cmp(&options.stops[b].position)
+    });
+    let gap = ui.spacing().item_spacing.x;
+    let columns =
+        (((ui.available_width() + gap) / (60. + gap)).floor() as usize).clamp(1, order.len());
+    let width = ((ui.available_width() + gap) / columns as f32 - gap).floor();
+    ui.horizontal_wrapped(|ui| {
+        for index in order {
+            let stop = options.stops[index];
+            let [r, g, b, _] = stop.color;
+            let label = egui::RichText::new(format!("{:.0}%", stop.position * 100.))
+                .color(contrast([r, g, b]));
+            let stroke = if selected == index {
+                Stroke::new(2., theme::accent())
+            } else {
+                Stroke::new(1., theme::border())
+            };
+            let response = ui
+                .add_sized(
+                    [width, 36.],
+                    egui::Button::new(label)
+                        .fill(Color32::from_rgb(r, g, b))
+                        .stroke(stroke),
+                )
+                .on_hover_text(format("Color stop {0}", &[(index + 1).to_string()]));
+            if response.clicked() {
+                selected = index;
+            }
+            if index == selected {
+                ui.painter().line_segment(
+                    [response.rect.left_bottom(), response.rect.right_bottom()],
+                    Stroke::new(2., theme::accent()),
+                );
+            }
+        }
+    });
+    let stop = &mut options.stops[selected];
+    let form = slider_form(ui, &["Stop position", "Stop opacity", "Color"]);
+    let edit = form.field(ui, "Color", |ui| {
+        let [r, g, b, _] = stop.color;
+        let caption = format!("{}   {}", tr("Edit stop color…"), super::hex(stop.color));
+        super::swatch_button(ui, [r, g, b], caption, vec2(ui.available_width(), 32.)).clicked()
+    });
+    slider(ui, &form, "Stop position", percent(&mut stop.position));
+    let mut alpha = f32::from(stop.color[3]) / 255.;
+    if slider(ui, &form, "Stop opacity", percent(&mut alpha)).changed() {
+        stop.color[3] = (alpha * 255.).round() as u8;
+    }
+    let choice = edit.then_some((selected, stop.color));
+    let [add, remove] = rows::pair(
+        ui,
+        (
+            "Add color stop",
+            options.stops.len() < ThemeGradient::MAX_STOPS,
+        ),
+        ("Remove color stop", options.stops.len() > 2),
+    );
+    if add.clicked() {
+        add_stop(&mut options.stops);
+        selected = options.stops.len() - 1;
+    } else if remove.clicked() {
+        options.stops.remove(selected);
+        selected = selected.min(options.stops.len() - 1);
+    }
+    ui.data_mut(|d| d.insert_temp(id, selected));
+    choice
+}
+
+fn animate(ui: &mut egui::Ui, options: &mut ThemeGradient) {
+    let label = if options.animation.enabled {
+        "Stop gradient animation"
+    } else {
+        "Animate gradient"
+    };
+    if rows::row(ui, label).clicked() {
+        options.animation.enabled = !options.animation.enabled;
+        gradient::update_clock(ui.ctx(), options);
+    }
+}
+fn animation_settings(ui: &mut egui::Ui, options: &mut ThemeGradient) {
+    let form = slider_form(ui, &["Color animation", "Cycle duration", "Hue range"]);
+    let animation = &mut options.animation;
+    form.field(ui, "Color animation", |ui| {
+        TouchCombo::from_id_salt("gradient-animation-mode")
+            .width(ui.available_width())
+            .selected_text(rows::combo(ui, tr(animation_name(animation.mode))))
+            .touch_show_ui(ui, |ui| {
+                for mode in [
+                    GradientAnimationMode::Cycle,
+                    GradientAnimationMode::Oscillate,
+                ] {
+                    ui.selectable_value(&mut animation.mode, mode, tr(animation_name(mode)));
+                }
+            });
+    });
+    slider(
+        ui,
+        &form,
+        "Cycle duration",
+        egui::Slider::new(&mut animation.seconds, 1. ..=120.)
+            .step_by(0.5)
+            .suffix(" s")
+            .custom_parser(finite_number),
+    );
+    if animation.mode == GradientAnimationMode::Oscillate {
+        slider(
+            ui,
+            &form,
+            "Hue range",
+            egui::Slider::new(&mut animation.hue_swing, 0. ..=180.)
+                .step_by(1.)
+                .suffix("°")
+                .custom_parser(finite_number),
+        );
+    }
+    theme::checkbox(ui, &mut animation.reversed, tr("Reverse color animation"));
+}
 fn finite_number(text: &str) -> Option<f64> {
     text.trim().parse::<f64>().ok().filter(|n| n.is_finite())
 }

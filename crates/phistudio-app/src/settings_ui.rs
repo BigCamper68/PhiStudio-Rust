@@ -1,24 +1,30 @@
+pub(crate) mod controls;
+use crate::{form::Form, theme::rows};
 use crate::{
     i18n::tr,
     scroll::{TouchCombo, TouchScroll as _},
     workbench::Workbench,
 };
+use controls::{percent, slider, slider_form};
 use phistudio_core::{ComboLabel, HudStyle};
 
 pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
     ui.vertical(|ui| {
         let label = ui.label(tr("HUD style"));
-        TouchCombo::from_id_salt("hud-style")
-            .width(ui.available_width().min(300.))
-            .selected_text(crate::theme::rows::combo(ui, tr(style.label())))
-            .touch_show_ui(ui, |ui| {
-                for choice in HudStyle::ALL {
-                    ui.selectable_value(style, choice, tr(choice.label()));
-                }
-            })
-            .response
-            .labelled_by(label.id);
+        hud_style_combo(ui, style, ui.available_width().min(300.)).labelled_by(label.id);
     });
+}
+
+fn hud_style_combo(ui: &mut egui::Ui, style: &mut HudStyle, width: f32) -> egui::Response {
+    TouchCombo::from_id_salt("hud-style")
+        .width(width)
+        .selected_text(crate::theme::rows::combo(ui, tr(style.label())))
+        .touch_show_ui(ui, |ui| {
+            for choice in HudStyle::ALL {
+                ui.selectable_value(style, choice, tr(choice.label()));
+            }
+        })
+        .response
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
@@ -39,6 +45,12 @@ pub(crate) enum Category {
 pub(crate) struct Navigation {
     pub(crate) category: Category,
     query: String,
+}
+
+impl Navigation {
+    pub(crate) fn searching(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
 }
 
 struct Group {
@@ -84,7 +96,7 @@ impl Category {
                     draw: Workbench::settings_interface,
                     labels: &[
                         "Fullscreen application",
-                        "Interface size: {0}%",
+                        "Interface size",
                         "Show note textures instead of text on the toolbar",
                     ],
                 },
@@ -95,10 +107,6 @@ impl Category {
             ],
             Self::Appearance => &[
                 Group {
-                    draw: Workbench::theme_settings,
-                    labels: &["Appearance", "Theme color…", "Customize…", "Reset theme"],
-                },
-                Group {
                     draw: Workbench::gradient_settings,
                     labels: &[
                         "Background gradient",
@@ -106,6 +114,14 @@ impl Category {
                         "Gradient fill",
                         "Gradient angle",
                         "Color stops",
+                        "Center X",
+                        "Center Y",
+                        "Reverse gradient direction",
+                        "Edit stop color…",
+                        "Stop position",
+                        "Add color stop",
+                        "Remove color stop",
+                        "Reverse color animation",
                         "Gradient opacity",
                         "Stop opacity",
                         "Animate gradient",
@@ -113,6 +129,10 @@ impl Category {
                         "Cycle duration",
                         "Hue range",
                     ],
+                },
+                Group {
+                    draw: Workbench::theme_settings,
+                    labels: &["Theme", "Theme color…", "Customize…", "Reset theme"],
                 },
                 Group {
                     draw: Workbench::skins_ui,
@@ -178,16 +198,20 @@ impl Category {
                     labels: &[
                         "Music volume",
                         "Hitsound volume",
+                        "Tap delay (ms)",
+                        "Hold delay (ms)",
+                        "Flick delay (ms)",
                         "Tap / Flick delay (ms)",
                         "Drag delay (ms)",
                     ],
                 },
                 Group {
-                    draw: Workbench::settings_editor_sounds,
+                    draw: Workbench::editor_sounds_ui,
                     labels: &[
                         "Editor sounds",
                         "Enable editor sounds",
                         "Editor sound volume",
+                        "Mute editor sounds during playback",
                         "Editor Sounds Manager",
                         "Sound pack",
                     ],
@@ -662,14 +686,10 @@ impl Workbench {
     }
 
     fn settings_language(&mut self, ui: &mut egui::Ui) {
-        ui.vertical(|ui| {
-            ui.label(crate::i18n::tr("Language"));
+        Form::new(ui, &["Language", "Interface size"]).field(ui, "Language", |ui| {
             TouchCombo::from_id_salt("interface-language")
-                .width(ui.available_width().min(300.))
-                .selected_text(crate::theme::rows::combo(
-                    ui,
-                    self.options.language.native_name(),
-                ))
+                .width(ui.available_width())
+                .selected_text(rows::combo(ui, self.options.language.native_name()))
                 .touch_show_ui(ui, |ui| {
                     for language in phistudio_core::Language::ALL {
                         if ui
@@ -702,27 +722,24 @@ impl Workbench {
             &mut self.options.toolbar_note_textures,
             tr("Show note textures instead of text on the toolbar"),
         );
-        TouchCombo::from_id_salt("editor-ui-scale")
-            .selected_text({
-                let __i18n_arg_0 = &(self.options.ui_scale * 100.);
-                crate::i18n::format("Interface size: {0}%", &[format!("{:.0}", __i18n_arg_0)])
-            })
-            .touch_show_ui(ui, |ui| {
-                for scale in [0.75, 0.9, 1., 1.1, 1.25, 1.5] {
-                    ui.selectable_value(
-                        &mut self.options.ui_scale,
-                        scale,
-                        format!("{:.0}%", scale * 100.),
-                    );
-                }
-            });
+        Form::new(ui, &["Language", "Interface size"]).field(ui, "Interface size", |ui| {
+            TouchCombo::from_id_salt("editor-ui-scale")
+                .width(ui.available_width())
+                .selected_text(format!("{:.0}%", self.options.ui_scale * 100.))
+                .touch_show_ui(ui, |ui| {
+                    for scale in [0.75, 0.9, 1., 1.1, 1.25, 1.5] {
+                        ui.selectable_value(
+                            &mut self.options.ui_scale,
+                            scale,
+                            format!("{:.0}%", scale * 100.),
+                        );
+                    }
+                });
+        });
     }
 
     fn settings_reset(&mut self, ui: &mut egui::Ui) {
-        if ui
-            .button(crate::i18n::tr("Reset editor preferences"))
-            .clicked()
-        {
+        if rows::row(ui, "Reset editor preferences").clicked() {
             self.apply_preferences(&Default::default());
         }
     }
@@ -730,22 +747,18 @@ impl Workbench {
     fn settings_preview_layout(&mut self, ui: &mut egui::Ui) {
         crate::theme::checkbox(ui, &mut self.options.preview_behind_grid, crate::i18n::tr("Preview behind grids"))
             .on_hover_text(crate::i18n::tr("Show the chart behind the note and event grids. Replace the sidebar preview with a launch button."));
-        ui.label(crate::i18n::tr("Grid preview brightness"));
-        ui.add_enabled(
-            self.options.preview_behind_grid,
-            egui::Slider::new(&mut self.options.preview_grid_brightness, 0. ..=1.)
-                .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
-                .custom_parser(|s| {
-                    s.trim()
-                        .trim_end_matches('%')
-                        .parse::<f64>()
-                        .ok()
-                        .filter(|v| v.is_finite())
-                        .map(|v| v / 100.)
-                }),
-        );
-        labeled_slider(
+        let form = slider_form(ui, &["Grid preview brightness", "Note scale"]);
+        ui.add_enabled_ui(self.options.preview_behind_grid, |ui| {
+            slider(
+                ui,
+                &form,
+                "Grid preview brightness",
+                percent(&mut self.options.preview_grid_brightness),
+            );
+        });
+        slider(
             ui,
+            &form,
             "Note scale",
             egui::Slider::new(&mut self.options.preview_note_scale, 0.800..=1.200)
                 .step_by(0.001)
@@ -775,20 +788,29 @@ impl Workbench {
             &mut self.options.preview_hud,
             crate::i18n::tr("Show HUD"),
         );
-        hud_style_picker(ui, &mut self.options.preview_hud_style);
+        let form = Form::with_value_width(ui, &["HUD style", "Combo label"], 110.);
+        form.field(ui, "HUD style", |ui| {
+            hud_style_combo(
+                ui,
+                &mut self.options.preview_hud_style,
+                ui.available_width(),
+            );
+        });
         let phira = self.options.preview_hud_style == HudStyle::Phira;
         ui.add_enabled_ui(phira, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tr("Combo label"));
+            form.field(ui, "Combo label", |ui| {
                 TouchCombo::from_id_salt("combo-label")
-                    .selected_text(self.options.combo_label.text())
+                    .width(ui.available_width())
+                    .selected_text(rows::combo(ui, self.options.combo_label.text()))
                     .touch_show_ui(ui, |ui| {
                         for label in ComboLabel::ALL {
                             ui.selectable_value(&mut self.options.combo_label, label, label.text());
                         }
                     });
             });
+            crate::theme::checkbox(ui, &mut self.options.preview_accuracy, tr("Show accuracy"));
         });
+        ui.separator();
         crate::theme::checkbox(
             ui,
             &mut self.options.preview_shaders,
@@ -806,9 +828,6 @@ impl Workbench {
             &mut self.options.preview_double_hint,
             crate::i18n::tr("Simultaneous note highlight"),
         );
-        ui.add_enabled(phira, |ui: &mut egui::Ui| {
-            crate::theme::checkbox(ui, &mut self.options.preview_accuracy, tr("Show accuracy"))
-        });
     }
 
     fn settings_numeric(&mut self, ui: &mut egui::Ui) {
@@ -817,29 +836,37 @@ impl Workbench {
             &mut self.options.numeric_drag.enabled,
             crate::i18n::tr("Swipe numeric fields"),
         );
-        ui.label(crate::i18n::tr("Numeric swipe sensitivity"));
-        ui.add(
-            crate::numeric::Value::new(&mut self.options.numeric_drag.sensitivity)
-                .speed(0.01)
-                .range(0.01..=100.)
-                .unconfigured(),
+        let form = Form::with_value_width(
+            ui,
+            &["Numeric swipe sensitivity", "Numeric swipe step"],
+            104.,
         );
+        form.field(ui, "Numeric swipe sensitivity", |ui| {
+            ui.add(
+                crate::numeric::Value::field(&mut self.options.numeric_drag.sensitivity)
+                    .speed(0.01)
+                    .range(0.01..=100.)
+                    .unconfigured(),
+            );
+        });
         crate::theme::checkbox(
             ui,
             &mut self.options.numeric_drag.snap,
             crate::i18n::tr("Snap numeric swipes to a step"),
         );
-        ui.label(crate::i18n::tr("Numeric swipe step"));
-        ui.add(
-            crate::numeric::Value::new(&mut self.options.numeric_drag.step)
-                .speed(0.05)
-                .range(0.000001..=1e9)
-                .unconfigured(),
-        );
+        form.field(ui, "Numeric swipe step", |ui| {
+            ui.add(
+                crate::numeric::Value::field(&mut self.options.numeric_drag.step)
+                    .speed(0.05)
+                    .range(0.000001..=1e9)
+                    .unconfigured(),
+            );
+        });
         ui.small(crate::i18n::tr("Step 5 gives values ending in 0 or 5. Use any positive step, such as 0.05. Typed numbers and formulas keep their precision."));
     }
 
     fn settings_grid(&mut self, ui: &mut egui::Ui) {
+        ui.strong(tr("Grid"));
         self.ui_region(ui, "editor.settings.grid", |app, ui, id| match id {
             "editor.settings.grid.snap-time" => {
                 crate::theme::checkbox(
@@ -856,8 +883,9 @@ impl Workbench {
                 );
             }
             "editor.settings.grid.width" => {
-                labeled_slider(
+                slider(
                     ui,
+                    &slider_form(ui, &["Grid note width"]),
                     "Grid note width",
                     egui::Slider::new(&mut app.options.grid_note_width, 24. ..=90.),
                 );
@@ -881,33 +909,40 @@ impl Workbench {
     }
 
     fn settings_scroll_speed(&mut self, ui: &mut egui::Ui) {
-        labeled_slider(
+        slider(
             ui,
+            &slider_form(ui, &["Scroll speed"]),
             "Scroll speed",
             egui::Slider::new(&mut self.options.scroll_speed, 0.25..=3.),
         );
     }
 
     fn settings_playback(&mut self, ui: &mut egui::Ui) {
-        for (label, value) in [
-            ("Music volume", &mut self.transport.music_volume),
-            ("Hitsound volume", &mut self.transport.hitsound_volume),
-        ] {
-            labeled_slider(
-                ui,
-                label,
-                egui::Slider::new(value, 0. ..=1.)
-                    .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
-                    .custom_parser(|s| {
-                        s.trim()
-                            .trim_end_matches('%')
-                            .parse::<f64>()
-                            .ok()
-                            .filter(|v| v.is_finite())
-                            .map(|v| v / 100.)
-                    }),
-            );
-        }
+        ui.strong(tr("Playback"));
+        let form = slider_form(
+            ui,
+            &[
+                "Music volume",
+                "Hitsound volume",
+                "Tap delay (ms)",
+                "Hold delay (ms)",
+                "Flick delay (ms)",
+                "Drag delay (ms)",
+            ],
+        );
+        slider(
+            ui,
+            &form,
+            "Music volume",
+            percent(&mut self.transport.music_volume),
+        );
+        slider(
+            ui,
+            &form,
+            "Hitsound volume",
+            percent(&mut self.transport.hitsound_volume),
+        );
+        ui.separator();
         let current = self.options.hitsound_delays_ms();
         let mut delays = current;
         for (delay, label) in delays.iter_mut().zip([
@@ -916,7 +951,7 @@ impl Workbench {
             "Flick delay (ms)",
             "Drag delay (ms)",
         ]) {
-            labeled_slider(ui, label, egui::Slider::new(delay, -200. ..=200.));
+            slider(ui, &form, label, egui::Slider::new(delay, -200. ..=200.));
         }
         if delays != current {
             self.options.set_hitsound_delays_ms(delays);
@@ -924,6 +959,7 @@ impl Workbench {
     }
 
     fn settings_editor(&mut self, ui: &mut egui::Ui) {
+        ui.strong(tr("Editor"));
         crate::theme::checkbox(
             ui,
             &mut self.options.history_jump,
@@ -978,14 +1014,15 @@ impl Workbench {
     }
 
     fn settings_shortcuts(&mut self, ui: &mut egui::Ui) {
-        if ui.button(crate::i18n::tr("Keyboard shortcuts…")).clicked() {
+        if rows::link(ui, "Keyboard shortcuts…").clicked() {
             self.advanced.shortcuts_window = true;
         }
     }
 
     fn settings_audio_guide(&mut self, ui: &mut egui::Ui) {
+        ui.visuals_mut().collapsing_header_frame = true;
         egui::CollapsingHeader::new(tr("Audio guide"))
-            .open((!self.windows.settings_navigation.query.is_empty()).then_some(true))
+            .open(self.windows.settings_navigation.searching().then_some(true))
             .show(ui, |ui| {
                 if self.audio_guide.controls(
                     ui,
@@ -995,10 +1032,6 @@ impl Workbench {
                     self.open_audio_notes();
                 }
             });
-    }
-
-    fn settings_editor_sounds(&mut self, ui: &mut egui::Ui) {
-        self.editor_sounds_ui(ui, !self.windows.settings_navigation.query.is_empty());
     }
 }
 
@@ -1354,6 +1387,43 @@ mod tests {
             .unwrap();
         assert_eq!(frame.fill, crate::theme::raised(), "{frame:?}");
         assert_eq!(frame.stroke.color, crate::theme::border(), "{frame:?}");
+    }
+
+    #[test]
+    fn gradient_pages_keep_the_selected_stop_and_edit_only_preferences() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Gradient", 120.).unwrap(),
+            None,
+        );
+        app.windows.settings = true;
+        app.windows.settings_navigation.category = Category::Appearance;
+        app.options.theme_gradient.enabled = true;
+        let original = app.options.theme_gradient.stops.clone();
+        let ctx = Context::default();
+        ctx.set_fonts(crate::fonts::definitions());
+        let size = egui::vec2(1040., 720.);
+        for caption in [
+            "Color stops",
+            "Add color stop",
+            "Animation",
+            "Animate gradient",
+            "Color stops",
+            "Remove color stop",
+        ] {
+            for _ in 0..3 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let frame = draw(&mut app, &ctx, size, vec![]);
+            let point = label(&frame, caption).unwrap_or_else(|| panic!("missing {caption}"));
+            click(&mut app, &ctx, size, point);
+            if caption == "Add color stop" {
+                assert_eq!(app.options.theme_gradient.stops.len(), 3);
+            }
+        }
+        assert_eq!(app.options.theme_gradient.stops, original);
+        assert!(app.options.theme_gradient.animation.enabled);
+        assert!(!app.editor.is_dirty());
+        assert!(!app.editor.can_undo());
     }
 
     #[test]

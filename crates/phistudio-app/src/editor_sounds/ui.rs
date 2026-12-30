@@ -1,39 +1,36 @@
 use super::*;
 use crate::{
+    form::Form,
     i18n::{format, tr},
     media::{MediaFile, MediaKind},
     scroll::{TouchCombo, TouchScroll as _},
+    settings_ui::controls::{pages, percent, slider, slider_form},
+    theme::{self, rows},
 };
 use phistudio_core::{EditorSoundCategory as Category, EditorSoundPack, EditorSoundTone};
 
 impl Workbench {
-    pub(crate) fn editor_sounds_ui(&mut self, ui: &mut egui::Ui, reveal: bool) {
-        egui::CollapsingHeader::new(tr("Editor sounds"))
-            .open(reveal.then_some(true))
-            .show(ui, |ui| {
-                let width = ui
-                    .available_width()
-                    .min(ui.clip_rect().right() - ui.next_widget_position().x)
-                    .max(1.);
-                ui.set_width(width);
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                crate::theme::checkbox(
-                    ui,
-                    &mut self.options.editor_sounds.enabled,
-                    tr("Enable editor sounds"),
-                );
-                volume(
-                    ui,
-                    &mut self.options.editor_sounds.volume,
-                    "Editor sound volume",
-                );
-                ui.push_id("sound-settings", |ui| {
-                    pack_selector(ui, &mut self.options.editor_sounds)
-                });
-                if ui.button(tr("Editor Sounds Manager")).clicked() {
-                    self.sounds.open = true;
-                }
-            });
+    pub(crate) fn editor_sounds_ui(&mut self, ui: &mut egui::Ui) {
+        let options = &mut self.options.editor_sounds;
+        let form = slider_form(ui, &["Editor sound volume", "Sound pack"]);
+        ui.strong(tr("Editor sounds"));
+        theme::checkbox(ui, &mut options.enabled, tr("Enable editor sounds"));
+        theme::checkbox(
+            ui,
+            &mut options.mute_during_playback,
+            tr("Mute editor sounds during playback"),
+        );
+        slider(
+            ui,
+            &form,
+            "Editor sound volume",
+            percent(&mut options.volume),
+        );
+        form.field(ui, "Sound pack", |ui| pack_selector(ui, options));
+        if rows::link(ui, "Editor Sounds Manager").clicked() {
+            self.sounds.open = true;
+            self.sounds.delete_confirm = false;
+        }
     }
     pub(crate) fn accept_editor_sound(&mut self, event: Event, file: MediaFile) {
         let target = self.sounds.import_target.take();
@@ -63,106 +60,98 @@ impl Workbench {
         }
         let enabled = !self.modal_open_except_editor_sounds() && !self.files.busy;
         let mut open = !enabled || !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let screen = ctx.viewport_rect();
+        let size = egui::vec2(
+            (screen.width() - 32.).clamp(180., 740.),
+            (screen.height() - 52.).clamp(150., 600.),
+        );
         crate::i18n::window("Editor Sounds Manager")
             .open(&mut open)
-            .default_width(720.)
-            .default_height((ctx.viewport_rect().height() - 120.).clamp(180., 640.))
-            .default_pos([24., 40.])
+            .default_size(size)
+            .default_pos(screen.center() - size * 0.5)
             .resize(|r| {
-                r.max_size([
-                    (ctx.viewport_rect().width() - 32.).max(180.),
-                    (ctx.viewport_rect().height() - 72.).max(120.),
-                ])
+                r.min_size(egui::vec2(180., 220.).min(size))
+                    .max_size((screen.size() - egui::vec2(16., 32.)).max(size))
             })
             .show(ctx, |ui| {
                 if !enabled {
                     ui.disable()
-                };
+                }
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                egui::ScrollArea::vertical()
-                    .id_salt("sound-manager-scroll")
-                    .max_height((ctx.viewport_rect().height() - 120.).max(100.))
-                    .touch_show_y(ui, |ui| self.sound_manager_contents(ui));
+                self.sound_manager_contents(ui);
             });
         self.sounds.open &= open;
     }
+
     fn sound_manager_contents(&mut self, ui: &mut egui::Ui) {
         let old_pack = self.options.editor_sounds.selected_pack.clone();
-        pack_selector(ui, &mut self.options.editor_sounds);
-        if old_pack != self.options.editor_sounds.selected_pack {
+        Form::new(ui, &["Sound pack"]).field(ui, "Sound pack", |ui| {
+            pack_selector(ui, &mut self.options.editor_sounds)
+        });
+        let page = pages(
+            ui,
+            "sound-manager-page",
+            ["Actions", "Manage sound packs", "Playback"],
+        );
+        if page != 1 || old_pack != self.options.editor_sounds.selected_pack {
             self.sounds.delete_confirm = false;
         }
-        ui.collapsing(tr("Manage sound packs"), |ui| self.sound_pack_controls(ui));
+        ui.separator();
         let mut pack = self.options.editor_sounds.pack().into_owned();
         let builtin = EditorSoundPack::is_builtin_id(&pack.id);
-        if builtin {
-            ui.small(tr("Built-in pack. Duplicate it to customize sounds."));
-        }
-        crate::theme::checkbox(
-            ui,
-            &mut self.options.editor_sounds.mute_during_playback,
-            tr("Mute editor sounds during playback"),
-        );
-        ui.separator();
-        let ui_height = ui.ctx().viewport_rect().height();
-        if ui.available_width() >= 600. {
-            ui.columns(2, |columns| {
-                let height = (ui_height - 250.).clamp(140., 440.);
-                self.sound_action_list(&mut columns[0], &mut pack, builtin, height);
-                egui::ScrollArea::vertical()
-                    .id_salt("sound-action-details")
-                    .max_height(height)
-                    .touch_show_y(&mut columns[1], |ui| {
-                        self.sound_action_details(ui, &mut pack, builtin)
-                    });
+        let height = ui.available_height().max(1.);
+        if page == 0 && ui.available_width() >= 520. {
+            let width = (ui.available_width() * 0.33).clamp(178., 260.);
+            ui.horizontal_top(|ui| {
+                ui.set_height(height);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(width);
+                        self.sound_action_list(ui, &mut pack, builtin, height);
+                    },
+                );
+                ui.separator();
+                ui.vertical(|ui| self.action_scroll(ui, &mut pack, builtin, height));
             });
         } else {
-            self.sound_action_list(ui, &mut pack, builtin, 160.);
-            ui.separator();
-            self.sound_action_details(ui, &mut pack, builtin);
-        }
-        ui.separator();
-        ui.collapsing(tr("Sound pack playback settings"), |ui| {
-            if builtin {
-                ui.disable()
-            };
-            ui.label(tr("Built-in sound palette"));
-            TouchCombo::from_id_salt("sound-pack-palette")
-                .selected_text(tr(pack.style.label()))
-                .touch_show_ui(ui, |ui| {
-                    for style in EditorSoundStyle::ALL {
-                        ui.selectable_value(&mut pack.style, style, tr(style.label()));
+            egui::ScrollArea::vertical()
+                .id_salt(("sound-manager-body", page))
+                .min_scrolled_height(0.)
+                .max_height(height)
+                .touch_show_y(ui, |ui| {
+                    match page {
+                        1 => self.sound_pack_controls(ui),
+                        2 => self.playback_settings(ui, &mut pack, builtin),
+                        _ => {
+                            TouchCombo::from_id_salt("sound-action")
+                                .width(ui.available_width())
+                                .selected_text(rows::combo(ui, tr(self.sounds.selected.label())))
+                                .touch_show_ui(ui, |ui| {
+                                    for category in Category::ALL {
+                                        ui.strong(tr(category.label()));
+                                        for event in Event::ALL
+                                            .into_iter()
+                                            .filter(|e| e.category() == category)
+                                        {
+                                            ui.selectable_value(
+                                                &mut self.sounds.selected,
+                                                event,
+                                                tr(event.label()),
+                                            );
+                                        }
+                                    }
+                                });
+                            self.sound_action_details(ui, &mut pack, builtin);
+                        }
                     }
+                    self.sound_warning(ui);
                 });
-            ui.label(tr("Sound pitch"));
-            ui.add(egui::Slider::new(&mut pack.pitch, 0.5..=2.));
-            ui.label(tr("Repeat interval (ms)"));
-            ui.add(egui::Slider::new(&mut pack.cooldown_ms, 20..=500));
-            for category in Category::ALL {
-                ui.label(tr(category.label()));
-                let mut custom = pack.category_intervals.contains_key(&category);
-                if crate::theme::checkbox(ui, &mut custom, tr("Custom category repeat interval"))
-                    .changed()
-                {
-                    if custom {
-                        pack.category_intervals.insert(category, pack.cooldown_ms);
-                    } else {
-                        pack.category_intervals.remove(&category);
-                    }
-                }
-                if let Some(interval) = pack.category_intervals.get_mut(&category) {
-                    ui.add(egui::Slider::new(interval, 20..=500).suffix(" ms"));
-                }
-            }
-        });
-        if let Some(warning) = &self.sounds.warning {
-            ui.colored_label(
-                crate::theme::drag(),
-                tr("Some custom sounds could not be loaded; using built-in sounds."),
-            );
-            ui.small(warning);
         }
-        if !builtin
+        // Pack management acts directly on the selected pack (including its name).
+        if page != 1
+            && !builtin
             && let Some(saved) = self
                 .options
                 .editor_sounds
@@ -173,47 +162,160 @@ impl Workbench {
             *saved = pack;
         }
     }
+
+    fn action_scroll(
+        &mut self,
+        ui: &mut egui::Ui,
+        pack: &mut EditorSoundPack,
+        builtin: bool,
+        height: f32,
+    ) {
+        egui::ScrollArea::vertical()
+            .id_salt(("sound-action-details", self.sounds.selected as usize))
+            .min_scrolled_height(0.)
+            .max_height(height)
+            .touch_show_y(ui, |ui| {
+                ui.strong(tr(self.sounds.selected.label()));
+                self.sound_action_details(ui, pack, builtin);
+                self.sound_warning(ui);
+            });
+    }
+
+    fn playback_settings(&mut self, ui: &mut egui::Ui, pack: &mut EditorSoundPack, builtin: bool) {
+        theme::checkbox(
+            ui,
+            &mut self.options.editor_sounds.mute_during_playback,
+            tr("Mute editor sounds during playback"),
+        );
+        if builtin {
+            self.builtin_hint(ui);
+        }
+        ui.separator();
+        ui.add_enabled_ui(!builtin, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 240.);
+            let form = slider_form(
+                ui,
+                &[
+                    "Built-in sound palette",
+                    "Sound pitch",
+                    "Repeat interval (ms)",
+                ],
+            );
+            form.field(ui, "Built-in sound palette", |ui| {
+                TouchCombo::from_id_salt("sound-pack-palette")
+                    .width(ui.available_width())
+                    .selected_text(rows::combo(ui, tr(pack.style.label())))
+                    .touch_show_ui(ui, |ui| {
+                        for style in EditorSoundStyle::ALL {
+                            ui.selectable_value(&mut pack.style, style, tr(style.label()));
+                        }
+                    });
+            });
+            slider(
+                ui,
+                &form,
+                "Sound pitch",
+                egui::Slider::new(&mut pack.pitch, 0.5..=2.),
+            );
+            slider(
+                ui,
+                &form,
+                "Repeat interval (ms)",
+                egui::Slider::new(&mut pack.cooldown_ms, 20..=500),
+            );
+            ui.separator();
+            ui.strong(tr("Custom category repeat interval"));
+            for category in Category::ALL {
+                ui.push_id(category as usize, |ui| {
+                    let mut custom = pack.category_intervals.contains_key(&category);
+                    if theme::checkbox(ui, &mut custom, tr(category.label())).changed() {
+                        if custom {
+                            pack.category_intervals.insert(category, pack.cooldown_ms);
+                        } else {
+                            pack.category_intervals.remove(&category);
+                        }
+                    }
+                    if let Some(interval) = pack.category_intervals.get_mut(&category) {
+                        slider(
+                            ui,
+                            &form,
+                            "Repeat interval (ms)",
+                            egui::Slider::new(interval, 20..=500),
+                        );
+                    }
+                });
+            }
+        });
+    }
+
+    fn sound_warning(&self, ui: &mut egui::Ui) {
+        if let Some(warning) = &self.sounds.warning {
+            ui.colored_label(
+                crate::theme::drag(),
+                tr("Some custom sounds could not be loaded; using built-in sounds."),
+            );
+            ui.small(warning);
+        }
+    }
+    fn duplicate_sound_pack(&mut self) {
+        let mut pack = self.options.editor_sounds.pack().into_owned();
+        pack.name = format("{0} copy", &[pack.name]);
+        self.options.editor_sounds.add_pack(pack);
+    }
+
+    fn builtin_hint(&mut self, ui: &mut egui::Ui) {
+        ui.small(tr("Built-in pack. Duplicate it to customize sounds."));
+        let room = self.options.editor_sounds.packs.len() < EditorSoundOptions::MAX_PACKS;
+        if rows::enabled_row(ui, "Duplicate sound pack", room).clicked() {
+            self.duplicate_sound_pack();
+        }
+    }
     fn sound_pack_controls(&mut self, ui: &mut egui::Ui) {
         let builtin = EditorSoundPack::is_builtin_id(&self.options.editor_sounds.selected_pack);
         let room = self.options.editor_sounds.packs.len() < EditorSoundOptions::MAX_PACKS;
-        ui.vertical(|ui| {
-            if crate::theme::rows::enabled_row(ui, "New sound pack", room).clicked() {
-                self.options
-                    .editor_sounds
-                    .add_pack(EditorSoundPack::default());
-            }
-            if crate::theme::rows::enabled_row(ui, "Duplicate sound pack", room).clicked() {
-                let mut pack = self.options.editor_sounds.pack().into_owned();
-                pack.name = format("{0} copy", &[pack.name]);
-                self.options.editor_sounds.add_pack(pack);
-            }
-            if crate::theme::rows::enabled_row(
-                ui,
-                "Import sound pack…",
-                room && self.sounds.export.is_none(),
-            )
-            .clicked()
-            {
-                self.open_media_picker(MediaKind::SoundPack);
-            }
-            if crate::theme::rows::enabled_row(
-                ui,
-                "Export sound pack…",
-                self.sounds.export.is_none(),
-            )
-            .clicked()
-            {
-                let pack = self.options.editor_sounds.pack().into_owned();
-                let (sender, receiver) = mpsc::channel();
-                self.sounds.export = Some(receiver);
-                std::thread::spawn(move || {
-                    let _ = sender.send(archive::export(pack).map_err(|e| format!("{e:#}")));
-                });
-            }
-            if crate::theme::rows::enabled_row(ui, "Delete sound pack", !builtin).clicked() {
+        if let Some(pack) = self.options.editor_sounds.selected_pack_mut() {
+            Form::new(ui, &["Sound pack name"]).text(ui, "Sound pack name", &mut pack.name);
+            ui.small(tr("Changes are saved automatically in this sound pack."));
+        } else {
+            ui.small(tr("Built-in pack. Duplicate it to customize sounds."));
+        }
+        ui.separator();
+        let [new, duplicate] =
+            rows::pair(ui, ("New sound pack", room), ("Duplicate sound pack", room));
+        if new.clicked() {
+            self.options
+                .editor_sounds
+                .add_pack(EditorSoundPack::default());
+            self.sounds.delete_confirm = false;
+        }
+        if duplicate.clicked() {
+            self.duplicate_sound_pack();
+            self.sounds.delete_confirm = false;
+        }
+        let idle = self.sounds.export.is_none();
+        let [import, export] = rows::pair(
+            ui,
+            ("Import sound pack…", room && idle),
+            ("Export sound pack…", idle),
+        );
+        if import.clicked() {
+            self.sounds.delete_confirm = false;
+            self.open_media_picker(MediaKind::SoundPack);
+        }
+        if export.clicked() {
+            let pack = self.options.editor_sounds.pack().into_owned();
+            let (sender, receiver) = mpsc::channel();
+            self.sounds.export = Some(receiver);
+            std::thread::spawn(move || {
+                let _ = sender.send(archive::export(pack).map_err(|e| format!("{e:#}")));
+            });
+        }
+        if !builtin && !self.sounds.delete_confirm {
+            ui.separator();
+            if rows::row(ui, "Delete sound pack").clicked() {
                 self.sounds.delete_confirm = true;
             }
-        });
+        }
         if self.sounds.export.is_some() {
             ui.spinner();
         }
@@ -236,11 +338,6 @@ impl Workbench {
                 self.sounds.delete_confirm = false;
             }
         }
-        if let Some(pack) = self.options.editor_sounds.selected_pack_mut() {
-            ui.label(tr("Sound pack name"));
-            ui.add(egui::TextEdit::singleline(&mut pack.name).desired_width(ui.available_width()));
-            ui.small(tr("Changes are saved automatically in this sound pack."));
-        }
     }
     fn sound_action_list(
         &mut self,
@@ -249,8 +346,8 @@ impl Workbench {
         builtin: bool,
         height: f32,
     ) {
-        ui.strong(tr("Actions"));
         egui::ScrollArea::vertical()
+            .min_scrolled_height(0.)
             .id_salt("sound-action-list")
             .max_height(height)
             .touch_show_y(ui, |ui| {
@@ -260,21 +357,21 @@ impl Workbench {
                         ui.push_id(event as usize, |ui| {
                             ui.horizontal(|ui| {
                                 let mut enabled = pack.rule(event).enabled;
-                                if ui
-                                    .add_enabled(
-                                        !builtin,
-                                        egui::Checkbox::without_text(&mut enabled),
-                                    )
-                                    .changed()
+                                if !builtin
+                                    && ui.add(egui::Checkbox::without_text(&mut enabled)).changed()
                                 {
                                     let mut rule = pack.rule(event);
                                     rule.enabled = enabled;
                                     pack.events.insert(event, rule);
                                 }
                                 if ui
-                                    .selectable_label(
-                                        self.sounds.selected == event,
-                                        tr(event.label()),
+                                    .add_sized(
+                                        [ui.available_width(), 32.],
+                                        egui::Button::selectable(
+                                            self.sounds.selected == event,
+                                            (tr(event.label()), egui::Atom::grow()),
+                                        )
+                                        .wrap(),
                                     )
                                     .clicked()
                                 {
@@ -294,25 +391,60 @@ impl Workbench {
         builtin: bool,
     ) {
         let event = self.sounds.selected;
-        ui.strong(tr(event.label()));
         let original = pack.rule(event);
         let mut rule = original.clone();
-        let mut reset = false;
+        ui.spacing_mut().slider_width = (ui.available_width() - 76.).clamp(36., 220.);
+        let form = slider_form(
+            ui,
+            &["Action sound volume", "Action sound pitch", "Sound tone"],
+        );
         ui.add_enabled_ui(!builtin, |ui| {
-            crate::theme::checkbox(ui, &mut rule.enabled, tr("Enable this action sound"));
-            volume(ui, &mut rule.volume, "Action sound volume");
-            ui.label(tr("Action sound pitch")); ui.add(egui::Slider::new(&mut rule.pitch,0.5..=2.));
-            TouchCombo::from_id_salt("editor-sound-tone").selected_text(tr(rule.tone.unwrap_or(event.default_tone()).label())).touch_show_ui(ui, |ui| {
-                ui.selectable_value(&mut rule.tone, None, tr("Default sound"));
-                for tone in EditorSoundTone::ALL { ui.selectable_value(&mut rule.tone, Some(tone), tr(tone.label())); }
+            theme::checkbox(ui, &mut rule.enabled, tr("Enable this action sound"));
+            slider(ui, &form, "Action sound volume", percent(&mut rule.volume));
+            slider(
+                ui,
+                &form,
+                "Action sound pitch",
+                egui::Slider::new(&mut rule.pitch, 0.5..=2.),
+            );
+            form.field(ui, "Sound tone", |ui| {
+                TouchCombo::from_id_salt("editor-sound-tone")
+                    .width(ui.available_width())
+                    .selected_text(rows::combo(
+                        ui,
+                        tr(rule.tone.unwrap_or(event.default_tone()).label()),
+                    ))
+                    .touch_show_ui(ui, |ui| {
+                        ui.selectable_value(&mut rule.tone, None, tr("Default sound"));
+                        for tone in EditorSoundTone::ALL {
+                            ui.selectable_value(&mut rule.tone, Some(tone), tr(tone.label()));
+                        }
+                    });
             });
-            ui.small(tr("The built-in tone is used when there are no custom variants or a file is unavailable."));
         });
-        if ui.button(tr("Test sound")).clicked() {
+        let (test, reset) = if builtin {
+            (rows::row(ui, "Test sound").clicked(), false)
+        } else {
+            let [test, reset] = rows::pair(ui, ("Test sound", true), ("Reset action sound", true));
+            (test.clicked(), reset.clicked())
+        };
+        if test {
             self.sounds.preview = Some(event);
             self.sounds.preview_slot = None;
         }
-        ui.strong(tr("Sound variants"));
+        ui.separator();
+        if builtin {
+            self.builtin_hint(ui);
+            return;
+        }
+        ui.strong(format!(
+            "{}    {} / 4",
+            tr("Sound variants"),
+            rule.files.len()
+        ));
+        ui.small(tr(
+            "The built-in tone is used when there are no custom variants or a file is unavailable.",
+        ));
         let mut remove = None;
         for (index, path) in rule.files.iter().enumerate() {
             ui.push_id(index, |ui| {
@@ -320,7 +452,7 @@ impl Workbench {
                     .file_name()
                     .unwrap_or_default()
                     .to_string_lossy();
-                ui.label(name.as_ref());
+                ui.label(egui::RichText::new(name.as_ref()).color(theme::caption()));
                 if let Some(info) = self.sounds.files.iter().find(|info| &info.path == path) {
                     ui.small(format!(
                         "{:.0} ms · {:.1} KiB",
@@ -346,38 +478,29 @@ impl Workbench {
         if let Some(index) = remove {
             rule.files.remove(index);
         }
-        ui.add_enabled_ui(!builtin, |ui| {
-            if rule.files.len() > 1 {
-                crate::theme::checkbox(
-                    ui,
-                    &mut rule.random,
-                    tr("Random variants without immediate repeats"),
-                );
-            }
-            if crate::theme::rows::enabled_row(
+        if rule.files.len() > 1 {
+            theme::checkbox(
                 ui,
-                "Add sound variant…",
-                rule.files.len() < 4 && !self.files.busy && self.sounds.export.is_none(),
-            )
-            .clicked()
-            {
-                self.sounds.import_target = Some(pack.id.clone());
-                self.open_media_picker(MediaKind::EditorSound(event));
-            }
-            if ui.button(tr("Reset action sound")).clicked() {
-                reset = true;
-            }
-        });
+                &mut rule.random,
+                tr("Random variants without immediate repeats"),
+            );
+            ui.small(tr("Up to four variants per action. Disable random selection to play them in sequence."));
+        }
+        if rows::enabled_row(
+            ui,
+            "Add sound variant…",
+            rule.files.len() < 4 && !self.files.busy && self.sounds.export.is_none(),
+        )
+        .clicked()
+        {
+            self.sounds.import_target = Some(pack.id.clone());
+            self.open_media_picker(MediaKind::EditorSound(event));
+        }
         ui.small(tr("WAV, OGG, MP3 or FLAC; up to 2 seconds and 2 MiB. Imported sounds are copied to the app library."));
-        ui.small(tr(
-            "Up to four variants per action. Disable random selection to play them in sequence.",
-        ));
-        if !builtin {
-            if reset {
-                pack.events.remove(&event);
-            } else if rule != original {
-                pack.events.insert(event, rule);
-            }
+        if reset {
+            pack.events.remove(&event);
+        } else if rule != original {
+            pack.events.insert(event, rule);
         }
     }
     fn poll_sound_pack_export(&mut self) {
@@ -416,11 +539,9 @@ fn pack_selector(ui: &mut egui::Ui, options: &mut EditorSoundOptions) {
     } else {
         pack.name.clone()
     };
-    ui.label(tr("Sound pack"));
     TouchCombo::from_id_salt("editor-sound-pack")
-        .width(ui.available_width().min(300.))
-        .wrap()
-        .selected_text(name)
+        .width(ui.available_width())
+        .selected_text(rows::combo(ui, name))
         .touch_show_ui(ui, |ui| {
             for style in EditorSoundStyle::ALL {
                 let pack = EditorSoundPack::builtin(style);
@@ -432,10 +553,8 @@ fn pack_selector(ui: &mut egui::Ui, options: &mut EditorSoundOptions) {
         });
 }
 pub(crate) fn waveform(ui: &mut egui::Ui, peaks: &[f32]) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(400.), 40.),
-        egui::Sense::hover(),
-    );
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.), egui::Sense::hover());
     ui.painter().rect_filled(rect, 4., crate::theme::raised());
     for (index, peak) in peaks.iter().enumerate() {
         let x = rect.left() + (index as f32 + 0.5) / peaks.len() as f32 * rect.width();
@@ -448,19 +567,4 @@ pub(crate) fn waveform(ui: &mut egui::Ui, peaks: &[f32]) {
             egui::Stroke::new(1_f32, crate::theme::accent()),
         );
     }
-}
-fn volume(ui: &mut egui::Ui, value: &mut f32, label: &str) {
-    ui.label(tr(label));
-    ui.add(
-        egui::Slider::new(value, 0. ..=1.)
-            .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
-            .custom_parser(|s| {
-                s.trim()
-                    .trim_end_matches('%')
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|v| v.is_finite())
-                    .map(|v| v / 100.)
-            }),
-    );
 }

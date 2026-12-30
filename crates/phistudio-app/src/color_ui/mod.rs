@@ -62,14 +62,23 @@ pub(crate) struct ColorPicker {
     live: bool,
 }
 pub(crate) fn swatch(ui: &mut egui::Ui, rgb: [u8; 3], label: &str) -> egui::Response {
-    let label = crate::i18n::tr(label);
-    let width = ui.available_width().clamp(32., 300.);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 32.), egui::Sense::click());
+    let size = vec2(ui.available_width().clamp(32., 300.), 32.);
+    swatch_button(ui, rgb, crate::i18n::tr(label), size)
+}
+
+fn swatch_button(
+    ui: &mut egui::Ui,
+    rgb: [u8; 3],
+    label: String,
+    size: egui::Vec2,
+) -> egui::Response {
+    let width = size.x;
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
     if ui.is_rect_visible(rect) {
         let fg = crate::theme::ButtonKind::Secondary.paint(ui, &response);
         let painter = ui.painter_at(rect);
-        let square = Rect::from_min_size(rect.min + vec2(6., 6.), vec2(20., 20.));
+        let square = Rect::from_min_size(rect.left_center() + vec2(6., -10.), vec2(20., 20.));
         painter.rect_filled(square, 3., Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
         painter.rect_stroke(
             square,
@@ -177,29 +186,39 @@ impl Workbench {
         }
     }
     pub(crate) fn theme_settings(&mut self, ui: &mut egui::Ui) {
-        ui.strong(crate::i18n::tr("Appearance"));
-        let c = self.options.theme.colors[6];
-        if swatch(ui, [c[0], c[1], c[2]], "Theme color…").clicked() {
-            self.open_color(Target::Theme(None), c);
-        }
-        ui.vertical(|ui| {
+        use crate::{i18n::tr, theme::rows};
+        ui.strong(tr("Theme"));
+        ui.columns(2, |cols| {
+            let c = self.options.theme.colors[6];
+            let size = vec2(
+                cols[0].available_width(),
+                cols[0].spacing().interact_size.y.max(36.),
+            );
+            if swatch_button(&mut cols[0], [c[0], c[1], c[2]], tr("Theme color…"), size).clicked()
+            {
+                self.open_color(Target::Theme(None), c);
+            }
+            if rows::row(&mut cols[1], "Reset theme").clicked() {
+                self.options.theme = Default::default();
+                self.options.theme_gradient = Default::default();
+            }
+        });
+        ui.columns(2, |cols| {
+            let ui = &mut cols[0];
             TouchCombo::from_id_salt("theme-role")
-                .width(130.)
-                .selected_text(crate::i18n::tr(ROLES[self.theme_role]))
+                .width(ui.available_width())
+                .selected_text(rows::combo(ui, tr(ROLES[self.theme_role])))
                 .touch_show_ui(ui, |ui| {
                     for (i, label) in ROLES.iter().enumerate() {
-                        ui.selectable_value(&mut self.theme_role, i, crate::i18n::tr(*label));
+                        ui.selectable_value(&mut self.theme_role, i, tr(*label));
                     }
                 });
             let c = self.options.theme.colors[self.theme_role];
-            if swatch(ui, [c[0], c[1], c[2]], "Customize…").clicked() {
+            let size = vec2(cols[1].available_width(), 32.);
+            if swatch_button(&mut cols[1], [c[0], c[1], c[2]], tr("Customize…"), size).clicked() {
                 self.open_color(Target::Theme(Some(self.theme_role)), c);
             }
         });
-        if crate::theme::rows::row(ui, "Reset theme").clicked() {
-            self.options.theme = Default::default();
-            self.options.theme_gradient = Default::default();
-        }
     }
     pub(crate) fn color_window(&mut self, ctx: &egui::Context) {
         let Some(mut p) = self.palette.take() else {

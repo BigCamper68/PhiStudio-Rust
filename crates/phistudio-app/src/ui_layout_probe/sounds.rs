@@ -59,17 +59,6 @@ pub(super) async fn run(
         let mut manager_button = None;
         let mut horizontal_overflow = 0.;
         for frame in 0..12 {
-            if frame == 2 {
-                let pos = egui::pos2(80., 24.);
-                gui.probe_input(
-                    vec![
-                        egui::Event::PointerMoved(pos),
-                        button(pos, true),
-                        button(pos, false),
-                    ],
-                    false,
-                );
-            }
             set_default_camera();
             clear_background(BLACK);
             gui.run(|ctx, _| {
@@ -79,7 +68,7 @@ pub(super) async fn run(
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                         let width = ui.available_width();
                         let area = egui::ScrollArea::vertical()
-                            .touch_show_y(ui, |ui| app.editor_sounds_ui(ui, false));
+                            .touch_show_y(ui, |ui| app.editor_sounds_ui(ui));
                         horizontal_overflow = area.content_size.x - width;
                     })
                 });
@@ -191,12 +180,4 @@ pub(super) async fn run(
         "PASS: compact settings, grouped sound manager, decoded waveforms and unchanged chart history\n",
     )?;
     Ok(())
-}
-fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
-    egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: Default::default(),
-    }
 }

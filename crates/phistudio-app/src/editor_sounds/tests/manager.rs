@@ -158,3 +158,24 @@ fn a_long_pack_name_and_localized_manager_fit_a_phone_without_changing_preferenc
         );
     }
 }
+
+#[test]
+fn switching_manager_pages_cancels_pending_deletion_and_keeps_action_settings() {
+    let mut app = app();
+    app.sounds.open = true;
+    let ctx = egui::Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    click(&ctx, &mut app, "Duplicate sound pack");
+    let event = app.sounds.selected;
+    let before = app.options.editor_sounds.pack().rule(event).enabled;
+    click(&ctx, &mut app, "Enable this action sound");
+    click(&ctx, &mut app, "Manage sound packs");
+    click(&ctx, &mut app, "Delete sound pack");
+    assert!(app.sounds.delete_confirm);
+    click(&ctx, &mut app, "Playback");
+    assert!(!app.sounds.delete_confirm);
+    click(&ctx, &mut app, "Actions");
+    assert_eq!(app.options.editor_sounds.packs.len(), 1);
+    assert_ne!(app.options.editor_sounds.pack().rule(event).enabled, before);
+    assert!(!app.editor.is_dirty());
+}
