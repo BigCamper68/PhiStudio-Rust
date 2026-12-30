@@ -1,6 +1,6 @@
 //! Draw with the same world transform used by pointer and touch input.
 use super::*;
-use egui::{Color32, Mesh, Painter, StrokeKind};
+use egui::{Color32, Painter, StrokeKind};
 
 pub(super) fn draw(ui: &egui::Ui, outer: Rect, view: &View, state: &State, cursor: f64) {
     let painter = ui.painter_at(outer);
@@ -95,7 +95,7 @@ pub(super) fn draw(ui: &egui::Ui, outer: Rect, view: &View, state: &State, curso
             Stroke::new(1., theme::drag()),
         ));
     }
-    shade(&plot, &line, rect.center().y);
+    theme::curve::shade(&plot, &line, rect.center().y);
     plot.add(Shape::line(line, Stroke::new(2., theme::accent())));
 
     let x = view.point(cursor, 0.).x;
@@ -269,30 +269,4 @@ fn axes(p: &Painter, plot: &Painter, view: &View) {
             },
         );
     }
-}
-
-// Split the fill at zero so a crossing segment never creates a folded quad.
-fn shade(p: &Painter, points: &[Pos2], zero: f32) {
-    let mut mesh = Mesh::default();
-    let color = theme::accent().gamma_multiply(0.2);
-    let mut segment = |a: Pos2, b: Pos2| {
-        let i = mesh.vertices.len() as u32;
-        mesh.colored_vertex(a, color);
-        mesh.colored_vertex(b, color);
-        mesh.colored_vertex(pos2(a.x, zero), Color32::TRANSPARENT);
-        mesh.colored_vertex(pos2(b.x, zero), Color32::TRANSPARENT);
-        mesh.add_triangle(i, i + 1, i + 2);
-        mesh.add_triangle(i + 1, i + 2, i + 3);
-    };
-    for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if (a.y - zero) * (b.y - zero) < 0. {
-            let crossing = pos2(a.x + (b.x - a.x) * (zero - a.y) / (b.y - a.y), zero);
-            segment(a, crossing);
-            segment(crossing, b);
-        } else {
-            segment(a, b);
-        }
-    }
-    p.add(Shape::mesh(mesh));
 }

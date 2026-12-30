@@ -563,6 +563,8 @@ pub(crate) async fn run(
         app.custom_easing.draft.curve.nodes[1].point() == moved.nodes[1].point(),
         "Moving a handle moved its node"
     );
+    f.image
+        .export_png(&out.join("handles-en.png").to_string_lossy());
     moved = app.custom_easing.draft.curve.clone();
     ensure!(
         app.custom_easing.undo.len() == 3,
@@ -632,6 +634,16 @@ pub(crate) async fn run(
             "Workspace overflow in {code}"
         );
     }
+    app.options.language = Language::English;
+    app.custom_easing.inspector_hidden = true;
+    app.custom_easing.preview = 0.32;
+    for _ in 0..3 {
+        f = frame(gui, app, preview, &mut modal, false).await?;
+    }
+    f.image
+        .export_png(&out.join("preview-en.png").to_string_lossy());
+    app.custom_easing.inspector_hidden = false;
+    app.custom_easing.preview = 0.;
     app.options.language = Language::Russian;
     app.custom_easing.details = true;
     for _ in 0..3 {

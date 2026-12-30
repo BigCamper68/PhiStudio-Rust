@@ -73,7 +73,11 @@ impl Probe<'_> {
                 };
                 info.0 = d.get_temp(id).unwrap_or(Rect::NOTHING);
                 info.1 = d
-                    .get_temp(Id::unique("curve-template-viewport"))
+                    .get_temp(Id::unique(if matches!(aim, Aim::Row) {
+                        "curve-template-list-viewport"
+                    } else {
+                        "curve-template-viewport"
+                    }))
                     .unwrap_or(Rect::NOTHING);
             });
         });
@@ -117,24 +121,27 @@ impl Probe<'_> {
     async fn reveal(&mut self, aim: Aim) -> Result<Frame> {
         for _ in 0..40 {
             let f = self.frame(aim).await;
-            if f.target.is_positive() && f.viewport.contains(f.target.center()) {
+            if f.target.is_positive()
+                && f.viewport.contains(f.target.center())
+                && f.screen.contains_rect(f.target)
+            {
                 return Ok(f);
             }
             ensure!(
                 f.viewport.is_positive(),
                 "Template scroll viewport is missing"
             );
-            let down = if f.target.center().y < f.viewport.top() {
-                1.
-            } else {
-                -1.
-            };
-            let dy = f.viewport.height().min(180.) * 0.65 * down;
+            let limit = f.viewport.height().min(180.) * 0.65;
+            let dy = (f.viewport.center().y - f.target.center().y).clamp(-limit, limit);
             let from = f.viewport.center() - egui::vec2(0., dy * 0.5);
             self.touch(TouchPhase::Started, from, f.scale);
             self.frame(aim).await;
             self.touch(TouchPhase::Moved, from + egui::vec2(0., dy), f.scale);
-            self.frame(aim).await;
+            // Pause before lifting the finger so a fling cannot move the next tap target.
+            let release = get_time() + 0.12;
+            while get_time() < release {
+                self.frame(aim).await;
+            }
             self.touch(TouchPhase::Ended, from + egui::vec2(0., dy), f.scale);
             self.frame(aim).await;
         }
@@ -222,7 +229,9 @@ pub(crate) async fn run(
         .export_png(&out.join("library-saved.png").to_string_lossy());
     p.reveal(Aim::Actions).await?;
     p.tap(Aim::Actions).await?;
-    p.reveal(Aim::Export).await?;
+    let f = p.reveal(Aim::Export).await?;
+    f.image
+        .export_png(&out.join("library-actions-en.png").to_string_lossy());
     p.tap(Aim::Export).await?;
     for _ in 0..300 {
         p.frame(Aim::Use).await;

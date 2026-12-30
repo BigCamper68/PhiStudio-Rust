@@ -2384,6 +2384,8 @@
   "Point details": "点の詳細",
   "Curve": "カーブ",
   "Templates": "テンプレート",
+  "Current curve": "現在のカーブ",
+  "No matching templates": "一致するテンプレートがありません",
   "Curve templates": "カーブテンプレート",
   "Back and forth": "色相を往復",
   "Back to curve": "カーブに戻る",

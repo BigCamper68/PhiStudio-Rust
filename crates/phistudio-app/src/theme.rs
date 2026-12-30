@@ -1,6 +1,7 @@
 //! Shared editor palette and typography. Start new VUI-2 actions in `theme/rows.rs`.
 mod actions;
 mod controls;
+pub(crate) mod curve;
 pub(crate) use controls::{ButtonKind, checkbox, chevron, tab};
 pub(crate) mod rows;
 pub(crate) use actions::Action;

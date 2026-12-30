@@ -2384,6 +2384,8 @@
   "Point details": "控制點詳細資料",
   "Curve": "曲線",
   "Templates": "範本",
+  "Current curve": "目前曲線",
+  "No matching templates": "沒有符合的範本",
   "Curve templates": "曲線範本",
   "Back and forth": "色相往返",
   "Back to curve": "返回曲線",

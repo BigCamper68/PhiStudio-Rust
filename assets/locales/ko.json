@@ -2384,6 +2384,8 @@
   "Point details": "점 세부 정보",
   "Curve": "곡선",
   "Templates": "템플릿",
+  "Current curve": "현재 곡선",
+  "No matching templates": "일치하는 템플릿이 없습니다",
   "Curve templates": "곡선 템플릿",
   "Back and forth": "색조 왕복",
   "Back to curve": "곡선으로 돌아가기",

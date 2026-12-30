@@ -131,7 +131,13 @@ fn localized_curve_controls_reflow_when_the_window_or_viewport_shrinks() {
                 }) {
                     break rows;
                 }
-                let anchor = window.left_top() + egui::vec2(20., 55.);
+                // Only the inspector scrolls. A swipe over the toolbar must not move it.
+                let anchor = ctx
+                    .data_mut(|d| {
+                        d.get_temp::<egui::Rect>(egui::Id::unique("custom-easing-point-viewport"))
+                    })
+                    .unwrap()
+                    .center();
                 let moved = crate::scroll::at(&ctx, anchor)
                     .is_some_and(|zone| crate::scroll::move_by(&ctx, zone, -24.));
                 assert!(moved, "Cannot reach {caption} at {size:?}");
@@ -634,4 +640,84 @@ fn graph_and_precision_views_fit_compact_screens_in_every_locale() {
             }
         }
     }
+}
+
+#[test]
+fn the_inspector_groups_drags_and_preview_and_layout_do_not_change_the_draft() {
+    let (mut app, key) = editor();
+    app.open_custom_easing(key);
+    app.custom_easing.insert(0.5);
+    let original = app.editor.document().as_json().clone();
+    let curve = app.custom_easing.draft.curve.clone();
+    let ctx = egui::Context::default();
+    ctx.set_global_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let draw = |app: &mut Workbench, events| {
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(1280., 800.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::scroll::begin_frame(ctx);
+                app.custom_easing_window(ctx);
+            },
+        );
+    };
+    let rect = |id| ctx.data_mut(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+    for _ in 0..4 {
+        draw(&mut app, vec![]);
+    }
+    let y = rect(egui::Id::unique(("custom-easing-field", "Position", "Y"))).center();
+    draw(&mut app, vec![Event::PointerMoved(y), button(y, true)]);
+    for dx in [12., 24., 36.] {
+        draw(&mut app, vec![Event::PointerMoved(y + egui::vec2(dx, 0.))]);
+    }
+    draw(&mut app, vec![button(y + egui::vec2(36., 0.), false)]);
+    assert_ne!(app.custom_easing.draft.curve.nodes[1].y, curve.nodes[1].y);
+    assert_eq!(app.custom_easing.undo.len(), 2);
+    app.custom_easing.history(false);
+    assert_eq!(app.custom_easing.draft.curve, curve);
+
+    let width = || rect(egui::Id::unique("custom-easing-plot")).width();
+    let original_width = width();
+    for id in ["custom-easing-preview", "custom-easing-inspector"] {
+        let point = rect(egui::Id::unique(id)).center();
+        draw(
+            &mut app,
+            vec![Event::PointerMoved(point), button(point, true)],
+        );
+        draw(&mut app, vec![button(point, false)]);
+        draw(&mut app, vec![]);
+    }
+    assert!(width() > original_width);
+    assert!((app.custom_easing.preview - 0.5).abs() < 0.02);
+    assert_eq!(app.custom_easing.draft.curve, curve);
+    assert_eq!(app.custom_easing.redo.len(), 1);
+    assert_eq!(app.editor.document().as_json(), &original);
+}
+
+#[test]
+fn deleting_only_fixed_points_cannot_rewrite_the_curve_or_its_history() {
+    let (mut app, key) = editor();
+    app.open_custom_easing(key);
+    let state = &mut app.custom_easing;
+    state.insert(0.4);
+    let curve = state.draft.curve.clone();
+    state.draft.selected = BTreeSet::from([0, 2]);
+    assert!(!state.removable());
+    state.delete();
+    assert_eq!(state.draft.curve, curve);
+    assert_eq!(state.undo.len(), 1);
+    state.select_point(1, true);
+    assert!(state.removable());
+    state.delete();
+    assert_eq!(state.draft.curve.nodes.len(), 2);
+    state.history(false);
+    assert_eq!(state.draft.curve, curve);
 }

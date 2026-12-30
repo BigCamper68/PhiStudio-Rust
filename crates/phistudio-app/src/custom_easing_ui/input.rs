@@ -148,14 +148,12 @@ pub(super) fn handle(ui: &egui::Ui, state: &mut State, view: &View, response: &e
                     Tool::Pan => Action::Pan,
                     Tool::Edit => match hit {
                         Some(hit) => {
-                            if let Hit::Node(index) = hit {
-                                if state.multiple || modifiers.shift {
-                                    if !state.draft.selected.insert(index) {
-                                        state.draft.selected.remove(&index);
-                                    }
-                                } else if !state.draft.selected.contains(&index) {
-                                    state.draft.selected = BTreeSet::from([index]);
-                                }
+                            if let Hit::Node(index) = hit
+                                && (state.multiple
+                                    || modifiers.shift
+                                    || !state.draft.selected.contains(&index))
+                            {
+                                state.select_point(index, modifiers.shift);
                             }
                             Action::Drag(hit)
                         }

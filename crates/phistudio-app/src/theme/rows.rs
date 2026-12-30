@@ -250,7 +250,7 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
                 line(p(sign * 5., 0.), p(sign * 8., 0.));
             }
         }
-        "Refresh tree" | "Reset my edits" | "Reset" => {
+        "Refresh tree" | "Reload library" | "Reset my edits" | "Reset" => {
             let path = (0..=20)
                 .map(|i| {
                     let a = 0.15 + i as f32 * 0.26;

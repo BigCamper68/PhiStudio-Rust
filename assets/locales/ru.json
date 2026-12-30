@@ -2384,6 +2384,8 @@
   "Point details": "Параметры точки",
   "Curve": "Кривая",
   "Templates": "Шаблоны",
+  "Current curve": "Текущая кривая",
+  "No matching templates": "Нет подходящих шаблонов",
   "Curve templates": "Шаблоны кривых",
   "Back and forth": "Туда и обратно",
   "Back to curve": "Назад к кривой",

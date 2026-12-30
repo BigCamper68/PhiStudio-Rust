@@ -85,6 +85,8 @@ pub(crate) struct State {
     selected: Option<String>,
     name: String,
     filter: String,
+    actions_open: bool,
+    current: Option<Thumbnail>,
     pub(super) confirm: Option<Confirm>,
     error: Option<String>,
     exported: Option<ProjectExport>,
@@ -94,10 +96,11 @@ impl State {
     pub(crate) fn clear_confirmation(&mut self) {
         self.confirm = None;
     }
-    pub(super) fn open(&mut self, name: &str) {
+    pub(super) fn open(&mut self, curve: &Curve) {
+        self.current = Thumbnail::new(curve).ok();
         self.requested = true;
         if self.name.trim().is_empty() {
-            self.name = name.to_owned();
+            self.name = curve.name.clone();
         }
     }
     pub(super) fn request_load(&mut self) {
@@ -117,10 +120,11 @@ impl State {
             && self.pending.is_none()
             && self.confirm.is_none()
             && self.prepared.as_ref().is_some_and(|p| {
-                p.library
-                    .templates
-                    .iter()
-                    .any(|t| Some(&t.id) == self.selected.as_ref())
+                p.library.templates.iter().any(|t| {
+                    Some(&t.id) == self.selected.as_ref()
+                        && (self.filter.is_empty()
+                            || t.name.to_lowercase().contains(&self.filter.to_lowercase()))
+                })
             })
     }
     fn submit(&mut self, action: Action) -> Result<(), String> {
@@ -205,6 +209,7 @@ impl State {
                 match update.selected {
                     Selection::Keep => {}
                     Selection::Select(id) => {
+                        self.filter.clear();
                         self.name = self
                             .prepared
                             .as_ref()
@@ -265,47 +270,53 @@ impl Workbench {
 
 impl Prepared {
     fn new(library: CurveLibrary) -> Result<Self, String> {
-        let mut previews = Vec::with_capacity(library.templates.len());
-        for template in &library.templates {
-            let mut points = Vec::new();
-            for (index, segment) in template
-                .curve
-                .segments()
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .enumerate()
-            {
-                if segment.hold {
-                    points.extend([
-                        segment.points[0],
-                        segment.points[3],
-                        template.curve.nodes[index + 1].point(),
-                    ]);
-                } else {
-                    let mut parameters = vec![0., 1.];
-                    parameters.extend(segment.extrema());
-                    for n in 1..64 {
-                        let x = f64::from(n) / 64.;
-                        if x > segment.points[0][0] && x < segment.points[3][0] {
-                            parameters.push(segment.parameter_at(x));
-                        }
-                    }
-                    parameters.sort_by(f64::total_cmp);
-                    for parameter in parameters {
-                        points.push(segment.point(parameter));
+        let previews = library
+            .templates
+            .iter()
+            .map(|t| Thumbnail::new(&t.curve))
+            .collect::<Result<_, _>>()?;
+        Ok(Self { library, previews })
+    }
+}
+
+impl Thumbnail {
+    fn new(curve: &Curve) -> Result<Self, String> {
+        let mut points = Vec::new();
+        for (index, segment) in curve
+            .segments()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .enumerate()
+        {
+            if segment.hold {
+                points.extend([
+                    segment.points[0],
+                    segment.points[3],
+                    curve.nodes[index + 1].point(),
+                ]);
+            } else {
+                let mut parameters = vec![0., 1.];
+                parameters.extend(segment.extrema());
+                for n in 1..64 {
+                    let x = f64::from(n) / 64.;
+                    if x > segment.points[0][0] && x < segment.points[3][0] {
+                        parameters.push(segment.parameter_at(x));
                     }
                 }
+                parameters.sort_by(f64::total_cmp);
+                for parameter in parameters {
+                    points.push(segment.point(parameter));
+                }
             }
-            let lo = points.iter().map(|p| p[1]).fold(0., f64::min);
-            let hi = points.iter().map(|p| p[1]).fold(1., f64::max);
-            previews.push(Thumbnail {
-                points: points
-                    .into_iter()
-                    .map(|p| [p[0] as f32, p[1] as f32])
-                    .collect(),
-                range: [lo as f32, hi as f32],
-            });
         }
-        Ok(Self { library, previews })
+        let lo = points.iter().map(|p| p[1]).fold(0., f64::min);
+        let hi = points.iter().map(|p| p[1]).fold(1., f64::max);
+        Ok(Self {
+            points: points
+                .into_iter()
+                .map(|p| [p[0] as f32, p[1] as f32])
+                .collect(),
+            range: [lo as f32, hi as f32],
+        })
     }
 }

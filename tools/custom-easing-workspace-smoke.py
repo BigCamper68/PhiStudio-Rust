@@ -19,7 +19,7 @@ def xdo(*args):
 
 
 def click(x, y):
-    xdo("mousemove", "--sync", x, y)
+    xdo("mousemove", x, y)
     xdo("click", "1")
     time.sleep(0.3)
 
@@ -57,7 +57,7 @@ def session(storage, source, number, expected=None):
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:
                     assert process.poll() is None, "Editor exited"
-                    click(266, 20)
+                    click(314, 20)
                     raw = read()
                     if predicate(raw):
                         return raw
@@ -69,18 +69,18 @@ def session(storage, source, number, expected=None):
             click(565, 430)
             capture_window(window, OUTPUT / f"selected-{number}.png")
             if number == 1:
-                click(1080, 244)
-                xdo("key", "--clearmodifiers", "ctrl+a")
+                click(1080, 251)
+                xdo("key", "--clearmodifiers", "--delay", "100", "ctrl+a")
                 xdo("type", "--clearmodifiers", "125")
                 xdo("key", "Return")
-            click(1040, 437)  # The actual event inspector opens the workspace.
+            click(1040, 458)  # The actual event inspector opens the workspace.
             capture_window(window, OUTPUT / f"workspace-{number}.png")
             if number == 2:
                 library = storage / "custom-easing/templates.json"
                 templates = json.loads(library.read_text())["templates"]
                 assert len(templates) == 1 and templates[0]["name"] == "Main loop"
                 assert len(templates[0]["curve"]["nodes"]) == 3
-                click(190, 778)  # Load the private template library in a fresh process.
+                click(212, 700)  # Load the private template library in a fresh process.
                 time.sleep(0.7)
                 capture_window(window, OUTPUT / "library-reopened.png")
                 xdo("key", "Escape")
@@ -90,19 +90,19 @@ def session(storage, source, number, expected=None):
                 saved(lambda raw: raw == expected)
                 after = before
             else:
-                click(105, 82)  # Add point.
+                click(288, 113)  # Add point.
                 click(380, 300)  # Shape-preserving insertion on the graph.
                 capture_window(window, OUTPUT / "canceled-draft.png")
                 xdo("key", "Escape")
                 time.sleep(0.3)
                 saved(lambda raw: raw == before)
-                click(1040, 437)
-                click(105, 82)
+                click(1040, 458)
+                click(288, 113)
                 click(380, 300)
                 capture_window(window, OUTPUT / "curve-draft.png")
-                click(190, 778)  # Templates; the graph draft remains staged.
+                click(212, 700)  # Templates; the graph draft remains staged.
                 time.sleep(0.7)
-                click(80, 170)  # Save current curve under its existing name.
+                click(885, 282)  # Save current curve under its existing name.
                 library = storage / "custom-easing/templates.json"
                 deadline = time.monotonic() + 10
                 while not library.exists() and time.monotonic() < deadline:
@@ -114,7 +114,7 @@ def session(storage, source, number, expected=None):
                 capture_window(window, OUTPUT / "library-saved.png")
                 xdo("key", "Escape")
                 time.sleep(0.3)
-                click(50, 778)  # Use curve; worker completion returns an inspector draft.
+                click(1050, 700)  # Use curve; worker completion returns an inspector draft.
                 time.sleep(0.7)
                 saved(lambda raw: raw == before)
                 capture_window(window, OUTPUT / "inspector-draft.png")
@@ -136,10 +136,9 @@ def session(storage, source, number, expected=None):
                 event["end"] = 125
                 event["phiStudioCustomEasing"] = track[0]["phiStudioCustomEasing"]
                 assert after == expected, "The workspace changed unrelated source fields"
-                xdo("mousemove", "--sync", 307, 20)
-                click(307, 20)
+                click(368, 20)
                 saved(lambda raw: raw == before)
-                click(344, 20)
+                click(405, 20)
                 saved(lambda raw: raw == after)
                 assert library.read_bytes() == template_bytes, "Chart Undo/Redo changed the template library"
             path = Path(json.loads(marker.read_text())["chart"])

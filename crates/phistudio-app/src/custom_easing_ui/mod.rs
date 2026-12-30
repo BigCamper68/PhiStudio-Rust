@@ -2,11 +2,13 @@
 mod batch;
 mod graph;
 mod input;
+mod inspector;
 pub(crate) mod library;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) mod probe;
 #[cfg(test)]
 mod tests;
+mod toolbar;
 mod ui;
 
 use crate::workbench::Workbench;
@@ -202,6 +204,8 @@ pub(crate) struct State {
     tool: Tool,
     multiple: bool,
     details: bool,
+    inspector_hidden: bool,
+    reveal_point: bool,
     library_view: bool,
     view: graph::Bounds,
     pointer: Option<input::Pointer>,
@@ -305,12 +309,39 @@ impl State {
                 let before = self.draft.clone();
                 self.draft.curve = curve;
                 self.draft.selected = BTreeSet::from([index]);
+                self.reveal_point = true;
                 self.remember(before);
             }
             Err(error) => self.error = Some(error.to_string()),
         }
     }
+    fn active_index(&self) -> Option<usize> {
+        self.draft
+            .selected
+            .iter()
+            .copied()
+            .find(|&i| i > 0 && i + 1 < self.draft.curve.nodes.len())
+            .or_else(|| self.draft.selected.first().copied())
+    }
+    fn removable(&self) -> bool {
+        self.active_index()
+            .is_some_and(|i| i > 0 && i + 1 < self.draft.curve.nodes.len())
+    }
+    fn select_point(&mut self, index: usize, shift: bool) {
+        if self.multiple || shift {
+            if !self.draft.selected.insert(index) {
+                self.draft.selected.remove(&index);
+            }
+        } else {
+            self.draft.selected = BTreeSet::from([index]);
+            self.reveal_point = true;
+        }
+    }
     fn delete(&mut self) {
+        if !self.removable() {
+            return;
+        }
+        self.finish_numeric();
         let before = self.draft.clone();
         let next = self.draft.curve.delete_nodes(&self.indices());
         match next {
@@ -328,6 +359,7 @@ impl State {
     fn load_template(&mut self, curve: Curve) {
         self.finish_numeric();
         let before = self.draft.clone();
+        self.reveal_point = true;
         self.view = graph::Bounds::fit(&curve);
         self.draft = Draft {
             curve,
@@ -516,6 +548,7 @@ impl Workbench {
         self.curve_templates.clear_confirmation();
         self.custom_easing = State {
             open: true,
+            reveal_point: true,
             request: Some(Arc::new(Request { owner, domain })),
             view: graph::Bounds::fit(&curve),
             draft: Draft {

@@ -1,9 +1,10 @@
 use super::*;
 use crate::{
     i18n::tr,
-    scroll::{TouchCombo, TouchScroll as _},
-    theme,
+    theme::{self, ButtonKind},
 };
+
+use egui::{Align, Layout, Ui, vec2};
 
 impl Workbench {
     pub(crate) fn custom_easing_window(&mut self, ctx: &egui::Context) {
@@ -77,131 +78,72 @@ impl Workbench {
         let screen = ctx.viewport_rect();
         let title = if screen.width() < 320. {
             "Curve"
-        } else if screen.height() < 480. {
+        } else if screen.height() < 480. || screen.width() < 480. {
             "Custom easing"
         } else {
             "Custom easing editor"
         };
-        let max_width = (screen.width() - 24.).max(1.);
-        let max_height = (screen.height() - 8.).max(1.);
-        let window =
-            crate::window::Window::new(tr(title), egui::Id::unique("Custom easing editor"))
-                .open(&mut open)
-                .default_pos(
-                    screen.min + egui::vec2(8., if screen.height() < 480. { 0. } else { 32. }),
-                )
-                .default_width((screen.width() - 32.).clamp(1., 840.))
-                .default_height((screen.height() - 16.).clamp(1., 680.))
-                .resize(|r| {
-                    r.min_size([120_f32.min(max_width), 100_f32.min(max_height)])
-                        .max_size([max_width, max_height])
-                });
-        window.show(ctx, |ui| {
-            ui.take_available_height();
-            self.plugin_context_menu(ui,phistudio_sdk::ContextTarget::CustomEasing);
-            let plot_id = ui.scope_id().with("visible-curve-plot");
-            let over_plot = ctx
-                .data_mut(|d| d.get_temp::<egui::Rect>(plot_id))
-                .is_some_and(|rect| !state.library_view && ui.rect_contains_pointer(rect));
-            let scroll = egui::ScrollArea::vertical()
-                .id_salt("custom-easing-window-scroll")
-                .min_scrolled_width(0.)
-                .min_scrolled_height(0.)
-                .scroll_source(if over_plot { egui::scroll_area::ScrollSource::NONE } else { egui::scroll_area::ScrollSource::SCROLL_BAR | egui::scroll_area::ScrollSource::MOUSE_WHEEL });
-            let mut plot = None;
-            let output = scroll.touch_show(ui, |ui| {
-                let compact = screen.height() < 480. || ui.available_height() < 370.
-                    || ui.available_width() < 320.;
+        let margin = if screen.height() < 480. {
+            vec2(16., 8.)
+        } else {
+            vec2(24., 36.)
+        };
+        let maximum = (screen.size() - vec2(12., 8.)).max(vec2(1., 1.));
+        let size = (screen.size() - margin).clamp(vec2(1., 1.), vec2(960., 680.));
+        let position = egui::pos2(
+            screen.center().x - size.x * 0.5,
+            screen.top() + ((screen.height() - size.y) * 0.5).min(44.),
+        );
+        crate::window::Window::new(tr(title), egui::Id::unique("Custom easing editor"))
+            .open(&mut open)
+            .default_pos(position)
+            .default_size(size)
+            .resize(|r| r.min_size(vec2(268., 206.).min(size)).max_size(maximum))
+            .show(ctx, |ui| {
+                ui.take_available_height();
+                self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::CustomEasing);
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                if compact { ui.spacing_mut().item_spacing.y = 3.; }
-                if blocked { ui.disable() };
-                ui.add_enabled_ui(state.pending.is_none(), |ui| {
-                    if state.library_view {
-                        let reserve = if ui.available_width() < 520. { 122. } else { 82. };
-                        let height = (ui.available_height() - reserve).max(32.);
-                        import = library::draw(ui, &mut state, &mut self.curve_templates, height);
-                        return;
+                if ui.available_height() < 210. {
+                    ui.spacing_mut().item_spacing.y = 3.;
+                }
+                if blocked {
+                    ui.disable();
+                }
+                let gap = ui.spacing().item_spacing.y;
+                let show_error = state.error.is_some() && !state.library_view;
+                let full = ui.available_size();
+                let mut height = full.y - 36. - gap;
+                if show_error {
+                    height -= 20. + gap;
+                }
+                let body = vec2(full.x, height.max(1.));
+                ui.allocate_ui_with_layout(body, Layout::top_down(Align::Min), |ui| {
+                    ui.set_min_size(body);
+                    if state.pending.is_some() {
+                        ui.disable();
                     }
-                    toolbar(ui, &mut state, compact);
-                    if compact {
-                        crate::theme::rows::strip(ui,|ui| {
-                            ui.selectable_value(&mut state.details, false, tr("Curve"));
-                            ui.selectable_value(&mut state.details, true, tr("Point details"));
-                        });
-                        let reserve = if ui.available_width() < 360. { 72. } else { 40. };
-                        if state.details {
-                            point_actions(ui, &mut state);
-                            if ui.available_width() < 360. { ui.toggle_value(&mut state.animate, tr("Preview")); }
-                            details(ui, &mut state, (ui.available_height() - reserve).max(32.));
-                        } else {
-                            let height = (ui.available_height() - reserve).max(100.);
-                            plot = graph::canvas(ui, &mut state, height);
-                        }
+                    if state.library_view {
+                        import = library::draw(ui, &state, &mut self.curve_templates, body.y);
                     } else {
-                        let details_height = 112.;
-                        let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-                        let control_rows = if ui.available_width() < 520. { 4. } else { 2. };
-                        let reserve = details_height + row * control_rows + ui.spacing().item_spacing.y;
-                        let height = (ui.available_height() - reserve).max(110.);
-                        plot = graph::canvas(ui, &mut state, height);
-                        details(ui, &mut state, details_height);
-                        crate::theme::rows::strip(ui,|ui| {
-                            ui.toggle_value(&mut state.animate, tr("Preview"));
-                            ui.add(egui::Slider::new(&mut state.preview, 0. ..=1.).show_value(false));
-                        });
+                        workspace(ui, &mut state);
                     }
                 });
-                if state.animate && state.pending.is_none() && !blocked {
-                    state.preview = (state.preview + f64::from(ctx.input(|i| i.stable_dt).min(0.1)) * 0.4) % 1.;
+                if show_error && let Some(message) = &state.error {
+                    let text = tr(message);
+                    ui.add_sized(
+                        [full.x, 20.],
+                        egui::Label::new(egui::RichText::new(&text).color(theme::flick()))
+                            .truncate(),
+                    )
+                    .on_hover_text(text);
+                }
+                cancel = footer(ui, &mut state, &mut self.curve_templates, batch, keyframe);
+                if state.animate && !state.library_view && state.pending.is_none() && !blocked {
+                    state.preview =
+                        (state.preview + f64::from(ctx.input(|i| i.stable_dt).min(0.1)) * 0.4) % 1.;
                     ctx.request_repaint();
                 }
-                if let Some(error) = &state.error {
-                    ui.colored_label(theme::flick(), tr(error));
-                }
-                let footer_width = ui.available_width();
-                crate::theme::rows::strip(ui,|ui| {
-                    let templates = state.library_view;
-                    let usable = !templates || self.curve_templates.can_use();
-                    let label = if templates { "Use template" } else if batch { "Apply to selection" } else { "Use curve" };
-                    let button = ui.add_enabled(!blocked && usable && state.pending.is_none() && state.pointer.is_none(), egui::Button::new(tr(label)));
-                    let button = if templates || keyframe {
-                        button
-                    } else if batch {
-                        button.on_hover_text(tr("Apply the curve to the selected events using their current endpoints."))
-                    } else {
-                        button.on_hover_text(tr("Use curve updates the inspector draft. Apply the event to save it in the chart."))
-                    };
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-use"), button.rect));
-                    if button.clicked() {
-                        if templates {
-                            if let Some(curve) = self.curve_templates.selected_curve() { state.load_template(curve); }
-                        } else { state.prepare(); }
-                    }
-                    if !templates && ui.button(tr("Cancel")).clicked() { cancel = true; }
-                    let switch = ui.add_enabled(state.pending.is_none(), egui::Button::new(tr(if templates { "Back to curve" } else { "Templates" })));
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-templates"), switch.rect));
-                    if switch.clicked() {
-                        state.finish_numeric();
-                        state.library_view = !templates;
-                        self.curve_templates.confirm = None;
-                        if state.library_view {
-                            self.curve_templates.open(&state.draft.curve.name);
-                        }
-                    }
-                    if compact && footer_width >= 360. && !templates {
-                        ui.toggle_value(&mut state.animate, tr("Preview"));
-                    }
-                    if state.pending.is_some() {
-                        ui.spinner();
-                        ui.label(tr("Preparing curve…"));
-                        ctx.request_repaint_after(std::time::Duration::from_millis(16));
-                    }
-                });
             });
-            let plot = plot.unwrap_or(egui::Rect::NOTHING);
-            ctx.data_mut(|d| d.insert_temp(plot_id, plot));
-            crate::scroll::exclude(ctx, output.id, plot);
-        });
         if !open || cancel {
             state.close();
         }
@@ -219,154 +161,136 @@ impl Workbench {
         }
     }
 }
-fn toolbar(ui: &mut egui::Ui, state: &mut State, compact: bool) {
-    crate::theme::rows::strip(ui, |ui| {
-        for (tool, label) in [
-            (Tool::Edit, "Select"),
-            (Tool::Add, "Add point"),
-            (Tool::Pan, "Pan"),
-        ] {
-            let response = ui.selectable_value(&mut state.tool, tool, tr(label));
-            ui.ctx().data_mut(|d| {
-                d.insert_temp(
-                    egui::Id::unique(("custom-easing-tool", label)),
-                    response.rect,
-                )
+
+fn workspace(ui: &mut Ui, state: &mut State) {
+    let full = ui.available_size();
+    let side = full.x >= 614. && full.y >= 160.;
+    let below = !side && full.y >= 390.;
+    let compact = !side && !below;
+    let quick_actions = full.x >= 306.;
+    let inline_preview = toolbar::show(ui, state, compact, quick_actions);
+    let size = ui.available_size();
+    let gap = ui.spacing().item_spacing;
+    if compact && state.details {
+        inspector::show(ui, state, size.y, !quick_actions);
+    } else if compact || state.inspector_hidden {
+        canvas(ui, state, size.y, inline_preview);
+    } else if side {
+        let inspector = (size.x * 0.32).round().clamp(240., 324.);
+        let width = size.x - inspector - gap.x;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(width, size.y), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(width);
+                canvas(ui, state, size.y, inline_preview);
             });
-        }
-        if ui.button(tr("Fit")).clicked() {
-            state.view = graph::Bounds::fit(&state.draft.curve);
-        }
-        if theme::history_button(ui, false, !state.undo.is_empty()).clicked() {
-            state.history(false);
-        }
-        if theme::history_button(ui, true, !state.redo.is_empty()).clicked() {
-            state.history(true);
-        }
-        if !compact {
-            point_controls(ui, state);
-        }
-    });
-}
-fn point_actions(ui: &mut egui::Ui, state: &mut State) {
-    ui.vertical(|ui| point_controls(ui, state));
-}
-fn point_controls(ui: &mut egui::Ui, state: &mut State) {
-    let removable = state
-        .draft
-        .selected
-        .iter()
-        .any(|i| *i > 0 && *i + 1 < state.draft.curve.nodes.len());
-    if ui
-        .add_enabled(removable, egui::Button::new(tr("Delete point")))
-        .clicked()
-    {
-        state.delete();
-    }
-    crate::theme::checkbox(ui, &mut state.multiple, tr("Multiple selection"));
-}
-fn details(ui: &mut egui::Ui, state: &mut State, height: f32) {
-    let before = state.draft.clone();
-    let mut next = state.draft.curve.clone();
-    let Some(&index) = state
-        .draft
-        .selected
-        .iter()
-        .find(|i| **i > 0 && **i + 1 < state.draft.curve.nodes.len())
-        .or_else(|| state.draft.selected.first())
-    else {
-        ui.small(tr("Select a point to edit its position and handles."));
-        return;
-    };
-    let Some(node) = next.nodes.get(index).cloned() else {
-        return;
-    };
-    let mut point = node.point();
-    let mut mode = node.mode;
-    let fixed = index == 0 || index + 1 == next.nodes.len();
-    let mut changed = false;
-    let mut failure = None;
-    egui::ScrollArea::vertical()
-        .id_salt("custom-easing-point-details")
-        .min_scrolled_height(0.)
-        .max_height(height)
-        .touch_show(ui, |ui| {
-            TouchCombo::from_id_salt("custom-easing-mode")
-                .selected_text(tr(mode.label()))
-                .touch_show_ui(ui, |ui| {
-                    for value in Mode::ALL {
-                        ui.selectable_value(&mut mode, value, tr(value.label()));
-                    }
-                });
-            ui.add_space(ui.spacing().item_spacing.y);
-            crate::theme::rows::strip(ui, |ui| changed |= coordinates(ui, &mut point, !fixed));
-            if changed {
-                match next.move_nodes(&state.indices(), point[0] - node.x, point[1] - node.y) {
-                    Ok(curve) => next = curve,
-                    Err(error) => failure = Some(error.to_string()),
-                }
-            }
-            if state.draft.selected.len() == 1
-                && let Ok(material) = next.materialized()
-            {
-                for (outgoing, handle, label) in [
-                    (false, material.nodes[index].incoming, "Incoming handle"),
-                    (true, material.nodes[index].outgoing, "Outgoing handle"),
-                ] {
-                    let Some(mut handle) = handle else { continue };
-                    let mut edited = false;
-                    ui.push_id(label, |ui| {
-                        crate::theme::rows::strip(ui, |ui| {
-                            ui.label(tr(label));
-                            edited |= coordinates(ui, &mut handle, true);
-                        });
-                    });
-                    if edited {
-                        match next.move_handle(index, outgoing, handle, false) {
-                            Ok(curve) => {
-                                next = curve;
-                                changed = true;
-                            }
-                            Err(error) => failure = Some(error.to_string()),
-                        }
-                    }
-                }
-            }
+            ui.vertical(|ui| inspector::show(ui, state, size.y, !quick_actions));
         });
-    if let Some(error) = failure {
-        state.error = Some(error);
-    }
-    if changed && next != state.draft.curve {
-        state.numeric_before.get_or_insert(before);
-        state.draft.curve = next;
-    }
-    if !ui.input(|i| i.pointer.any_down()) {
-        state.finish_numeric();
-    }
-    if mode != state.draft.curve.nodes[index].mode {
-        state.finish_numeric();
-        state.set_mode(mode);
+    } else {
+        let plot = (size.y * 0.46).max(size.y - 400.).round();
+        canvas(ui, state, plot, false);
+        inspector::show(ui, state, size.y - plot - gap.y, !quick_actions);
     }
 }
 
-fn coordinates(ui: &mut egui::Ui, position: &mut [f64; 2], enabled: bool) -> bool {
-    let mut changed = false;
-    for (name, value) in ["X", "Y"].into_iter().zip(position) {
-        ui.allocate_ui_with_layout(
-            egui::vec2(73., ui.spacing().interact_size.y),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.label(name);
-                changed |= ui
-                    .add_enabled(
-                        enabled,
-                        crate::numeric::Value::new(value)
-                            .speed(0.002)
-                            .max_decimals(6),
-                    )
-                    .changed();
-            },
-        );
+fn canvas(ui: &mut Ui, state: &mut State, height: f32, inline_preview: bool) {
+    let preview = !inline_preview && height >= 122.;
+    let reserve = if preview {
+        32. + ui.spacing().item_spacing.y
+    } else {
+        0.
+    };
+    graph::canvas(ui, state, (height - reserve).max(1.));
+    if preview {
+        toolbar::preview(ui, state);
     }
-    changed
+}
+
+fn footer(
+    ui: &mut Ui,
+    state: &mut State,
+    library: &mut library::State,
+    batch: bool,
+    keyframe: bool,
+) -> bool {
+    let templates = state.library_view;
+    let enabled = state.pending.is_none() && state.pointer.is_none() && !state.navigation.owned;
+    let width = ui.available_width();
+    let switch = if templates {
+        "Back to curve"
+    } else {
+        "Templates"
+    };
+    let label = if state.pending.is_some() {
+        "Preparing curve…"
+    } else if templates {
+        "Use template"
+    } else if batch {
+        "Apply to selection"
+    } else {
+        "Use curve"
+    };
+    let mut cancel = false;
+    ui.horizontal(|ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let mut switch_w = toolbar::caption_width(ui, switch).clamp(102., 240.);
+        let mut use_w = toolbar::caption_width(ui, label).clamp(125., 245.);
+        let mut cancel_w = if templates {
+            0.
+        } else {
+            toolbar::caption_width(ui, "Cancel").max(82.) + gap
+        };
+        let space = width - gap - 1.;
+        let total = switch_w + cancel_w + use_w;
+        if total > space {
+            switch_w *= space / total;
+            cancel_w *= space / total;
+            use_w *= space / total;
+        }
+        let back = ButtonKind::Secondary.sized(ui, switch, vec2(switch_w, 36.), enabled);
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-templates"), back.rect));
+        ui.add_space((space - use_w - switch_w - cancel_w).max(0.));
+        if !templates {
+            cancel = ButtonKind::Ghost
+                .sized(ui, "Cancel", vec2(cancel_w - gap, 36.), true)
+                .clicked();
+        }
+        let button = ButtonKind::Primary.sized(
+            ui,
+            label,
+            vec2(use_w, 36.),
+            enabled && (!templates || library.can_use()),
+        );
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::unique("custom-easing-use"), button.rect));
+        if !templates && !keyframe {
+            button.clone().on_hover_text(tr(if batch {
+                "Apply the curve to the selected events using their current endpoints."
+            } else {
+                "Use curve updates the inspector draft. Apply the event to save it in the chart."
+            }));
+        }
+        if state.pending.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+        }
+        if button.clicked() {
+            if templates {
+                if let Some(curve) = library.selected_curve() {
+                    state.load_template(curve);
+                }
+            } else {
+                state.prepare();
+            }
+        }
+        if back.clicked() {
+            state.finish_numeric();
+            state.library_view = !templates;
+            library.confirm = None;
+            if state.library_view {
+                library.open(&state.draft.curve);
+            }
+        }
+    });
+    cancel
 }

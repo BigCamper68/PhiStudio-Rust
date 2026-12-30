@@ -2384,6 +2384,8 @@
   "Point details": "Detalles del punto",
   "Curve": "Curva",
   "Templates": "Plantillas",
+  "Current curve": "Curva actual",
+  "No matching templates": "No hay plantillas coincidentes",
   "Curve templates": "Plantillas de curvas",
   "Back and forth": "Ida y vuelta",
   "Back to curve": "Volver a la curva",
