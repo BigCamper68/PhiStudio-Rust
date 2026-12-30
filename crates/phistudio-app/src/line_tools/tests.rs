@@ -315,3 +315,29 @@ fn thumbnail_worker_limits_pending_jobs_and_discards_previous_project_results() 
     assert_eq!(state.entries.len(), 1);
     assert!(state.entries["fresh.png"].image.is_some());
 }
+
+#[test]
+fn docked_texture_link_and_reset_keep_changes_in_the_line_draft() {
+    let mut app = app();
+    let original = app.editor.document().line_properties(0).unwrap();
+    let ctx = Context::default();
+    ctx.set_global_style(crate::theme::style());
+    ctx.set_fonts(crate::fonts::definitions());
+    let size = vec2(1200., 900.);
+    app.open_panel(crate::workbench::Panel::Line);
+    for _ in 0..5 {
+        frame(&mut app, &ctx, size);
+    }
+    app.line_draft.as_mut().unwrap().properties.name = "Draft".into();
+    tap_text(&mut app, &ctx, size, &original.texture, 1.);
+    assert!(app.line_tools.show);
+    app.stage_line_texture("textures/preview.png".into());
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size);
+    }
+    tap_text(&mut app, &ctx, size, "Reset", 2.);
+    frame(&mut app, &ctx, size);
+    assert_eq!(app.line_draft.as_ref().unwrap().properties, original);
+    assert_eq!(app.editor.document().line_properties(0).unwrap(), original);
+    assert!(!app.editor.can_undo());
+}

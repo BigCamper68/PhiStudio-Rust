@@ -14,6 +14,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn text_width(ui: &egui::Ui, label: &str, style: egui::TextStyle) -> f32 {
+    ui.painter()
+        .layout_no_wrap(label.to_owned(), style.resolve(ui.style()), theme::text())
+        .size()
+        .x
+        .ceil()
+}
+
 enum Job {
     Scan,
     Automatic,
@@ -238,23 +246,38 @@ impl Workbench {
             "editor.settings.storage.resources" => {
                 let ready =
                     !app.workspace.storage.applying() && !app.files.busy && !app.workspace.loading;
-                if rows::enabled_row(
-                    ui,
+                let project = app
+                    .current_workspace()
+                    .filter(|_| !app.multiplayer.temporary());
+                let scan = (
                     "Scan project resources",
                     ready && app.asset_root().is_some(),
-                )
-                .clicked()
-                {
+                );
+                let history = ("Version history", ready && project.is_some());
+                ui.separator();
+                let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+                let [scan, history] = if [scan, history].iter().all(|(key, _)| {
+                    text_width(ui, &tr(key), egui::TextStyle::Button) + 32. <= width
+                }) {
+                    ui.horizontal(|ui| {
+                        [scan, history].map(|(key, enabled)| {
+                            rows::caption_button(ui, key, tr(key), enabled, true, width)
+                        })
+                    })
+                    .inner
+                } else {
+                    [scan, history].map(|(key, enabled)| {
+                        rows::caption_button(ui, key, tr(key), enabled, true, ui.available_width())
+                    })
+                };
+                if scan.clicked() {
                     app.windows.settings = false;
                     app.open_workspace(View::Resources);
                     let mut browser = std::mem::take(&mut app.workspace.browser);
                     app.begin_review(&mut browser);
                     app.workspace.browser = browser;
                 }
-                let project = app
-                    .current_workspace()
-                    .filter(|_| !app.multiplayer.temporary());
-                if rows::enabled_row(ui, "Version history", ready && project.is_some()).clicked()
+                if history.clicked()
                     && let Some(path) = project
                 {
                     app.windows.settings = false;
@@ -268,7 +291,41 @@ impl Workbench {
 
     fn storage_usage(&mut self, ui: &mut egui::Ui) {
         let state = &self.workspace.storage;
-        ui.strong(tr("Storage usage"));
+        let title = tr("Storage usage");
+        let refresh = tr("Refresh");
+        let button_width = text_width(ui, &refresh, egui::TextStyle::Button) + 24.;
+        let total = state
+            .report
+            .as_ref()
+            .map(|report| report.sizes.values().sum::<u64>())
+            .unwrap_or_default();
+        let mut rescan = false;
+        ui.horizontal(|ui| {
+            let width = ui.available_width();
+            let gap = ui.spacing().item_spacing.x;
+            let reserved = if state.worker.is_some() {
+                ui.spacing().interact_size.y
+            } else {
+                button_width.min(width * 0.5)
+            };
+            ui.vertical(|ui| {
+                ui.set_width((width - reserved - gap).max(1.));
+                ui.strong(title);
+                if state.report.is_some() {
+                    ui.heading(size(total));
+                }
+            });
+            if state.worker.is_some() {
+                ui.spinner();
+            } else {
+                rescan =
+                    rows::caption_button(ui, "Refresh", refresh, true, false, reserved).clicked();
+            }
+        });
+        if rescan {
+            self.storage_job(Job::Scan);
+            return;
+        }
         if let Some(error) = &state.error {
             ui.colored_label(theme::flick(), error);
         }
@@ -276,18 +333,30 @@ impl Workbench {
             ui.small(translate("Removed {0}", &[size(bytes)]));
         }
         if state.worker.is_some() {
-            ui.spinner();
             ui.ctx().request_repaint_after(Duration::from_millis(100));
             return;
         }
         if let Some(report) = &state.report {
-            let total = report.sizes.values().sum::<u64>();
-            ui.heading(size(total));
             for (&kind, &bytes) in &report.sizes {
                 if bytes == 0 {
                     continue;
                 }
-                ui.label(format!("{} · {}", tr(kind.label()), size(bytes)));
+                let height = ui.text_style_height(&egui::TextStyle::Body);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), height),
+                    egui::Layout::left_to_right(egui::Align::Min),
+                    |ui| {
+                        let amount = size(bytes);
+                        let width = text_width(ui, &amount, egui::TextStyle::Body);
+                        let label_width =
+                            (ui.available_width() - width - ui.spacing().item_spacing.x).max(1.);
+                        ui.vertical(|ui| {
+                            ui.set_width(label_width);
+                            ui.label(tr(kind.label()));
+                        });
+                        ui.colored_label(theme::caption(), amount);
+                    },
+                );
                 ui.add(
                     egui::ProgressBar::new(bytes as f32 / total.max(1) as f32)
                         .desired_height(4.)
@@ -297,9 +366,6 @@ impl Workbench {
             if report.skipped > 0 {
                 ui.small(tr("Some folders were skipped. Sizes may be incomplete."));
             }
-        }
-        if rows::row(ui, "Refresh").clicked() {
-            self.storage_job(Job::Scan);
         }
     }
 
@@ -311,6 +377,10 @@ impl Workbench {
         if state.worker.is_some() {
             return;
         }
+        if report.skipped > 0 && !report.choices.values().any(|s| !s.empty()) {
+            return;
+        }
+        ui.separator();
         let ready = !self.files.busy
             && !self.workspace.loading
             && self.files.request.is_none()
@@ -346,12 +416,44 @@ impl Workbench {
             }
             return;
         }
-        for kind in Kind::ACTIONS {
-            let selection = report.choices.get(&kind).filter(|s| !s.empty());
-            if let Some(selection) = selection {
-                ui.small(translate("Can free {0}", &[size(selection.bytes())]));
-            }
-            if rows::enabled_row(ui, kind.action(), ready && selection.is_some()).clicked() {
+        let choices: Vec<_> = Kind::ACTIONS
+            .into_iter()
+            .filter_map(|kind| {
+                let selection = report.choices.get(&kind).filter(|s| !s.empty())?;
+                Some((
+                    kind,
+                    tr(kind.action()),
+                    translate("Can free {0}", &[size(selection.bytes())]),
+                ))
+            })
+            .collect();
+        if choices.is_empty() {
+            ui.small(tr("No unused files"));
+            return;
+        }
+        let action_width = choices
+            .iter()
+            .map(|(_, label, _)| text_width(ui, label, egui::TextStyle::Button) + 40.)
+            .fold(0., f32::max);
+        let free_width = ui.available_width() - action_width - ui.spacing().item_spacing.x;
+        let inline = choices
+            .iter()
+            .all(|(_, _, free)| text_width(ui, free, egui::TextStyle::Body) <= free_width);
+        for (kind, label, free) in choices {
+            let response = if inline {
+                ui.horizontal(|ui| {
+                    ui.label(free);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        rows::caption_button(ui, kind.action(), label, ready, false, action_width)
+                    })
+                    .inner
+                })
+                .inner
+            } else {
+                ui.small(free);
+                rows::enabled_row(ui, kind.action(), ready)
+            };
+            if response.clicked() {
                 state.confirm = Some(kind);
             }
         }

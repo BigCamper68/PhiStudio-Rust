@@ -351,3 +351,74 @@ fn disabled_cleanup_survives_restart_and_manual_actions_remain_available() {
     scan::apply(root, &ctx, Some((Kind::Temporary, choice))).unwrap();
     assert!(!stale.exists());
 }
+
+#[test]
+fn cleanup_lists_only_available_actions_and_keeps_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = put(dir.path(), "release-notes.json", b"1234");
+    let mut app = editor(dir.path());
+    app.workspace.storage.report =
+        Some(scan::scan(dir.path(), &Context::default(), false).unwrap());
+    let ctx = egui::Context::default();
+    ctx.set_global_style(crate::theme::style());
+    let frame = |app: &mut Workbench, events| {
+        crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640., 700.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                ctx.root_ui(|root| {
+                    egui::CentralPanel::default_margins().show(root, |ui| app.settings_storage(ui))
+                });
+            },
+        )
+    };
+    let locate = |out: &egui::FullOutput, text: &str| {
+        out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == text => {
+                Some(t.pos + t.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+    };
+    let click = |app: &mut Workbench, pos| {
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    };
+    let out = frame(&mut app, vec![]);
+    let clear = locate(&out, "Clear cache").unwrap();
+    for kind in Kind::ACTIONS {
+        assert_eq!(locate(&out, kind.action()).is_some(), kind == Kind::Cache);
+    }
+    assert_eq!(
+        locate(&out, "Scan project resources").unwrap().y,
+        locate(&out, "Version history").unwrap().y
+    );
+    click(&mut app, clear);
+    assert_eq!(app.workspace.storage.confirm, Some(Kind::Cache));
+    let out = frame(&mut app, vec![]);
+    click(&mut app, locate(&out, "Cancel").unwrap());
+    assert!(file.exists() && app.workspace.storage.confirm.is_none());
+    app.workspace.storage.report = Some(Report::default());
+    let out = frame(&mut app, vec![]);
+    assert!(locate(&out, "No unused files").is_some());
+    assert!(locate(&out, "Clear cache").is_none());
+}
