@@ -31,7 +31,7 @@
   "crates/phistudio-sdk/src/services.rs": "958a30a914d2caeb32af3f888833059009318beb940bcc19663ed536ad86909c",
   "crates/phistudio-sdk/src/transaction.rs": "40a76e53fa19573e7a90c8d49278a224a758a90e2287a49325d8a1d7d3573754",
   "crates/phistudio-sdk/src/ui.rs": "c4c01146ec1e12d3ba11ea72e63635106b66570751926febf9aaa9576958f470",
-  "crates/phistudio-sdk/src/ui_tree.rs": "b79f82998fe6c6ab6b7a94524d43f223d129306c8218475f5fb27be757dc35e6",
+  "crates/phistudio-sdk/src/ui_tree.rs": "076feacd33ffd9eab9a0b7a853e3eebf48bd4525b2887c2e1aba700c73d7ffc4",
   "crates/phistudio-sdk/src/websocket.rs": "8aea205b7b4861fff142a5aa171c843cb058fc8b245faf45d20c49488a039362",
   "plugins/chart-linter/Cargo.lock": "00073960c3002a20f0258ad01c0736178408c4be9cafdce37be87c838328fcff",
   "plugins/chart-linter/Cargo.toml": "de071716090587b9062090dede8f9568b12cdd2535dd3862949923d123676570",
