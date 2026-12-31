@@ -243,7 +243,10 @@ fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible(
                 let output = draw(&mut app, &ctx, size, vec![]);
                 let preview_buttons = ["▣", "↗", "♪"].map(|label| button(&output, label));
                 for rect in preview_buttons {
-                    assert!(rect.width() >= 32. && rect.height() >= 32.);
+                    assert!(
+                        (rect.width() - 25.5).abs() <= 0.5 && (rect.height() - 24.).abs() <= 0.5,
+                        "{rect:?}"
+                    );
                     assert!((rect.center().y - preview_buttons[0].center().y).abs() < 0.5);
                     assert!(pane.contains_rect(rect));
                 }

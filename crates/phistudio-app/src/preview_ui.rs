@@ -4,7 +4,7 @@ use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
 use std::collections::BTreeMap;
 
-const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(34., 32.);
+const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(25.5, 24.);
 
 pub(crate) struct PreviewState {
     pub rect: Rect,
@@ -167,6 +167,7 @@ impl Workbench {
             vec2(ui.available_width(), SIDEBAR_PREVIEW_BUTTON_SIZE.y),
             egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true),
             |ui| {
+                ui.spacing_mut().button_padding = vec2(3., 1.);
                 if ui.max_rect().width() < 150. {
                     ui.spacing_mut().item_spacing.x = 2.;
                 }

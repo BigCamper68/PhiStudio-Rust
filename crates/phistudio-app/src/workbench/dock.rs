@@ -364,15 +364,20 @@ impl Workbench {
                     p(-3., 0.),
                     p(-3., -4.),
                 ];
+                if pinned {
+                    // Fill the cap, stem and base using the same vertices as the outline.
+                    let mut mesh = egui::Mesh::default();
+                    for &point in &outline {
+                        mesh.colored_vertex(point, color);
+                    }
+                    for [a, b, d, e] in [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]] {
+                        mesh.add_triangle(a, b, d);
+                        mesh.add_triangle(a, d, e);
+                    }
+                    ui.painter().add(mesh);
+                }
                 ui.painter().add(egui::Shape::closed_line(outline, stroke));
                 ui.painter().line_segment([p(0., 3.), p(0., 8.)], stroke);
-                if pinned {
-                    ui.painter().rect_filled(
-                        egui::Rect::from_min_max(p(-2.5, -6.), p(2.5, 2.)),
-                        0.,
-                        color,
-                    );
-                }
                 if pin.clicked()
                     && let Some(entry) = self.windows.dock.stack.last_mut()
                 {
