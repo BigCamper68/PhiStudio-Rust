@@ -36,8 +36,11 @@ impl Workbench {
             .touch_show_y(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 let back = ui
-                    .horizontal_wrapped(|ui| {
-                        let back = !state.compact_detail && ui.button(tr("Back")).clicked();
+                    .horizontal(|ui| {
+                        let back = !state.compact_detail
+                            && ButtonKind::Ghost
+                                .sized(ui, "Back", vec2(78., 36.), true)
+                                .clicked();
                         let title = match page {
                             Page::Uses(_) => "Where used",
                             Page::Rename(_) => "Rename",
@@ -91,7 +94,7 @@ impl Workbench {
             .any(|u| matches!(u, Usage::PackageMusic | Usage::PackageIllustration));
         let editable = !managed && (file.unreferenced() || !usages.is_empty());
         if editable {
-            ui.add(egui::TextEdit::singleline(&mut filename).desired_width(ui.available_width()));
+            ui.add(crate::form::text_field(ui, &mut filename).desired_width(ui.available_width()));
             if file.references > 0 {
                 ui.small(tr("Links in this chart will change. The original file stays available for Undo and saved charts."));
             }

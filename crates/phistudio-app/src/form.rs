@@ -7,6 +7,14 @@ pub(crate) struct Form {
 }
 
 impl Form {
+    /// Share a label column across sections with different sets of visible fields.
+    pub(crate) fn aligned(ui: &Ui, label_width: f32, min_value_width: f32) -> Self {
+        Self {
+            label_width,
+            stacked: ui.available_width() < label_width + 8. + min_value_width,
+        }
+    }
+
     pub(crate) fn new(ui: &Ui, labels: &[&str]) -> Self {
         Self::with_value_width(ui, labels, 88.)
     }
@@ -53,6 +61,30 @@ impl Form {
 
     pub(crate) fn beat(&self, ui: &mut Ui, label: &str, value: &mut String, cursor: f64) {
         self.field(ui, label, |ui| crate::beat_input::edit(ui, value, cursor));
+    }
+
+    pub(crate) fn slider<Num: egui::emath::Numeric>(
+        &self,
+        ui: &mut Ui,
+        label: &str,
+        value: &mut Num,
+        range: std::ops::RangeInclusive<Num>,
+    ) {
+        self.field(ui, label, |ui| {
+            ui.horizontal(|ui| {
+                let field = 66.;
+                let width = (ui.available_width() - field - ui.spacing().item_spacing.x).max(28.);
+                let speed = (range.end().to_f64() - range.start().to_f64()) / f64::from(width);
+                ui.spacing_mut().slider_width = width;
+                ui.add(egui::Slider::new(value, range.clone()).show_value(false));
+                ui.add(
+                    crate::numeric::Value::field(value)
+                        .speed(speed)
+                        .range(range)
+                        .max_decimals(if Num::INTEGRAL { 0 } else { 3 }),
+                );
+            })
+        });
     }
 
     pub(crate) fn number(

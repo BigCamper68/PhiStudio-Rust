@@ -17,6 +17,7 @@ impl Workbench {
     ) {
         let scroll = egui::ScrollArea::vertical()
             .id_salt(("history-tools", state.page))
+            .min_scrolled_height(0.)
             .max_height(ui.available_height());
         scroll.touch_show_y(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -44,53 +45,89 @@ impl Workbench {
     }
 
     fn version_archive(&mut self, ui: &mut Ui, state: &mut State, action: &mut Option<Action>) {
-        if ui.available_width() >= 640. {
-            ui.columns(2, |cols| {
-                self.storage_controls(&mut cols[0], state);
-                archive_controls(&mut cols[1], state, action);
-            });
-        } else {
-            self.storage_controls(ui, state);
-            ui.separator();
-            archive_controls(ui, state, action);
-        }
-    }
-
-    fn storage_controls(&mut self, ui: &mut Ui, state: &mut State) {
         if let Some(usage) = &state.storage {
-            ui.strong(translate("History storage · {0}", &[size(usage.bytes)]));
-            ui.label(translate(
-                "Automatic versions · {0}",
-                &[usage.automatic.to_string()],
-            ));
-            if usage.reclaimable > 0 {
-                if ui
-                    .button(translate("Free up {0}…", &[size(usage.reclaimable)]))
+            let stats = |ui: &mut Ui| {
+                ui.strong(translate("History storage · {0}", &[size(usage.bytes)]));
+                ui.label(translate(
+                    "Automatic versions · {0}",
+                    &[usage.automatic.to_string()],
+                ));
+            };
+            let mut cleanup = |ui: &mut Ui| {
+                if usage.reclaimable > 0 {
+                    let label = translate("Free up {0}…", &[size(usage.reclaimable)]);
+                    if crate::theme::rows::caption_button(
+                        ui,
+                        "Free up {0}…",
+                        label,
+                        true,
+                        false,
+                        ui.available_width(),
+                    )
                     .clicked()
-                {
-                    state.page = Page::Clean;
+                    {
+                        state.page = Page::Clean;
+                    }
+                } else {
+                    ui.small(tr("No unused files"));
                 }
+            };
+            if ui.available_width() >= 410. {
+                ui.horizontal(|ui| {
+                    let width = ui.available_width() - 172. - ui.spacing().item_spacing.x;
+                    ui.vertical(|ui| {
+                        ui.set_width(width);
+                        stats(ui);
+                    });
+                    cleanup(ui);
+                });
             } else {
-                ui.small(tr("No unused files"));
+                stats(ui);
+                cleanup(ui);
             }
             ui.separator();
         }
-        self.automatic_versions_ui(ui);
+        let form = crate::form::Form::aligned(ui, 148., 158.);
+        crate::theme::checkbox(
+            ui,
+            &mut self.options.automatic_versions,
+            tr("Automatic versions"),
+        );
+        if self.options.automatic_versions {
+            form.slider(
+                ui,
+                "Interval (min)",
+                &mut self.options.version_interval_minutes,
+                1..=120,
+            );
+            form.slider(
+                ui,
+                "Versions to keep",
+                &mut self.options.version_limit,
+                1..=100,
+            );
+            ui.small(tr(
+                "Only changed projects are captured. Pin or edit a version to keep it.",
+            ));
+        }
+        ui.separator();
+        archive_controls(ui, state, action);
     }
 }
 
 fn archive_controls(ui: &mut Ui, state: &mut State, action: &mut Option<Action>) {
-    if button(ui, "Export history…") {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::form::Form::aligned(ui, 148., 158.).text(
+        ui,
+        "History archive path",
+        &mut state.import_path,
+    );
+    let [export, import] =
+        crate::theme::rows::pair(ui, ("Export history…", true), ("Import history…", true));
+    if export.clicked() {
         *action = Some(Action::Export);
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    {
-        ui.label(tr("History archive path"));
-        ui.add(
-            egui::TextEdit::singleline(&mut state.import_path).desired_width(ui.available_width()),
-        );
-    }
-    if button(ui, "Import history…") {
+    if import.clicked() {
         state.import_requested = true;
     }
 }
@@ -112,13 +149,12 @@ fn compare_page(ui: &mut Ui, entries: &[HistoryEntry], state: &mut State) {
         .as_deref()
         .map(label)
         .unwrap_or_else(|| tr("Current chart"));
-    ui.horizontal_wrapped(|ui| {
-        ui.strong(label(&data.from));
-        ui.label("→");
-        if ui.button(format!("{to} ▾")).clicked() {
-            state.page = Page::Choose;
-        }
-    });
+    ui.strong(label(&data.from));
+    if crate::theme::rows::caption_button(ui, "Compare", to, true, true, ui.available_width())
+        .clicked()
+    {
+        state.page = Page::Choose;
+    }
     ui.separator();
     comparison(ui, &data.stats);
 }
@@ -182,20 +218,10 @@ fn comparison(ui: &mut Ui, [a, b]: &[VersionStats; 2]) {
         ("Flick", a.kinds[2], b.kinds[2]),
         ("Drag", a.kinds[3], b.kinds[3]),
     ];
-    let wide = ui.available_width() > 560.;
-    if wide {
-        ui.columns(2, |cols| {
-            for (i, (label, old, new)) in rows.into_iter().enumerate() {
-                metric(&mut cols[usize::from(i >= 6)], label, old, new);
-            }
-            bpm(&mut cols[1], a, b);
-        });
-    } else {
-        for (label, old, new) in rows {
-            metric(ui, label, old, new);
-        }
-        bpm(ui, a, b);
+    for (label, old, new) in rows {
+        metric(ui, label, old, new);
     }
+    bpm(ui, a, b);
 }
 
 fn metric_label(ui: &mut Ui, label: &str) {

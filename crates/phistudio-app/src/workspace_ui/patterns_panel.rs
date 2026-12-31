@@ -1,126 +1,271 @@
 use super::*;
+use crate::{
+    form::{self, Form},
+    i18n::{format as translate, tr},
+    numeric::Value,
+    theme::{self, ButtonKind, rows},
+};
+use egui::{Ui, vec2};
+
+const ROW_HEIGHT: f32 = 49.;
 
 impl Workbench {
-    pub(super) fn patterns_ui(&mut self, ui: &mut egui::Ui) {
-        crate::theme::rows::strip(ui, |ui| {
-            ui.label(crate::i18n::tr("Name"));
-            ui.add(egui::TextEdit::singleline(&mut self.workspace.name).desired_width(170.));
-            if ui
-                .add_enabled(
-                    !self.selection().is_empty() || !self.story_selection().is_empty(),
-                    egui::Button::new(crate::i18n::tr("Save selection")),
-                )
-                .clicked()
-            {
-                match ObjectClipboard::copy(
-                    self.editor.document(),
-                    &self.selection(),
-                    &self.story_selection(),
-                ) {
-                    Ok(c) => self.workspace_request(WorkspaceJob::SavePattern {
-                        name: self.workspace.name.clone(),
-                        clipboard: Arc::new(c),
-                    }),
-                    Err(e) => self.error = Some(e.to_string()),
-                }
-            }
-        });
-        ui.separator();
+    pub(super) fn patterns_ui(&mut self, ui: &mut Ui) {
+        if self.workspace.loading {
+            ui.spinner();
+            return;
+        }
         let mut action = None;
-        for p in &self.workspace.patterns {
-            crate::theme::rows::strip(ui, |ui| {
-                if ui
-                    .selectable_label(self.workspace.selected_pattern.as_ref() == Some(&p.id), {
-                        let __i18n_arg_0 = &(p.name);
-                        let __i18n_arg_1 = &(p.objects);
-                        let __i18n_arg_2 = &(p.lines);
-                        let __i18n_arg_3 = &(p.duration);
-                        crate::i18n::format(
-                            "{0} · {1} objects · {2} lines · {3} beats",
-                            &[
-                                __i18n_arg_0.to_string(),
-                                __i18n_arg_1.to_string(),
-                                __i18n_arg_2.to_string(),
-                                format!("{:.3}", __i18n_arg_3),
-                            ],
-                        )
-                    })
-                    .clicked()
-                {
-                    self.workspace.selected_pattern = Some(p.id.clone());
-                    self.workspace.confirm_delete = None;
-                }
-                if ui.button(if p.favorite { "★" } else { "☆" }).clicked() {
-                    action = Some(WorkspaceJob::Favorite {
-                        id: p.id.clone(),
-                        value: !p.favorite,
-                    });
+        let height = ui.available_height();
+        let footer = 36. + ui.spacing().item_spacing.y;
+        let selected = self.workspace.selected_pattern.is_some();
+        let body = if selected { height - footer } else { height };
+        egui::ScrollArea::vertical()
+            .id_salt("patterns-content")
+            .min_scrolled_height(0.)
+            .max_height(body.max(1.))
+            .touch_show_y(ui, |ui| {
+                self.pattern_content(ui, &mut action);
+                if let Some(error) = &self.error {
+                    ui.colored_label(theme::flick(), tr(error));
                 }
             });
-        }
-        if self.workspace.patterns.is_empty() {
-            ui.label(crate::i18n::tr(
-                "Select notes, events or Storyboard events, then save a pattern.",
-            ));
-        }
-        if let Some(id) = self.workspace.selected_pattern.clone() {
-            ui.separator();
-            crate::theme::rows::strip(ui, |ui| {
-                ui.label(crate::i18n::tr("Target line ID"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.line).range(0..=4095));
-                ui.label(crate::i18n::tr("Layer"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.layer).range(0..=3));
-                ui.label(crate::i18n::tr("Time scale"));
-                ui.add(
-                    crate::numeric::Value::new(&mut self.workspace.scale)
-                        .speed(0.05)
-                        .range(0.01..=100.),
-                );
-            });
-            crate::theme::rows::strip(ui, |ui| {
-                ui.label(crate::i18n::tr("X offset"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.offset[0]).speed(1.));
-                ui.label(crate::i18n::tr("Y offset"));
-                ui.add(crate::numeric::Value::new(&mut self.workspace.offset[1]).speed(1.));
-                crate::theme::checkbox(
-                    ui,
-                    &mut self.workspace.mirrored,
-                    crate::i18n::tr("Mirror X"),
-                );
-            });
-            ui.label({ let __i18n_arg_0 = &(self.transport.beat); crate::i18n::format("Insert at beat {0}. Missing target lines are created. Events use the destination line's textures and controls.", &[format!("{:.3}", __i18n_arg_0)]) });
-            crate::theme::rows::strip(ui, |ui| {
-                if ui.button(crate::i18n::tr("Insert pattern")).clicked() {
-                    match (
-                        Beat::from_grid(self.transport.beat, self.timeline.division),
-                        Beat::from_grid(self.workspace.scale, 1000),
-                    ) {
-                        (Ok(beat), Ok(scale)) => {
-                            action = Some(WorkspaceJob::InsertPattern {
-                                id: id.clone(),
-                                settings: Insertion {
-                                    line: self.workspace.line,
-                                    layer: self.workspace.layer,
-                                    beat,
-                                    scale,
-                                    offset: self.workspace.offset,
-                                    mirrored: self.workspace.mirrored,
-                                },
-                            })
-                        }
-                        _ => self.error = Some("Invalid pattern timing".into()),
-                    }
-                }
-                self.workspace_delete_button(
-                    ui,
-                    &id,
-                    &mut action,
-                    WorkspaceJob::DeletePattern(id.clone()),
-                );
-            });
+        if selected {
+            self.pattern_actions(ui, &mut action);
         }
         if let Some(job) = action {
             self.workspace_request(job);
         }
     }
+
+    fn pattern_content(&mut self, ui: &mut Ui, action: &mut Option<WorkspaceJob>) {
+        let enabled = !self.selection().is_empty() || !self.story_selection().is_empty();
+        let save = ui
+            .horizontal(|ui| {
+                let width = ui.available_width() - ui.spacing().item_spacing.x;
+                let action_width = (width * 0.56).min(190.);
+                ui.add(
+                    form::text_field(ui, &mut self.workspace.name)
+                        .hint_text(tr("Name"))
+                        .desired_width(width - action_width),
+                );
+                ButtonKind::Secondary.sized(ui, "Save selection", vec2(action_width, 36.), enabled)
+            })
+            .inner;
+        if save.clicked() {
+            match ObjectClipboard::copy(
+                self.editor.document(),
+                &self.selection(),
+                &self.story_selection(),
+            ) {
+                Ok(c) => self.workspace_request(WorkspaceJob::SavePattern {
+                    name: self.workspace.name.clone(),
+                    clipboard: Arc::new(c),
+                }),
+                Err(e) => self.error = Some(e.to_string()),
+            }
+        }
+        ui.separator();
+        if self.workspace.patterns.is_empty() {
+            ui.label(tr(
+                "Select notes, events or Storyboard events, then save a pattern.",
+            ));
+            return;
+        }
+        let gap = ui.spacing().item_spacing.y;
+        let step = ROW_HEIGHT + gap;
+        let rows = if self.workspace.selected_pattern.is_some() {
+            ((ui.available_height() - 295. + gap) / step)
+                .floor()
+                .clamp(2., 4.)
+        } else {
+            ((ui.available_height() - 40. + gap) / step).floor().max(2.)
+        };
+        let list_height = rows * step - gap;
+        self.pattern_list(ui, action, list_height);
+        ui.separator();
+        self.pattern_settings(ui);
+    }
+
+    fn pattern_list(&mut self, ui: &mut Ui, action: &mut Option<WorkspaceJob>, height: f32) {
+        egui::ScrollArea::vertical()
+            .id_salt("pattern-list")
+            .min_scrolled_height(0.)
+            .max_height(height)
+            .touch_show_y(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 5.;
+                for p in &self.workspace.patterns {
+                    ui.push_id(&p.id, |ui| {
+                        ui.horizontal(|ui| {
+                            let width = ui.available_width() - 36. - ui.spacing().item_spacing.x;
+                            let (_, response) = ui
+                                .allocate_exact_size(vec2(width, ROW_HEIGHT), egui::Sense::click());
+                            let detail = translate(
+                                "Objects {0} · Lines {1} · Beats {2}",
+                                &[
+                                    p.objects.to_string(),
+                                    p.lines.to_string(),
+                                    format!("{:.3}", p.duration),
+                                ],
+                            );
+                            window::entry_row(
+                                ui,
+                                &response,
+                                self.workspace.selected_pattern.as_ref() == Some(&p.id),
+                                &p.name,
+                                &detail,
+                            );
+                            if response.clicked() {
+                                self.workspace.selected_pattern = Some(p.id.clone());
+                                self.workspace.confirm_delete = None;
+                            }
+                            if favorite_button(ui, p.favorite) {
+                                *action = Some(WorkspaceJob::Favorite {
+                                    id: p.id.clone(),
+                                    value: !p.favorite,
+                                });
+                            }
+                        })
+                    });
+                }
+            });
+    }
+
+    fn pattern_settings(&mut self, ui: &mut Ui) {
+        let Some(pattern) = self
+            .workspace
+            .patterns
+            .iter()
+            .find(|p| Some(&p.id) == self.workspace.selected_pattern.as_ref())
+        else {
+            ui.label(tr("Select a pattern to adjust insertion settings."));
+            return;
+        };
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&pattern.name)
+                    .strong()
+                    .color(theme::accent()),
+            )
+            .truncate(),
+        )
+        .on_hover_text(&pattern.name);
+        let form = Form::new(
+            ui,
+            &[
+                "Target line ID",
+                "Layer",
+                "Time scale",
+                "X offset",
+                "Y offset",
+            ],
+        );
+        form.field(ui, "Target line ID", |ui| {
+            ui.add(Value::field(&mut self.workspace.line).range(0..=4095))
+        });
+        form.field(ui, "Layer", |ui| {
+            ui.add(Value::field(&mut self.workspace.layer).range(0..=3))
+        });
+        form.field(ui, "Time scale", |ui| {
+            ui.add(
+                Value::field(&mut self.workspace.scale)
+                    .speed(0.05)
+                    .range(0.01..=100.),
+            )
+        });
+        for (label, offset) in ["X offset", "Y offset"]
+            .into_iter()
+            .zip(&mut self.workspace.offset)
+        {
+            form.field(ui, label, |ui| ui.add(Value::field(offset).speed(1.)));
+        }
+        theme::checkbox(ui, &mut self.workspace.mirrored, tr("Mirror X"));
+        ui.small(translate("Insert at beat {0}. Missing target lines are created. Events use the destination line's textures and controls.", &[format!("{:.3}", self.transport.beat)]));
+    }
+
+    fn pattern_actions(&mut self, ui: &mut Ui, action: &mut Option<WorkspaceJob>) {
+        let Some(id) = self.workspace.selected_pattern.as_deref() else {
+            return;
+        };
+        if !self.workspace.patterns.iter().any(|p| p.id == id) {
+            return;
+        }
+        if self.workspace.confirm_delete.as_deref() == Some(id) {
+            let [cancel, delete] = rows::pair(ui, ("Cancel", true), ("Confirm delete", true));
+            if delete.clicked() {
+                *action = Some(WorkspaceJob::DeletePattern(id.to_owned()));
+            }
+            if cancel.clicked() || delete.clicked() {
+                self.workspace.confirm_delete = None;
+            }
+        } else {
+            let [delete, insert] = ui
+                .horizontal(|ui| {
+                    let width = ui.available_width() - ui.spacing().item_spacing.x;
+                    [
+                        ButtonKind::Danger.sized(ui, "Delete", vec2(width * 0.35, 36.), true),
+                        ButtonKind::Primary.sized(
+                            ui,
+                            "Insert pattern",
+                            vec2(width * 0.65, 36.),
+                            true,
+                        ),
+                    ]
+                })
+                .inner;
+            if delete.clicked() {
+                self.workspace.confirm_delete = Some(id.to_owned());
+            }
+            if insert.clicked() {
+                match (
+                    Beat::from_grid(self.transport.beat, self.timeline.division),
+                    Beat::from_grid(self.workspace.scale, 1000),
+                ) {
+                    (Ok(beat), Ok(scale)) => {
+                        *action = Some(WorkspaceJob::InsertPattern {
+                            id: id.to_owned(),
+                            settings: Insertion {
+                                line: self.workspace.line,
+                                layer: self.workspace.layer,
+                                beat,
+                                scale,
+                                offset: self.workspace.offset,
+                                mirrored: self.workspace.mirrored,
+                            },
+                        })
+                    }
+                    _ => self.error = Some("Invalid pattern timing".into()),
+                }
+            }
+        }
+    }
+}
+
+fn favorite_button(ui: &mut Ui, favorite: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(36., 36.), egui::Sense::click());
+    let label = tr(if favorite {
+        "Remove favorite"
+    } else {
+        "Add favorite"
+    });
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), favorite, &label)
+    });
+    let color = if favorite {
+        ButtonKind::Toggle.paint(ui, &response);
+        theme::accent()
+    } else {
+        ButtonKind::Ghost.paint(ui, &response)
+    };
+    let points = (0..10)
+        .map(|i| {
+            let angle = std::f32::consts::PI * (i as f32 / 5. - 0.5);
+            rect.center() + egui::Vec2::angled(angle) * if i % 2 == 0 { 10. } else { 5. }
+        })
+        .collect();
+    ui.painter().add(egui::Shape::closed_line(
+        points,
+        egui::Stroke::new(1.6, color),
+    ));
+    response.on_hover_text(label).clicked()
 }

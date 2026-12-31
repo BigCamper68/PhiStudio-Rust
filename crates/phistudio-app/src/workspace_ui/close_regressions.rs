@@ -130,8 +130,10 @@ fn history_only_asks_for_confirmation_when_edits_need_a_backup() {
         render(app, &ctx, vec![pointer(point, false)]);
     };
     app.workspace.repository.current = Some(id);
+    tap(&mut app, "My draft");
     tap(&mut app, "Current version");
     assert!(app.files.request.is_none());
+    tap(&mut app, "Back");
     tap(&mut app, "Initial version");
     assert_eq!(app.workspace.repository.selected, 1);
     tap(&mut app, "Restore version");
@@ -151,6 +153,7 @@ fn history_only_asks_for_confirmation_when_edits_need_a_backup() {
     assert!(app.files.request.is_none());
     app.back();
     assert_eq!(app.workspace.repository.page, repository::Page::Browse);
+    tap(&mut app, "Back");
     tap(&mut app, "+ Create version");
     assert_eq!(app.workspace.repository.page, repository::Page::Create);
     tap(&mut app, "Save version");

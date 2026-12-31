@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::ButtonKind;
 
 impl Workbench {
     pub(crate) fn open_video(&mut self) {
@@ -24,12 +25,8 @@ impl Workbench {
         let busy = self.video.job.is_some();
         let configuring = !busy && self.video.completed.is_none();
         let screen = ctx.viewport_rect();
-        let width = (screen.width() - 24.).clamp(1., 820.);
-        let content_height = (screen.height() - 58.).max(1.);
-        let compact_footer = width < 500.;
-        let chrome = if compact_footer { 154. } else { 120. };
-        let error_height = if self.video.error.is_some() { 69. } else { 0. };
-        let body_height = (screen.height() - chrome - error_height).max(28.);
+        let width = (screen.width() - 24.).clamp(1., if configuring { 568. } else { 480. });
+        let content_height = (screen.height() - 58.).clamp(1., 700.);
         crate::i18n::window("Export MP4")
             .open(&mut open)
             .resizable(false)
@@ -41,6 +38,9 @@ impl Workbench {
                 let width = ui.available_width();
                 let compact_footer = width < 500.;
                 ui.set_width(width);
+                let footer = if compact_footer { 100. } else { 60. };
+                let room = content_height - footer;
+                let notice_height = (room - 28. - ui.spacing().item_spacing.y).clamp(20., 64.);
                 if let Some(job) = &self.video.job {
                     let phase = job.phase.load(Ordering::Acquire);
                     let warming = job.next >= job.plan.opening_frames
@@ -70,6 +70,12 @@ impl Workbench {
                     ));
                 } else if self.video.completed.is_none() {
                     let available = !self.files.modal_open();
+                    let notice = if self.video.error.is_some() || self.video.message.is_some() {
+                        notice_height + ui.spacing().item_spacing.y
+                    } else {
+                        0.
+                    };
+                    let body_height = (room - notice).max(1.);
                     // Keep the footer independent of the settings' measured width,
                     // including fractional changes while the scrollbar appears.
                     let mut body = ui.new_child(egui::UiBuilder::new());
@@ -82,17 +88,20 @@ impl Workbench {
                                 .inner
                         })
                         .inner;
-                    ui.allocate_space(egui::vec2(width, body.min_size().y));
+                    ui.allocate_space(egui::vec2(width, body_height));
                     if pick_avatar {
                         self.video.error = None;
                         self.open_media_picker(crate::media::MediaKind::MovieAvatar);
                     }
                 }
                 if let Some(file) = &self.video.completed {
-                    ui.label(&file.name);
+                    ui.add(egui::Label::new(egui::RichText::new(&file.name).strong()).truncate())
+                        .on_hover_text(&file.name);
                 }
-                if let Some(message) = self.video.message {
-                    ui.label(tr(message));
+                if let Some(message) = self.video.message
+                    && self.video.error.is_none()
+                {
+                    ui.colored_label(crate::theme::accent(), tr(message));
                 }
                 if let Some(error) = &self.video.error {
                     let text = if let Some(detail) = error.strip_prefix("Could not export MP4: ") {
@@ -108,7 +117,7 @@ impl Workbench {
                     egui::ScrollArea::vertical()
                         .id_salt("mp4-error-scroll")
                         .min_scrolled_height(0.)
-                        .max_height(64.)
+                        .max_height(notice_height)
                         .touch_show(ui, |ui| {
                             ui.colored_label(crate::theme::flick(), text);
                         });
@@ -120,62 +129,68 @@ impl Workbench {
                         self.video_settings_actions(ui);
                     } else {
                         ui.horizontal(|ui| {
-                            video_summary(ui, &self.video.settings, self.transport.music_duration);
+                            let summary_width =
+                                ui.available_width() - 262. - ui.spacing().item_spacing.x;
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(summary_width, 36.),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    video_summary(
+                                        ui,
+                                        &self.video.settings,
+                                        self.transport.music_duration,
+                                    );
+                                },
+                            );
                             self.video_settings_actions(ui);
                         });
                     }
                     return;
                 }
-                ui.horizontal(|ui| {
-                    if busy {
-                        if ui
-                            .add_enabled(
-                                !self
-                                    .video
-                                    .job
-                                    .as_ref()
-                                    .unwrap()
-                                    .cancel
-                                    .load(Ordering::Relaxed),
-                                egui::Button::new(tr("Cancel")),
-                            )
-                            .clicked()
+                if let Some(job) = &self.video.job {
+                    if ButtonKind::Secondary
+                        .sized(
+                            ui,
+                            "Cancel",
+                            egui::vec2(width, 36.),
+                            !job.cancel.load(Ordering::Relaxed),
+                        )
+                        .clicked()
+                    {
+                        self.video_back();
+                    }
+                } else if self.video.completed.is_some() {
+                    let [close, save] = self.video_actions(ui, "Close", "Save MP4…");
+                    if save.clicked() {
+                        #[cfg(any(target_os = "android", target_os = "ios"))]
                         {
-                            self.video_back();
+                            self.files.request = Some(crate::files::FileRequest::SaveMovie);
                         }
-                    } else if self.video.completed.is_some() {
-                        if ui.button(tr("Save MP4…")).clicked() {
-                            #[cfg(any(target_os = "android", target_os = "ios"))]
+                        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                        {
+                            match self
+                                .video
+                                .completed
+                                .as_ref()
+                                .unwrap()
+                                .save(Path::new(&self.video.destination))
                             {
-                                self.files.request = Some(crate::files::FileRequest::SaveMovie);
-                            }
-                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                            {
-                                match self
-                                    .video
-                                    .completed
-                                    .as_ref()
-                                    .unwrap()
-                                    .save(Path::new(&self.video.destination))
-                                {
-                                    Ok(()) => {
-                                        self.video.completed = None;
-                                        self.video.open = false;
-                                        self.status = "MP4 exported".into();
-                                    }
-                                    Err(e) => {
-                                        self.video.error =
-                                            Some(format!("Could not save MP4: {e:#}"))
-                                    }
+                                Ok(()) => {
+                                    self.video.completed = None;
+                                    self.video.open = false;
+                                    self.status = "MP4 exported".into();
+                                }
+                                Err(e) => {
+                                    self.video.error = Some(format!("Could not save MP4: {e:#}"))
                                 }
                             }
                         }
-                        if ui.button(tr("Close")).clicked() {
-                            self.video.completed = None;
-                            self.video.open = false;
-                        }
                     }
-                });
+                    if close.clicked() {
+                        self.video.completed = None;
+                        self.video.open = false;
+                    }
+                }
             });
         if !open {
             self.video_back();
@@ -183,22 +198,30 @@ impl Workbench {
     }
 
     fn video_settings_actions(&mut self, ui: &mut egui::Ui) {
-        let layout = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
-        let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-        ui.allocate_ui_with_layout(size, layout, |ui| {
-            if ui
-                .add_enabled(
+        let [cancel, export] = self.video_actions(ui, "Cancel", "Export MP4");
+        if export.clicked() {
+            self.video.start = true;
+            self.video.message = None;
+        }
+        if cancel.clicked() {
+            self.video_back();
+        }
+    }
+
+    fn video_actions(&self, ui: &mut egui::Ui, back: &str, primary: &str) -> [egui::Response; 2] {
+        ui.horizontal(|ui| {
+            let width = ui.available_width() - ui.spacing().item_spacing.x;
+            let back_width = width * 0.38;
+            [
+                ButtonKind::Ghost.sized(ui, back, egui::vec2(back_width, 36.), true),
+                ButtonKind::Primary.sized(
+                    ui,
+                    primary,
+                    egui::vec2(width - back_width, 36.),
                     !self.files.modal_open(),
-                    egui::Button::new(tr("Export MP4")),
-                )
-                .clicked()
-            {
-                self.video.start = true;
-                self.video.message = None;
-            }
-            if ui.button(tr("Cancel")).clicked() {
-                self.video_back();
-            }
-        });
+                ),
+            ]
+        })
+        .inner
     }
 }

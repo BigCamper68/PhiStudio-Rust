@@ -1711,3 +1711,92 @@ fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
         }
     }
 }
+
+#[test]
+fn file_room_tabs_switch_without_starting_a_session() {
+    let mut app = Workbench::new(ChartDocument::empty("Tabs", 120.).unwrap(), None);
+    app.multiplayer.open = true;
+    app.options.multiplayer_name = "Guest".into();
+    let ctx = context();
+    let size = vec2(382., 770.);
+    for (tab, visible, hidden) in [
+        ("Join room", "Room code or invitation", "Participants"),
+        ("Create room", "Participants", "Room code or invitation"),
+    ] {
+        tap_label(&mut app, &ctx, size, tab);
+        let output = draw(&mut app, &ctx, size, vec![]);
+        let shown = |key| {
+            texts(&output).any(|(clip, t)| {
+                t.galley.job.text == key && clip.contains(t.pos + t.galley.size() * 0.5)
+            })
+        };
+        assert!(shown(visible) && !shown(hidden));
+        assert_eq!(app.options.multiplayer_name, "Guest");
+        assert!(!app.multiplayer.active());
+    }
+}
+
+#[test]
+fn pattern_selection_cancels_pending_deletion_and_inserts_the_selected_pattern() {
+    use crate::files::FileRequest;
+    use crate::workspace_ui::{View, WorkspaceJob};
+    let mut app = Workbench::new(ChartDocument::empty("Patterns", 120.).unwrap(), None);
+    app.workspace.view = Some(View::Patterns);
+    app.workspace.patterns = ["First phrase", "Second phrase"]
+        .into_iter()
+        .map(|name| phistudio_core::patterns::PatternSummary {
+            id: name.into(),
+            name: name.into(),
+            favorite: false,
+            objects: 4,
+            lines: 1,
+            duration: 2.,
+        })
+        .collect();
+    let ctx = context();
+    let size = vec2(873., 393.);
+    tap_label(&mut app, &ctx, size, "First phrase");
+    tap_label(&mut app, &ctx, size, "Delete");
+    assert_eq!(
+        app.workspace.confirm_delete.as_deref(),
+        Some("First phrase")
+    );
+    assert!(app.files.request.is_none());
+    tap_label(&mut app, &ctx, size, "Second phrase");
+    assert!(app.workspace.confirm_delete.is_none());
+    tap_label(&mut app, &ctx, size, "Insert pattern");
+    assert!(
+        matches!(app.files.request,Some(FileRequest::Workspace(WorkspaceJob::InsertPattern { ref id, .. })) if id=="Second phrase")
+    );
+}
+
+#[test]
+fn undo_and_redo_use_mirrored_paths_with_the_same_stroke() {
+    let paths = |key| {
+        let output = crate::gui::run_headless(context(), Default::default(), |ctx| {
+            assert!(crate::theme::rows::glyph(
+                &ctx.debug_painter(),
+                pos2(20., 20.),
+                key,
+                egui::Color32::WHITE
+            ));
+        });
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                Shape::Path(p) => Some(p),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut undo = paths("Undo");
+    let redo = paths("Redo");
+    assert!(!undo.is_empty());
+    for path in &mut undo {
+        for point in &mut path.points {
+            point.x = 40. - point.x;
+        }
+    }
+    assert_eq!(undo, redo);
+}

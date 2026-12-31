@@ -114,7 +114,7 @@ impl Preview {
             }
             self.view.show(ui, &response, texture);
             if kind != ResourceKind::Font {
-                ui.horizontal_wrapped(|ui| {
+                ui.horizontal(|ui| {
                     for mode in [Background::Checker, Background::Black, Background::White] {
                         let (tile, response) =
                             ui.allocate_exact_size(vec2(32., 32.), egui::Sense::click());
@@ -149,8 +149,13 @@ impl Preview {
                         );
                     }
                     if !self.frames.is_empty()
-                        && ui
-                            .button(tr(if self.paused { "Play" } else { "Pause" }))
+                        && ButtonKind::Secondary
+                            .sized(
+                                ui,
+                                if self.paused { "Play" } else { "Pause" },
+                                vec2(ui.available_width().min(120.), 32.),
+                                true,
+                            )
                             .clicked()
                     {
                         self.paused = !self.paused;
@@ -324,25 +329,28 @@ impl Workbench {
         } else {
             let [replace, delete] = ui
                 .horizontal(|ui| {
-                    let width = (ui.available_width() - 42.).max(1.);
-                    let buttons = ui
-                        .allocate_ui(vec2(width, 36.), |ui| {
-                            rows::pair(
-                                ui,
-                                ("Replace from file…", ready && self.multiplayer.may_upload()),
-                                ("Delete", ready && file.unreferenced()),
-                            )
-                        })
-                        .inner;
-                    if ui
-                        .add_enabled(ready, egui::Button::new("•••").min_size(vec2(36., 36.)))
+                    let width = ui.available_width() - 36. - ui.spacing().item_spacing.x * 2.;
+                    let replace_key = if width >= 320. {
+                        "Replace from file…"
+                    } else {
+                        "Replace…"
+                    };
+                    let replace = ButtonKind::Secondary.sized(
+                        ui,
+                        replace_key,
+                        vec2(width * 0.55, 36.),
+                        ready && self.multiplayer.may_upload(),
+                    );
+                    if ButtonKind::Secondary
+                        .sized(ui, "Actions", vec2(width * 0.45, 36.), ready)
                         .on_hover_text(tr("Resource actions"))
                         .clicked()
                     {
                         state.page = super::details::Page::Actions;
                         self.workspace.audition = Some(None);
                     }
-                    buttons
+                    let delete = rows::icon(ui, "Delete", ready && file.unreferenced(), 36.);
+                    [replace, delete]
                 })
                 .inner;
             if replace.clicked() {

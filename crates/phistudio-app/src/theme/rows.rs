@@ -250,7 +250,7 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
                 line(p(sign * 5., 0.), p(sign * 8., 0.));
             }
         }
-        "Refresh tree" | "Reload library" | "Reset my edits" | "Reset" => {
+        "Refresh tree" | "Reload list" | "Reload library" | "Reset my edits" | "Reset" => {
             let path = (0..=20)
                 .map(|i| {
                     let a = 0.15 + i as f32 * 0.26;
@@ -261,19 +261,24 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
             line(p(3.6, -4.8), p(-0.4, -4.2));
             line(p(3.6, -4.8), p(2.6, -8.));
         }
-        "Undo" => {
-            line(p(-7., -2.), p(-3., -6.));
-            line(p(-7., -2.), p(-3., 2.));
-            line(p(-7., -2.), p(2., -2.));
+        "Undo" | "Redo" => {
+            let stroke = Stroke::new(1.6, color);
+            let sign: f32 = if key == "Redo" { -1. } else { 1. };
+            let p = |x, y| c + vec2(x * sign, y);
             painter.add(egui::Shape::line(
                 vec![
-                    p(2., -2.),
-                    p(5., -1.),
-                    p(6., 1.),
-                    p(6., 3.),
-                    p(4., 5.),
-                    p(-2., 5.),
+                    p(-8., -3.),
+                    p(3., -3.),
+                    p(7., -1.),
+                    p(8., 3.),
+                    p(6., 6.),
+                    p(3., 7.),
+                    p(-3., 7.),
                 ],
+                stroke,
+            ));
+            painter.add(egui::Shape::line(
+                vec![p(-3., -8.), p(-8., -3.), p(-3., 2.)],
                 stroke,
             ));
         }

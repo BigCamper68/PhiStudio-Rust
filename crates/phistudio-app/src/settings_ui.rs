@@ -8,14 +8,11 @@ use crate::{
 use controls::{percent, slider, slider_form};
 use phistudio_core::{ComboLabel, HudStyle};
 
-pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
-    ui.vertical(|ui| {
-        let label = ui.label(tr("HUD style"));
-        hud_style_combo(ui, style, ui.available_width().min(300.)).labelled_by(label.id);
-    });
-}
-
-fn hud_style_combo(ui: &mut egui::Ui, style: &mut HudStyle, width: f32) -> egui::Response {
+pub(crate) fn hud_style_combo(
+    ui: &mut egui::Ui,
+    style: &mut HudStyle,
+    width: f32,
+) -> egui::Response {
     TouchCombo::from_id_salt("hud-style")
         .width(width)
         .selected_text(crate::theme::rows::combo(ui, tr(style.label())))

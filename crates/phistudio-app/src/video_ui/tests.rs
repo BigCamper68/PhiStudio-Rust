@@ -124,8 +124,10 @@ fn export_keeps_the_summary_and_actions_visible_with_scrollable_settings() {
                 let hud_style = position(&output, "HUD style").unwrap();
                 let range = position(&output, "Time range").unwrap();
                 let audio = position(&output, "Audio").unwrap();
-                assert!((video.y - appearance.y).abs() < 1.);
-                assert!(appearance.x > video.x && audio.x > range.x);
+                assert!(video.y < range.y && range.y < appearance.y);
+                assert!(window.width() < 600.);
+                assert!(range.y - video.y < 280.);
+                assert!(appearance.y - range.y < 152.);
                 assert!(hud_style.y > appearance.y && hud_style.y < audio.y);
             }
             for pressed in [true, false] {

@@ -1,7 +1,11 @@
 use super::repository::{Action, Group, HEADER, Page, ROW, State, local_time};
 use super::*;
 use crate::i18n::{format as translate, tr};
-use egui::{Button, ScrollArea, Ui, vec2};
+use crate::{
+    scroll::TouchCombo,
+    theme::{self, ButtonKind, rows},
+};
+use egui::{ScrollArea, Ui, vec2};
 use phistudio_core::vcs::HistoryEntry;
 
 impl Workbench {
@@ -9,18 +13,23 @@ impl Workbench {
         let mut state = std::mem::take(&mut self.workspace.repository);
         state.active_project = self.current_workspace().as_ref() == Some(&workspace);
         let mut action = None;
-        let compact = ui.available_width() < 530.;
-        if !compact {
-            state.compact_detail = false;
-        }
-
         let browse = state.page == Page::Browse;
         let list = browse && !state.compact_detail;
         ui.spacing_mut().interact_size.y = 32.;
-        crate::theme::rows::strip(ui, |ui| {
+        let retry = self.error.is_some() && !self.files.busy;
+        let stacked = ui.available_width() < 580.;
+        ui.horizontal(|ui| {
+            let gap = ui.spacing().item_spacing.x;
+            let reserved = if retry || self.files.busy {
+                36. + gap
+            } else {
+                0.
+            };
+            let width = ui.available_width() - reserved;
             if list {
-                if ui
-                    .button(RichText::new(tr("+ Create version")).color(crate::theme::accent()))
+                let w = if stacked { (width - gap) * 0.5 } else { 166. };
+                if ButtonKind::Primary
+                    .sized(ui, "+ Create version", vec2(w, 36.), true)
                     .clicked()
                 {
                     state.page = Page::Create;
@@ -28,33 +37,47 @@ impl Workbench {
                     state.description.clear();
                     state.notice.clear();
                 }
-                let group = state.group;
-                for g in [Group::Manual, Group::Automatic, Group::Backups] {
-                    let count = state.counts[g as usize];
-                    if count > 0 && (g != Group::Manual || group != Group::Manual) {
-                        let text = format!("{} ({count})", tr(g.label()));
-                        if ui.selectable_label(g == group, text).clicked() {
-                            state.switch_group(if g == group && state.counts[0] > 0 {
-                                Group::Manual
-                            } else {
-                                g
-                            });
-                        }
-                    }
-                }
-                if ui.button("•••").clicked() {
+                if ButtonKind::Secondary
+                    .sized(ui, "History and files", vec2(w, 36.), true)
+                    .clicked()
+                {
                     state.page = Page::Archive;
                     action = Some(Action::Storage);
                 }
-            } else if ui.button(tr("Back")).clicked() {
-                state.back();
+                if !stacked {
+                    group_picker(ui, &mut state, ui.available_width() - reserved);
+                }
+            } else {
+                if ButtonKind::Ghost
+                    .sized(ui, "Back", vec2(width.min(85.), 36.), true)
+                    .clicked()
+                {
+                    state.back();
+                }
+                let title = match state.page {
+                    Page::Archive | Page::Clean => "History and files",
+                    Page::Compare | Page::Choose => "Compare",
+                    Page::Edit => "Edit version",
+                    Page::Create => "+ Create version",
+                    Page::Copy => "Create project copy",
+                    Page::Restore => "Restore version",
+                    Page::Delete => "Delete",
+                    Page::Browse => "Version history",
+                };
+                ui.separator();
+                ui.add(
+                    egui::Label::new(RichText::new(tr(title)).color(theme::caption())).truncate(),
+                );
             }
             if self.files.busy {
                 ui.spinner();
-            } else if self.error.is_some() && ui.button("↻").clicked() {
+            } else if retry && rows::icon(ui, "Reload list", true, 36.).clicked() {
                 action = Some(Action::Refresh);
             }
         });
+        if stacked && list {
+            group_picker(ui, &mut state, ui.available_width());
+        }
         ui.separator();
         let entries = std::mem::take(&mut state.entries);
         let height = ui.available_height().max(40.);
@@ -70,23 +93,14 @@ impl Workbench {
             Page::Archive | Page::Clean | Page::Compare | Page::Choose
         ) {
             self.version_tools(ui, &entries, &mut state, &mut action);
-        } else if list && !compact {
-            ui.columns(2, |cols| {
-                history_list(&mut cols[0], height, &entries, &mut state, false);
-                details(
-                    &mut cols[1],
-                    height,
-                    &entries,
-                    &mut state,
-                    error,
-                    &mut action,
-                );
-            });
         } else if list {
             if let Some(message) = error {
                 ui.colored_label(crate::theme::flick(), tr(message));
             }
-            history_list(ui, ui.available_height(), &entries, &mut state, true);
+            if error.is_none() && !state.notice.is_empty() {
+                ui.small(tr(&state.notice));
+            }
+            history_list(ui, ui.available_height(), &entries, &mut state);
         } else {
             details(ui, height, &entries, &mut state, error, &mut action);
         }
@@ -99,6 +113,36 @@ impl Workbench {
             self.files.request = Some(FileRequest::ImportRepository(workspace));
         }
     }
+}
+
+fn group_picker(ui: &mut Ui, state: &mut State, width: f32) {
+    let groups = [Group::Manual, Group::Automatic, Group::Backups];
+    let counts = state.counts;
+    let label = |g: Group| format!("{} ({})", tr(g.label()), counts[g as usize]);
+    if counts.iter().filter(|&&n| n > 0).count() <= 1 {
+        if counts[state.group as usize] > 0 {
+            ui.add(
+                egui::Label::new(RichText::new(label(state.group)).color(theme::caption()))
+                    .truncate(),
+            );
+        }
+        return;
+    }
+    TouchCombo::from_id_salt("history-group")
+        .width(width)
+        .selected_text(rows::combo(ui, label(state.group)))
+        .touch_show_ui(ui, |ui| {
+            for group in groups {
+                if counts[group as usize] > 0
+                    && ui
+                        .selectable_label(group == state.group, label(group))
+                        .clicked()
+                    && group != state.group
+                {
+                    state.switch_group(group);
+                }
+            }
+        });
 }
 
 pub(super) fn name(entry: &HistoryEntry) -> String {
@@ -125,15 +169,10 @@ pub(super) fn date(ms: u64, pattern: &str) -> String {
         .unwrap_or_default()
 }
 
-fn history_list(
-    ui: &mut Ui,
-    height: f32,
-    entries: &[HistoryEntry],
-    state: &mut State,
-    compact: bool,
-) {
+fn history_list(ui: &mut Ui, height: f32, entries: &[HistoryEntry], state: &mut State) {
     let mut list = ScrollArea::vertical()
         .id_salt("versions-list")
+        .min_scrolled_height(0.)
         .max_height(height);
     if std::mem::take(&mut state.reveal) {
         list = list.vertical_scroll_offset(
@@ -183,19 +222,8 @@ fn history_list(
             let response = ui.interact(rect, ui.scope_id().with(&v.id), egui::Sense::click());
             if response.clicked() {
                 state.selected = index;
-                state.compact_detail = compact;
+                state.compact_detail = true;
                 state.notice.clear();
-            }
-            let painter = ui.painter_at(rect);
-            if state.selected == index {
-                painter.rect_filled(rect, 5., ui.visuals().selection.bg_fill);
-                painter.rect_filled(
-                    egui::Rect::from_min_size(origin, vec2(3., rect.height())),
-                    2.,
-                    crate::theme::accent(),
-                );
-            } else if response.hovered() {
-                painter.rect_filled(rect, 5., ui.visuals().widgets.hovered.weak_bg_fill);
             }
             let time = date(
                 v.created_ms,
@@ -205,18 +233,7 @@ fn history_list(
                     "%H:%M"
                 },
             );
-            let title = name(entry);
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::ListBoxOption, ui.is_enabled(), &title)
-            });
-            painter.text(
-                origin + vec2(12., 14.),
-                egui::Align2::LEFT_CENTER,
-                title,
-                egui::FontId::proportional(15.),
-                ui.visuals().text_color(),
-            );
-            let summary = translate("{0} notes · {1}", &[v.notes.to_string(), time]);
+            let summary = translate("Notes {0} · {1}", &[v.notes.to_string(), time]);
             let summary = if state.current.as_ref() == Some(&v.id) {
                 format!("{} · {summary}", tr("Current version"))
             } else if state.current.is_none() && state.base.as_ref() == Some(&v.id) {
@@ -224,24 +241,28 @@ fn history_list(
             } else {
                 summary
             };
-            painter.text(
-                origin + vec2(12., 35.),
-                egui::Align2::LEFT_CENTER,
-                summary,
-                egui::FontId::proportional(13.),
-                if state.selected == index {
-                    ui.visuals().text_color()
-                } else {
-                    crate::theme::muted()
-                },
+            window::entry_row(
+                ui,
+                &response,
+                state.selected == index,
+                &name(entry),
+                &summary,
             );
         }
     });
 }
 
 pub(super) fn button(ui: &mut Ui, label: &str) -> bool {
-    ui.add_sized([ui.available_width(), 34.], Button::new(tr(label)).wrap())
-        .clicked()
+    if matches!(
+        label,
+        "Save version" | "Confirm restore" | "Restore version" | "Restore version…"
+    ) {
+        ButtonKind::Primary
+            .sized(ui, label, vec2(ui.available_width(), 36.), true)
+            .clicked()
+    } else {
+        rows::row(ui, label).clicked()
+    }
 }
 
 fn details(
@@ -254,6 +275,7 @@ fn details(
 ) {
     ScrollArea::vertical()
         .id_salt(("version-details", state.page, state.selected))
+        .min_scrolled_height(0.)
         .max_height(height)
         .touch_show_y(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -287,7 +309,7 @@ fn selected_details(
         Page::Browse => {
             ui.small(date(v.created_ms, "%Y-%m-%d %H:%M"));
             ui.label(translate(
-                "{0} notes · {1} events · {2} files",
+                "Notes {0} · Events {1} · Files {2}",
                 &[
                     v.notes.to_string(),
                     v.events.to_string(),
@@ -296,9 +318,7 @@ fn selected_details(
             ));
             ui.add_space(4.);
             if state.active_project && state.current.as_ref() == Some(id) {
-                ui.add_enabled_ui(false, |ui| {
-                    button(ui, "Current version");
-                });
+                ui.colored_label(theme::accent(), tr("Current version"));
             } else if state.current.is_some() {
                 if button(ui, "Restore version") {
                     *action = Some(Action::Restore {
@@ -309,12 +329,7 @@ fn selected_details(
             } else if button(ui, "Restore version…") {
                 state.page = Page::Restore;
             }
-            if button(ui, "Create project copy") {
-                state.name = title.clone();
-                state.page = Page::Copy;
-            }
-            let [compare, edit] =
-                crate::theme::rows::pair(ui, ("Compare", true), ("Edit version", true));
+            let [compare, edit] = rows::pair(ui, ("Compare", true), ("Edit version", true));
             if compare.clicked() {
                 *action = Some(Action::Compare(id.clone(), None));
             }
@@ -323,9 +338,13 @@ fn selected_details(
                 state.description = entry.details.description.clone();
                 state.page = Page::Edit;
             }
-            if crate::theme::rows::row(ui, if entry.details.pinned { "Unpin" } else { "Pin" })
-                .clicked()
-            {
+            let pin = if entry.details.pinned { "Unpin" } else { "Pin" };
+            let [copy, pin] = rows::pair(ui, ("Create project copy", true), (pin, true));
+            if copy.clicked() {
+                state.name = title.clone();
+                state.page = Page::Copy;
+            }
+            if pin.clicked() {
                 *action = Some(Action::Edit(
                     id.clone(),
                     title.clone(),
@@ -356,7 +375,9 @@ fn selected_details(
         }
         Page::Copy => {
             ui.label(tr("Project name in Projects"));
-            ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(ui.available_width()));
+            ui.add(
+                crate::form::text_field(ui, &mut state.name).desired_width(ui.available_width()),
+            );
             if button(ui, "Create project copy") {
                 *action = Some(Action::Copy(id.clone(), state.name.clone()));
             }
@@ -372,7 +393,7 @@ fn form(ui: &mut Ui, state: &mut State, entry: Option<&HistoryEntry>, action: &m
     let fallback = translate("Version {0}", &[(state.offsets.len() + 1).to_string()]);
     ui.label(tr("Name"));
     ui.add(
-        egui::TextEdit::singleline(&mut state.name)
+        crate::form::text_field(ui, &mut state.name)
             .hint_text(&fallback)
             .id_salt("version-title")
             .desired_width(ui.available_width()),
@@ -400,11 +421,7 @@ fn form(ui: &mut Ui, state: &mut State, entry: Option<&HistoryEntry>, action: &m
             None => Action::Create(name, state.description.clone()),
         });
     }
-    if entry.is_some()
-        && ui
-            .button(RichText::new(tr("Delete")).color(crate::theme::flick()))
-            .clicked()
-    {
+    if entry.is_some() && rows::row(ui, "Delete").clicked() {
         state.page = Page::Delete;
     }
 }

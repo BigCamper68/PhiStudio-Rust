@@ -10,7 +10,7 @@ use super::*;
 use crate::{
     i18n::{format as translate, tr},
     scroll::TouchCombo,
-    theme::{self, rows},
+    theme::{self, ButtonKind, rows},
 };
 use egui::{Color32, FontId, Rect, ScrollArea, Ui, pos2, vec2};
 use resources::{Resource, ResourceKind};
@@ -181,7 +181,6 @@ impl Workbench {
             self.review_ui(ui);
             return;
         }
-        let compact = ui.available_width() < 530.;
         let mut state = std::mem::take(&mut self.workspace.browser);
         let entries = std::mem::take(&mut self.workspace.resources);
         if state.revision.is_some_and(|r| r != self.editor.revision()) {
@@ -189,9 +188,6 @@ impl Workbench {
             state.clear_details();
             state.inspect = true;
             self.workspace.confirm_delete = None;
-        }
-        if !compact {
-            state.compact_detail = false;
         }
         let detail = state.compact_detail;
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
@@ -201,14 +197,20 @@ impl Workbench {
         };
         if detail {
             ui.horizontal(|ui| {
-                if ui.button(tr("Back")).clicked() {
+                if ButtonKind::Ghost
+                    .sized(ui, "Back", vec2(100., 36.), true)
+                    .clicked()
+                {
                     if !state.page.back() {
                         state.compact_detail = false;
                     }
                     self.workspace.confirm_delete = None;
                     self.workspace.audition = Some(None);
                 }
-                self.resource_actions(ui);
+                self.resource_actions(
+                    ui,
+                    (ui.available_width() - 36. - ui.spacing().item_spacing.x).min(124.),
+                );
             });
         } else if self.resource_toolbar(ui, &mut state) {
             state.rebuild(&entries);
@@ -234,14 +236,6 @@ impl Workbench {
                 "No matching resources"
             }));
         } else {
-            if !compact
-                && state.selected.is_none()
-                && !self.workspace.loading
-                && let Some(&first) = state.visible.first()
-                && matches!(entries[first].kind, ResourceKind::Image | ResourceKind::Gif)
-            {
-                state.select(&entries[first].name, false);
-            }
             if !detail {
                 let root = self.asset_root().map(Path::to_owned);
                 self.line_tools.sync_thumbnails(
@@ -252,17 +246,12 @@ impl Workbench {
                     Some(&entries),
                 );
             }
-            if !compact {
-                ui.columns(2, |cols| {
-                    self.resource_list(&mut cols[0], &mut state, &entries, false);
-                    self.resource_details(&mut cols[1], &mut state, &entries);
-                });
-            } else if detail {
+            if detail {
                 self.resource_details(ui, &mut state, &entries);
             } else {
-                self.resource_list(ui, &mut state, &entries, true);
+                self.resource_list(ui, &mut state, &entries);
             }
-            if (!compact || state.compact_detail)
+            if state.compact_detail
                 && state.review.is_none()
                 && state.inspect
                 && !self.workspace.loading
@@ -279,13 +268,23 @@ impl Workbench {
         self.workspace.browser = state;
     }
 
-    fn resource_actions(&mut self, ui: &mut Ui) {
+    fn resource_actions(&mut self, ui: &mut Ui, refresh_width: f32) {
         let ready = !self.workspace.loading;
         let rename = self.workspace.renamed_state == Some(self.editor.current_state_id());
-        if ui
-            .add_enabled(
+        if ButtonKind::Secondary
+            .sized(ui, "Refresh", vec2(refresh_width, 36.), ready)
+            .on_hover_text(tr("Reload list"))
+            .clicked()
+        {
+            self.workspace.audition = None;
+            self.workspace_request(WorkspaceJob::Resources);
+        }
+        if theme::Action::Undo
+            .button(
+                ui,
+                vec2(36., 36.),
+                false,
                 ready && (rename || self.workspace.resource_undo.is_some()),
-                egui::Button::new(tr("Undo")),
             )
             .on_hover_text(tr("Undo resource change"))
             .clicked()
@@ -298,25 +297,24 @@ impl Workbench {
                 self.workspace_request(WorkspaceJob::UndoResource(change));
             }
         }
-        if ui
-            .add_enabled(ready, egui::Button::new("↻"))
-            .on_hover_text(tr("Reload list"))
-            .clicked()
-        {
-            self.workspace.audition = Some(None);
-            self.workspace_request(WorkspaceJob::Resources);
-        }
     }
 
     fn resource_toolbar(&mut self, ui: &mut Ui, state: &mut Browser) -> bool {
         let width = ui.available_width();
-        let mut changed = false;
-        let wide = width >= 530.;
+        let wide = width >= 760.;
         let mut actions = |ui: &mut Ui, state: &mut Browser| {
-            if ui
-                .add_enabled(
-                    !self.workspace.loading && self.multiplayer.may_upload(),
-                    egui::Button::new(RichText::new(tr("Import…")).color(theme::accent())),
+            let w = if wide {
+                106.
+            } else {
+                (ui.available_width() - 36. - ui.spacing().item_spacing.x * 3.) / 3.
+            };
+            let ready = !self.workspace.loading;
+            if ButtonKind::Primary
+                .sized(
+                    ui,
+                    "Import…",
+                    vec2(w, 36.),
+                    ready && self.multiplayer.may_upload(),
                 )
                 .clicked()
             {
@@ -324,39 +322,34 @@ impl Workbench {
                 self.workspace.audition = Some(None);
                 self.open_media_picker(MediaKind::Resource);
             }
-            self.resource_actions(ui);
-            if ui
-                .add_enabled(!self.workspace.loading, egui::Button::new(tr("Scan")))
+            if ButtonKind::Secondary
+                .sized(ui, "Scan", vec2(w, 36.), ready)
                 .clicked()
             {
                 self.begin_review(state);
             }
+            self.resource_actions(ui, w);
         };
         if wide {
             ui.horizontal(|ui| {
                 actions(ui, state);
-                changed |= controls(ui, state);
-            });
+                controls(ui, state)
+            })
+            .inner
         } else {
-            rows::strip(ui, |ui| actions(ui, state));
-
-            if width < 325. {
-                changed |= search(ui, state, ui.available_width());
-                ui.horizontal(|ui| changed |= choices(ui, state));
+            ui.horizontal(|ui| actions(ui, state));
+            if width < 360. {
+                let changed = ui
+                    .horizontal(|ui| search(ui, state, ui.available_width()))
+                    .inner;
+                ui.horizontal(|ui| choices(ui, state)).inner || changed
             } else {
-                ui.horizontal(|ui| changed |= controls(ui, state));
+                ui.horizontal(|ui| controls(ui, state)).inner
             }
         }
-        changed
     }
 
-    fn resource_list(
-        &mut self,
-        ui: &mut Ui,
-        state: &mut Browser,
-        entries: &[Resource],
-        compact: bool,
-    ) {
+    fn resource_list(&mut self, ui: &mut Ui, state: &mut Browser, entries: &[Resource]) {
         let mut list = ScrollArea::vertical()
             .id_salt("resource-list")
             .min_scrolled_height(0.)
@@ -388,7 +381,7 @@ impl Workbench {
                 });
                 if response.clicked() {
                     state.page = Default::default();
-                    state.select(&r.name, compact);
+                    state.select(&r.name, true);
                     self.workspace.confirm_delete = None;
                     self.workspace.audition = Some(None);
                 }
@@ -427,7 +420,16 @@ impl Workbench {
                 let path = r.name.rsplit('/').next().unwrap_or(&r.name);
                 let info = format!("{} · {}", size(r.bytes), references(r));
                 for (text, y, font, color) in [
-                    (path, 5., 15., theme::text()),
+                    (
+                        path,
+                        5.,
+                        15.,
+                        if selected {
+                            theme::accent()
+                        } else {
+                            theme::text()
+                        },
+                    ),
                     (
                         &info,
                         26.,
@@ -460,21 +462,20 @@ fn references(r: &Resource) -> String {
 }
 
 fn search(ui: &mut Ui, state: &mut Browser, width: f32) -> bool {
-    ui.add_sized(
-        [width.max(48.), 32.],
-        egui::TextEdit::singleline(&mut state.query).hint_text(tr("Search")),
-    )
-    .changed()
+    crate::form::search(ui, "resource-search", &mut state.query, "Search", width)
 }
+
 fn controls(ui: &mut Ui, state: &mut Browser) -> bool {
-    let search = search(ui, state, (ui.available_width() - 248.).max(60.));
-    choices(ui, state) || search
+    let width = ui.available_width() - 2. * ui.spacing().item_spacing.x;
+    let changed = search(ui, state, (width * 0.4).max(width - 300.));
+    choices(ui, state) || changed
 }
+
 fn choices(ui: &mut Ui, state: &mut Browser) -> bool {
     let mut changed = false;
     // A wrapping egui combo takes the entire remaining toolbar width.
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-    let width = ((ui.available_width() - 6.) * 0.5).clamp(72., 120.);
+    let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
     for (id, values, selection) in [
         ("resource-filter", FILTERS.as_slice(), &mut state.filter),
         ("resource-sort", SORTS.as_slice(), &mut state.sort),

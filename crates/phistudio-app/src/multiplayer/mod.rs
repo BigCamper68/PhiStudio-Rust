@@ -477,15 +477,42 @@ impl Workbench {
         } else {
             "Multiplayer"
         };
+        let size = (screen.size() - egui::vec2(24., 20.))
+            .clamp(egui::vec2(240., 100.), egui::vec2(450., 480.));
         crate::i18n::window(title)
             .open(&mut open)
-            .default_width((screen.width() - 36.).clamp(180., 420.))
+            .default_pos(screen.center() - size * 0.5)
+            .default_size(size)
+            .min_width(240.)
             .show(ctx, |ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                let setup = &mut self.multiplayer.setup;
+                if self.multiplayer.session.is_none()
+                    && !self.show_projects
+                    && !setup.host_only
+                    && !self.lobby.busy()
+                {
+                    ui.horizontal(|ui| {
+                        let width = if ui.available_width() < 310. {
+                            (ui.available_width() - ui.spacing().item_spacing.x) * 0.5
+                        } else {
+                            0.
+                        };
+                        for (join, key) in [(false, "Create room"), (true, "Join room")] {
+                            if crate::theme::tab(ui, tr(key), width, setup.join_tab == join)
+                                .clicked()
+                            {
+                                setup.join_tab = join;
+                            }
+                        }
+                    });
+                    ui.add_space(3.);
+                }
                 egui::ScrollArea::vertical()
-                    .id_salt(("room-content", title))
-                    .max_height((screen.height() - 100.).max(60.))
-                    .touch_show(ui, |ui| {
+                    .id_salt(("room-content", title, setup.join_tab))
+                    .min_scrolled_height(0.)
+                    .max_height(ui.available_height().max(1.))
+                    .touch_show_y(ui, |ui| {
                         if let Some(error) = &self.multiplayer.error {
                             ui.label(tr(error));
                         }
@@ -830,53 +857,56 @@ impl Workbench {
             ui.spinner();
             return;
         }
-        ui.label(tr("Player name"));
-        ui.add(
-            crate::form::text_field(ui, &mut self.options.multiplayer_name)
-                .desired_width(f32::INFINITY),
-        );
+        let hosting = !self.show_projects
+            && (self.multiplayer.setup.host_only || !self.multiplayer.setup.join_tab);
+        let labels: &[&str] = if hosting {
+            &["Player name", "Room name", "Description", "Participants"]
+        } else {
+            &["Player name", "Room code or invitation"]
+        };
+        let form = crate::form::Form::with_value_width(ui, labels, 135.);
+        form.text(ui, "Player name", &mut self.options.multiplayer_name);
         let named = !self.options.multiplayer_name.trim().is_empty();
-        if !self.show_projects {
-            ui.label(tr(
-                "The room shares the chart and referenced media with everyone invited.",
-            ));
-            let configured = self.host_settings(ui);
-            ui.collapsing(tr("Connection settings"), |ui| {
-                let s = &mut self.multiplayer.settings;
-                ui.label(tr("TCP relay (IP:port, optional)"));
-                ui.text_edit_singleline(&mut s.relay);
-                if !s.relay.trim().is_empty(){s.p2p=false;return;}
-                crate::theme::checkbox(ui, &mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
-                ui.label(tr("Port (blank for automatic)"));
-                ui.text_edit_singleline(&mut s.port);
-                if s.p2p {
-                    ui.label(tr("The invitation includes your local address when available. Guests try LAN automatically."));
-                } else {
-                    crate::theme::checkbox(ui, &mut s.ipv6, "IPv6");
-                    ui.label(tr("Public or local IP (optional)"));
-                    ui.text_edit_singleline(&mut s.external);
-                    if !s.ipv6 {
-                        ui.label(tr("Router IP for NAT-PMP port forwarding (optional)"));
-                        ui.text_edit_singleline(&mut s.router);
-                    }
-                }
-            });
+        if hosting {
+            let configured = self.host_settings(ui, &form);
             crate::theme::checkbox(
                 ui,
                 &mut self.multiplayer.policy.viewers,
                 tr("New guests are viewers"),
             );
+            ui.collapsing(tr("Connection settings"), |ui| {
+                let s = &mut self.multiplayer.settings;
+                ui.label(tr("TCP relay (IP:port, optional)"));
+                ui.add(crate::form::text_field(ui, &mut s.relay).desired_width(ui.available_width()));
+                if !s.relay.trim().is_empty() {
+                    s.p2p = false;
+                    return;
+                }
+                crate::theme::checkbox(ui, &mut s.p2p, tr("Internet P2P · Cloudflare STUN"));
+                ui.label(tr("Port (blank for automatic)"));
+                ui.add(crate::form::text_field(ui, &mut s.port).desired_width(ui.available_width()));
+                if s.p2p {
+                    ui.label(tr("The invitation includes your local address when available. Guests try LAN automatically."));
+                } else {
+                    crate::theme::checkbox(ui, &mut s.ipv6, "IPv6");
+                    ui.label(tr("Public or local IP (optional)"));
+                    ui.add(crate::form::text_field(ui, &mut s.external).desired_width(ui.available_width()));
+                    if !s.ipv6 {
+                        ui.label(tr("Router IP for NAT-PMP port forwarding (optional)"));
+                        ui.add(crate::form::text_field(ui, &mut s.router).desired_width(ui.available_width()));
+                    }
+                }
+            });
+            ui.small(tr(
+                "The room shares the chart and referenced media with everyone invited.",
+            ));
             ui.add_space(4.);
             if room_button(ui, "Create room", named && configured) {
                 self.start_multiplayer(true);
-                return;
             }
-            if self.multiplayer.setup.host_only {
-                return;
-            }
-            ui.separator();
+            return;
         }
-        ui.label(tr("Room code or invitation"));
+        form.text(ui, "Room code or invitation", &mut self.multiplayer.invite);
         #[cfg(target_os = "android")]
         if rows::row(ui, "Paste").clicked() {
             match crate::android::room_invitation() {
@@ -890,9 +920,6 @@ impl Workbench {
                 _ => self.multiplayer.error = Some("Invalid invitation".into()),
             }
         }
-        ui.add(
-            crate::form::text_field(ui, &mut self.multiplayer.invite).desired_width(f32::INFINITY),
-        );
         let short = directory::valid_code(&self.multiplayer.invite.trim().to_ascii_uppercase());
         if short {
             ui.small(self.lobby.endpoint());
@@ -904,7 +931,7 @@ impl Workbench {
                     .desired_width(f32::INFINITY),
             );
         }
-        ui.label(tr(
+        ui.small(tr(
             "Save first. Automatic copies require your setting and the host’s permission.",
         ));
         if self.multiplayer.invite.contains('~') {

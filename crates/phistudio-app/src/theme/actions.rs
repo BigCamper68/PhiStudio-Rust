@@ -15,7 +15,7 @@ pub(crate) enum Action {
 
 impl Action {
     pub(crate) fn button(self, ui: &mut Ui, size: Vec2, active: bool, enabled: bool) -> Response {
-        let label = crate::i18n::tr(match self {
+        let key = match self {
             Self::Save => "Save",
             Self::Sidebar => "Sidebar",
             Self::Preview => "Preview",
@@ -23,7 +23,8 @@ impl Action {
             Self::Line(_) => "Current line",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
-        });
+        };
+        let label = crate::i18n::tr(key);
         let response = ui.add_enabled(enabled, |ui: &mut Ui| {
             let (_, response) = ui.allocate_exact_size(size, egui::Sense::click());
             let kind = if active && self == Self::Sidebar {
@@ -104,24 +105,7 @@ impl Action {
                 );
             }
             Self::Undo | Self::Redo => {
-                let sign: f32 = if self == Self::Redo { -1. } else { 1. };
-                let p = |x, y| c + vec2(x * sign, y);
-                painter.add(egui::Shape::line(
-                    vec![
-                        p(-8., -3.),
-                        p(3., -3.),
-                        p(7., -1.),
-                        p(8., 3.),
-                        p(6., 6.),
-                        p(3., 7.),
-                        p(-3., 7.),
-                    ],
-                    stroke,
-                ));
-                painter.add(egui::Shape::line(
-                    vec![p(-3., -8.), p(-8., -3.), p(-3., 2.)],
-                    stroke,
-                ));
+                rows::glyph(&painter, c, key, color);
             }
         }
         if matches!(self, Self::Save | Self::Undo | Self::Redo) {

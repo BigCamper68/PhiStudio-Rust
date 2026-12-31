@@ -1,6 +1,6 @@
-use super::settings::{card, checkbox_row, setting_row};
 use super::*;
 use crate::media::{MediaFile, MediaKind};
+use crate::{form::Form, theme};
 use egui::RichText;
 use phistudio_core::video::{
     ChallengeColor, OPENING_MIN_SECONDS, OpeningSettings, RESULTS_MIN_SECONDS, ResultsMusic,
@@ -8,77 +8,102 @@ use phistudio_core::video::{
 };
 use std::path::Path;
 
-pub(super) fn opening(ui: &mut egui::Ui, opening: &mut OpeningSettings) {
-    card(ui, |ui| {
-        checkbox_row(
+pub(super) fn opening(ui: &mut egui::Ui, form: &Form, opening: &mut OpeningSettings) {
+    ui.separator();
+    theme::checkbox(
+        ui,
+        &mut opening.enabled,
+        RichText::new(tr("Opening animation")).strong(),
+    );
+    if opening.enabled {
+        duration(ui, form, &mut opening.seconds, OPENING_MIN_SECONDS);
+        text(
             ui,
-            RichText::new(tr("Opening animation")).strong(),
-            &mut opening.enabled,
+            form,
+            "Loading tip",
+            &mut opening.tip,
+            "“Tip:” is added automatically",
+            160,
         );
-        if opening.enabled {
-            duration(ui, &mut opening.seconds, OPENING_MIN_SECONDS);
-            text(
-                ui,
-                "Loading tip",
-                &mut opening.tip,
-                "“Tip:” is added automatically",
-                160,
-            );
-        }
-    });
+    }
 }
 
-pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool {
-    card(ui, |ui| {
-        checkbox_row(
-            ui,
-            RichText::new(tr("Results animation")).strong(),
-            &mut results.enabled,
-        );
-        if !results.enabled {
-            return false;
-        }
-        duration(ui, &mut results.seconds, RESULTS_MIN_SECONDS);
-        let label = ui.label(tr("Result music"));
+pub(super) fn results(ui: &mut egui::Ui, form: &Form, r: &mut ResultsSettings) -> bool {
+    ui.separator();
+    theme::checkbox(
+        ui,
+        &mut r.enabled,
+        RichText::new(tr("Results animation")).strong(),
+    );
+    if !r.enabled {
+        return false;
+    }
+    duration(ui, form, &mut r.seconds, RESULTS_MIN_SECONDS);
+    form.field(ui, "Result music", |ui| {
         TouchCombo::from_id_salt("mp4-results-music")
             .width(ui.available_width())
-            .selected_text(results.music_track.label())
+            .selected_text(theme::rows::combo(ui, r.music_track.label()))
             .touch_show_ui(ui, |ui| {
                 for track in ResultsMusic::ALL {
-                    ui.selectable_value(&mut results.music_track, track, track.label());
+                    ui.selectable_value(&mut r.music_track, track, track.label());
                 }
-            })
-            .response
-            .labelled_by(label.id);
-        text(ui, "Player name", &mut results.player_name, "", 64);
-        let pick_avatar = avatar(ui, &mut results.avatar);
-        number(
-            ui,
-            "RKS",
-            crate::numeric::Value::new(&mut results.rks)
+            });
+    });
+    text(ui, form, "Player name", &mut r.player_name, "", 64);
+    let pick = form.field(ui, MediaKind::MovieAvatar.label(), |ui| {
+        ui.horizontal(|ui| {
+            let width = ui.available_width() - ui.spacing().item_spacing.x;
+            let reset_width = if width < 255. { 36. } else { 110. };
+            let choose = theme::rows::caption_button(
+                ui,
+                "Choose file…",
+                r.avatar.clone().unwrap_or_else(|| tr("Choose file…")),
+                true,
+                false,
+                width - reset_width,
+            );
+            let reset = if reset_width == 36. {
+                theme::rows::icon(ui, "Reset", r.avatar.is_some(), reset_width)
+            } else {
+                theme::rows::caption_button(
+                    ui,
+                    "Reset",
+                    tr("Reset"),
+                    r.avatar.is_some(),
+                    false,
+                    reset_width,
+                )
+            };
+            if reset.clicked() {
+                r.avatar = None;
+            }
+            choose.clicked()
+        })
+        .inner
+    });
+    form.field(ui, "RKS", |ui| {
+        ui.add(
+            crate::numeric::Value::field(&mut r.rks)
                 .range(0. ..=100.)
                 .speed(0.01)
                 .max_decimals(2),
-        );
-        text(ui, "Score caption", &mut results.score_caption, "", 160);
-        ui.separator();
-        checkbox_row(
-            ui,
-            RichText::new(tr("Challenge Mode plate")),
-            &mut results.show_challenge,
-        );
-        if results.show_challenge {
-            number(
-                ui,
-                "Challenge number",
-                crate::numeric::Value::new(&mut results.challenge_number)
+        )
+    });
+    text(ui, form, "Score caption", &mut r.score_caption, "", 160);
+    ui.separator();
+    theme::checkbox(ui, &mut r.show_challenge, tr("Challenge Mode plate"));
+    if r.show_challenge {
+        form.field(ui, "Challenge number", |ui| {
+            ui.add(
+                crate::numeric::Value::field(&mut r.challenge_number)
                     .range(0..=999)
                     .speed(1.),
-            );
-            let label = ui.label(tr("Color"));
+            )
+        });
+        form.field(ui, "Color", |ui| {
             TouchCombo::from_id_salt("mp4-challenge-color")
                 .width(ui.available_width())
-                .selected_text(tr(color_name(results.challenge_color)))
+                .selected_text(tr(color_name(r.challenge_color)))
                 .touch_show_ui(ui, |ui| {
                     for color in [
                         ChallengeColor::Green,
@@ -87,73 +112,53 @@ pub(super) fn results(ui: &mut egui::Ui, results: &mut ResultsSettings) -> bool 
                         ChallengeColor::Red,
                         ChallengeColor::Rainbow,
                     ] {
-                        ui.selectable_value(
-                            &mut results.challenge_color,
-                            color,
-                            tr(color_name(color)),
-                        );
+                        ui.selectable_value(&mut r.challenge_color, color, tr(color_name(color)));
                     }
-                })
-                .response
-                .labelled_by(label.id);
-        }
-        ui.separator();
-        checkbox_row(
+                });
+        });
+    }
+    theme::checkbox(ui, &mut r.show_collection, tr("Collection unlocked"));
+    if r.show_collection {
+        text(
             ui,
-            RichText::new(tr("Collection unlocked")),
-            &mut results.show_collection,
+            form,
+            "Collection subject",
+            &mut r.collection_subject,
+            "",
+            80,
         );
-        if results.show_collection {
-            text(
-                ui,
-                "Collection subject",
-                &mut results.collection_subject,
-                "",
-                80,
-            );
-            text(
-                ui,
-                "Collection content",
-                &mut results.collection_content,
-                "",
-                160,
-            );
-        }
-        pick_avatar
-    })
+        text(
+            ui,
+            form,
+            "Collection content",
+            &mut r.collection_content,
+            "",
+            160,
+        );
+    }
+    pick
 }
 
-fn duration(ui: &mut egui::Ui, value: &mut f64, minimum: f64) {
-    number(
-        ui,
-        "Display duration (seconds)",
-        crate::numeric::Value::new(value)
-            .range(minimum..=f64::INFINITY)
-            .speed(0.1)
-            .max_decimals(2),
-    );
-}
-
-fn number(ui: &mut egui::Ui, label: &str, value: crate::numeric::Value<'_>) {
-    setting_row(ui, RichText::new(tr(label)), 58., |ui| {
-        ui.add_sized([58., ui.spacing().interact_size.y], value)
+fn duration(ui: &mut egui::Ui, form: &Form, value: &mut f64, minimum: f64) {
+    form.field(ui, "Display duration (seconds)", |ui| {
+        ui.add(
+            crate::numeric::Value::field(value)
+                .range(minimum..=f64::INFINITY)
+                .speed(0.1)
+                .max_decimals(2),
+        )
     });
 }
 
-fn text(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str, limit: usize) {
-    let label = ui.label(tr(label));
-    let response = ui
-        .add(
-            egui::TextEdit::singleline(value)
+fn text(ui: &mut egui::Ui, form: &Form, label: &str, value: &mut String, hint: &str, limit: usize) {
+    form.field(ui, label, |ui| {
+        ui.add(
+            crate::form::text_field(ui, value)
                 .hint_text(tr(hint))
+                .char_limit(limit)
                 .desired_width(ui.available_width()),
         )
-        .labelled_by(label.id);
-    if response.changed()
-        && let Some((end, _)) = value.char_indices().nth(limit)
-    {
-        value.truncate(end);
-    }
+    });
 }
 
 fn color_name(color: ChallengeColor) -> &'static str {
@@ -164,17 +169,6 @@ fn color_name(color: ChallengeColor) -> &'static str {
         ChallengeColor::Red => "Red",
         ChallengeColor::Rainbow => "Rainbow",
     }
-}
-
-fn avatar(ui: &mut egui::Ui, name: &mut Option<String>) -> bool {
-    ui.label(tr(MediaKind::MovieAvatar.label()));
-    ui.small(name.as_deref().map_or_else(|| tr("Default"), str::to_owned));
-    let [choose, reset] =
-        crate::theme::rows::pair(ui, ("Choose file…", true), ("Reset", name.is_some()));
-    if reset.clicked() {
-        *name = None;
-    }
-    choose.clicked()
 }
 
 pub(crate) fn import_movie_avatar(
