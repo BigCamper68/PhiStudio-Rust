@@ -71,7 +71,6 @@ pub(crate) struct ToolsState {
     pub scope: Scope,
     #[serde(skip)]
     pub axes: crate::selection_controls::Axes,
-    pub scale_anchor: crate::selection_scaling::Anchor,
     pub(crate) page: Page,
     pub(crate) last_page: Page,
     #[serde(skip)]
@@ -127,7 +126,6 @@ impl Default for ToolsState {
             event_selection_step: 1,
             scope: Scope::Notes,
             axes: Default::default(),
-            scale_anchor: Default::default(),
             page: Page::Selection,
             last_page: Page::Selection,
             nav_context: None,

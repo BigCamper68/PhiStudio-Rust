@@ -221,3 +221,22 @@ fn regional_language_codes_resolve_to_the_registered_catalogue() {
         assert_eq!(language.phira_locale(), native);
     }
 }
+
+#[test]
+fn selection_handle_presets_and_pane_positions_survive_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let mut preferences = EditorPreferences::default();
+    let options = &mut preferences.options;
+    options.handles.style.order[1] = [2, 0, 1];
+    options.handles.style.position = [1, 2];
+    options.handles.style.fixed[0] = [0.2, 0.7];
+    options.handles.style.offset[1] = [-12., 3.];
+    options.handles.events.show[2] = false;
+    options
+        .handle_presets
+        .insert("Touch layout".into(), options.handles.clone());
+    options.handles.notes.show[1] = false;
+    options.selection_handles = false;
+    save_editor_preferences(root.path(), &preferences).unwrap();
+    assert_eq!(load_editor_preferences(root.path()).unwrap(), preferences);
+}

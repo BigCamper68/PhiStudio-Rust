@@ -14,18 +14,14 @@ pub(super) fn finish(app: &mut Workbench) {
     }
     app.timeline.input.pointer_active = false;
     let gesture = app.timeline.drag.take();
+    crate::selection_controls::released(app, gesture.as_ref());
     let revision = app.editor.revision();
     // Each handle edits only its own pane. The other pane's IDs remain valid.
     let mixed = match &gesture {
-        Some(
-            Gesture::Batch(_)
-            | Gesture::SelectionScale {
-                control: Some(_), ..
-            },
-        )
-        | Some(Gesture::SelectionMove {
-            note_surface: true, ..
-        }) if !app.tools.selection.notes.is_empty() && !app.tools.selection.events.is_empty() => {
+        Some(Gesture::Batch(_) | Gesture::SelectionScale { .. })
+        | Some(Gesture::SelectionMove { handle: true, .. })
+            if !app.tools.selection.notes.is_empty() && !app.tools.selection.events.is_empty() =>
+        {
             Some(app.selection())
         }
         _ => None,
@@ -61,6 +57,7 @@ pub(super) fn finish(app: &mut Workbench) {
         return;
     }
     match gesture {
+        Some(Gesture::Position(d)) => d.finish(app),
         Some(Gesture::Batch(d)) => d.finish(app),
         Some(Gesture::SelectionScale {
             selection,

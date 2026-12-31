@@ -369,3 +369,10 @@ void ps_open_url(const char *value) {
         [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
     });
 }
+
+void ps_handle_tick(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UISelectionFeedbackGenerator *feedback = [[UISelectionFeedbackGenerator alloc] init];
+        [feedback selectionChanged];
+    });
+}

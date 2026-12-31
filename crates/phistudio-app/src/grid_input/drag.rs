@@ -7,24 +7,19 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
     let previous = sound_position(app, &gesture, app.timeline.division);
     match &mut gesture {
         Gesture::Batch(d) => d.update(app, pos),
+        Gesture::Position(d) => d.update(app, pos),
         Gesture::SelectionScale {
             control,
-            grid,
             origin,
             anchor,
             factor,
             moved,
             ..
         } => {
-            *moved |= pos.distance(*origin) > SLOP;
+            *moved |= pos.distance(*origin) > app.options.handles.input.slop;
             if *moved {
-                let d = origin.x - grid.x(*anchor);
-                if let Some(scale) = control {
-                    scale.dx = pos.x - origin.x;
-                    (*anchor, *factor) = scale.result();
-                } else if d.abs() > 1. {
-                    *factor = (1. + f64::from((pos.x - origin.x) / d)).clamp(-100., 100.);
-                }
+                control.dx = pos.x - origin.x;
+                (*anchor, *factor) = control.result();
             }
         }
         Gesture::Box { current, .. } => *current = pos,
@@ -53,6 +48,8 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             *last = pos;
         }
         Gesture::SelectionMove {
+            handle,
+            horizontal,
             origin,
             grid,
             beats,
@@ -63,8 +60,23 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             moved,
             ..
         } => {
-            *moved |= pos.distance(*origin) > SLOP;
+            let h = &app.options.handles;
+            *moved |= pos.distance(*origin) > if *handle { h.input.slop } else { SLOP };
             if *moved {
+                let mut delta = pos - *origin;
+                if *handle {
+                    delta *= h.input.sensitivity;
+                    if h.notes.lock && h.notes.x && h.notes.time {
+                        horizontal.get_or_insert(delta.x.abs() >= delta.y.abs());
+                    }
+                    if !h.notes.x || *horizontal == Some(false) {
+                        delta.x = 0.;
+                    }
+                    if !h.notes.time || *horizontal == Some(true) {
+                        delta.y = 0.;
+                    }
+                }
+                let pos = *origin + delta;
                 let side = grid.placement.map(|_| origin.y <= 0.);
                 if let Ok(delta) = Beat::from_grid(
                     app.note_grid_raw_beat(*grid, pos.y, side)
@@ -236,7 +248,9 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             }
         }
     }
-    if sound_position(app, &gesture, app.timeline.division) != previous {
+    if (!crate::selection_controls::active(&gesture) || app.options.handles.input.sound)
+        && sound_position(app, &gesture, app.timeline.division) != previous
+    {
         app.sounds
             .emit(phistudio_core::EditorSoundEvent::MoveResize);
     }

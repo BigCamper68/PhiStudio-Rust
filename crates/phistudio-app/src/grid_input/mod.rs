@@ -99,11 +99,11 @@ pub enum Intent {
     Pan,
 }
 pub enum Gesture {
+    Position(crate::selection_controls::PositionDrag),
     Batch(Box<crate::selection_controls::Drag>),
     SelectionScale {
-        control: Option<crate::selection_controls::Scale>,
+        control: crate::selection_controls::Scale,
         selection: Selection,
-        grid: Grid,
         origin: Pos2,
         anchor: f64,
         factor: f64,
@@ -122,6 +122,8 @@ pub enum Gesture {
         last: Pos2,
     },
     SelectionMove {
+        handle: bool,
+        horizontal: Option<bool>,
         selection: Selection,
         stories: Vec<crate::advanced_ui::StoryId>,
         origin: Pos2,

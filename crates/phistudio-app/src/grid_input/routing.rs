@@ -48,7 +48,13 @@ pub fn handle(
                     }
                     if app.timeline.input.owns_touches {
                         app.timeline.input.touches.insert(id.0, pos);
-                        if app.timeline.input.pinch.is_none()
+                        if (app.options.handles.input.cancel
+                            || !app
+                                .timeline
+                                .drag
+                                .as_ref()
+                                .is_some_and(crate::selection_controls::active))
+                            && app.timeline.input.pinch.is_none()
                             && let Some((center, distance)) =
                                 pinch_pair(&app.timeline.input.touches)
                         {

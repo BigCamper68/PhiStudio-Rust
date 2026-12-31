@@ -101,6 +101,8 @@ pub(crate) fn move_group(
         }
     }
     Gesture::SelectionMove {
+        handle: false,
+        horizontal: None,
         selection,
         stories,
         origin: pos,

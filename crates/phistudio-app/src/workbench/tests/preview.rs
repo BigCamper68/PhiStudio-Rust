@@ -3,14 +3,14 @@ use super::*;
 #[test]
 fn x_scale_handles_preview_commit_and_cancel_share_one_grid_transaction() {
     for anchor_mode in [
-        crate::selection_scaling::Anchor::First,
-        crate::selection_scaling::Anchor::Center,
-        crate::selection_scaling::Anchor::Last,
+        phistudio_core::handles::Anchor::First,
+        phistudio_core::handles::Anchor::Center,
+        phistudio_core::handles::Anchor::Last,
     ] {
         for cancel in [false, true] {
             let mut app = group_app();
             app.timeline.tool = Tool::Select;
-            app.tools.scale_anchor = anchor_mode;
+            app.options.handles.notes.anchor = anchor_mode;
             app.set_selection(phistudio_core::tools::Selection {
                 notes: (0..3).map(|index| NoteId { line: 0, index }).collect(),
                 events: vec![],
@@ -18,10 +18,13 @@ fn x_scale_handles_preview_commit_and_cancel_share_one_grid_transaction() {
             let before = app.editor.document().as_json().clone();
             let revision = app.editor.revision();
             let grid = test_grid(&app);
-            let frame = crate::selection_scaling::frame(&mut app, grid).unwrap();
-            let a = frame.handles[0];
-            let anchor = frame.anchor;
-            let b = egui::pos2(grid.x(anchor) + (a.x - grid.x(anchor)) * 1.5, a.y);
+            let a = crate::selection_controls::positions(&app, grid, false).unwrap()[1];
+            let (anchor, dx) = match anchor_mode {
+                phistudio_core::handles::Anchor::First => (-270., 150.),
+                phistudio_core::handles::Anchor::Last => (540., -150.),
+                phistudio_core::handles::Anchor::Center => (135., 150.),
+            };
+            let b = a + egui::vec2(dx, 0.);
             group_input(
                 &mut app,
                 grid,

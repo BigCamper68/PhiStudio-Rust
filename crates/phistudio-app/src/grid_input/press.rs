@@ -62,17 +62,6 @@ pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
         });
         return;
     }
-    if !additive
-        && grid.rect.contains(pos)
-        && let Some(gesture) = crate::selection_scaling::begin(app, grid, pos)
-    {
-        let mut gesture = gesture;
-        if let Gesture::Box { grid, .. } | Gesture::Erase { grid, .. } = &mut gesture {
-            *grid = app.multi_base(*grid);
-        }
-        app.timeline.drag = Some(gesture);
-        return;
-    }
     if grid.placement.is_none()
         && (grid.rect.contains(pos) || grid.event_rect.contains(pos))
         && app.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields

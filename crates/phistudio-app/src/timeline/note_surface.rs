@@ -161,6 +161,11 @@ pub(super) fn paint(
             {
                 continue;
             }
+            if let Some(Gesture::Batch(d)) = &app.timeline.drag
+                && d.hides_note(id)
+            {
+                continue;
+            }
             let visual = gesture_note(app, id, note);
             let selected =
                 app.selected == Some(id) || app.tools.selection.notes.binary_search(&id).is_ok();

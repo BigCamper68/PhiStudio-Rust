@@ -1,5 +1,6 @@
 //! Versioned editor preferences, separate from chart/package data and recovery.
 mod gradient;
+pub mod handles;
 pub use gradient::{
     GradientAnimation, GradientAnimationMode, GradientFill, GradientStop, ThemeGradient,
 };
@@ -227,6 +228,8 @@ pub struct EditorOptions {
     pub auto_connect_events: bool,
     pub auto_copy_selection: bool,
     pub selection_handles: bool,
+    pub handles: handles::Handles,
+    pub handle_presets: std::collections::BTreeMap<String, handles::Handles>,
     pub snap_event_scale: bool,
     pub hitsound_delay_ms: f32,
     pub drag_delay_ms: f32,
@@ -321,6 +324,8 @@ impl Default for EditorOptions {
             auto_connect_events: false,
             auto_copy_selection: false,
             selection_handles: true,
+            handles: Default::default(),
+            handle_presets: Default::default(),
             snap_event_scale: true,
             hitsound_delay_ms: 0.,
             drag_delay_ms: 0.,
@@ -397,6 +402,10 @@ impl Language {
 impl EditorOptions {
     pub fn normalized(mut self) -> Self {
         self.presence.opacity = self.presence.opacity.min(100);
+        self.handles.normalize();
+        for preset in self.handle_presets.values_mut() {
+            preset.normalize();
+        }
         self.presence.idle_seconds = self.presence.idle_seconds.min(300);
         self.new_line_defaults = self.new_line_defaults.normalized();
         self.new_note_defaults = self.new_note_defaults.normalized();

@@ -869,3 +869,17 @@ fn multi_header_taps_select_and_swipes_pan_only_the_requested_columns() {
         assert_eq!(app.editor.document().as_json(), &original);
     }
 }
+
+#[test]
+fn transfer_reveals_destination_without_scrolling_the_other_grid() {
+    let mut view = crate::multi_line::MultiLine::default();
+    view.lines = vec![2, 0];
+    view.widths = [200., 300.];
+    view.reveal_target(false, 1, 320.);
+    assert_eq!(view.lines, [2, 0, 1]);
+    assert_eq!(view.offsets, [296., 0.]);
+    view.reveal_target(true, 0, 180.);
+    assert_eq!(view.offsets, [296., 308.]);
+    view.reveal_target(false, 2, 320.);
+    assert_eq!(view.offsets, [0., 308.]);
+}

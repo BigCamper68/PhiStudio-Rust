@@ -1,9 +1,14 @@
 //! Selection handles use the same pointer capture and cancellation as ordinary grid edits.
+mod motion;
+mod settings;
+mod visual;
+pub(crate) use motion::{PositionDrag, active, preview_line, released, tick};
+use phistudio_core::handles::{Anchor, HandleStyle, Handles};
+pub(crate) use settings::{button, window};
 mod gestures;
 mod layout;
 use crate::{
     grid_input::{Gesture, Grid},
-    selection_scaling::Anchor,
     workbench::{Tool, Workbench},
 };
 use egui::{Pos2, Rect, pos2, vec2};
@@ -17,7 +22,16 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(crate) struct Axes {
-    visible: bool,
+    pending: Option<PositionDrag>,
+    pub(super) previous_pointer: Option<Pos2>,
+    pub open: bool,
+    page: usize,
+    name: String,
+    last_input: f64,
+    last_selection: Selection,
+    appeared: f64,
+    pub(crate) clock: f64,
+    returns: [Option<(f64, Pos2, Action)>; 2],
     values: BTreeMap<AxisKey, f64>,
 }
 
@@ -31,6 +45,7 @@ enum Action {
     Start,
     Values,
     Axis(AxisKey),
+    Position(bool),
 }
 
 fn enabled(app: &Workbench, grid: Grid) -> bool {
@@ -40,7 +55,14 @@ fn enabled(app: &Workbench, grid: Grid) -> bool {
         && !app.plugin_tool_active()
         && !app.advanced.right_mode.dedicated()
         && !app.noise_note_picker_active()
-        && matches!(app.timeline.tool, Tool::Select | Tool::BoxSelect)
+        && (app.options.handles.general.playback
+            || !app.transport.playing
+            || app.timeline.drag.is_some())
+        && match app.timeline.tool {
+            Tool::Select => app.options.handles.general.select,
+            Tool::BoxSelect => app.options.handles.general.box_select,
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -49,10 +71,6 @@ pub(crate) use layout::positions;
 impl Axes {
     pub(crate) fn settings(&mut self, ui: &mut egui::Ui, selection: &Selection) {
         if selection.events.is_empty() {
-            return;
-        }
-        crate::theme::checkbox(ui, &mut self.visible, crate::i18n::tr("Event scaling axes"));
-        if !self.visible {
             return;
         }
         let form = crate::form::Form::new(ui, &["Move X", "Move Y", "Rotate", "Alpha", "Speed"]);

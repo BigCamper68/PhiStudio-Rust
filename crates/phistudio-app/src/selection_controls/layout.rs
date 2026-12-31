@@ -1,48 +1,129 @@
 use super::*;
 use crate::{i18n::tr, theme};
-use egui::{Align2, Color32, FontId, Painter, Stroke};
+use egui::{Align2, FontId, Painter, Stroke};
 
-const STEP: f32 = 44.;
-
-fn centers(pane: Rect, bounds: Rect) -> Option<[Pos2; 3]> {
-    if pane.width() < STEP || pane.height() < STEP * 3. || !pane.intersects(bounds) {
-        return None;
-    }
-    let right = bounds.right() + 26.;
-    let left = bounds.left() - 26.;
-    let x = if right <= pane.right() - 22. || left < pane.left() + 22. {
-        right
-    } else {
-        left
-    };
-    let x = x.clamp(pane.left() + 22., pane.right() - 22.);
-    let y = bounds
-        .center()
-        .y
-        .clamp(pane.top() + 66., pane.bottom() - 66.);
-    Some([pos2(x, y - STEP), pos2(x, y), pos2(x, y + STEP)])
+#[derive(Clone, Copy)]
+pub(super) struct Placement {
+    pub center: Pos2,
+    pub base: Pos2,
+    pub limits: Rect,
 }
 
 struct Layout {
     pane: Rect,
-    buttons: [Pos2; 3],
-    actions: [Action; 3],
+    buttons: Vec<(Pos2, Action, usize)>,
+    placement: Placement,
+    hit: f32,
     axes: BTreeMap<AxisKey, Rect>,
+}
+
+pub(super) fn centers(
+    pane: Rect,
+    bounds: Rect,
+    style: &HandleStyle,
+    i: usize,
+    count: usize,
+    delta: egui::Vec2,
+) -> Option<(Placement, Vec<Pos2>, f32)> {
+    if count == 0 || !pane.intersects(bounds) || !pane.is_positive() {
+        return None;
+    }
+    let axis = if style.horizontal {
+        vec2(1., 0.)
+    } else {
+        vec2(0., 1.)
+    };
+    let length = pane.size().dot(axis);
+    let touch = style
+        .touch
+        .max(style.radius * 2.)
+        .min(length / count as f32)
+        .min(pane.width())
+        .min(pane.height());
+    if touch < 12. {
+        return None;
+    }
+    let spacing = style
+        .spacing
+        .max(touch)
+        .min((length - touch) / (count.saturating_sub(1).max(1) as f32));
+    let span = axis * spacing * (count - 1) as f32 * 0.5;
+    let padding = span + vec2(touch, touch) * 0.5;
+    let low = pane.min + padding;
+    let high = pane.max - padding;
+    let clamp = |p: Pos2| p.max(low).min(high);
+    let right = bounds.right() + style.gap + span.x;
+    let left = bounds.left() - style.gap - span.x;
+    let x = match style.side {
+        1 => left,
+        2 => right,
+        _ if right > high.x && left >= low.x => left,
+        _ => right,
+    };
+    let base = clamp(pos2(x, bounds.center().y));
+    let at = match style.position[i] {
+        1 => pane.min + pane.size() * egui::Vec2::from(style.fixed[i]),
+        2 => base + egui::Vec2::from(style.offset[i]),
+        _ => base,
+    };
+    let center = clamp(clamp(at) + delta);
+    Some((
+        Placement {
+            center,
+            base,
+            limits: Rect::from_min_max(low.min(high), high),
+        },
+        (0..count)
+            .map(|k| center - span + axis * spacing * k as f32)
+            .collect(),
+        touch * 0.5,
+    ))
 }
 
 fn layout(app: &Workbench, grid: Grid, s: &Selection, events: bool) -> Option<Layout> {
     let pane = if events { grid.event_rect } else { grid.rect };
+    let h = &app.options.handles;
+    let count = if events {
+        s.events.len()
+    } else {
+        s.notes.len()
+    };
+    if count == 0
+        || (events && crate::story_grid::active(app))
+        || (count == 1 && !h.general.single)
+        || (count > 1 && !h.general.group)
+        || (!h.general.mixed && !s.events.is_empty() && !s.notes.is_empty())
+        || (h.general.idle > 0.
+            && app.timeline.drag.is_none()
+            && app.tools.axes.clock - app.tools.axes.last_input > f64::from(h.general.idle))
+    {
+        return None;
+    }
     let actions = if events {
-        if s.events.is_empty() || crate::story_grid::active(app) {
-            return None;
-        }
         [Action::MoveEvents, Action::End, Action::Start]
     } else {
-        if s.notes.is_empty() {
-            return None;
-        }
         [Action::MoveNotes, Action::ScaleNotes, Action::Lines]
     };
+    let mut show = if events { h.events.show } else { h.notes.show };
+    if h.general.smart && !events {
+        show[2] &= app.editor.document().line_count() > 1;
+        let mut xs = s.notes.iter().filter_map(|id| {
+            app.editor
+                .document()
+                .note(id.line, id.index)
+                .ok()
+                .map(|n| n.x)
+        });
+        show[1] &= xs
+            .next()
+            .is_some_and(|first| xs.any(|x| (x - first).abs() > 1e-6));
+        show[0] &= h.notes.x || h.notes.time;
+    }
+    let i = events as usize;
+    let order: Vec<_> = h.style.order[i]
+        .into_iter()
+        .filter(|k| show.get(*k) == Some(&true))
+        .collect();
     let mut bounds = Rect::NOTHING;
     let mut axes = BTreeMap::new();
     let doc = app.editor.document();
@@ -71,11 +152,22 @@ fn layout(app: &Workbench, grid: Grid, s: &Selection, events: bool) -> Option<La
             }
         }
     }
+    let delta = match &app.timeline.drag {
+        Some(Gesture::Position(d)) if d.events == events => d.delta,
+        _ => egui::Vec2::ZERO,
+    };
+    let (placement, points, hit) = centers(pane, bounds, &h.style, i, order.len(), delta)?;
+    let buttons = points
+        .into_iter()
+        .zip(order)
+        .map(|(p, k)| (p, actions[k], k))
+        .collect();
     Some(Layout {
         pane,
-        buttons: centers(pane, bounds)?,
-        actions,
+        buttons,
         axes,
+        placement,
+        hit,
     })
 }
 
@@ -84,7 +176,7 @@ fn axis(app: &Workbench, key: AxisKey, r: Rect) -> Option<(f32, f64)> {
         Some(Gesture::Batch(d)) => Some(d),
         _ => None,
     };
-    if !app.tools.axes.visible && !drag.is_some_and(|d| d.action == Action::Values) {
+    if !app.options.handles.events.axes && !drag.is_some_and(|d| d.action == Action::Values) {
         return None;
     }
     let value = drag
@@ -105,19 +197,26 @@ pub(super) fn hit(
     s: &Selection,
     events: bool,
     pos: Pos2,
-) -> Option<Action> {
+) -> Option<(Action, Placement)> {
     let l = layout(app, grid, s, events)?;
     if !l.pane.contains(pos) {
         return None;
     }
-    for (p, a) in l.buttons.into_iter().zip(l.actions) {
-        if p.distance(pos) <= 22. {
-            return Some(a);
+    for pair in l.buttons.windows(2) {
+        let middle = pair[0].0.lerp(pair[1].0, 0.5);
+        if middle.distance(pos) < (l.hit * 0.4).min(9.) {
+            return Some((Action::Position(events), l.placement));
+        }
+    }
+    for (p, a, _) in l.buttons {
+        if p.distance(pos) <= l.hit {
+            return Some((a, l.placement));
         }
     }
     l.axes.into_iter().find_map(|(key, r)| {
         let (x, _) = axis(app, key, r)?;
-        ((pos.x - x).abs() <= 10. && r.expand(2.).contains(pos)).then_some(Action::Axis(key))
+        ((pos.x - x).abs() <= 10. && r.expand(2.).contains(pos))
+            .then_some((Action::Axis(key), l.placement))
     })
 }
 
@@ -132,14 +231,16 @@ fn label(p: &Painter, r: Rect, at: Pos2, text: String) {
     p.galley(rect.min + vec2(6., 3.), galley, theme::text());
 }
 
-// Paint a ghost on visible destination columns while retaining the source until release.
+// Project selected rows into the destination without committing a chart edit.
 fn destination(app: &Workbench, p: &Painter, grid: Grid, d: &Drag, lines: isize) {
     let events = d.action == Action::MoveEvents;
-    if !app.multi_active(events) || (!events && app.multi_line.merged) {
-        return;
-    }
+
     let doc = app.editor.document();
-    for (line, panel) in app.line_panels(grid, events) {
+    let mut panels = app.line_panels(grid, events);
+    if !panels.iter().any(|(line, _)| *line == d.focus()) {
+        panels = vec![(d.focus(), grid)];
+    }
+    for (line, panel) in panels {
         if events {
             let clipped = p.with_clip_rect(panel.event_rect.intersect(grid.event_rect));
             for id in &d.targets().events {
@@ -154,7 +255,7 @@ fn destination(app: &Workbench, p: &Painter, grid: Grid, d: &Drag, lines: isize)
                         *id,
                         &e,
                         Some(theme::accent()),
-                        true,
+                        false,
                     );
                 }
             }
@@ -170,7 +271,7 @@ fn destination(app: &Workbench, p: &Painter, grid: Grid, d: &Drag, lines: isize)
                     && let Ok(n) = doc.note(id.line, id.index)
                     && panel.note_rect(&n).intersects(clipped.clip_rect())
                 {
-                    crate::timeline::draw_note(&mut batch, &panel, &n, true, true, skin);
+                    crate::timeline::draw_note(&mut batch, &panel, &n, true, false, skin);
                 }
             }
             batch.flush();
@@ -189,10 +290,23 @@ pub(crate) fn paint(app: &mut Workbench, p: &Painter, grid: Grid) {
         destination(app, p, grid, d, *lines);
     }
     let selection = app.selection();
+
+    let idle = app.options.handles.general.idle;
+    if idle > 0.
+        && !selection.is_empty()
+        && app.tools.axes.clock - app.tools.axes.last_input < f64::from(idle)
+    {
+        p.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f32(idle));
+    }
+
     for events in [false, true] {
         let Some(l) = layout(app, grid, &selection, events) else {
             continue;
         };
+        if !events {
+            super::visual::scaling(app, p, grid, &selection);
+        }
         let p = &p.with_clip_rect(l.pane);
         for (&key, &r) in &l.axes {
             if let Some((x, value)) = axis(app, key, r) {
@@ -213,16 +327,38 @@ pub(crate) fn paint(app: &mut Workbench, p: &Painter, grid: Grid) {
 }
 
 fn buttons(app: &mut Workbench, p: &Painter, l: &Layout, events: bool) {
-    let colors = [
-        if events {
-            Color32::from_rgb(239, 69, 69)
-        } else {
-            Color32::from_rgb(255, 0, 136)
-        },
-        Color32::from_rgb(0, 170, 187),
-        Color32::from_rgb(172, 46, 242),
-    ];
-    for ((at, a), color) in l.buttons.into_iter().zip(l.actions).zip(colors) {
+    let style = &app.options.handles.style;
+    let i = events as usize;
+    let age = (app.tools.axes.clock - app.tools.axes.appeared) as f32;
+    let fade = if style.appear && age < 0.14 {
+        p.ctx().request_repaint();
+        (age / 0.14).clamp(0.35, 1.)
+    } else {
+        1.
+    };
+    if let Some(Gesture::Position(d)) = &app.timeline.drag
+        && d.events == events
+    {
+        let armed = app.tools.axes.clock - d.start >= f64::from(app.options.handles.input.hold);
+        let r = Rect::from_two_pos(l.buttons[0].0, l.buttons.last().unwrap().0).expand(l.hit);
+        p.rect_stroke(
+            r,
+            8.,
+            Stroke::new(
+                1.5,
+                if armed {
+                    theme::accent()
+                } else {
+                    theme::muted()
+                },
+            ),
+            egui::StrokeKind::Inside,
+        );
+        if !armed {
+            p.ctx().request_repaint();
+        }
+    }
+    for &(at, a, k) in &l.buttons {
         let (parent, id) = match a {
             Action::MoveNotes => ("editor.timeline.notes", "editor.timeline.notes.move"),
             Action::ScaleNotes => ("editor.timeline.notes", "editor.timeline.notes.scale"),
@@ -235,17 +371,41 @@ fn buttons(app: &mut Workbench, p: &Painter, l: &Layout, events: bool) {
         app.plugins.composition.record(
             parent,
             id,
-            Rect::from_center_size(at, vec2(STEP, STEP)),
+            Rect::from_center_size(at, vec2(l.hit * 2., l.hit * 2.)),
             true,
         );
         let hovered = p
             .ctx()
             .pointer_hover_pos()
-            .is_some_and(|pt| at.distance(pt) <= 22.)
+            .is_some_and(|pt| at.distance(pt) <= l.hit)
             && app.timeline.drag.is_none();
-        p.circle_filled(at, if hovered { 12. } else { 10. }, color);
-        p.circle_stroke(at, 10., Stroke::new(1_f32, theme::base()));
-        if hovered {
+        let dragging = match &app.timeline.drag {
+            Some(Gesture::Batch(d)) => {
+                d.action == a || (a == Action::End && d.action == Action::Values)
+            }
+            Some(Gesture::SelectionScale { .. }) => a == Action::ScaleNotes,
+            Some(Gesture::SelectionMove { handle: true, .. }) => a == Action::MoveNotes,
+            _ => false,
+        };
+        let draw_at = if dragging {
+            l.pane
+                .shrink(style.radius.min(l.hit))
+                .clamp(p.ctx().pointer_interact_pos().unwrap_or(at))
+        } else if style.spring
+            && let Some((time, from, key)) = app.tools.axes.returns[i]
+            && key == a
+            && app.tools.axes.clock - time < 0.18
+        {
+            p.ctx().request_repaint();
+            at.lerp(
+                l.pane.clamp(from),
+                (1. - ((app.tools.axes.clock - time) / 0.18) as f32).powi(3),
+            )
+        } else {
+            at
+        };
+        super::visual::marker(p, style, i, k, draw_at, fade, hovered, l.hit);
+        if hovered && app.options.handles.input.info != 0 {
             let hint = match a {
                 Action::MoveNotes => "Move notes",
                 Action::ScaleNotes => "Scale X",
@@ -260,7 +420,7 @@ fn buttons(app: &mut Workbench, p: &Painter, l: &Layout, events: bool) {
     }
 }
 
-fn ruler(p: &Painter, pane: Rect, origin: Pos2, factor: f64) {
+fn ruler(p: &Painter, pane: Rect, origin: Pos2, factor: f64, speed: f32) {
     let y = (origin.y + 46.).clamp(pane.top() + 10., pane.bottom() - 22.);
     let left = ((pane.left() - origin.x) / 15.).ceil() as i32;
     let right = ((pane.right() - origin.x) / 15.).floor() as i32;
@@ -275,13 +435,13 @@ fn ruler(p: &Painter, pane: Rect, origin: Pos2, factor: f64) {
             p.text(
                 pos2(x, y + 10.),
                 Align2::CENTER_TOP,
-                format!("{:.1}", 1. + i as f64 / 10.),
+                format!("{:.1}", 1. + i as f64 * f64::from(speed) / 10.),
                 FontId::monospace(11.),
                 theme::text(),
             );
         }
     }
-    let x = origin.x + (factor - 1.) as f32 * 150.;
+    let x = origin.x + (factor - 1.) as f32 * 150. / speed.max(0.01);
     p.line_segment(
         [pos2(x, y - 6.), pos2(x, y + 12.)],
         Stroke::new(3_f32, theme::accent()),
@@ -289,6 +449,7 @@ fn ruler(p: &Painter, pane: Rect, origin: Pos2, factor: f64) {
 }
 
 fn feedback(app: &Workbench, p: &Painter, l: &Layout, events: bool) {
+    let h = &app.options.handles;
     let (at, hint) = match &app.timeline.drag {
         Some(Gesture::Batch(d)) if events == (d.action != Action::Lines) => {
             let text = match &d.change {
@@ -311,7 +472,9 @@ fn feedback(app: &Workbench, p: &Painter, l: &Layout, events: bool) {
                     format!("{:+.3} beat", delta.as_f64())
                 }
                 Some(BatchChange::Values { factor, .. }) => {
-                    ruler(p, l.pane, d.origin, *factor);
+                    if h.events.ruler {
+                        ruler(p, l.pane, d.origin, *factor, h.events.scale);
+                    }
                     format!("×{factor:.2}")
                 }
                 None => return,
@@ -319,7 +482,7 @@ fn feedback(app: &Workbench, p: &Painter, l: &Layout, events: bool) {
             (d.current, text)
         }
         Some(Gesture::SelectionScale {
-            control: Some(s),
+            control: s,
             origin,
             factor,
             ..
@@ -328,19 +491,31 @@ fn feedback(app: &Workbench, p: &Painter, l: &Layout, events: bool) {
             origin,
             x,
             beats,
-            note_surface: true,
+            handle: true,
             ..
         }) if !events => (*origin, format!("X {x:+.1}   {:+.3} beat", beats.as_f64())),
         _ => return,
     };
-    label(p, l.pane, at - vec2(0., 30.), hint);
+    super::visual::info(
+        p,
+        l.pane,
+        p.ctx().pointer_interact_pos().unwrap_or(at),
+        hint,
+        h,
+    );
 }
 
 #[cfg(test)]
 pub(crate) fn positions(app: &Workbench, grid: Grid, events: bool) -> Option<[Pos2; 3]> {
     enabled(app, grid)
         .then(|| layout(app, grid, &app.selection(), events))?
-        .map(|l| l.buttons)
+        .map(|l| {
+            let mut pts = [l.placement.center; 3];
+            for (p, _, k) in l.buttons {
+                pts[k] = p;
+            }
+            pts
+        })
 }
 
 #[cfg(test)]
@@ -350,10 +525,32 @@ fn handles_fit_above_and_below_selection_and_switch_sides() {
     for x in [20., 240.] {
         for y in [0., 100., 200.] {
             let b = Rect::from_center_size(pos2(x, y), vec2(30., 10.));
-            let points = centers(pane, b).unwrap();
+            let (_, points, _) =
+                centers(pane, b, &HandleStyle::default(), 0, 3, egui::Vec2::ZERO).unwrap();
             assert!(points.iter().all(|p| pane.shrink(22.).contains(*p)));
             assert_eq!(points[0].x > x, x < 130.);
         }
     }
-    assert!(centers(pane, Rect::NOTHING).is_none());
+    assert!(
+        centers(
+            pane,
+            Rect::NOTHING,
+            &HandleStyle::default(),
+            0,
+            3,
+            egui::Vec2::ZERO
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn dragging_inward_starts_at_the_visible_edge_even_after_a_resize() {
+    let pane = Rect::from_min_size(Pos2::ZERO, vec2(260., 200.));
+    let bounds = Rect::from_center_size(pane.center(), vec2(30., 10.));
+    let mut style = HandleStyle::default();
+    style.position[0] = 2;
+    style.offset[0] = [500., 0.];
+    let (placement, _, _) = centers(pane, bounds, &style, 0, 3, vec2(-15., 0.)).unwrap();
+    assert_eq!(placement.center.x, pane.right() - style.touch / 2. - 15.);
 }

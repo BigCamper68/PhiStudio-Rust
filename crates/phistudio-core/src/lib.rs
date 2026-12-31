@@ -78,6 +78,7 @@ pub use package::{
     ProjectArchive, ProjectMember, import_project, import_project_checked, load_project_options,
     load_project_options_with_assets, project_entry_path, write_project_archive,
 };
+pub use preferences::handles;
 pub use preferences::{
     AudioGuideOptions, ComboLabel, EditorOptions, EditorPreferences, GradientAnimation,
     GradientAnimationMode, GradientFill, GradientStop, HudStyle, Language, MultiLinePreferences,

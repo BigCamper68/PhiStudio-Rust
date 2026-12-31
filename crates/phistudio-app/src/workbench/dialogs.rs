@@ -68,6 +68,7 @@ impl Workbench {
             self.close_noise_generator();
         }
         self.multi_line_window(ctx);
+        crate::selection_controls::window(self, ctx);
         self.settings_window(ctx);
         if !self.show_projects
             && self.preview.floating

@@ -1,15 +1,31 @@
 # Selection handles
 
-Choose Select or Box Select and select objects in the Notes or Events grid. Drag a colored circle next to the selection. Hover over the circles for labels. When both panes contain a selection, each set of handles edits its own pane.
+Open **Selection handles** using the three colored dots in the note grid header alongside Lock X and Multiple lines. The button remains available when the handles are disabled. Narrow headers scroll horizontally.
 
-| Handle | Notes | Events |
-| --- | --- | --- |
-| Top | Move in time and along X with the current grid snapping settings | Move in time while keeping durations. Drag horizontally to move between judge lines. |
-| Middle | Scale X around the anchor in Tools → Transform. During a drag, press 1 for the earliest note, 2 for the latest or 0 for the selection center. | Drag vertically to move end beats. Start horizontally to scale numeric values. Tap to show or hide axes. |
-| Bottom | Drag horizontally to move between judge lines | Move start beats while keeping end beats fixed |
+Select objects with Select or Box select. The two grids have independent handle groups. With a mixed selection, dragging a handle edits only the objects in its grid.
 
-The first line change takes 50 logical pixels for notes or 75 for events. Further changes use 50 pixels per line. The offset is limited by the outermost selected lines. Track layers and relative line distances are preserved.
+| Default order | Notes | Events |
+|---|---|---|
+| Top | Move in time and along X | Move in time, retaining durations. Drag horizontally to transfer between judge lines. |
+| Middle | Scale X. Press 1 for the earliest note, 2 for the latest or 0 for the selection center during the drag. | Drag vertically to change end beats. Start horizontally to scale numeric values. Tap to toggle axes. |
+| Bottom | Drag horizontally to move between judge lines | Change start beats, retaining end beats. |
 
-Event scaling starts at 1×. Drag 150 logical pixels left to reach 0× and continue left to mirror values around each axis. Drag a dashed axis or enter its value in Tools → Transform. Each line, layer and event type has its own axis. Axis positions are temporary editor state. The handle visibility and 0.05 scale snapping options are in Tools → Transform.
+## Repositioning
 
-Release to apply one history entry. Escape or a second finger cancels the draft. The editor checks event overlaps and value limits on release. Invalid edits leave the chart unchanged.
+Hold a point or the gap between points for 0.4 seconds by default, then drag when the group outline lights up. Automatic placement becomes Free, which remembers the offset from the selection. Fixed remembers a position relative to the pane. Choose Reset position in Notes or Events to restore automatic placement. Repositioning never edits the chart.
+
+## Line transfer
+
+The grid displays the destination, its existing objects and the moved selection as soon as the threshold is crossed. By default the first line change takes 50 logical pixels for notes or 75 for events. Further changes use 50 pixels per line. Hold near the left or right edge to continue stepping after a short delay. Moving closer to the edge increases the rate. Move away from the edge to stop. Layer numbers and relative line distances are preserved. In Multiple lines, releasing reveals the destination column, adding it to the view if necessary.
+
+## Scaling
+
+The note frame, original positions and anchor axis appear during X scaling. The frame can also be always visible or hidden. Event scaling starts at 1×. At default sensitivity, drag 150 logical pixels left to reach 0× and continue left to mirror values. Drag a dashed axis or enter its value under Events. Each line, layer and event type has its own temporary axis.
+
+## Settings
+
+General controls visibility, including automatic hiding of unavailable actions. Notes and Events each provide ordering arrows, colors, individual visibility switches and gesture settings. Appearance controls marker size, touch area, orientation, shape, opacity, symbols and animation. Spacing expands to avoid overlapping touch targets. Interaction controls thresholds, automatic line stepping, feedback, long press and the information label. Near pointer above/right placement flips at pane boundaries. Fixed at top keeps the label still.
+
+Presets includes Default, Compact, Touch, Minimal and RPEN Classic. Save a named preset to reuse the current settings. Loading a preset leaves the master visibility switch unchanged. Reset all restores factory settings and keeps saved presets. Editor settings and preset names stay outside chart data.
+
+Release to apply a single edit. Escape cancels. By default a second finger cancels the draft and starts navigation. Invalid overlaps or values leave the chart unchanged.

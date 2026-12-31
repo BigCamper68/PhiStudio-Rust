@@ -251,6 +251,8 @@ fn draft_moved_from_outside_viewport_is_painted_without_editing_the_chart() {
         events: vec![],
     };
     app.timeline.drag = Some(Gesture::SelectionMove {
+        handle: false,
+        horizontal: None,
         selection,
         stories: vec![],
         origin: pos2(0., 0.),

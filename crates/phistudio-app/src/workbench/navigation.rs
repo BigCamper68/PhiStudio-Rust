@@ -268,6 +268,9 @@ impl Workbench {
         if std::mem::take(&mut self.audio_guide.show) {
             return;
         }
+        if std::mem::take(&mut self.tools.axes.open) {
+            return;
+        }
         if std::mem::take(&mut self.multi_line.show) {
             return;
         }

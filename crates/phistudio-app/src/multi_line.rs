@@ -58,6 +58,26 @@ impl MultiLine {
         (width, if overflow > 0.5 { overflow } else { 0. })
     }
 
+    pub(crate) fn reveal_target(&mut self, events: bool, focus: usize, viewport: f32) {
+        let index = self
+            .lines
+            .iter()
+            .position(|&line| line == focus)
+            .unwrap_or_else(|| {
+                self.lines.push(focus);
+                self.lines.len() - 1
+            });
+        if !events && self.merged {
+            return;
+        }
+        let (width, max) = self.column_metrics(events, viewport, self.lines.len());
+        let left = index as f32 * (width + 8.);
+        let offset = &mut self.offsets[usize::from(events)];
+        *offset = offset
+            .clamp(left - (viewport - width).max(0.), left)
+            .clamp(0., max);
+    }
+
     pub fn preferences(&self, count: usize) -> phistudio_core::MultiLinePreferences {
         phistudio_core::MultiLinePreferences {
             all: self.lines.len() == count,

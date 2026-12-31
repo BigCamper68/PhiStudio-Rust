@@ -10,32 +10,6 @@ impl Workbench {
             }
         };
         ui.label(RichText::new(crate::i18n::tr("Transform selection")).strong());
-        crate::theme::checkbox(
-            ui,
-            &mut self.options.selection_handles,
-            crate::i18n::tr("Selection handles"),
-        );
-        if self.options.selection_handles {
-            crate::theme::checkbox(
-                ui,
-                &mut self.options.snap_event_scale,
-                crate::i18n::tr("Snap value scale to 0.05"),
-            );
-            ui.small(crate::i18n::tr("Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes."));
-            self.tools.axes.settings(ui, &selection);
-        }
-        ui.label(crate::i18n::tr("X scaling anchor"));
-        choice(
-            ui,
-            "x-scale-anchor",
-            &mut self.tools.scale_anchor,
-            &[
-                (crate::selection_scaling::Anchor::First, "First note"),
-                (crate::selection_scaling::Anchor::Center, "Selection center"),
-                (crate::selection_scaling::Anchor::Last, "Last note"),
-            ],
-        );
-        ui.small(crate::i18n::tr("In Select mode, drag the square handles above selected notes to scale X. Release to apply; Escape or a second finger cancels."));
         ui.vertical(|ui| {
             let [left, right] = rows::pair(ui, ("←", true), ("→", true));
             if left.clicked() {

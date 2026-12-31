@@ -1,0 +1,518 @@
+use super::*;
+use crate::{
+    form::Form,
+    i18n::tr,
+    scroll::TouchScroll as _,
+    theme::{self, rows},
+    toolkit::choice,
+};
+use egui::{Stroke, StrokeKind, Ui};
+
+pub(crate) fn button(app: &mut Workbench, ui: &mut Ui) {
+    let resp = ui
+        .add_sized(
+            [32., 28.],
+            egui::Button::selectable(app.tools.axes.open, "").frame_when_inactive(false),
+        )
+        .on_hover_text(tr("Selection handles"));
+    for (i, [r, g, b, _]) in app.options.handles.style.colors[0].into_iter().enumerate() {
+        let color = if app.options.selection_handles {
+            egui::Color32::from_rgb(r, g, b)
+        } else {
+            theme::muted()
+        };
+        ui.painter().circle_filled(
+            resp.rect.center() + vec2(0., (i as f32 - 1.) * 7.),
+            2.7,
+            color,
+        );
+    }
+    if resp.clicked() {
+        app.tools.axes.open = !app.tools.axes.open;
+        app.timeline.cancel_gesture();
+    }
+}
+
+pub(crate) fn window(app: &mut Workbench, ctx: &egui::Context) {
+    if !app.tools.axes.open || app.show_projects {
+        return;
+    }
+    let mut open = true;
+    let size = (ctx.viewport_rect().size() - vec2(28., 38.)).max(vec2(180., 128.));
+    crate::i18n::window("Selection handles")
+        .open(&mut open)
+        .default_width(420.)
+        .default_height(530.)
+        .resize(|r| r.min_size(size.min(vec2(286., 200.))).max_size(size))
+        .show(ctx, |ui| {
+            if app.modal_open() {
+                ui.disable();
+            }
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            let page = &mut app.tools.axes.page;
+            choice(
+                ui,
+                "handle-page",
+                page,
+                &[
+                    (0, "General"),
+                    (1, "Notes"),
+                    (2, "Events"),
+                    (3, "Appearance"),
+                    (4, "Interaction"),
+                    (5, "Presets"),
+                ],
+            );
+            let page = *page;
+            let height = ui.available_height();
+            if height >= 240. {
+                preview(ui, &app.options.handles);
+            }
+            egui::ScrollArea::vertical()
+                .id_salt(("handles-body", page))
+                .max_height(ui.available_height())
+                .touch_show_y(ui, |ui| {
+                    if height < 240. {
+                        preview(ui, &app.options.handles);
+                    }
+                    body(app, ui, page);
+                });
+        });
+    app.tools.axes.open = open;
+}
+
+fn preview(ui: &mut Ui, h: &Handles) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 102.), egui::Sense::hover());
+    let p = ui.painter_at(r);
+    p.rect_filled(r, 5., theme::base());
+    for i in 0..2 {
+        let w = r.width() * 0.5;
+        let pane =
+            Rect::from_min_size(r.min + vec2(w * i as f32, 0.), vec2(w, r.height())).shrink(3.);
+        let p = &p.with_clip_rect(pane);
+        for k in 1..5 {
+            p.hline(
+                pane.x_range(),
+                pane.top() + pane.height() * k as f32 / 5.,
+                Stroke::new(1., theme::border()),
+            );
+        }
+        let bounds = Rect::from_center_size(pane.center(), vec2(w * 0.28, 50.));
+        if i == 0 {
+            for dy in [-20., 0., 20.] {
+                p.rect_filled(
+                    Rect::from_center_size(
+                        bounds.center() + vec2(0., dy),
+                        vec2(bounds.width(), 6.),
+                    ),
+                    2.,
+                    theme::tap(),
+                );
+            }
+        } else {
+            p.rect(
+                bounds,
+                3.,
+                theme::accent().gamma_multiply(0.15),
+                Stroke::new(1., theme::accent()),
+                StrokeKind::Inside,
+            );
+        }
+        let show = if i == 0 { h.notes.show } else { h.events.show };
+        let order: Vec<_> = h.style.order[i].into_iter().filter(|k| show[*k]).collect();
+        if let Some((_, pts, hit)) =
+            layout::centers(pane, bounds, &h.style, i, order.len(), egui::Vec2::ZERO)
+        {
+            for (at, k) in pts.into_iter().zip(order) {
+                visual::marker(p, &h.style, i, k, at, 1., false, hit);
+            }
+        }
+    }
+}
+
+fn toggle(ui: &mut Ui, v: &mut bool, key: &str) {
+    theme::checkbox(ui, v, tr(key));
+}
+fn slider(ui: &mut Ui, key: &str, v: &mut f32, min: f32, max: f32) {
+    Form::new(ui, &[key]).slider(ui, key, v, min..=max);
+}
+fn select(ui: &mut Ui, key: &str, v: &mut u8, labels: &[&str]) {
+    ui.label(tr(key));
+    let choices: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, l)| (i as u8, *l))
+        .collect();
+    choice(ui, key, v, &choices);
+}
+
+fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
+    let h = &mut app.options.handles;
+    match page {
+        0 => {
+            toggle(ui, &mut app.options.selection_handles, "Selection handles");
+            let g = &mut h.general;
+            toggle(ui, &mut g.single, "Single selection");
+            toggle(ui, &mut g.group, "Multiple selection");
+            toggle(ui, &mut g.mixed, "Mixed selection");
+            toggle(ui, &mut g.select, "Select");
+            toggle(ui, &mut g.box_select, "Box select");
+            toggle(ui, &mut g.playback, "During playback");
+            toggle(ui, &mut g.smart, "Hide unavailable actions");
+            slider(ui, "Auto-hide (s, 0 = off)", &mut g.idle, 0., 30.);
+            ui.small(tr(
+                "Hold a handle or the gap between handles to reposition the group.",
+            ));
+        }
+        1 => {
+            arrange(ui, h, 0);
+            let n = &mut h.notes;
+            toggle(ui, &mut n.x, "Horizontal movement");
+            toggle(ui, &mut n.time, "Vertical movement");
+            toggle(ui, &mut n.lock, "Lock drag direction");
+            toggle(ui, &mut n.snap_x, "Snap X");
+            toggle(ui, &mut n.snap_time, "Snap time");
+            ui.label(tr("X scaling anchor"));
+            choice(
+                ui,
+                "handle-anchor",
+                &mut n.anchor,
+                &[
+                    (Anchor::First, "First note"),
+                    (Anchor::Center, "Selection center"),
+                    (Anchor::Last, "Last note"),
+                ],
+            );
+            slider(ui, "Scale sensitivity", &mut n.scale, 0.1, 5.);
+            toggle(ui, &mut n.negative, "Allow negative scale");
+            toggle(ui, &mut n.snap, "Snap scale");
+            if n.snap {
+                slider(ui, "Scale step", &mut n.step, 0.01, 1.);
+            }
+            select(
+                ui,
+                "Selection frame",
+                &mut n.frame,
+                &["Off", "While scaling", "Always"],
+            );
+            toggle(ui, &mut n.axis, "Scale axis");
+            toggle(ui, &mut n.ghost, "Original positions");
+        }
+        2 => {
+            arrange(ui, h, 1);
+            let e = &mut h.events;
+            toggle(ui, &mut e.lines, "Horizontal line transfer");
+            toggle(ui, &mut e.link, "Link X/Y timing");
+            toggle(ui, &mut e.values, "Scale event values");
+            if e.values {
+                ui.small(tr("Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes."));
+                slider(ui, "Scale sensitivity", &mut e.scale, 0.1, 5.);
+                slider(ui, "Direction threshold", &mut e.direction, 2., 48.);
+                toggle(
+                    ui,
+                    e.snap.get_or_insert(app.options.snap_event_scale),
+                    "Snap scale",
+                );
+                if e.snap == Some(true) {
+                    slider(ui, "Scale step", &mut e.step, 0.01, 1.);
+                }
+                toggle(ui, &mut e.ruler, "Scale ruler");
+                toggle(ui, &mut e.snap_axes, "Snap axes");
+                toggle(ui, &mut e.axes, "Event scaling axes");
+                if e.axes {
+                    let selection = app.selection();
+                    app.tools.axes.settings(ui, &selection);
+                }
+                ui.strong(tr("Scale event values"));
+                for (k, v) in phistudio_core::EventType::ALL
+                    .into_iter()
+                    .zip(&mut app.options.handles.events.kinds)
+                {
+                    toggle(ui, v, k.label());
+                }
+            }
+        }
+        3 => {
+            let s = &mut h.style;
+            slider(ui, "Radius", &mut s.radius, 6., 24.);
+            slider(ui, "Touch target", &mut s.touch, 24., 72.);
+            slider(ui, "Spacing", &mut s.spacing, 24., 80.);
+            slider(ui, "Distance", &mut s.gap, 0., 150.);
+            slider(ui, "Opacity", &mut s.opacity, 0.1, 1.);
+            select(ui, "Side", &mut s.side, &["Auto", "Left", "Right"]);
+            toggle(ui, &mut s.horizontal, "Horizontal");
+            select(
+                ui,
+                "Shape",
+                &mut s.shape,
+                &["Circle", "Diamond", "Rounded square"],
+            );
+            select(
+                ui,
+                "Style",
+                &mut s.display,
+                &["Color", "Symbols", "Monochrome"],
+            );
+            toggle(ui, &mut s.border, "Outline");
+            toggle(ui, &mut s.appear, "Fade in");
+            toggle(ui, &mut s.spring, "Animate return");
+        }
+        4 => {
+            let t = &mut h.input;
+            slider(ui, "Move sensitivity", &mut t.sensitivity, 0.1, 4.);
+            slider(ui, "Drag threshold", &mut t.slop, 2., 36.);
+            slider(ui, "Long press (s)", &mut t.hold, 0.2, 1.5);
+            slider(ui, "Line step (px)", &mut t.line_step, 12., 180.);
+            slider(
+                ui,
+                "Event line threshold",
+                &mut t.event_threshold,
+                12.,
+                240.,
+            );
+            toggle(ui, &mut t.edge, "Advance at edges");
+            if t.edge {
+                slider(ui, "Edge width", &mut t.zone, 8., 120.);
+                slider(ui, "Delay (s)", &mut t.delay, 0.1, 2.);
+                slider(ui, "Lines per second", &mut t.rate, 1., 15.);
+            }
+            toggle(ui, &mut t.sound, "Sound");
+            toggle(ui, &mut t.haptic, "Vibration");
+            toggle(ui, &mut t.cancel, "Cancel with second finger");
+            select(
+                ui,
+                "Drag information",
+                &mut t.info,
+                &["Off", "Near pointer", "Fixed at top"],
+            );
+            if t.info == 1 {
+                slider(ui, "Offset X", &mut t.dx, 0., 200.);
+                slider(ui, "Offset Y", &mut t.dy, 0., 200.);
+            }
+            if t.info != 0 {
+                slider(ui, "Font size", &mut t.font, 10., 28.);
+            }
+        }
+        _ => {
+            presets(app, ui);
+            return;
+        }
+    }
+    ui.separator();
+    let [reset, all] = rows::pair(ui, ("Reset section", true), ("Reset all", true));
+    let h = &mut app.options.handles;
+    if all.clicked() {
+        *h = Handles::default();
+        app.options.selection_handles = true;
+        app.options.snap_event_scale = true;
+        app.tools.axes.values.clear();
+    }
+    if reset.clicked() {
+        match page {
+            0 => {
+                h.general = Default::default();
+                app.options.selection_handles = true;
+            }
+            1 => {
+                h.notes = Default::default();
+                reset_group(&mut h.style, 0);
+            }
+            2 => {
+                h.events = Default::default();
+                reset_group(&mut h.style, 1);
+                app.tools.axes.values.clear();
+                app.options.snap_event_scale = true;
+            }
+            3 => {
+                let old = h.style.clone();
+                h.style = HandleStyle {
+                    order: old.order,
+                    colors: old.colors,
+                    offset: old.offset,
+                    fixed: old.fixed,
+                    position: old.position,
+                    ..Default::default()
+                };
+            }
+            _ => h.input = Default::default(),
+        }
+    }
+}
+
+fn reset_group(s: &mut HandleStyle, i: usize) {
+    let d = HandleStyle::default();
+    s.order[i] = d.order[i];
+    s.colors[i] = d.colors[i];
+    s.position[i] = 0;
+    s.offset[i] = d.offset[i];
+    s.fixed[i] = d.fixed[i];
+}
+
+fn arrange(ui: &mut Ui, h: &mut Handles, i: usize) {
+    let s = &mut h.style;
+    let (show, labels) = if i == 0 {
+        (&mut h.notes.show, ["Move notes", "Scale X", "Move to line"])
+    } else {
+        (
+            &mut h.events.show,
+            ["Move events", "End beat / scale values", "Start beat"],
+        )
+    };
+    for (idx, k) in s.order[i].into_iter().enumerate() {
+        ui.push_id(k, |ui| {
+            ui.horizontal(|ui| {
+                ui.color_edit_button_srgba_unmultiplied(&mut s.colors[i][k]);
+                if ui
+                    .add_enabled(idx > 0, egui::Button::new("↑").min_size(vec2(30., 30.)))
+                    .clicked()
+                {
+                    s.order[i].swap(idx, idx - 1);
+                }
+                if ui
+                    .add_enabled(idx < 2, egui::Button::new("↓").min_size(vec2(30., 30.)))
+                    .clicked()
+                {
+                    s.order[i].swap(idx, idx + 1);
+                }
+                toggle(ui, &mut show[k], labels[k]);
+            });
+        });
+    }
+    select(
+        ui,
+        "Position",
+        &mut s.position[i],
+        &["Auto", "Fixed", "Free"],
+    );
+    if rows::row(ui, "Reset position").clicked() {
+        s.offset[i] = [0.; 2];
+        s.fixed[i] = [0.85, 0.5];
+        s.position[i] = 0;
+    }
+    ui.separator();
+}
+
+fn preset(index: usize) -> Handles {
+    let mut h = Handles::default();
+    match index {
+        1 => {
+            h.style.radius = 7.;
+            h.style.touch = 28.;
+            h.style.spacing = 31.;
+            h.style.gap = 18.;
+        }
+        2 => {
+            h.style.radius = 14.;
+            h.style.touch = 56.;
+            h.style.spacing = 58.;
+            h.style.gap = 36.;
+            h.input.info = 2;
+            h.input.haptic = true;
+        }
+        3 => {
+            h.style.display = 2;
+            h.style.opacity = 0.72;
+            h.style.appear = false;
+            h.style.spring = false;
+            h.notes.frame = 0;
+            h.notes.ghost = false;
+            h.general.single = false;
+        }
+        4 => {
+            h.style.radius = 9.;
+            h.style.touch = 34.;
+            h.style.spacing = 34.;
+            h.input.edge = false;
+            h.general.smart = false;
+            h.notes.ghost = false;
+        }
+        _ => {}
+    }
+    h.events.snap = Some(true);
+    h
+}
+fn presets(app: &mut Workbench, ui: &mut Ui) {
+    for (i, key) in ["Default", "Compact", "Touch", "Minimal", "RPEN Classic"]
+        .into_iter()
+        .enumerate()
+    {
+        if rows::row(ui, key).clicked() {
+            app.options.handles = preset(i);
+        }
+    }
+    ui.separator();
+    let state = &mut app.tools.axes;
+    let options = &mut app.options;
+    ui.add(
+        crate::form::text_field(ui, &mut state.name)
+            .char_limit(64)
+            .hint_text(tr("Preset name")),
+    );
+    let name = state.name.trim();
+    let allowed = !name.is_empty()
+        && (options.handle_presets.len() < 64 || options.handle_presets.contains_key(name));
+    if rows::enabled_row(
+        ui,
+        if options.handle_presets.contains_key(name) {
+            "Update preset"
+        } else {
+            "Save preset"
+        },
+        allowed,
+    )
+    .clicked()
+    {
+        let mut h = options.handles.clone();
+        h.events.snap.get_or_insert(options.snap_event_scale);
+        options.handle_presets.insert(name.to_owned(), h);
+    }
+    let mut delete = None;
+    for (name, h) in &options.handle_presets {
+        ui.push_id(name, |ui| {
+            ui.label(name.as_str());
+            let [load, remove] = rows::pair(ui, ("Load", true), ("Delete", true));
+            if load.clicked() {
+                options.handles = h.clone();
+                state.name = name.clone();
+            }
+            if remove.clicked() {
+                delete = Some(name.clone());
+            }
+        });
+    }
+    if let Some(name) = delete {
+        options.handle_presets.remove(&name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_pages_and_preset_previews_fit_compact_windows() {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Settings", 120.).unwrap(),
+            None,
+        );
+        let before = app.editor.revision();
+        for size in [vec2(360., 640.), vec2(780., 360.)] {
+            let ctx = egui::Context::default();
+            app.tools.axes.open = true;
+            for page in 0..6 {
+                app.tools.axes.page = page;
+                app.options.handles = preset(page % 5);
+                let out = crate::gui::run_headless(
+                    ctx.clone(),
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ctx| window(&mut app, ctx),
+                );
+                assert!(!out.shapes.is_empty());
+                assert!(out.shapes.iter().all(|s| s.clip_rect.is_finite()));
+            }
+        }
+        assert_eq!(before, app.editor.revision());
+    }
+}

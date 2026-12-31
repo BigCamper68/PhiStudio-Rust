@@ -95,6 +95,7 @@ fn event_handle_direction_locks_and_each_drag_is_one_edit() {
 #[test]
 fn mixed_selection_draws_six_controls_and_moves_only_notes() {
     let mut app = group_app();
+    app.options.handles.general.smart = false;
     app.timeline.tool = Tool::Select;
     let event = EventId {
         line: 0,
@@ -238,4 +239,121 @@ fn axis_drag_is_ephemeral_and_scales_only_its_column() {
     assert_eq!(app.editor.document().event(rotate).unwrap().start, 90.);
     assert_eq!(app.editor.document().event(other).unwrap().start, 0.);
     assert_eq!(app.editor.revision(), revision + 1);
+}
+
+fn handle_tick(app: &mut Workbench, time: f64, at: egui::Pos2) {
+    let _ = crate::gui::run_headless(
+        egui::Context::default(),
+        egui::RawInput {
+            time: Some(time),
+            events: vec![egui::Event::PointerMoved(at)],
+            ..Default::default()
+        },
+        |ctx| crate::selection_controls::tick(app, ctx),
+    );
+}
+
+#[test]
+fn holding_between_handles_moves_only_the_overlay_and_cancel_discards_it() {
+    let mut app = group_app();
+    app.set_selection(Selection {
+        notes: vec![NoteId { line: 0, index: 0 }, NoteId { line: 0, index: 1 }],
+        events: vec![],
+    });
+    let grid = test_grid(&app);
+    let initial = positions(&app, grid, false).unwrap();
+    let at = initial[0].lerp(initial[1], 0.5);
+    let to = at - egui::vec2(60., 35.);
+    let revision = app.editor.revision();
+    for cancel in [true, false] {
+        group_input(&mut app, grid, vec![pointer(at, true)], false);
+        handle_tick(&mut app, if cancel { 1. } else { 2. }, at);
+        group_input(&mut app, grid, vec![egui::Event::PointerMoved(to)], false);
+        assert!(positions(&app, grid, false).unwrap()[0].distance(initial[0] + (to - at)) < 0.01);
+        group_input(&mut app, grid, vec![pointer(to, false)], cancel);
+        if cancel {
+            assert_eq!(initial, positions(&app, grid, false).unwrap());
+        }
+    }
+    assert_eq!(app.options.handles.style.position, [2, 0]);
+    assert_eq!(app.editor.revision(), revision);
+    let settings = serde_json::to_string(&app.options).unwrap();
+    let saved: phistudio_core::EditorOptions = serde_json::from_str(&settings).unwrap();
+    assert_eq!(saved.handles, app.options.handles);
+}
+
+#[test]
+fn edge_hover_advances_without_another_pointer_move_and_undo_restores_source() {
+    let mut app = group_app();
+    for _ in 0..4 {
+        app.execute(Command::AddLine {
+            name: "Next".into(),
+        });
+    }
+    app.line = 0;
+    app.set_selection(Selection {
+        notes: vec![NoteId { line: 0, index: 0 }],
+        events: vec![],
+    });
+    app.options.handles.input.line_step = 180.;
+    let grid = test_grid(&app);
+    let at = positions(&app, grid, false).unwrap()[2];
+    let to = egui::pos2(grid.rect.right() - 1., at.y);
+    let before = app.editor.document().as_json().clone();
+    group_input(
+        &mut app,
+        grid,
+        vec![pointer(at, true), egui::Event::PointerMoved(to)],
+        false,
+    );
+    handle_tick(&mut app, 1., to);
+    let initial = crate::selection_controls::preview_line(&app).map_or(0, |p| p.1);
+    handle_tick(&mut app, 1.6, to);
+    assert_eq!(
+        crate::selection_controls::preview_line(&app),
+        Some((false, initial + 1))
+    );
+    assert_eq!(app.editor.document().as_json(), &before);
+    group_input(&mut app, grid, vec![pointer(to, false)], false);
+    assert_eq!(app.line, initial + 1);
+    assert!(app.editor.undo());
+    assert_eq!(app.editor.document().as_json(), &before);
+}
+
+#[test]
+fn event_transfer_previews_line_and_cancels_without_undo_entry() {
+    let mut app = group_app();
+    app.execute(Command::AddLine {
+        name: "Next".into(),
+    });
+    app.line = 0;
+    let event = EventId {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        index: 0,
+    };
+    app.set_selection(Selection {
+        notes: vec![],
+        events: vec![event],
+    });
+    let grid = test_grid(&app);
+    let at = positions(&app, grid, true).unwrap()[0];
+    let to = at + egui::vec2(80., -grid.zoom);
+    let revision = app.editor.revision();
+    group_input(
+        &mut app,
+        grid,
+        vec![pointer(at, true), egui::Event::PointerMoved(to)],
+        false,
+    );
+    assert_eq!(
+        crate::selection_controls::preview_line(&app),
+        Some((true, 1))
+    );
+    assert_eq!(app.editor.revision(), revision);
+    assert!(key(&mut app, egui::Key::Escape));
+    assert_eq!(crate::selection_controls::preview_line(&app), None);
+    assert_eq!(app.line, 0);
+    assert_eq!(app.editor.revision(), revision);
 }

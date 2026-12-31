@@ -208,6 +208,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                         app.timeline.navigation_axis = None;
                     }
                 }
+                "editor.timeline.notes.handles" => crate::selection_controls::button(app, ui),
                 "editor.timeline.notes.audio" => {
                     app.audio_guide_button(ui);
                 }
@@ -250,6 +251,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 
     app.multi_line.base = Some(grid);
     app.timeline.area = area;
+    app.tools.axes.clock = ui.input(|i| i.time);
     app.timeline.hover = ui.input(|i| i.pointer.hover_pos());
     let events = ui.input(|i| i.events.clone());
     let input_area = Rect::from_min_max(pos2(area.left(), grid.rect.top()), area.max);
@@ -271,6 +273,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         app.timeline.cancel_gesture();
     }
     let grid = grid_input::geometry(area, app);
+    crate::selection_controls::tick(app, ui.ctx());
     app.multi_header(
         ui,
         grid,
@@ -314,6 +317,19 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 
     paint_divider(&painter, grid, frame.top(), divider_active);
     app.paint_peer_lines(&grid_painter, grid);
+    let original_focus = app.line;
+    let multi_enabled = app.multi_line.enabled;
+    if let Some((events, line)) = crate::selection_controls::preview_line(app) {
+        if app.multi_active(events)
+            && !app
+                .line_panels(grid, events)
+                .iter()
+                .any(|(i, _)| *i == line)
+        {
+            app.multi_line.enabled = false;
+        }
+        app.line = line;
+    }
     note_surface::paint(app, ui, &grid_painter, grid, frame, show_audio_guide);
 
     let original_line = app.line;
@@ -346,15 +362,6 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
     }
     app.line = original_line;
 
-    let line = app.line;
-    if let Some((_, panel)) = app
-        .line_panels(grid, false)
-        .into_iter()
-        .find(|(i, _)| *i == line)
-    {
-        crate::selection_scaling::paint(app, &painter.with_clip_rect(grid.rect), panel);
-    }
-
     let y = grid.baseline();
     if grid.rect.contains(pos2(grid.rect.center().x, y)) {
         painter.line_segment(
@@ -384,6 +391,8 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             );
         }
     }
+    app.line = original_focus;
+    app.multi_line.enabled = multi_enabled;
     crate::selection_controls::paint(app, &painter, grid);
     paint_overlays(app, ui, grid, &grid_painter, canceled);
 }

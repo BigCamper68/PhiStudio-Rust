@@ -11,6 +11,7 @@ use std::{
 };
 
 unsafe extern "C" {
+    fn ps_handle_tick();
     fn ps_initialize(controller: *mut c_void);
     fn ps_clean_document_cache();
     fn ps_lan_ipv4() -> u32;
@@ -214,4 +215,8 @@ pub fn open_url(url: &str) {
     if let Ok(url) = CString::new(url) {
         unsafe { ps_open_url(url.as_ptr()) };
     }
+}
+
+pub(crate) fn handle_tick() {
+    unsafe { ps_handle_tick() }
 }

@@ -36,7 +36,6 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
         Stroke::new(1.5_f32, accent()),
     );
 
-    let scale_frame = crate::selection_scaling::frame(app, grid);
     let notes = app.notes();
     let mut candidates = app.note_candidates(first, last);
     match &app.timeline.drag {
@@ -214,17 +213,6 @@ pub(super) fn draw(app: &mut Workbench, painter: Painter, plane: Plane, grid: Gr
             Stroke::NONE,
         ));
         outline(&painter, rect, |p| plane.screen(p), accent());
-    }
-    if let Some(frame) = scale_frame {
-        outline(
-            &painter,
-            frame.bounds,
-            |p| plane.screen(p),
-            accent().gamma_multiply(0.6),
-        );
-        for handle in frame.handles {
-            painter.circle_filled(plane.screen(handle), 6., accent());
-        }
     }
     draw_beat_labels(&painter, labels);
 }

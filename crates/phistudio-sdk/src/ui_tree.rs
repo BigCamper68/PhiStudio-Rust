@@ -426,7 +426,7 @@ const REGIONS: &[(&str, &[&str])] = &[
     ),
     (
         "editor.timeline.notes",
-        &["*title", "*camera", "*lock", "*audio", "*multi"],
+        &["*title", "*camera", "*lock", "*audio", "*multi", "*handles"],
     ),
     ("editor.timeline.events", &["*mode", "*layer"]),
     (
