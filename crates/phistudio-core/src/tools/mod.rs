@@ -10,6 +10,8 @@ mod transform;
 use transform::mirror;
 pub(crate) use transform::transform_bounds;
 pub use transform::{Transform, relocate, remove_duplicates, repeat, reversed_easing, transform};
+mod controls;
+pub use controls::{AxisKey, BatchChange, apply_batch};
 mod batch;
 pub use batch::{ValueField, ValueMode, batch_values};
 mod events;

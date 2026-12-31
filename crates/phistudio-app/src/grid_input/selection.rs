@@ -71,7 +71,24 @@ pub(super) fn selection_move(
             };
         }
     };
-    let stories = app.story_selection();
+    move_group(
+        app,
+        grid,
+        pos,
+        note_surface,
+        selection,
+        app.story_selection(),
+    )
+}
+
+pub(crate) fn move_group(
+    app: &Workbench,
+    grid: Grid,
+    pos: Pos2,
+    note_surface: bool,
+    selection: Selection,
+    stories: Vec<crate::advanced_ui::StoryId>,
+) -> Gesture {
     let earliest =
         phistudio_core::objects::ObjectClipboard::copy(app.editor.document(), &selection, &stories)
             .map_or(Beat::ZERO, |c| c.first);

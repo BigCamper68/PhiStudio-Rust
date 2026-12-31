@@ -384,6 +384,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             );
         }
     }
+    crate::selection_controls::paint(app, &painter, grid);
     paint_overlays(app, ui, grid, &grid_painter, canceled);
 }
 

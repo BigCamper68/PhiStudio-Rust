@@ -2956,5 +2956,11 @@
   "Room cache limit (MiB)": "ルームキャッシュ上限 (MiB)",
   "Keep downloads (days)": "ダウンロードの保存日数",
   "Keep partial files (hours)": "未完了ファイルの保存時間",
-  "Keep removed plugins (days)": "削除済みプラグインの保存日数"
+  "Keep removed plugins (days)": "削除済みプラグインの保存日数",
+  "Selection handles": "選択ハンドル",
+  "Snap value scale to 0.05": "値の倍率を0.05刻みにする",
+  "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "イベントの中央の点を縦に動かして長さを、横に動かして値の倍率を調整。タップで軸の表示を切り替えます。",
+  "Move notes": "ノーツを移動",
+  "End beat / scale values": "終了位置 / 値の倍率",
+  "Event scaling axes": "イベントの拡縮軸"
 }

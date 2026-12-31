@@ -21,7 +21,9 @@ impl Workbench {
                     ..
                 } = &event
                 {
-                    !self.modal_open() && self.configured_tool_key(*key, *modifiers)
+                    !self.modal_open()
+                        && ((modifiers.is_none() && crate::selection_controls::key(self, *key))
+                            || self.configured_tool_key(*key, *modifiers))
                 } else {
                     false
                 };

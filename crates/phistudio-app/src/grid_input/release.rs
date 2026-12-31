@@ -15,6 +15,21 @@ pub(super) fn finish(app: &mut Workbench) {
     app.timeline.input.pointer_active = false;
     let gesture = app.timeline.drag.take();
     let revision = app.editor.revision();
+    // Each handle edits only its own pane. The other pane's IDs remain valid.
+    let mixed = match &gesture {
+        Some(
+            Gesture::Batch(_)
+            | Gesture::SelectionScale {
+                control: Some(_), ..
+            },
+        )
+        | Some(Gesture::SelectionMove {
+            note_surface: true, ..
+        }) if !app.tools.selection.notes.is_empty() && !app.tools.selection.events.is_empty() => {
+            Some(app.selection())
+        }
+        _ => None,
+    };
     let move_resize = matches!(
         gesture.as_ref(),
         Some(
@@ -33,6 +48,7 @@ pub(super) fn finish(app: &mut Workbench) {
             | Gesture::SelectionScale { moved, .. },
         ) => *moved,
         Some(Gesture::Event(crate::event_grid::EventGesture::Edit { moved, .. })) => *moved,
+        Some(Gesture::Batch(_)) => true,
         Some(Gesture::Story(story)) => story.id.is_some() && story.moved,
         Some(Gesture::Shader(shader)) => shader.edits_existing(),
         Some(Gesture::Noise(noise)) => noise.edits_existing(),
@@ -45,6 +61,7 @@ pub(super) fn finish(app: &mut Workbench) {
         return;
     }
     match gesture {
+        Some(Gesture::Batch(d)) => d.finish(app),
         Some(Gesture::SelectionScale {
             selection,
             anchor,
@@ -260,6 +277,19 @@ pub(super) fn finish(app: &mut Workbench) {
             app.execute(Command::UpdateNote { id, note: current });
         }
         _ => {}
+    }
+    if let Some(before) = mixed
+        && revision != app.editor.revision()
+    {
+        let mut after = app.selection();
+        if after.events.is_empty() {
+            after.events = before.events;
+        }
+        if after.notes.is_empty() {
+            after.notes = before.notes;
+        }
+        app.set_selection(after);
+        app.tools.scope = crate::toolkit::Scope::Both;
     }
     if move_resize && revision != app.editor.revision() {
         app.sounds.suppress_gesture_commit();

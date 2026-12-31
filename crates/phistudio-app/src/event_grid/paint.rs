@@ -68,6 +68,7 @@ pub fn paint(app: &mut Workbench, painter: &egui::Painter, grid: Grid) {
             continue;
         }
         let mut group_preview = match &app.timeline.drag {
+            Some(Gesture::Batch(d)) => d.preview(*id, event),
             Some(Gesture::SelectionMove {
                 selection, beats, ..
             }) if selection.events.binary_search(id).is_ok() => {

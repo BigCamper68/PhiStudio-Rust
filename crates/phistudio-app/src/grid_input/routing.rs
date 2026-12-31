@@ -98,13 +98,10 @@ pub fn handle(
                 modifiers,
             } if !suppress_pointer && !canceled => {
                 if pressed {
-                    if area.contains(pos)
-                        && eligible(pos)
-                        && let Some(panel) = app.input_line_grid(grid, pos)
-                    {
+                    if area.contains(pos) && eligible(pos) {
                         begin(
                             app,
-                            panel,
+                            grid,
                             pos,
                             app.tools.additive
                                 || modifiers.shift

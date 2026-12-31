@@ -2956,5 +2956,11 @@
   "Room cache limit (MiB)": "房間快取上限 (MiB)",
   "Keep downloads (days)": "下載保留天數",
   "Keep partial files (hours)": "未完成下載保留時間（小時）",
-  "Keep removed plugins (days)": "已移除外掛保留天數"
+  "Keep removed plugins (days)": "已移除外掛保留天數",
+  "Selection handles": "選取控制點",
+  "Snap value scale to 0.05": "數值縮放步長 0.05",
+  "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "垂直拖動事件中間控制點調整時長，水平拖動縮放數值。點擊顯示或隱藏軸。",
+  "Move notes": "移動音符",
+  "End beat / scale values": "結束拍 / 數值縮放",
+  "Event scaling axes": "事件縮放軸"
 }

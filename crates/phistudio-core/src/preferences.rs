@@ -226,6 +226,8 @@ pub struct EditorOptions {
     pub history_jump: bool,
     pub auto_connect_events: bool,
     pub auto_copy_selection: bool,
+    pub selection_handles: bool,
+    pub snap_event_scale: bool,
     pub hitsound_delay_ms: f32,
     pub drag_delay_ms: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -318,6 +320,8 @@ impl Default for EditorOptions {
             history_jump: false,
             auto_connect_events: false,
             auto_copy_selection: false,
+            selection_handles: true,
+            snap_event_scale: true,
             hitsound_delay_ms: 0.,
             drag_delay_ms: 0.,
             hold_delay_ms: None,

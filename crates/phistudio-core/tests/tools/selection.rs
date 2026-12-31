@@ -524,3 +524,87 @@ fn chain_applies_each_mode_once_to_the_shared_end_of_the_previous_event() {
         assert_eq!([rows[0].start, rows[0].end, rows[1].end], expected);
     }
 }
+
+#[test]
+fn handles_move_multiple_lines_and_layers_in_one_history_step() {
+    let mut root = fixture().document().as_json().clone();
+    root["judgeLineList"].as_array_mut().unwrap().extend([
+        json!({"notes":[],"eventLayers":[]}),
+        json!({"notes":[],"eventLayers":[]}),
+    ]);
+    let mut editor = Editor::new(ChartDocument::from_value(root).unwrap());
+    let original = editor.document().as_json().clone();
+    let mut group = events(&[1, 2]);
+    group.notes = notes(&[1]).notes;
+    let change = tools::BatchChange::Move {
+        lines: 1,
+        beats: beat(1),
+    };
+    let edit = tools::apply_batch(editor.document(), &group, &change).unwrap();
+    let mut moved = apply(&mut editor, edit);
+    assert!(moved.events.iter().all(|id| id.layer == 1 && id.line == 1));
+    assert_eq!(editor.document().note(1, 0).unwrap().start_time, beat(4));
+    moved.notes = notes(&[0]).notes;
+    let edit = tools::apply_batch(editor.document(), &moved, &change).unwrap();
+    let result = apply(&mut editor, edit);
+    assert_eq!(result.notes[0].line, 1);
+    assert!(result.events.iter().all(|id| id.layer == 1 && id.line == 2));
+    assert!(tools::apply_batch(editor.document(), &result, &change).is_err());
+    assert!(editor.undo());
+    assert!(editor.undo());
+    assert_eq!(editor.document().as_json(), &original);
+}
+
+#[test]
+fn handles_resize_and_scale_values_preserving_extensions() {
+    for change in [
+        tools::BatchChange::Resize {
+            start: true,
+            delta: beat(3),
+            tick: Beat::new(0, 1, 4).unwrap(),
+        },
+        tools::BatchChange::Resize {
+            start: false,
+            delta: beat(-3),
+            tick: Beat::new(0, 1, 4).unwrap(),
+        },
+        tools::BatchChange::Values {
+            factor: -2.,
+            axes: [((0, 1, EventType::Rotate), 10.)].into(),
+        },
+    ] {
+        let mut editor = fixture();
+        let original = editor.document().as_json().clone();
+        let selected = events(&[0, 1, 2]);
+        let edit = tools::apply_batch(editor.document(), &selected, &change).unwrap();
+        let result = apply(&mut editor, edit);
+        assert_eq!(result.events.len(), 3);
+        for id in result.events {
+            let e = editor.document().event(id).unwrap();
+            let raw = &editor
+                .document()
+                .event_values(0, 1, EventType::Rotate)
+                .unwrap()[id.index];
+            assert_eq!(raw["custom"], "keep");
+            match change {
+                tools::BatchChange::Resize { start, .. } => {
+                    assert_eq!(
+                        e.end_time.checked_sub(e.start_time).unwrap(),
+                        Beat::new(0, 1, 4).unwrap()
+                    );
+                    assert_eq!(
+                        if start {
+                            e.end_time.as_f64() - 1.
+                        } else {
+                            e.start_time.as_f64()
+                        },
+                        e.start / 10.
+                    );
+                }
+                _ => assert_eq!(e.start, 30. - 20. * e.start_time.as_f64()),
+            }
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.document().as_json(), &original);
+    }
+}

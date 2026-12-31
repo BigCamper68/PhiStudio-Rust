@@ -2956,5 +2956,11 @@
   "Room cache limit (MiB)": "Límite de caché de salas (MiB)",
   "Keep downloads (days)": "Conservar descargas (días)",
   "Keep partial files (hours)": "Conservar descargas parciales (horas)",
-  "Keep removed plugins (days)": "Conservar complementos eliminados (días)"
+  "Keep removed plugins (days)": "Conservar complementos eliminados (días)",
+  "Selection handles": "Controles de selección",
+  "Snap value scale to 0.05": "Escala en pasos de 0,05",
+  "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "Arrastra el punto central en vertical para cambiar la duración o en horizontal para escalar valores. Toca para mostrar u ocultar los ejes.",
+  "Move notes": "Mover notas",
+  "End beat / scale values": "Fin / escalar valores",
+  "Event scaling axes": "Ejes de escala de eventos"
 }

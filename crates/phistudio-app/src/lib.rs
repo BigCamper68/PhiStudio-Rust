@@ -122,6 +122,7 @@ mod tool_presets_ui;
 
 mod clipboard_ui;
 
+mod selection_controls;
 mod selection_scaling;
 
 mod text_composition_ui;

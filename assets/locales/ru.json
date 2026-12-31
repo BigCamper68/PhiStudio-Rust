@@ -2956,5 +2956,11 @@
   "Room cache limit (MiB)": "Лимит кэша комнат (МиБ)",
   "Keep downloads (days)": "Хранить загрузки (дни)",
   "Keep partial files (hours)": "Хранить неполные загрузки (часы)",
-  "Keep removed plugins (days)": "Хранить удалённые плагины (дни)"
+  "Keep removed plugins (days)": "Хранить удалённые плагины (дни)",
+  "Selection handles": "Маркеры выделения",
+  "Snap value scale to 0.05": "Шаг масштаба значений 0,05",
+  "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "Тяни среднюю точку эвентов вертикально для изменения длительности или горизонтально для масштаба значений. Нажми для показа или скрытия осей.",
+  "Move notes": "Переместить ноты",
+  "End beat / scale values": "Конец / масштаб значений",
+  "Event scaling axes": "Оси масштабирования эвентов"
 }

@@ -1,4 +1,5 @@
 mod clipboard;
+mod controls;
 mod events;
 mod fullscreen;
 mod gesture_scroll;

@@ -6,7 +6,9 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
     };
     let previous = sound_position(app, &gesture, app.timeline.division);
     match &mut gesture {
+        Gesture::Batch(d) => d.update(app, pos),
         Gesture::SelectionScale {
+            control,
             grid,
             origin,
             anchor,
@@ -17,7 +19,10 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             *moved |= pos.distance(*origin) > SLOP;
             if *moved {
                 let d = origin.x - grid.x(*anchor);
-                if d.abs() > 1. {
+                if let Some(scale) = control {
+                    scale.dx = pos.x - origin.x;
+                    (*anchor, *factor) = scale.result();
+                } else if d.abs() > 1. {
                     *factor = (1. + f64::from((pos.x - origin.x) / d)).clamp(-100., 100.);
                 }
             }

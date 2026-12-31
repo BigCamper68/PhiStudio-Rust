@@ -1,10 +1,23 @@
 use super::*;
 
 pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) {
+    // Handles belong to the full pane and may straddle a gap between line columns.
+    let control = crate::selection_controls::begin(app, grid, pos);
+    let Some(grid) = (if control.is_some() {
+        Some(grid)
+    } else {
+        app.input_line_grid(grid, pos)
+    }) else {
+        return;
+    };
     app.timeline.input.pointer_active = true;
     app.timeline.navigation_axis = None;
     app.timeline.input.panel_navigation = false;
     app.timeline.input.panel_offset = app.multi_line.offsets[usize::from(app.multi_line.events)];
+    if let Some(drag) = control {
+        app.timeline.drag = Some(drag);
+        return;
+    }
     if grid.placement.is_none() && app.noise_note_picker_active() {
         let intent = if pos.x < grid.rect.left() {
             Intent::Seek

@@ -20,8 +20,8 @@ use phistudio_core::{
     Beat, Command, EventId, Note, NoteId, NoteKind,
     tools::{Selection, Transform},
 };
-pub(crate) use selection::note_hits;
 use selection::{add, box_selection, erase_at, pick, pick_for_drag, selection_move};
+pub(crate) use selection::{move_group, note_hits};
 use std::collections::BTreeMap;
 
 const SLOP: f32 = 8.;
@@ -99,7 +99,9 @@ pub enum Intent {
     Pan,
 }
 pub enum Gesture {
+    Batch(Box<crate::selection_controls::Drag>),
     SelectionScale {
+        control: Option<crate::selection_controls::Scale>,
         selection: Selection,
         grid: Grid,
         origin: Pos2,

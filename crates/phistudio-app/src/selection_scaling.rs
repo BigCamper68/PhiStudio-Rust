@@ -112,6 +112,7 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
         .iter()
         .any(|p| Rect::from_center_size(*p, vec2(26., 26.)).contains(pos))
         .then_some(Gesture::SelectionScale {
+            control: None,
             selection: frame.selection,
             grid,
             origin: pos,
