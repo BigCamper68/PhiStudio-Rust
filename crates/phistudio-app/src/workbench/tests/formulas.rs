@@ -22,6 +22,8 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
     app.editor.mark_saved();
     let before = app.editor.document().as_json().clone();
     let ctx = Context::default();
+    ctx.set_fonts(crate::fonts::definitions());
+    ctx.set_global_style(crate::theme::style());
     let render = |app: &mut Workbench, events| {
         crate::gui::run_headless(
             ctx.clone(),
@@ -38,28 +40,21 @@ fn note_property_formula_uses_the_existing_sparse_undo_and_redo() {
         )
     };
     let output = render(&mut app, vec![]);
-    let label = output
-        .shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            egui::Shape::Text(t) if t.galley.job.text == "Position X" => Some(t.pos),
-            _ => None,
-        })
-        .unwrap();
-    let field = output
-        .shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            egui::Shape::Text(t)
-                if t.galley.job.text == "0"
-                    && t.pos.x > label.x
-                    && (t.pos.y - label.y).abs() < 5. =>
-            {
-                Some(t.pos + vec2(3., 5.))
+    // Position X and Y offset both display zero. Match the row by its text
+    // bounds so different label and numeric font metrics do not affect the click.
+    let text_rects = |value: &'static str| {
+        output.shapes.iter().filter_map(move |s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == value => {
+                Some(Rect::from_min_size(t.pos, t.galley.size()))
             }
             _ => None,
         })
-        .unwrap();
+    };
+    let label = text_rects("Position X").next().expect("Position X label");
+    let field = text_rects("0")
+        .find(|r| r.left() >= label.right() && r.y_range().intersects(label.y_range()))
+        .expect("Position X value")
+        .center();
     for pressed in [true, false] {
         render(
             &mut app,
