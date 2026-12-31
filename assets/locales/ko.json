@@ -3033,5 +3033,17 @@
   "Preset name": "프리셋 이름",
   "Update preset": "프리셋 업데이트",
   "Save preset": "프리셋 저장",
-  "Load": "불러오기"
+  "Load": "불러오기",
+  "Mirror options": "반전 옵션",
+  "Mirror selection": "선택 영역 반전",
+  "Mirror Y": "Y 반전",
+  "Mirror rotation": "회전 반전",
+  "Horizontal (X + rotation)": "좌우 반전 (X와 회전)",
+  "Vertical (Y + rotation)": "상하 반전 (Y와 회전)",
+  "Custom mirror": "사용자 지정 반전",
+  "Note X / Move X": "노트 X 및 X 이동",
+  "Mirror center Y": "반전 중심 Y",
+  "Choose at least one mirror option": "반전할 항목을 하나 이상 선택하세요",
+  "Paste mirrored at original time": "원래 시간에 반전하여 붙여넣기",
+  "Mirror pattern": "패턴 반전"
 }

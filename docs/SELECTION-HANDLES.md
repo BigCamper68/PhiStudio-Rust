@@ -29,3 +29,13 @@ General controls visibility, including automatic hiding of unavailable actions. 
 Presets includes Default, Compact, Touch, Minimal and RPEN Classic. Save a named preset to reuse the current settings. Loading a preset leaves the master visibility switch unchanged. Reset all restores factory settings and keeps saved presets. Editor settings and preset names stay outside chart data.
 
 Release to apply a single edit. Escape cancels. By default a second finger cancels the draft and starts navigation. Invalid overlaps or values leave the chart unchanged.
+
+## Mirroring a selection or copy
+
+Open **Tools → Transform / arrange → Mirror options** and choose **Mirror selection** to edit the selected objects in place. To make a reflected copy, copy the objects and open **Edit → Paste options**. Choose **Paste mirrored** at the cursor or **Paste mirrored at original time** on a free destination line or layer. Both panels and **Mirror pattern** share the same settings. Each operation takes one Undo.
+
+- **Mirror X** reflects note positions and Move X events around the X center. **Mirror Y** reflects Move Y events around the Y center. Both centers default to zero.
+- **Mirror rotation** negates rotation values. **Horizontal** combines X and rotation. **Vertical** combines Y and rotation.
+- **Custom mirror** lets you select X, Y, rotation and note side independently. To reflect both coordinates while preserving the original rotation, select X and Y only.
+
+**M** always mirrors X around zero. **Ctrl+Shift+V** uses the current mirror options, initially X around zero. Ordinary paste ignores the mirror settings. Mirroring retains event durations and easing, and leaves speed, alpha and Storyboard tracks unchanged.

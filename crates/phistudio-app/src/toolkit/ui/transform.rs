@@ -41,7 +41,6 @@ impl Workbench {
             &[
                 "Shift beats",
                 "Shift note X",
-                "Mirror center X",
                 "Time scale",
                 "Arrange from X",
                 "Arrange to X",
@@ -67,11 +66,20 @@ impl Workbench {
             });
             self.apply_tool(edit);
         }
-        form.number(ui, "Mirror center X", &mut self.tools.mirror, 1., 5);
+        ui.separator();
+        self.mirror_controls(ui, "editor.tools.mirror");
+        let mirror = self.tools.mirror_options();
+        if rows::enabled_row(
+            ui,
+            "Mirror selection",
+            !mirror.is_empty() && !selection.is_empty(),
+        )
+        .clicked()
+        {
+            self.transform_selection(Transform::Mirror(mirror));
+        }
+        ui.separator();
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Mirror X · M").clicked() {
-                self.transform_selection(Transform::MirrorX(self.tools.mirror));
-            }
             if crate::theme::rows::row(ui, "Reverse time · R").clicked() {
                 self.transform_selection(Transform::ReverseTime);
             }

@@ -3033,5 +3033,17 @@
   "Preset name": "預設名稱",
   "Update preset": "更新預設",
   "Save preset": "儲存預設",
-  "Load": "載入"
+  "Load": "載入",
+  "Mirror options": "鏡像選項",
+  "Mirror selection": "鏡像選取項目",
+  "Mirror Y": "鏡像 Y",
+  "Mirror rotation": "反轉旋轉角度",
+  "Horizontal (X + rotation)": "水平（X 和旋轉）",
+  "Vertical (Y + rotation)": "垂直（Y 和旋轉）",
+  "Custom mirror": "自訂鏡像",
+  "Note X / Move X": "音符 X 和 X 移動",
+  "Mirror center Y": "鏡像中心 Y",
+  "Choose at least one mirror option": "請至少選擇一項鏡像選項",
+  "Paste mirrored at original time": "在原時間鏡像貼上",
+  "Mirror pattern": "鏡像樣板"
 }

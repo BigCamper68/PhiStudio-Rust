@@ -1,6 +1,7 @@
 mod clipboard;
 mod edit;
 mod generators;
+mod mirror;
 mod selection;
 mod shortcuts;
 mod transactions;
@@ -86,6 +87,9 @@ pub(crate) struct ToolsState {
     shift_x: f64,
     factor: String,
     mirror: f64,
+    mirror_y: f64,
+    mirror_mode: mirror::Mode,
+    mirror_custom: mirror::Channels,
     target_line: usize,
     target_layer: usize,
     repeat_count: usize,
@@ -140,6 +144,9 @@ impl Default for ToolsState {
             shift_x: 0.,
             factor: "2".into(),
             mirror: 0.,
+            mirror_y: 0.,
+            mirror_mode: Default::default(),
+            mirror_custom: Default::default(),
             target_line: 0,
             target_layer: 0,
             repeat_count: 1,

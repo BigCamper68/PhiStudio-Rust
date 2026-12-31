@@ -179,7 +179,10 @@ impl Workbench {
         {
             form.field(ui, label, |ui| ui.add(Value::field(offset).speed(1.)));
         }
-        theme::checkbox(ui, &mut self.workspace.mirrored, tr("Mirror X"));
+        theme::checkbox(ui, &mut self.workspace.mirrored, tr("Mirror pattern"));
+        if self.workspace.mirrored {
+            self.mirror_controls(ui, "editor.patterns.mirror");
+        }
         ui.small(translate("Insert at beat {0}. Missing target lines are created. Events use the destination line's textures and controls.", &[format!("{:.3}", self.transport.beat)]));
     }
 
@@ -208,7 +211,7 @@ impl Workbench {
                             ui,
                             "Insert pattern",
                             vec2(width * 0.65, 36.),
-                            true,
+                            !self.workspace.mirrored || !self.tools.mirror_options().is_empty(),
                         ),
                     ]
                 })
@@ -230,7 +233,11 @@ impl Workbench {
                                 beat,
                                 scale,
                                 offset: self.workspace.offset,
-                                mirrored: self.workspace.mirrored,
+                                mirror: if self.workspace.mirrored {
+                                    self.tools.mirror_options()
+                                } else {
+                                    Default::default()
+                                },
                             },
                         })
                     }

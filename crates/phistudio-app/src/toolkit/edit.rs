@@ -119,14 +119,20 @@ impl Workbench {
     }
 
     pub(crate) fn paste_actions(&mut self, ui: &mut egui::Ui) {
-        for (key, mirrored, original) in [
-            ("Paste at cursor", false, false),
-            ("Paste mirrored", true, false),
-            ("Paste at original time", false, true),
-        ] {
-            if rows::enabled_row(ui, key, self.tools.clipboard.is_some()).clicked() {
-                self.paste_selection(mirrored, original);
+        let available = self.tools.clipboard.is_some();
+        for (key, original) in [("Paste at cursor", false), ("Paste at original time", true)] {
+            if rows::enabled_row(ui, key, available).clicked() {
+                self.paste_selection(false, original);
             }
+        }
+        ui.separator();
+        self.mirror_controls(ui, "editor.paste.mirror");
+        let enabled = available && !self.tools.mirror_options().is_empty();
+        if rows::enabled_row(ui, "Paste mirrored", enabled).clicked() {
+            self.paste_selection(true, false);
+        }
+        if rows::enabled_row(ui, "Paste mirrored at original time", enabled).clicked() {
+            self.paste_selection(true, true);
         }
     }
 
@@ -179,8 +185,12 @@ impl Workbench {
             }
         });
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Mirror X").clicked() {
+            if rows::row(ui, "Mirror X").clicked() {
                 self.transform_selection(Transform::MirrorX(0.));
+            }
+            if rows::link(ui, "Mirror options").clicked() {
+                self.open_panel(Panel::Tools);
+                self.tools.page = Page::Transform;
             }
             if crate::theme::rows::row(ui, "Reverse time").clicked() {
                 self.transform_selection(Transform::ReverseTime);

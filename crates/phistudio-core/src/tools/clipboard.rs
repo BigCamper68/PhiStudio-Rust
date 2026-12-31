@@ -141,9 +141,10 @@ impl ChartClipboard {
         line: usize,
         layer: usize,
         beat: Beat,
-        mirrored: bool,
+        mirror: impl Into<Mirror>,
     ) -> Result<ToolEdit, ChartError> {
         let delta = beat.checked_sub(self.first)?;
+        let mirror = mirror.into();
         let mut items = self.items.clone();
         for item in &mut items {
             item.line = item
@@ -160,8 +161,8 @@ impl ChartClipboard {
                     kind,
                 ));
             }
-            if mirrored {
-                mirror(item, 0.)?;
+            if !mirror.is_empty() {
+                mirror.apply(item)?;
             }
         }
         plan(doc, &Selection::default(), items, "Paste selection")

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 enum Source {
     User,
+    MirroredPaste(phistudio_core::tools::Mirror),
     Service(Box<HostCall>, Option<EditorReveal>),
 }
 pub(super) struct Snapshot {
@@ -175,13 +176,28 @@ impl Workbench {
     pub(crate) fn request_editor_action(&mut self, action: EditorAction) {
         self.begin_editor_action(action, Source::User);
     }
+    // Keep the initiating settings across asynchronous hook approval. SDK
+    // callers retain the original boolean X-only paste contract.
+    pub(crate) fn request_mirrored_paste(
+        &mut self,
+        options: phistudio_core::tools::Mirror,
+        original_time: bool,
+    ) {
+        self.begin_editor_action(
+            EditorAction::Paste {
+                mirrored: true,
+                original_time,
+            },
+            Source::MirroredPaste(options),
+        );
+    }
     pub(crate) fn request_editor_playback(&mut self, playing: bool) {
         self.request_editor_action(EditorAction::SetPlayback { playing });
     }
     fn reject_editor_action(&mut self, source: Source, message: &str, canceled: bool) {
         self.plugins.macros.stop();
         match source {
-            Source::User => {
+            Source::User | Source::MirroredPaste(_) => {
                 if canceled {
                     self.status = message.into()
                 } else {
@@ -248,7 +264,7 @@ impl Workbench {
             action,
             version: self.plugin_version(),
             source: match &source {
-                Source::User => None,
+                Source::User | Source::MirroredPaste(_) => None,
                 Source::Service(c, _) => Some(c.origin.plugin.clone()),
             },
             line: self.line,
@@ -469,7 +485,13 @@ impl Workbench {
             EditorAction::Paste {
                 mirrored,
                 original_time,
-            } => self.paste_selection_now(mirrored, original_time),
+            } => {
+                let mirror = match &source {
+                    Source::MirroredPaste(options) if mirrored => *options,
+                    _ => mirrored.into(),
+                };
+                self.paste_selection_now(mirror, original_time);
+            }
             EditorAction::Duplicate => self.duplicate_selection_now(),
             EditorAction::DeleteSelection => self.delete_selected_now(),
             EditorAction::ClearSelection => self.select(None),

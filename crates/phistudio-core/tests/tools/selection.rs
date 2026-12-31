@@ -608,3 +608,110 @@ fn handles_resize_and_scale_values_preserving_extensions() {
         assert_eq!(editor.document().as_json(), &original);
     }
 }
+
+#[test]
+fn mirror_motion_and_notes_in_one_edit_preserves_other_tracks_and_undo() {
+    let mut raw = fixture().document().as_json().clone();
+    let mut selection = notes(&[0]);
+    for kind in EventType::ALL {
+        raw["judgeLineList"][0]["eventLayers"][1][kind.key()] = json!([{
+            "startTime":[1,0,1], "endTime":[3,0,1], "start":12., "end":34.,
+            "easingType":6, "easingLeft":0.2, "easingRight":0.7, "future":[42]
+        }]);
+        selection.events.push(EventId {
+            line: 0,
+            layer: 1,
+            kind,
+            index: 0,
+        });
+    }
+    let mut editor = Editor::new(ChartDocument::from_value(raw.clone()).unwrap());
+    let mirror = tools::Mirror {
+        x: Some(5.),
+        y: Some(-10.),
+        rotation: true,
+        flip_side: true,
+    };
+    let edit = tools::transform(editor.document(), &selection, Transform::Mirror(mirror)).unwrap();
+    let selected = apply(&mut editor, edit);
+    assert_eq!(selected.len(), 6);
+    let index = selected.notes[0].index;
+    let note = editor.document().note(0, index).unwrap();
+    assert_eq!((note.x, note.above), (145., 1));
+    let after = editor.document().as_json().clone();
+    let line = &after["judgeLineList"][0];
+    assert_eq!(line["notes"][index]["controls"]["future"], json!([1, 2, 3]));
+    for (kind, ends) in [
+        (EventType::MoveX, [-2., -24.]),
+        (EventType::MoveY, [-32., -54.]),
+        (EventType::Rotate, [-12., -34.]),
+        (EventType::Alpha, [12., 34.]),
+        (EventType::Speed, [12., 34.]),
+    ] {
+        let mut expected = raw["judgeLineList"][0]["eventLayers"][1][kind.key()][0].clone();
+        expected["start"] = json!(ends[0]);
+        expected["end"] = json!(ends[1]);
+        assert_eq!(line["eventLayers"][1][kind.key()][0], expected);
+    }
+    assert!(editor.undo());
+    assert_eq!(editor.document().as_json(), &raw);
+    assert!(!editor.can_undo());
+    assert!(editor.redo());
+    assert_eq!(editor.document().as_json(), &after);
+}
+
+#[test]
+fn vertical_paste_preserves_x_and_clipboard_and_rejects_invalid_center() {
+    let mut raw = fixture().document().as_json().clone();
+    raw["judgeLineList"][0]["eventLayers"][1]["moveYEvents"] = json!([{
+        "startTime":[1,0,1],"endTime":[3,0,1],"start":-3.,"end":10.,"easingType":4
+    }]);
+    let mut editor = Editor::new(ChartDocument::from_value(raw.clone()).unwrap());
+    let mut selection = notes(&[0]);
+    selection.events = events(&[1]).events;
+    selection.events.push(EventId {
+        line: 0,
+        layer: 1,
+        kind: EventType::MoveY,
+        index: 0,
+    });
+    let clipboard =
+        phistudio_core::objects::ObjectClipboard::copy(editor.document(), &selection, &[]).unwrap();
+    let mut options = tools::Mirror {
+        y: Some(f64::NAN),
+        rotation: true,
+        ..Default::default()
+    };
+    assert!(
+        clipboard
+            .paste(editor.document(), 0, 0, beat(8), options)
+            .is_err()
+    );
+    assert_eq!(editor.document().as_json(), &raw);
+    options.y = Some(0.);
+    for (mirror, x, y, rotation) in [
+        (options, -135., [3., -10.], -20.),
+        (true.into(), 135., [-3., 10.], 20.),
+    ] {
+        let edit = clipboard
+            .paste(editor.document(), 0, 0, beat(8), mirror)
+            .unwrap();
+        let selected = edit.apply(&mut editor).unwrap().unwrap().normal;
+        let note = editor.document().note(0, selected.notes[0].index).unwrap();
+        assert_eq!((note.x, note.above, note.start_time), (x, 2, beat(8)));
+        assert_eq!(selected.events.len(), 2);
+        for id in selected.events {
+            let event = editor.document().event(id).unwrap();
+            assert_eq!(id.layer, 0);
+            if id.kind == EventType::MoveY {
+                assert_eq!([event.start, event.end], y);
+                assert_eq!(event.easing_type, 4);
+            } else {
+                assert_eq!(event.start_time, beat(9));
+                assert_eq!(event.start, rotation);
+            }
+        }
+        assert!(editor.undo());
+        assert_eq!(editor.document().as_json(), &raw);
+    }
+}

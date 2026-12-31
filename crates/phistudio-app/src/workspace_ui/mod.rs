@@ -93,7 +93,7 @@ pub(crate) struct Insertion {
     beat: Beat,
     scale: Beat,
     offset: [f64; 2],
-    mirrored: bool,
+    mirror: phistudio_core::tools::Mirror,
 }
 pub(crate) enum WorkspaceJob {
     Repository {

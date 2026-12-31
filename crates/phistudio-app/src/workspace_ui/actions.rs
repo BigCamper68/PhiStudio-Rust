@@ -134,7 +134,7 @@ impl Workbench {
                 settings.line,
                 settings.layer,
                 settings.beat,
-                settings.mirrored,
+                settings.mirror,
             ) {
                 Ok(selected) => {
                     self.line = settings.line;

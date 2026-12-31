@@ -813,3 +813,48 @@ fn join_checks_actual_custom_geometry_and_batch_easing_explicitly_replaces_it() 
         assert_eq!(editor.document().as_json(), &original);
     }
 }
+
+#[test]
+fn mirror_reflects_the_whole_cropped_curve_with_equal_endpoints() {
+    use phistudio_core::{
+        custom_easing::Binding,
+        tools::{self, Mirror, Selection, Transform},
+    };
+    let binding = Binding::new(Curve {
+        nodes: vec![
+            Node::new(0., 0., Mode::Linear),
+            Node::new(0.25, 0.5, Mode::Linear),
+            Node::new(0.5, 1., Mode::Linear),
+            Node::new(0.75, 0.5, Mode::Linear),
+            Node::new(1., 1., Mode::Linear),
+        ],
+        ..Default::default()
+    })
+    .crop([0., 100.], 0.25, 0.75)
+    .unwrap();
+    let (doc, id) = document(EventType::MoveY);
+    let mut editor = Editor::new(doc);
+    let mut event = editor.document().event(id).unwrap();
+    event.start = 50.;
+    event.end = 50.;
+    event.custom_easing = Some(Box::new(binding.clone()));
+    editor.execute(Command::UpdateEvent { id, event }).unwrap();
+    let selection = Selection {
+        events: vec![id],
+        ..Default::default()
+    };
+    let operation = Transform::Mirror(Mirror {
+        y: Some(50.),
+        ..Default::default()
+    });
+    tools::transform(editor.document(), &selection, operation)
+        .unwrap()
+        .apply(&mut editor)
+        .unwrap();
+    let mirrored = editor.document().event(id).unwrap().custom_easing.unwrap();
+    for step in 0..=20 {
+        let t = step as f64 / 20.;
+        let expected = 100. - binding.scalar_value([50., 50.], t).unwrap();
+        assert!((mirrored.scalar_value([50., 50.], t).unwrap() - expected).abs() < 1e-8);
+    }
+}

@@ -3033,5 +3033,17 @@
   "Preset name": "Nombre del preajuste",
   "Update preset": "Actualizar preajuste",
   "Save preset": "Guardar preajuste",
-  "Load": "Cargar"
+  "Load": "Cargar",
+  "Mirror options": "Opciones de reflejo",
+  "Mirror selection": "Reflejar selección",
+  "Mirror Y": "Reflejar Y",
+  "Mirror rotation": "Invertir rotación",
+  "Horizontal (X + rotation)": "Horizontal (X y rotación)",
+  "Vertical (Y + rotation)": "Vertical (Y y rotación)",
+  "Custom mirror": "Reflejo personalizado",
+  "Note X / Move X": "X de notas y movimiento X",
+  "Mirror center Y": "Centro de reflejo Y",
+  "Choose at least one mirror option": "Elige al menos una opción de reflejo",
+  "Paste mirrored at original time": "Pegar reflejado en el tiempo original",
+  "Mirror pattern": "Reflejar patrón"
 }

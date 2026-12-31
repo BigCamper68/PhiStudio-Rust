@@ -7,6 +7,7 @@ pub enum Transform {
         x: f64,
     },
     MirrorX(f64),
+    Mirror(Mirror),
     ScaleX {
         anchor: f64,
         factor: f64,
@@ -35,21 +36,79 @@ pub enum Transform {
     ReverseValues,
 }
 
-pub(super) fn mirror(item: &mut Object, center: f64) -> Result<(), ChartError> {
-    if !center.is_finite() {
-        return Err(invalid("Mirror center must be finite"));
+/// Enabled axes carry their reflection centers. Rotation is independent so
+/// authors can mirror individual tracks or combine them in a single edit.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mirror {
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub rotation: bool,
+    pub flip_side: bool,
+}
+
+impl Mirror {
+    pub fn x(center: f64) -> Self {
+        Self {
+            x: Some(center),
+            ..Self::default()
+        }
     }
-    if let Some((_, EventType::MoveX)) = item.event {
-        let mut event = LineEvent::read(EventType::MoveX, &item.value)?;
-        event.start = 2. * center - event.start;
-        event.end = 2. * center - event.end;
-        item.value = event.merge(EventType::MoveX, Some(&item.value))?;
-    } else if item.event.is_none() {
-        let mut note = Note::deserialize(&item.value)?;
-        note.x = 2. * center - note.x;
-        item.value = note.merge_into(Some(&item.value))?;
+
+    pub fn is_empty(self) -> bool {
+        self == Self::default()
     }
-    Ok(())
+
+    pub(super) fn apply(self, item: &mut Object) -> Result<(), ChartError> {
+        if self.x.into_iter().chain(self.y).any(|c| !c.is_finite()) {
+            return Err(invalid("Mirror center must be finite"));
+        }
+        if let Some((_, kind)) = item.event {
+            let center = match kind {
+                EventType::MoveX => self.x,
+                EventType::MoveY => self.y,
+                EventType::Rotate if self.rotation => Some(0.),
+                _ => None,
+            };
+            let Some(center) = center else { return Ok(()) };
+            let reflect = |value: f64| center + (center - value);
+            let mut event = LineEvent::read(kind, &item.value)?;
+            // A cropped curve can return to its starting value. Reflect its
+            // source directly so equal endpoints retain the mirrored excursion.
+            if let Some(binding) = &mut event.custom_easing
+                && binding.source.is_some()
+            {
+                let source = binding.scalar_source([event.start, event.end])?;
+                binding.source = Some(source.map(|v| serde_json::json!(reflect(v))));
+            }
+            event.start = reflect(event.start);
+            event.end = reflect(event.end);
+            item.value = event.merge(kind, Some(&item.value))?;
+        } else if self.x.is_some() || self.flip_side {
+            let mut note = Note::deserialize(&item.value)?;
+            if let Some(center) = self.x {
+                let x = center + (center - note.x);
+                if note.x != x {
+                    note.x = x;
+                    note.validate()?;
+                    item.value["positionX"] = serde_json::to_value(x)?;
+                }
+            }
+            if self.flip_side {
+                item.value["above"] = serde_json::json!(if note.above == 1 { 2 } else { 1 });
+            }
+        }
+        Ok(())
+    }
+}
+
+// Existing clipboard callers use a boolean for the original X-only mirror.
+impl From<bool> for Mirror {
+    fn from(mirrored: bool) -> Self {
+        Self {
+            x: mirrored.then_some(0.),
+            ..Self::default()
+        }
+    }
 }
 
 pub fn reversed_easing(event: &mut LineEvent) {
@@ -143,7 +202,8 @@ pub(crate) fn transform_bounds(
                     item.value["positionX"] = serde_json::to_value(position)?;
                 }
             }
-            Transform::MirrorX(center) => mirror(item, center)?,
+            Transform::MirrorX(center) => Mirror::x(center).apply(item)?,
+            Transform::Mirror(options) => options.apply(item)?,
             Transform::ScaleX { anchor, factor } => {
                 if !anchor.is_finite() || !factor.is_finite() {
                     return Err(invalid("Horizontal scale and anchor must be finite"));

@@ -3033,5 +3033,17 @@
   "Preset name": "Preset name",
   "Update preset": "Update preset",
   "Save preset": "Save preset",
-  "Load": "Load"
+  "Load": "Load",
+  "Mirror options": "Mirror options",
+  "Mirror selection": "Mirror selection",
+  "Mirror Y": "Mirror Y",
+  "Mirror rotation": "Mirror rotation",
+  "Horizontal (X + rotation)": "Horizontal (X + rotation)",
+  "Vertical (Y + rotation)": "Vertical (Y + rotation)",
+  "Custom mirror": "Custom mirror",
+  "Note X / Move X": "Note X / Move X",
+  "Mirror center Y": "Mirror center Y",
+  "Choose at least one mirror option": "Choose at least one mirror option",
+  "Paste mirrored at original time": "Paste mirrored at original time",
+  "Mirror pattern": "Mirror pattern"
 }

@@ -3033,5 +3033,17 @@
   "Preset name": "Имя пресета",
   "Update preset": "Обновить пресет",
   "Save preset": "Сохранить пресет",
-  "Load": "Загрузить"
+  "Load": "Загрузить",
+  "Mirror options": "Настройки отражения",
+  "Mirror selection": "Отразить выделение",
+  "Mirror Y": "Отразить Y",
+  "Mirror rotation": "Инвертировать поворот",
+  "Horizontal (X + rotation)": "По горизонтали (X и поворот)",
+  "Vertical (Y + rotation)": "По вертикали (Y и поворот)",
+  "Custom mirror": "Свой вариант",
+  "Note X / Move X": "X нот и движение по X",
+  "Mirror center Y": "Центр отражения Y",
+  "Choose at least one mirror option": "Выберите хотя бы один параметр отражения",
+  "Paste mirrored at original time": "Вставить зеркально в исходное время",
+  "Mirror pattern": "Отразить паттерн"
 }

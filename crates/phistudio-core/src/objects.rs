@@ -165,7 +165,7 @@ impl ObjectClipboard {
         line: usize,
         layer: usize,
         beat: Beat,
-        mirrored: bool,
+        mirror: impl Into<crate::tools::Mirror>,
     ) -> Result<ObjectEdit, ChartError> {
         if self.is_empty() || self.len() > tools::MAX_OBJECTS {
             return Err(ChartError::Invalid(
@@ -176,7 +176,7 @@ impl ObjectClipboard {
             normal: self
                 .normal
                 .as_ref()
-                .map(|c| c.paste(doc, line, layer, beat, mirrored))
+                .map(|c| c.paste(doc, line, layer, beat, mirror))
                 .transpose()?,
             story: self
                 .story

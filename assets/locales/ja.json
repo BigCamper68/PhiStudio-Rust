@@ -3033,5 +3033,17 @@
   "Preset name": "プリセット名",
   "Update preset": "プリセットを更新",
   "Save preset": "プリセットを保存",
-  "Load": "読み込む"
+  "Load": "読み込む",
+  "Mirror options": "反転設定",
+  "Mirror selection": "選択範囲を反転",
+  "Mirror Y": "Y を反転",
+  "Mirror rotation": "回転を反転",
+  "Horizontal (X + rotation)": "左右反転（X と回転）",
+  "Vertical (Y + rotation)": "上下反転（Y と回転）",
+  "Custom mirror": "カスタム反転",
+  "Note X / Move X": "ノーツの X と X 移動",
+  "Mirror center Y": "反転の中心 Y",
+  "Choose at least one mirror option": "反転する項目を選択してください",
+  "Paste mirrored at original time": "元の時刻に反転して貼り付け",
+  "Mirror pattern": "パターンを反転"
 }

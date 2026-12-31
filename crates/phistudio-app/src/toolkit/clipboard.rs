@@ -49,13 +49,22 @@ impl Workbench {
     }
 
     pub(crate) fn paste_selection(&mut self, mirrored: bool, original_time: bool) {
-        self.request_editor_action(phistudio_sdk::EditorAction::Paste {
-            mirrored,
-            original_time,
-        });
+        if mirrored {
+            let options = self.tools.mirror_options();
+            if options.is_empty() {
+                self.error = Some("Choose at least one mirror option".into());
+                return;
+            }
+            self.request_mirrored_paste(options, original_time);
+        } else {
+            self.request_editor_action(phistudio_sdk::EditorAction::Paste {
+                mirrored,
+                original_time,
+            });
+        }
     }
 
-    pub(crate) fn paste_selection_now(&mut self, mirrored: bool, original_time: bool) {
+    pub(crate) fn paste_selection_now(&mut self, mirror: tools::Mirror, original_time: bool) {
         let Some(clipboard) = self.tools.clipboard.clone() else {
             return;
         };
@@ -76,7 +85,7 @@ impl Workbench {
                 },
                 self.events.layer,
                 beat,
-                mirrored,
+                mirror,
             )
         });
         if self.apply_object_tool(edit) {

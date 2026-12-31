@@ -330,7 +330,7 @@ impl Editor {
         line: usize,
         layer: usize,
         beat: crate::Beat,
-        mirrored: bool,
+        mirror: impl Into<crate::tools::Mirror>,
     ) -> Result<crate::objects::ObjectSelection, ChartError> {
         self.require_write()?;
         let end = line
@@ -356,7 +356,7 @@ impl Editor {
                     deltas.push(delta);
                 }
             }
-            let plan = clipboard.paste(&self.document, line, layer, beat, mirrored)?;
+            let plan = clipboard.paste(&self.document, line, layer, beat, mirror)?;
             let (edits, selected) = self.apply_objects(plan)?;
             deltas.extend(edits);
             Ok(selected)

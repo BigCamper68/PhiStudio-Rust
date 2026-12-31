@@ -58,7 +58,7 @@ fn worker_integration_creates_versions_restores_unsaved_work_and_publishes_only_
                 beat: Beat::new(4, 0, 1).unwrap(),
                 scale: Beat::ONE,
                 offset: [0.; 2],
-                mirrored: false,
+                mirror: Default::default(),
             },
         },
     );
