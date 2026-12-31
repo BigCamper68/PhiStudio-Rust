@@ -63,43 +63,30 @@ impl PositionDrag {
     }
 }
 
-pub(crate) fn released(app: &mut Workbench, g: Option<&Gesture>) {
+pub(crate) fn released(app: &mut Workbench, g: Option<&Gesture>, pos: Pos2) {
     let state = &mut app.tools.axes;
     state.pending = None;
     if !app.options.handles.style.spring {
         return;
     }
-    let Some((events, at, action)) = (match g {
-        Some(Gesture::Batch(d)) if d.change.is_some() => Some((
+    let (events, action) = match g {
+        Some(Gesture::Batch(d)) if d.change.is_some() => (
             d.action != Action::Lines,
-            d.current,
             if d.action == Action::Values {
                 Action::End
             } else {
                 d.action
             },
-        )),
-        Some(Gesture::SelectionScale {
-            origin,
-            control,
-            moved: true,
-            ..
-        }) => Some((false, *origin + vec2(control.dx, 0.), Action::ScaleNotes)),
-        Some(Gesture::SelectionMove {
-            handle: true,
-            moved: true,
-            origin,
-            ..
-        }) => Some((
-            false,
-            app.timeline.hover.unwrap_or(*origin),
-            Action::MoveNotes,
-        )),
-        _ => None,
-    }) else {
-        return;
+        ),
+        Some(Gesture::SelectionScale { .. }) => (false, Action::ScaleNotes),
+        Some(Gesture::SelectionMove { handle: true, .. }) => (false, Action::MoveNotes),
+        _ => return,
     };
-    state.returns[events as usize] = Some((state.clock, at, action));
+    state.returns[events as usize] = Some(ReturnMotion {
+        start: None,
+        from: pos,
+        action,
+    });
 }
 
 impl Drag {
@@ -175,6 +162,13 @@ pub(crate) fn tick(app: &mut Workbench, ctx: &egui::Context) {
     let selection = app.selection();
     let state = &mut app.tools.axes;
     state.clock = now;
+    for slot in &mut state.returns {
+        if let Some(motion) = slot
+            && now - *motion.start.get_or_insert(now) >= RETURN_SECONDS
+        {
+            *slot = None;
+        }
+    }
     if state.last_selection != selection {
         state.last_selection = selection;
         state.appeared = now;
@@ -222,16 +216,6 @@ pub(super) fn notify(app: &mut Workbench) {
         app.sounds
             .emit(phistudio_core::EditorSoundEvent::MoveResize);
     }
-    if !app.options.handles.input.haptic {
-        return;
-    }
-    #[cfg(target_os = "android")]
-    let _ = crate::android::with_bridge(|env, class| {
-        env.call_static_method(class, "handleTick", "()V", &[])?;
-        Ok(())
-    });
-    #[cfg(target_os = "ios")]
-    crate::ios::handle_tick();
 }
 
 impl Drag {

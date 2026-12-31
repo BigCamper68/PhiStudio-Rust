@@ -31,8 +31,16 @@ pub(crate) struct Axes {
     last_selection: Selection,
     appeared: f64,
     pub(crate) clock: f64,
-    returns: [Option<(f64, Pos2, Action)>; 2],
+    returns: [Option<ReturnMotion>; 2],
     values: BTreeMap<AxisKey, f64>,
+}
+
+const RETURN_SECONDS: f64 = 0.18;
+
+struct ReturnMotion {
+    start: Option<f64>,
+    from: Pos2,
+    action: Action,
 }
 
 #[derive(Clone, Copy, PartialEq)]

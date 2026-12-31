@@ -357,3 +357,82 @@ fn event_transfer_previews_line_and_cancels_without_undo_entry() {
     assert_eq!(app.line, 0);
     assert_eq!(app.editor.revision(), revision);
 }
+
+#[test]
+fn disabling_reposition_keeps_long_press_on_the_original_action() {
+    let mut app = group_app();
+    app.options.handles.general.reposition = false;
+    app.timeline.tool = Tool::Select;
+    app.set_selection(Selection {
+        notes: vec![NoteId { line: 0, index: 0 }, NoteId { line: 0, index: 1 }],
+        events: vec![],
+    });
+    let grid = test_grid(&app);
+    let at = positions(&app, grid, false).unwrap()[0];
+    group_input(&mut app, grid, vec![pointer(at, true)], false);
+    handle_tick(&mut app, 1., at);
+    assert!(matches!(
+        app.timeline.drag,
+        Some(crate::grid_input::Gesture::SelectionMove { handle: true, .. })
+    ));
+    let to = at - egui::vec2(60., 35.);
+    group_input(&mut app, grid, vec![pointer(to, false)], false);
+    assert_eq!(app.options.handles.style.position, [0; 2]);
+}
+
+#[test]
+fn return_animation_starts_at_touch_release_even_without_hover() {
+    let mut app = group_app();
+    app.timeline.tool = Tool::Select;
+    app.options.handles.style.appear = false;
+    app.set_selection(Selection {
+        notes: vec![NoteId { line: 0, index: 0 }, NoteId { line: 0, index: 1 }],
+        events: vec![],
+    });
+    let grid = test_grid(&app);
+    let at = positions(&app, grid, false).unwrap()[0];
+    let release = at - egui::vec2(80., 30.);
+    group_input(
+        &mut app,
+        grid,
+        vec![
+            pointer(at, true),
+            pointer(release, false),
+            egui::Event::PointerGone,
+        ],
+        false,
+    );
+    let home = positions(&app, grid, false).unwrap()[0];
+    assert!(release.distance(home) > 1.);
+    let ctx = egui::Context::default();
+    let mut sample = |time| {
+        let out = crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                time: Some(time),
+                ..Default::default()
+            },
+            |ctx| {
+                crate::selection_controls::tick(&mut app, ctx);
+                crate::selection_controls::paint(
+                    &mut app,
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    grid,
+                );
+            },
+        );
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Circle(c) if c.fill == egui::Color32::from_rgb(255, 0, 136) => {
+                    Some(c.center)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(sample(2.).distance(release) < 0.01);
+    let middle = sample(2.09);
+    assert!(middle.distance(home) < release.distance(home) && middle.distance(home) > 0.);
+    assert!(sample(2.2).distance(home) < 0.01);
+}

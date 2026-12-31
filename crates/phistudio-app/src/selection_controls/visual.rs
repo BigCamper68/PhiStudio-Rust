@@ -145,15 +145,6 @@ pub(super) fn scaling(app: &Workbench, p: &Painter, grid: Grid, s: &Selection) {
             let visual = crate::timeline::gesture_note(app, *id, &note);
             let r = panel.note_rect(&visual);
             bounds = bounds.union(r);
-            if drag.is_some() && opts.ghost {
-                p.rect(
-                    panel.note_rect(&note),
-                    3.,
-                    theme::accent().gamma_multiply(0.12),
-                    Stroke::new(1., theme::accent().gamma_multiply(0.45)),
-                    StrokeKind::Inside,
-                );
-            }
         }
         if opts.axis
             && let Some(anchor) = drag

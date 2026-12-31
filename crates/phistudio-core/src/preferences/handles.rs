@@ -37,6 +37,7 @@ section!(Visibility {
     playback: bool = false,
     idle: f32 = 0.,
     smart: bool = true,
+    reposition: bool = true,
 });
 section!(NoteControls {
     show: [bool; 3] = [true; 3],
@@ -52,7 +53,6 @@ section!(NoteControls {
     step: f32 = 0.05,
     frame: u8 = 1,
     axis: bool = true,
-    ghost: bool = true,
 });
 section!(EventControls {
     show:[bool;3]=[true;3],values:bool=true,lines:bool=true,link:bool=false,snap:Option<bool> =None,
@@ -91,7 +91,6 @@ section!(HandleInput {
     delay: f32 = 0.45,
     rate: f32 = 5.,
     sound: bool = true,
-    haptic: bool = false,
     cancel: bool = true,
     info: u8 = 1,
     dx: f32 = 64.,

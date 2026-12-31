@@ -6,7 +6,7 @@ use crate::{
     theme::{self, rows},
     toolkit::choice,
 };
-use egui::{Stroke, StrokeKind, Ui};
+use egui::{Stroke, Ui};
 
 pub(crate) fn button(app: &mut Workbench, ui: &mut Ui) {
     let resp = ui
@@ -64,16 +64,20 @@ pub(crate) fn window(app: &mut Workbench, ctx: &egui::Context) {
                 ],
             );
             let page = *page;
+            let tap = app
+                .skin
+                .as_ref()
+                .map(|s| s.grid.as_ref().map_or(&s.normal, |g| &g.normal).tap);
             let height = ui.available_height();
             if height >= 240. {
-                preview(ui, &app.options.handles);
+                preview(ui, &app.options.handles, tap);
             }
             egui::ScrollArea::vertical()
                 .id_salt(("handles-body", page))
                 .max_height(ui.available_height())
                 .touch_show_y(ui, |ui| {
                     if height < 240. {
-                        preview(ui, &app.options.handles);
+                        preview(ui, &app.options.handles, tap);
                     }
                     body(app, ui, page);
                 });
@@ -81,7 +85,7 @@ pub(crate) fn window(app: &mut Workbench, ctx: &egui::Context) {
     app.tools.axes.open = open;
 }
 
-fn preview(ui: &mut Ui, h: &Handles) {
+fn preview(ui: &mut Ui, h: &Handles, tap: Option<phistudio_prpr::SkinTexture>) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 102.), egui::Sense::hover());
     let p = ui.painter_at(r);
     p.rect_filled(r, 5., theme::base());
@@ -97,25 +101,43 @@ fn preview(ui: &mut Ui, h: &Handles) {
                 Stroke::new(1., theme::border()),
             );
         }
-        let bounds = Rect::from_center_size(pane.center(), vec2(w * 0.28, 50.));
+        let bounds = Rect::from_center_size(pane.center(), vec2(80., 56.));
         if i == 0 {
             for dy in [-20., 0., 20.] {
-                p.rect_filled(
-                    Rect::from_center_size(
-                        bounds.center() + vec2(0., dy),
-                        vec2(bounds.width(), 6.),
-                    ),
-                    2.,
-                    theme::tap(),
-                );
+                let center = bounds.center() + vec2(0., dy);
+                if let Some(texture) = tap {
+                    let size = egui::Vec2::from(texture.size);
+                    let scale = (bounds.width() / size.x).min(18. / size.y);
+                    let [u, v, right, bottom] = texture.uv;
+                    p.image(
+                        egui::TextureId::User(texture.id),
+                        Rect::from_center_size(center, size * scale),
+                        Rect::from_min_max(pos2(u, v), pos2(right, bottom)),
+                        egui::Color32::WHITE,
+                    );
+                } else {
+                    p.rect_filled(
+                        Rect::from_center_size(center, vec2(bounds.width(), 6.)),
+                        2.,
+                        theme::tap(),
+                    );
+                }
             }
         } else {
-            p.rect(
+            let event = LineEvent {
+                start: -360.,
+                end: 360.,
+                easing_type: 6,
+                ..Default::default()
+            };
+            crate::event_grid::draw_block(
+                p,
                 bounds,
-                3.,
-                theme::accent().gamma_multiply(0.15),
-                Stroke::new(1., theme::accent()),
-                StrokeKind::Inside,
+                pane,
+                phistudio_core::EventType::MoveX,
+                &event,
+                None,
+                false,
             );
         }
         let show = if i == 0 { h.notes.show } else { h.events.show };
@@ -160,9 +182,12 @@ fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
             toggle(ui, &mut g.playback, "During playback");
             toggle(ui, &mut g.smart, "Hide unavailable actions");
             slider(ui, "Auto-hide (s, 0 = off)", &mut g.idle, 0., 30.);
-            ui.small(tr(
-                "Hold a handle or the gap between handles to reposition the group.",
-            ));
+            toggle(ui, &mut g.reposition, "Allow repositioning handles");
+            if g.reposition {
+                ui.small(tr(
+                    "Hold a handle or the gap between handles to reposition the group.",
+                ));
+            }
         }
         1 => {
             arrange(ui, h, 0);
@@ -196,7 +221,6 @@ fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
                 &["Off", "While scaling", "Always"],
             );
             toggle(ui, &mut n.axis, "Scale axis");
-            toggle(ui, &mut n.ghost, "Original positions");
         }
         2 => {
             arrange(ui, h, 1);
@@ -277,7 +301,6 @@ fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
                 slider(ui, "Lines per second", &mut t.rate, 1., 15.);
             }
             toggle(ui, &mut t.sound, "Sound");
-            toggle(ui, &mut t.haptic, "Vibration");
             toggle(ui, &mut t.cancel, "Cancel with second finger");
             select(
                 ui,
@@ -358,25 +381,68 @@ fn arrange(ui: &mut Ui, h: &mut Handles, i: usize) {
             ["Move events", "End beat / scale values", "Start beat"],
         )
     };
+    let mut slots = [Rect::NOTHING; 3];
+    let mut drag = None;
     for (idx, k) in s.order[i].into_iter().enumerate() {
-        ui.push_id(k, |ui| {
+        ui.push_id((i, k), |ui| {
             ui.horizontal(|ui| {
                 ui.color_edit_button_srgba_unmultiplied(&mut s.colors[i][k]);
-                if ui
-                    .add_enabled(idx > 0, egui::Button::new("↑").min_size(vec2(30., 30.)))
-                    .clicked()
-                {
-                    s.order[i].swap(idx, idx - 1);
+                theme::checkbox(ui, &mut show[k], "");
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 32.), egui::Sense::hover());
+                slots[idx] = rect;
+                let id = ui.make_persistent_id("handle-order");
+                let response = ui
+                    .interact(rect, id, egui::Sense::click_and_drag())
+                    .on_hover_cursor(egui::CursorIcon::Grab);
+                crate::scroll::reserve(ui, rect.intersect(ui.clip_rect()));
+                if response.clicked() {
+                    show[k] = !show[k];
                 }
-                if ui
-                    .add_enabled(idx < 2, egui::Button::new("↓").min_size(vec2(30., 30.)))
-                    .clicked()
+                if (response.dragged() || response.drag_stopped())
+                    && let Some(pos) = response.interact_pointer_pos()
                 {
-                    s.order[i].swap(idx, idx + 1);
+                    drag = Some((idx, pos.y));
                 }
-                toggle(ui, &mut show[k], labels[k]);
+                let p = ui.painter_at(rect);
+                if response.dragged() || response.hovered() {
+                    p.rect_filled(
+                        rect,
+                        4.,
+                        theme::accent().gamma_multiply(if response.dragged() {
+                            0.24
+                        } else {
+                            0.09
+                        }),
+                    );
+                }
+                for dy in [-4., 0., 4.] {
+                    p.hline(
+                        rect.left() + 6. ..=rect.left() + 20.,
+                        rect.center().y + dy,
+                        Stroke::new(1.5, theme::muted()),
+                    );
+                }
+                p.text(
+                    rect.left_center() + vec2(28., 0.),
+                    egui::Align2::LEFT_CENTER,
+                    tr(labels[k]),
+                    egui::TextStyle::Body.resolve(ui.style()),
+                    theme::text(),
+                );
             });
         });
+    }
+    if let Some((from, y)) = drag {
+        let to = slots.iter().position(|r| y <= r.bottom()).unwrap_or(2);
+        if from < to {
+            s.order[i][from..=to].rotate_left(1);
+        } else if from > to {
+            s.order[i][to..=from].rotate_right(1);
+        }
+        if from != to {
+            ui.ctx().request_repaint();
+        }
     }
     select(
         ui,
@@ -407,7 +473,6 @@ fn preset(index: usize) -> Handles {
             h.style.spacing = 58.;
             h.style.gap = 36.;
             h.input.info = 2;
-            h.input.haptic = true;
         }
         3 => {
             h.style.display = 2;
@@ -415,7 +480,6 @@ fn preset(index: usize) -> Handles {
             h.style.appear = false;
             h.style.spring = false;
             h.notes.frame = 0;
-            h.notes.ghost = false;
             h.general.single = false;
         }
         4 => {
@@ -424,7 +488,6 @@ fn preset(index: usize) -> Handles {
             h.style.spacing = 34.;
             h.input.edge = false;
             h.general.smart = false;
-            h.notes.ghost = false;
         }
         _ => {}
     }
@@ -514,5 +577,111 @@ mod tests {
             }
         }
         assert_eq!(before, app.editor.revision());
+    }
+    #[test]
+    fn drag_caption_reorders_each_group_without_toggling_visibility() {
+        for (page, source, target) in [
+            (1, "Scale X", "Move notes"),
+            (2, "End beat / scale values", "Move events"),
+        ] {
+            let mut app = Workbench::new(
+                phistudio_core::ChartDocument::empty("Rows", 120.).unwrap(),
+                None,
+            );
+            app.tools.axes.open = true;
+            app.tools.axes.page = page;
+            let ctx = egui::Context::default();
+            let mut frame = |events| {
+                crate::gui::run_headless(
+                    ctx.clone(),
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(540., 720.))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| window(&mut app, ctx),
+                )
+            };
+            for _ in 0..3 {
+                frame(vec![]);
+            }
+            let output = frame(vec![]);
+            let center = |label: &str| {
+                output
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.job.text == label => {
+                            Some(t.pos + t.galley.size() * 0.5)
+                        }
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let a = center(source);
+            let b = center(target);
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            };
+            frame(vec![egui::Event::PointerMoved(a), button(a, true)]);
+            frame(vec![egui::Event::PointerMoved(b)]);
+            frame(vec![button(b, false)]);
+            let h = &app.options.handles;
+            assert_eq!(h.style.order[page - 1], [1, 0, 2]);
+            assert_eq!(h.style.order[2 - page], [0, 1, 2]);
+            assert!(h.notes.show[1] && h.events.show[1]);
+        }
+    }
+
+    #[test]
+    fn preview_uses_skin_region_and_fixed_sample_sizes() {
+        for width in [340., 800.] {
+            let ctx = egui::Context::default();
+            let mut app = Workbench::new(
+                phistudio_core::ChartDocument::empty("Skin", 120.).unwrap(),
+                None,
+            );
+            let skin = crate::timeline::tests::style();
+            app.skin = Some(phistudio_prpr::EditorSkin {
+                name: String::new(),
+                author: String::new(),
+                normal: skin.clone(),
+                highlighted: skin,
+                grid: None,
+            });
+            app.tools.axes.open = true;
+            let mut frame = || {
+                crate::gui::run_headless(
+                    ctx.clone(),
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 720.))),
+                        ..Default::default()
+                    },
+                    |ctx| window(&mut app, ctx),
+                )
+            };
+            for _ in 0..3 {
+                frame();
+            }
+            let out = frame();
+            let mut count = 0;
+            let mut event = false;
+            for shape in out.shapes {
+                match shape.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id == egui::TextureId::User(77) => {
+                        assert_eq!(mesh.vertices[0].uv, pos2(0.1, 0.2));
+                        assert_eq!(mesh.calc_bounds().size(), vec2(80., 16.));
+                        count += 1;
+                    }
+                    egui::Shape::Rect(r) if r.rect.size() == vec2(80., 56.) => event = true,
+                    _ => {}
+                }
+            }
+            assert_eq!(count, 3);
+            assert!(event);
+        }
     }
 }

@@ -204,7 +204,7 @@ pub(super) fn hit(
     }
     for pair in l.buttons.windows(2) {
         let middle = pair[0].0.lerp(pair[1].0, 0.5);
-        if middle.distance(pos) < (l.hit * 0.4).min(9.) {
+        if app.options.handles.general.reposition && middle.distance(pos) < (l.hit * 0.4).min(9.) {
             return Some((Action::Position(events), l.placement));
         }
     }
@@ -387,19 +387,19 @@ fn buttons(app: &mut Workbench, p: &Painter, l: &Layout, events: bool) {
             Some(Gesture::SelectionMove { handle: true, .. }) => a == Action::MoveNotes,
             _ => false,
         };
+        let limits = l.pane.shrink(style.radius.min(l.hit));
         let draw_at = if dragging {
-            l.pane
-                .shrink(style.radius.min(l.hit))
-                .clamp(p.ctx().pointer_interact_pos().unwrap_or(at))
+            limits.clamp(p.ctx().pointer_interact_pos().unwrap_or(at))
         } else if style.spring
-            && let Some((time, from, key)) = app.tools.axes.returns[i]
-            && key == a
-            && app.tools.axes.clock - time < 0.18
+            && let Some(motion) = &app.tools.axes.returns[i]
+            && motion.action == a
         {
             p.ctx().request_repaint();
+            let now = app.tools.axes.clock;
+            let progress = (now - motion.start.unwrap_or(now)) / RETURN_SECONDS;
             at.lerp(
-                l.pane.clamp(from),
-                (1. - ((app.tools.axes.clock - time) / 0.18) as f32).powi(3),
+                limits.clamp(motion.from),
+                (1. - progress as f32).clamp(0., 1.).powi(3),
             )
         } else {
             at

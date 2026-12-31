@@ -172,7 +172,21 @@ pub(crate) fn draw(
     }
     let clipped = p.with_clip_rect(col.intersect(p.clip_rect()));
     let p = &clipped;
-    let c = color(id.kind);
+    draw_block(p, rect, grid.rect, id.kind, event, outline, ghost);
+}
+
+pub(crate) fn draw_block(
+    p: &egui::Painter,
+    rect: Rect,
+    viewport: Rect,
+    kind: EventType,
+    event: &LineEvent,
+    outline: Option<Color32>,
+    ghost: bool,
+) {
+    let start = rect.bottom();
+    let end = rect.top();
+    let c = color(kind);
     p.rect_filled(rect, 2., c.gamma_multiply(if ghost { 0.1 } else { 0.17 }));
     p.rect_stroke(
         rect,
@@ -183,10 +197,10 @@ pub(crate) fn draw(
         ),
         egui::StrokeKind::Middle,
     );
-    let curve = phistudio_prpr::EventCurve::new(id.kind, event);
-    let (lo, hi) = id.kind.range();
+    let curve = phistudio_prpr::EventCurve::new(kind, event);
+    let (lo, hi) = kind.range();
     // Bound work by visible pixels, even for events lasting thousands of beats.
-    let visible = rect.intersect(grid.rect);
+    let visible = rect.intersect(viewport);
     let samples = (visible.height() / 4.).ceil().clamp(2., 160.) as usize;
     let points: Vec<_> = (0..=samples)
         .filter_map(|i| {
@@ -195,7 +209,7 @@ pub(crate) fn draw(
             let v = curve.value(t);
             v.is_finite().then(|| {
                 pos2(
-                    col.left() + ((v - lo) / (hi - lo)).clamp(0., 1.) as f32 * col.width(),
+                    rect.left() + ((v - lo) / (hi - lo)).clamp(0., 1.) as f32 * rect.width(),
                     y,
                 )
             })
@@ -210,7 +224,7 @@ pub(crate) fn draw(
     );
     if let Some(color) = outline {
         for y in [start, end] {
-            p.circle_filled(pos2(col.center().x, y), 4.5, color);
+            p.circle_filled(pos2(rect.center().x, y), 4.5, color);
         }
     }
 }

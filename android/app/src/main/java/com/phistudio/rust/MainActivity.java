@@ -304,14 +304,6 @@ public class MainActivity extends Activity {
     private static native void notifySuspended();
     private static native void setHardwareKeyboard(boolean available);
 
-    public static void handleTick() {
-        MainActivity activity = current.get();
-        if (activity != null) {
-            activity.runOnUiThread(() -> activity.getWindow().getDecorView()
-                .performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK));
-        }
-    }
-
     // Keep the manifest default until the active editor shell provides both layouts.
     public static void allowPortraitLayout(boolean allow) {
         MainActivity activity = current.get();

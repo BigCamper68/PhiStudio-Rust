@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn finish(app: &mut Workbench) {
+pub(super) fn finish(app: &mut Workbench, pos: egui::Pos2) {
     if app.timeline.navigation_axis.take() == Some(true)
         && !std::mem::take(&mut app.timeline.input.panel_navigation)
     {
@@ -14,7 +14,7 @@ pub(super) fn finish(app: &mut Workbench) {
     }
     app.timeline.input.pointer_active = false;
     let gesture = app.timeline.drag.take();
-    crate::selection_controls::released(app, gesture.as_ref());
+    crate::selection_controls::released(app, gesture.as_ref(), pos);
     let revision = app.editor.revision();
     // Each handle edits only its own pane. The other pane's IDs remain valid.
     let mixed = match &gesture {

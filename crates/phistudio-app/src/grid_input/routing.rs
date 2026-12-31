@@ -117,7 +117,7 @@ pub fn handle(
                     }
                 } else if app.timeline.drag.is_some() || app.timeline.input.pointer_active {
                     update(app, pos);
-                    finish(app);
+                    finish(app, pos);
                     if picking_note && !app.noise_note_picker_active() {
                         break;
                     }

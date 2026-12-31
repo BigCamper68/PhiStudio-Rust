@@ -12,7 +12,7 @@ Select objects with Select or Box select. The two grids have independent handle 
 
 ## Repositioning
 
-Hold a point or the gap between points for 0.4 seconds by default, then drag when the group outline lights up. Automatic placement becomes Free, which remembers the offset from the selection. Fixed remembers a position relative to the pane. Choose Reset position in Notes or Events to restore automatic placement. Repositioning never edits the chart.
+Enable **Allow repositioning handles** in General (on by default). Hold a point or the gap between points for 0.4 seconds by default, then drag when the group outline lights up. Automatic placement becomes Free, which remembers the offset from the selection. Fixed remembers a position relative to the pane. Choose Reset position in Notes or Events to restore automatic placement. Repositioning never edits the chart.
 
 ## Line transfer
 
@@ -20,11 +20,11 @@ The grid displays the destination, its existing objects and the moved selection 
 
 ## Scaling
 
-The note frame, original positions and anchor axis appear during X scaling. The frame can also be always visible or hidden. Event scaling starts at 1×. At default sensitivity, drag 150 logical pixels left to reach 0× and continue left to mirror values. Drag a dashed axis or enter its value under Events. Each line, layer and event type has its own temporary axis.
+The note frame and anchor axis appear during X scaling. The frame can also be always visible or hidden. Event scaling starts at 1×. At default sensitivity, drag 150 logical pixels left to reach 0× and continue left to mirror values. Drag a dashed axis or enter its value under Events. Each line, layer and event type has its own temporary axis.
 
 ## Settings
 
-General controls visibility, including automatic hiding of unavailable actions. Notes and Events each provide ordering arrows, colors, individual visibility switches and gesture settings. Appearance controls marker size, touch area, orientation, shape, opacity, symbols and animation. Spacing expands to avoid overlapping touch targets. Interaction controls thresholds, automatic line stepping, feedback, long press and the information label. Near pointer above/right placement flips at pane boundaries. Fixed at top keeps the label still.
+General controls visibility, including automatic hiding of unavailable actions. Notes and Events each provide draggable action rows, colors, individual visibility switches and gesture settings. Drag a row by its grip or caption to reorder it. The preview uses the current tap skin and grid event renderer at fixed sizes. Appearance controls marker size, touch area, orientation, shape, opacity, symbols and animation. Spacing expands to avoid overlapping touch targets. Interaction controls thresholds, automatic line stepping, feedback, long press and the information label. Near pointer above/right placement flips at pane boundaries. Fixed at top keeps the label still.
 
 Presets includes Default, Compact, Touch, Minimal and RPEN Classic. Save a named preset to reuse the current settings. Loading a preset leaves the master visibility switch unchanged. Reset all restores factory settings and keeps saved presets. Editor settings and preset names stay outside chart data.
 

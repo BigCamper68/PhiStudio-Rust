@@ -99,7 +99,7 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2) -> Option<Gestur
             app, pos, placement, pane, events,
         )));
     }
-    app.tools.axes.pending = (!matches!(action, Action::Axis(_)))
+    app.tools.axes.pending = (h.general.reposition && !matches!(action, Action::Axis(_)))
         .then(|| PositionDrag::new(app, pos, placement, pane, events));
     // All columns use the same scale. Keep focus on the original line.
     let mut grid = if app.multi_active(events) {
