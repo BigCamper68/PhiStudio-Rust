@@ -133,6 +133,7 @@ pub(super) struct Setup {
     password: String,
     pub join_password: String,
     pub host_only: bool,
+    pub join_tab: bool,
     guest: Option<Record>,
     pub listing: Option<directory::Listing>,
     pub host_id: Option<String>,

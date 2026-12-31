@@ -8,14 +8,24 @@ use crate::{
 use controls::{percent, slider, slider_form};
 use phistudio_core::{ComboLabel, HudStyle};
 
-pub(crate) fn hud_style_picker(ui: &mut egui::Ui, style: &mut HudStyle) {
-    ui.vertical(|ui| {
-        let label = ui.label(tr("HUD style"));
-        hud_style_combo(ui, style, ui.available_width().min(300.)).labelled_by(label.id);
+pub(crate) fn combo_label_field(ui: &mut egui::Ui, form: &Form, value: &mut ComboLabel) {
+    form.field(ui, "Combo label", |ui| {
+        TouchCombo::from_id_salt("combo-label")
+            .width(ui.available_width())
+            .selected_text(rows::combo(ui, value.text()))
+            .touch_show_ui(ui, |ui| {
+                for label in ComboLabel::ALL {
+                    ui.selectable_value(value, label, label.text());
+                }
+            });
     });
 }
 
-fn hud_style_combo(ui: &mut egui::Ui, style: &mut HudStyle, width: f32) -> egui::Response {
+pub(crate) fn hud_style_combo(
+    ui: &mut egui::Ui,
+    style: &mut HudStyle,
+    width: f32,
+) -> egui::Response {
     TouchCombo::from_id_salt("hud-style")
         .width(width)
         .selected_text(crate::theme::rows::combo(ui, tr(style.label())))
@@ -796,18 +806,9 @@ impl Workbench {
                 ui.available_width(),
             );
         });
+        combo_label_field(ui, &form, &mut self.options.combo_label);
         let phira = self.options.preview_hud_style == HudStyle::Phira;
         ui.add_enabled_ui(phira, |ui| {
-            form.field(ui, "Combo label", |ui| {
-                TouchCombo::from_id_salt("combo-label")
-                    .width(ui.available_width())
-                    .selected_text(rows::combo(ui, self.options.combo_label.text()))
-                    .touch_show_ui(ui, |ui| {
-                        for label in ComboLabel::ALL {
-                            ui.selectable_value(&mut self.options.combo_label, label, label.text());
-                        }
-                    });
-            });
             crate::theme::checkbox(ui, &mut self.options.preview_accuracy, tr("Show accuracy"));
         });
         ui.separator();

@@ -239,7 +239,7 @@ impl Preview {
                         &self.judge,
                         &self.resource,
                         progress,
-                        self.hud_pose.combo_alpha,
+                        (self.editor_options.combo_label, self.hud_pose.combo_alpha),
                     );
                 } else {
                     hud::render(

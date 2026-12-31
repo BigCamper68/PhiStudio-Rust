@@ -76,6 +76,7 @@ impl Workbench {
         options.highlight_current_line = false;
         options.preview_hud = settings.hud;
         options.preview_hud_style = settings.hud_style;
+        options.combo_label = self.video.combo_label;
         options.preview_particles = settings.particles;
         options.preview_shaders = settings.shaders;
         let renderer = if let Some(source) = source {

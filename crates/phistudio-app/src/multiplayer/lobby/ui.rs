@@ -116,6 +116,7 @@ impl Workbench {
     fn join_dialog(&mut self, invite: String) {
         self.multiplayer.error = None;
         self.multiplayer.invite = invite;
+        self.multiplayer.setup.join_tab = true;
         self.multiplayer.setup.join_password.clear();
         self.multiplayer.open = true;
     }
@@ -566,7 +567,11 @@ impl Workbench {
         }
     }
 
-    pub(in crate::multiplayer) fn host_settings(&mut self, ui: &mut Ui) -> bool {
+    pub(in crate::multiplayer) fn host_settings(
+        &mut self,
+        ui: &mut Ui,
+        form: &crate::form::Form,
+    ) -> bool {
         let managed = self.current_workspace().is_some();
         let s = &mut self.multiplayer;
         let setup = &mut s.setup;
@@ -577,16 +582,11 @@ impl Workbench {
             info.title = self.editor.document().name().chars().take(40).collect();
             setup.save = managed;
         }
-        ui.add(
-            crate::form::text_field(ui, &mut info.title)
-                .hint_text(tr("Room name"))
-                .desired_width(f32::INFINITY),
-        );
-        ui.add(
-            crate::form::text_field(ui, &mut info.description)
-                .hint_text(tr("Description"))
-                .desired_width(f32::INFINITY),
-        );
+        form.text(ui, "Room name", &mut info.title);
+        form.text(ui, "Description", &mut info.description);
+        form.field(ui, "Participants", |ui| {
+            ui.add(crate::numeric::Value::field(&mut info.capacity).range(2..=6));
+        });
         for (text, max) in [(&mut info.title, 40), (&mut info.description, 120)] {
             if let Some((end, _)) = text.char_indices().nth(max) {
                 text.truncate(end);
@@ -600,10 +600,6 @@ impl Workbench {
         if managed && p.owner.is_empty() {
             crate::theme::checkbox(ui, &mut setup.save, tr("Save in My rooms"));
         }
-        ui.horizontal(|ui| {
-            ui.label(tr("Participants"));
-            ui.add(egui::DragValue::new(&mut info.capacity).range(2..=6));
-        });
         let previous = p.visibility;
         let connected = !self.lobby.book.endpoint.is_empty();
         rows::strip(ui, |ui| {

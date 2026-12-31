@@ -54,6 +54,7 @@ pub(crate) struct VideoState {
     pub media_root: Option<PathBuf>,
     pub start: bool,
     pub settings: VideoSettings,
+    pub combo_label: phistudio_core::ComboLabel,
     pub(crate) name: String,
     pub(crate) destination: String,
     pub job: Option<MovieJob>,

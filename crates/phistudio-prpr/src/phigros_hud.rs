@@ -138,7 +138,7 @@ impl PhigrosHud {
         judge: &Judge,
         res: &Resource,
         progress: f64,
-        combo_alpha: f32,
+        (label, combo_alpha): (phistudio_core::ComboLabel, f32),
     ) {
         let layout = self.layout;
         let aspect = res.aspect_ratio;
@@ -168,7 +168,13 @@ impl PhigrosHud {
                     UIElement::Combo,
                     &layout.combo_text,
                     0.,
-                    if show_combo { "COMBO" } else { "" },
+                    if !show_combo {
+                        ""
+                    } else if res.config.autoplay() {
+                        label.text()
+                    } else {
+                        "COMBO"
+                    },
                     combo_alpha,
                 ),
                 (

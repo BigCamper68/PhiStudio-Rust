@@ -15,19 +15,31 @@ impl Workbench {
         let (id, default_size) = match &view {
             View::Resources => ("resources-window", [860., 500.]),
             View::Versions(_) => ("repository-window", [860., 500.]),
+            View::Patterns => ("patterns-window", [458., 664.]),
             _ => ("workspace-window", [560., 360.]),
         };
         let is_resources = view == View::Resources;
+        let patterns = view == View::Patterns;
+        let screen = ctx.viewport_rect();
+        let margin = if patterns {
+            egui::vec2(24., 20.)
+        } else {
+            egui::vec2(40., 90.)
+        };
+        let limit = (screen.size() - margin).max(egui::vec2(240., 100.));
+        let size = egui::Vec2::from(default_size);
+        let pos = if patterns {
+            screen.center() - size.min(limit) * 0.5
+        } else {
+            egui::pos2(24., 48.)
+        };
         let window = crate::i18n::window(title)
             .id(egui::Id::unique(id))
             .open(&mut open)
-            .default_pos([24.,48.])
-            .default_size(default_size)
+            .default_pos(pos)
+            .default_size(size)
             .min_width(240.)
-            .resize(|r|r.max_size([
-                (ctx.viewport_rect().width()-40.).max(240.),
-                (ctx.viewport_rect().height()-90.).max(100.)
-            ]))
+            .resize(|r|r.max_size(limit))
             .show(ctx,|ui| {
                 if self.files.busy { ui.disable() };
                 if let View::Versions(workspace)=view.clone() {
@@ -38,13 +50,13 @@ impl Workbench {
                     self.resources_ui(ui);
                     return;
                 }
+                if patterns {self.patterns_ui(ui);return;}
                 egui::ScrollArea::vertical().id_salt("workspace-content")
                     .max_width(ui.available_width()).max_height((ctx.viewport_rect().height()-110.).max(40.))
                     .touch_show_y(ui,|ui| {
                         if self.workspace.loading {ui.spinner();return;}
                         match view.clone() {
-                            View::Patterns=>self.patterns_ui(ui),
-                            View::Resources | View::Versions(_)=>unreachable!(),
+                            View::Patterns | View::Resources | View::Versions(_)=>unreachable!(),
                             View::Project(workspace)=>{
                                 ui.label(crate::i18n::tr("Project name in Projects"));
                                 ui.text_edit_singleline(&mut self.workspace.name);
@@ -71,31 +83,6 @@ impl Workbench {
             }
             self.workspace.view = None;
             self.workspace.audition = Some(None);
-        }
-    }
-
-    pub(super) fn workspace_delete_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        id: &str,
-        action: &mut Option<WorkspaceJob>,
-        job: WorkspaceJob,
-    ) {
-        if self.workspace.confirm_delete.as_deref() == Some(id) {
-            if ui
-                .button(
-                    RichText::new(crate::i18n::tr("Confirm delete")).color(crate::theme::flick()),
-                )
-                .clicked()
-            {
-                *action = Some(job);
-                self.workspace.confirm_delete = None;
-            }
-            if ui.button(crate::i18n::tr("Cancel")).clicked() {
-                self.workspace.confirm_delete = None;
-            }
-        } else if ui.button(crate::i18n::tr("Delete")).clicked() {
-            self.workspace.confirm_delete = Some(id.into());
         }
     }
 }
