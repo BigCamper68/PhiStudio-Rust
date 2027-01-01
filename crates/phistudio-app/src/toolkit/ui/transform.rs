@@ -9,9 +9,12 @@ impl Workbench {
                 return;
             }
         };
+        let notes = !selection.notes.is_empty();
+        let count = selection.len() + self.story_selection().len();
+        let any = count > 0;
         ui.label(RichText::new(crate::i18n::tr("Transform selection")).strong());
         ui.vertical(|ui| {
-            let [left, right] = rows::pair(ui, ("←", true), ("→", true));
+            let [left, right] = rows::pair(ui, ("←", notes), ("→", notes));
             if left.clicked() {
                 self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
                     steps: 0,
@@ -24,7 +27,7 @@ impl Workbench {
                     lanes: 1,
                 });
             }
-            let [earlier, later] = rows::pair(ui, ("Earlier", true), ("Later", true));
+            let [earlier, later] = rows::pair(ui, ("Earlier", any), ("Later", any));
             if earlier.clicked() {
                 self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
                     steps: -1,
@@ -37,7 +40,7 @@ impl Workbench {
                     lanes: 0,
                 });
             }
-            if crate::theme::rows::row(ui, "Quantize").clicked() {
+            if rows::enabled_row(ui, "Quantize", any).clicked() {
                 self.request_editor_action(phistudio_sdk::EditorAction::Quantize);
             }
         });
@@ -64,19 +67,17 @@ impl Workbench {
             ],
         );
         form.text(ui, "Shift beats", &mut self.tools.shift);
-        form.number(ui, "Shift note X", &mut self.tools.shift_x, 1., 5);
-        if crate::theme::rows::row(ui, "Apply shift").clicked() {
-            match self.tools.shift.parse::<Beat>() {
-                Ok(beats) => self.transform_selection(Transform::Shift {
-                    beats,
-                    x: if selection.notes.is_empty() {
-                        0.
-                    } else {
-                        self.tools.shift_x
-                    },
-                }),
-                Err(error) => self.error = Some(error.to_string()),
-            }
+        if notes {
+            form.number(ui, "Shift note X", &mut self.tools.shift_x, 1., 5);
+        }
+        let beats = self.tools.shift.parse::<Beat>();
+        if rows::enabled_row(ui, "Apply shift", any && beats.is_ok()).clicked()
+            && let Ok(beats) = beats
+        {
+            self.transform_selection(Transform::Shift {
+                beats,
+                x: if notes { self.tools.shift_x } else { 0. },
+            });
         }
         ui.separator();
         self.mirror_controls(ui, "editor.tools.mirror");
@@ -92,48 +93,62 @@ impl Workbench {
         }
         ui.separator();
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Reverse time · R").clicked() {
+            if rows::caption_button(
+                ui,
+                "Reverse time",
+                self.shortcut_hint("Reverse time"),
+                any,
+                false,
+                ui.available_width(),
+            )
+            .clicked()
+            {
                 self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime);
             }
-            if crate::theme::rows::row(ui, "Flip above / below").clicked() {
+            if rows::enabled_row(ui, "Flip above / below", notes).clicked() {
                 self.transform_selection(Transform::FlipSide);
             }
-            if crate::theme::rows::row(ui, "Align start beats").clicked() {
+            if rows::enabled_row(ui, "Align start beats", count > 1).clicked() {
                 self.transform_selection(Transform::AlignTime);
             }
         });
         form.text(ui, "Time scale", &mut self.tools.factor);
-        if crate::theme::rows::row(ui, "Scale from selection start").clicked() {
-            match self.tools.factor.parse::<Beat>() {
-                Ok(factor) => self.transform_selection(Transform::ScaleTime(factor)),
-                Err(error) => self.error = Some(error.to_string()),
-            }
+        let factor = self
+            .tools
+            .factor
+            .parse::<Beat>()
+            .ok()
+            .filter(|v| *v > Beat::ZERO);
+        if rows::enabled_row(ui, "Scale from selection start", any && factor.is_some()).clicked()
+            && let Some(factor) = factor
+        {
+            self.transform_selection(Transform::ScaleTime(factor));
         }
         ui.separator();
         form.number(ui, "Arrange from X", &mut self.tools.arrange_x[0], 1., 5);
         form.number(ui, "Arrange to X", &mut self.tools.arrange_x[1], 1., 5);
-        if crate::theme::rows::row(ui, "Distribute note X evenly").clicked() {
+        if rows::enabled_row(ui, "Distribute note X evenly", selection.notes.len() > 1).clicked() {
             self.transform_selection(Transform::ArrangeX {
                 from: self.tools.arrange_x[0],
                 to: self.tools.arrange_x[1],
             });
         }
         choice(ui, "convert-kind", &mut self.tools.convert_kind, &KINDS);
-        form.text(ui, "Hold length", &mut self.tools.convert_length);
-        if crate::theme::rows::row(ui, "Convert note type").clicked() {
-            let edit =
-                ToolsState::hold_duration(self.tools.convert_kind, &self.tools.convert_length)
-                    .and_then(|hold_length| {
-                        tools::transform(
-                            self.editor.document(),
-                            &selection,
-                            Transform::NoteType {
-                                kind: self.tools.convert_kind,
-                                hold_length,
-                            },
-                        )
-                    });
-            self.apply_tool(edit);
+        if self.tools.convert_kind == NoteKind::Hold {
+            form.text(ui, "Hold length", &mut self.tools.convert_length);
+        }
+        let duration =
+            ToolsState::hold_duration(self.tools.convert_kind, &self.tools.convert_length);
+        if let Err(e) = &duration {
+            ui.colored_label(flick(), crate::i18n::tr(e.to_string()));
+        }
+        if rows::enabled_row(ui, "Convert note type", notes && duration.is_ok()).clicked()
+            && let Ok(hold_length) = duration
+        {
+            self.transform_selection(Transform::NoteType {
+                kind: self.tools.convert_kind,
+                hold_length,
+            });
         }
         ui.vertical(|ui| {
             for (label, operation) in [
@@ -142,12 +157,18 @@ impl Workbench {
                 ("Make real", Transform::Fake(false)),
                 ("Make Fake", Transform::Fake(true)),
             ] {
-                if crate::theme::rows::row(ui, label).clicked() {
+                if rows::enabled_row(ui, label, notes).clicked() {
                     self.transform_selection(operation);
                 }
             }
         });
         ui.separator();
+        if !self.story_selection().is_empty() {
+            ui.small(crate::i18n::format(
+                "Applies to {0} of {1} selected objects",
+                &[selection.len().to_string(), count.to_string()],
+            ));
+        }
         form.field(ui, "Destination line", |ui| {
             ui.add(
                 crate::numeric::Value::field(&mut self.tools.target_line)
@@ -162,7 +183,7 @@ impl Workbench {
                 ("Move to line / layer", false),
                 ("Copy to line / layer", true),
             ] {
-                if crate::theme::rows::row(ui, label).clicked() {
+                if rows::enabled_row(ui, label, !selection.is_empty()).clicked() {
                     self.apply_tool(tools::relocate(
                         self.editor.document(),
                         &selection,
@@ -174,11 +195,25 @@ impl Workbench {
             }
         });
         ui.separator();
+        if std::mem::take(&mut self.tools.scroll_to_repeat) {
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
         form.field(ui, "Additional copies", |ui| {
             ui.add(crate::numeric::Value::field(&mut self.tools.repeat_count).range(1..=4096));
         });
         form.text(ui, "Repeat every", &mut self.tools.repeat_spacing);
-        if crate::theme::rows::row(ui, "Repeat selection").clicked() {
+        if rows::enabled_row(
+            ui,
+            "Repeat selection",
+            !selection.is_empty()
+                && self
+                    .tools
+                    .repeat_spacing
+                    .parse::<Beat>()
+                    .is_ok_and(|v| v > Beat::ZERO),
+        )
+        .clicked()
+        {
             let edit = self
                 .tools
                 .repeat_spacing
@@ -251,11 +286,34 @@ impl Workbench {
                 "Random seed",
             ],
         );
-        form.number(ui, "From / value", &mut self.tools.values[0], 1., 5);
-        form.number(ui, "To", &mut self.tools.values[1], 1., 5);
-        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
-        crate::form::wide_text(ui, "Sequence", &mut self.tools.sequence);
-        form.number(ui, "Cycles", &mut self.tools.cycles, 1., 5);
+        let chain = self.tools.field == ValueField::ChainEventValues;
+        if self.tools.profile == Profile::Ramp {
+            let multipliers = if chain {
+                &mut self.tools.chain_multiply_sequence
+            } else {
+                &mut self.tools.multiply_sequence
+            };
+            crate::theme::checkbox(
+                ui,
+                multipliers,
+                crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
+            );
+        }
+        if self.tools.profile != Profile::Sequence {
+            form.number(ui, "From / value", &mut self.tools.values[0], 1., 5);
+            if self.tools.profile != Profile::Constant {
+                form.number(ui, "To", &mut self.tools.values[1], 1., 5);
+            }
+        }
+        if self.tools.profile == Profile::Ramp {
+            crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
+        }
+        if self.tools.uses_sequence() {
+            crate::form::wide_text(ui, "Sequence", &mut self.tools.sequence);
+        }
+        if self.tools.profile == Profile::Sine {
+            form.number(ui, "Cycles", &mut self.tools.cycles, 1., 5);
+        }
         form.number(
             ui,
             "Random disturbance ±",
@@ -263,27 +321,18 @@ impl Workbench {
             1.,
             5,
         );
-        let chain = self.tools.field == ValueField::ChainEventValues;
-        let mut multipliers = self.tools.uses_multipliers();
-        if crate::theme::checkbox(
-            ui,
-            &mut multipliers,
-            crate::i18n::tr("RPE profile: (eased ramp + variation) × multipliers"),
-        )
-        .changed()
-        {
-            if chain {
-                self.tools.chain_multiply_sequence = multipliers;
-            } else {
-                self.tools.multiply_sequence = multipliers;
-            }
-            if multipliers {
-                self.tools.profile = Profile::Ramp;
-            }
+        if self.tools.profile == Profile::Random || self.tools.disturbance != 0. {
+            form.field(ui, "Random seed", |ui| {
+                ui.add(crate::numeric::Value::field(&mut self.tools.seed));
+            });
         }
-        form.field(ui, "Random seed", |ui| {
-            ui.add(crate::numeric::Value::field(&mut self.tools.seed));
-        });
+        let (matched, total) = self.profile_counts();
+        if matched != total {
+            ui.small(crate::i18n::format(
+                "Applies to {0} of {1} selected objects",
+                &[matched.to_string(), total.to_string()],
+            ));
+        }
         ui.small(RichText::new(crate::i18n::tr("Values follow start-beat order. Equal-beat objects keep source order. Every field change retains custom hitsound/control data.")).color(muted()));
         match self.profile_samples(6) {
             Ok(values) => {
@@ -311,6 +360,7 @@ impl Workbench {
             }
             Err(e) => {
                 ui.colored_label(flick(), crate::i18n::tr(e.to_string()));
+                rows::enabled_row(ui, "Apply batch values", false);
             }
         }
     }

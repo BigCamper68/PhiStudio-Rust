@@ -710,7 +710,7 @@ fn edit_panel_detaches_and_redocks_without_changing_the_chart() {
 }
 
 #[test]
-fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
+fn storyboard_tools_share_one_scroll_area_from_header_to_clone() {
     for size in [vec2(873., 393.), vec2(1194., 834.)] {
         for floating in [false, true] {
             let mut app = Workbench::new(ChartDocument::empty("Storyboard", 120.).unwrap(), None);
@@ -739,18 +739,8 @@ fn storyboard_tools_keep_a_tall_independently_scrollable_list() {
             let top = visible(&render(&mut app), "Storyboard tools");
             let zone = crate::scroll::at(&ctx, top).unwrap();
             assert!(crate::scroll::move_by(&ctx, zone, -zone.max_offset));
-            let range = visible(&render(&mut app), "Select time range (beats)");
-            let list = crate::scroll::at(&ctx, range).unwrap();
-            assert_ne!(list.id, zone.id);
-            assert!(
-                list.rect.height() >= zone.rect.height() * 0.7,
-                "list {:?}, panel {:?}",
-                list.rect,
-                zone.rect
-            );
-            assert!(crate::scroll::move_by(&ctx, list, -list.max_offset));
             let bottom = visible(&render(&mut app), "Apply clone / move");
-            assert_eq!(crate::scroll::at(&ctx, bottom).unwrap().id, list.id);
+            assert_eq!(crate::scroll::at(&ctx, bottom).unwrap().id, zone.id);
             assert_eq!(
                 crate::scroll::Position::load(&ctx, zone.id)
                     .unwrap()

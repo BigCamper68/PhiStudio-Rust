@@ -11,11 +11,17 @@ impl Workbench {
         } else if dedicated {
             self.shader_edit_availability()
         } else {
-            let count = self.selected_object_count();
+            let counts = self.selection_counts();
+            let count = counts.notes + counts.events + counts.story;
             let copied = self.tools.clipboard.as_ref().map_or(0, |c| c.len());
+            let (key, events) = if crate::story_grid::active(self) {
+                ("{0} notes · {1} storyboard events", counts.story)
+            } else {
+                ("{0} notes · {1} events", counts.events)
+            };
             ui.small(crate::i18n::format(
-                "Selected {0} · Clipboard {1}",
-                &[count.to_string(), copied.to_string()],
+                key,
+                &[counts.notes.to_string(), events.to_string()],
             ));
             (count > 0, copied > 0)
         }
@@ -24,6 +30,15 @@ impl Workbench {
     pub(super) fn quick_edits(&mut self, ui: &mut egui::Ui) {
         use egui::{Key, Modifiers};
         let (selected, paste) = self.edit_status(ui);
+        if !self.advanced.right_mode.dedicated() {
+            let count = self.tools.clipboard.as_ref().map_or(0, |c| c.len());
+            if ui
+                .link(crate::i18n::format("Clipboard · {0}", &[count.to_string()]))
+                .clicked()
+            {
+                self.open_panel(Panel::Clipboard);
+            }
+        }
         let width = ((ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.).max(32.);
         rows::strip(ui, |ui| {
             for (key, label) in [
@@ -57,6 +72,21 @@ impl Workbench {
         let insert = rows::enabled_row(ui, "Paste at cursor", paste);
         let [cut, duplicate] = rows::pair(ui, ("Cut", selected), ("Duplicate", selected));
         if !dedicated {
+            if selected && let Ok(offset) = self.duplicate_offset(ui.ctx()) {
+                ui.small(crate::i18n::format(
+                    "Duplicate offset · +{0} beats",
+                    &[offset.to_string()],
+                ));
+                if rows::link(ui, "Repeat settings").clicked() {
+                    self.tools.page = if self.story_selection().is_empty() {
+                        Page::Transform
+                    } else {
+                        Page::Story
+                    };
+                    self.tools.scroll_to_repeat = true;
+                    self.open_panel(Panel::Tools);
+                }
+            }
             for (key, page) in [
                 ("Paste options", Panel::Paste),
                 ("Selection", Panel::Selection),
@@ -149,7 +179,7 @@ impl Workbench {
         if rows::row(ui, "Invert selection").clicked() {
             self.select_scope(self.tools.scope, true);
         }
-        if rows::row(ui, "Clear selection").clicked() {
+        if rows::enabled_row(ui, "Clear selection", self.selected_object_count() > 0).clicked() {
             self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection);
         }
     }
@@ -161,36 +191,19 @@ impl Workbench {
         }
 
         let selected = self.selection();
-        ui.label(RichText::new(crate::i18n::tr("Selection properties")).strong());
-        ui.small({
-            let __i18n_arg_0 = &(selected.notes.len());
-            let __i18n_arg_1 = &(selected.events.len());
-            crate::i18n::format(
-                "{0} notes · {1} events",
-                &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
+        self.quick_edits(ui);
+        ui.vertical(|ui| {
+            if rows::caption_button(
+                ui,
+                "Mirror X around 0",
+                self.shortcut_hint("Mirror X around 0"),
+                !selected.is_empty(),
+                false,
+                ui.available_width(),
             )
-        });
-        ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Cut").clicked() {
-                self.copy_selection(true);
-            }
-            if crate::theme::rows::row(ui, "Copy").clicked() {
-                self.copy_selection(false);
-            }
-            if crate::theme::rows::row(ui, "Duplicate").clicked() {
-                self.duplicate_selection();
-            }
-            if crate::theme::rows::row(ui, "Delete").clicked() {
-                self.delete_selected();
-            }
-        });
-        ui.vertical(|ui| {
-            if rows::row(ui, "Mirror X").clicked() {
+            .clicked()
+            {
                 self.request_editor_action(phistudio_sdk::EditorAction::MirrorX);
-            }
-            if rows::link(ui, "Mirror options").clicked() {
-                self.open_panel(Panel::Tools);
-                self.tools.page = Page::Transform;
             }
             if crate::theme::rows::row(ui, "Reverse time").clicked() {
                 self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime);
@@ -199,13 +212,15 @@ impl Workbench {
                 self.request_editor_action(phistudio_sdk::EditorAction::Quantize);
             }
         });
-        if crate::theme::rows::row(ui, "Transform and batch tools…").clicked() {
+        if rows::link(ui, "Transform / arrange").clicked() {
             self.open_panel(Panel::Tools);
             self.tools.page = Page::Transform;
         }
         if !selected.events.is_empty() {
             self.batch_custom_easing_button(ui, true);
         }
-        ui.small(RichText::new(crate::i18n::tr("Drag a selected object to move the whole selection. Box selects an area; Add toggles objects with a tap.")).color(muted()));
+        ui.small(crate::i18n::tr(
+            "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
+        ));
     }
 }

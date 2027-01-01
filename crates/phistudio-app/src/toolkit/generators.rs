@@ -5,15 +5,20 @@ impl Workbench {
         self.profile_samples(usize::MAX)
     }
 
-    pub(super) fn profile_samples(&self, limit: usize) -> Result<Vec<f64>, ChartError> {
-        let s = &self.tools;
-        let chain = s.field == ValueField::ChainEventValues;
+    pub(super) fn profile_counts(&self) -> (usize, usize) {
         let counts = self.selection_counts();
-        let count = if s.field.targets_events() {
+        let matched = if self.tools.field.targets_events() {
             counts.events
         } else {
             counts.notes
         };
+        (matched, counts.notes + counts.events + counts.story)
+    }
+
+    pub(super) fn profile_samples(&self, limit: usize) -> Result<Vec<f64>, ChartError> {
+        let s = &self.tools;
+        let chain = s.field == ValueField::ChainEventValues;
+        let (count, _) = self.profile_counts();
         if count == 0 {
             return Err(ChartError::Invalid(
                 "Select objects matching the chosen field".into(),

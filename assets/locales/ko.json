@@ -3048,5 +3048,14 @@
   "Mirror pattern": "패턴 반전",
   "Apply and save": "적용 후 저장",
   "Apply changes before saving?": "저장하기 전에 변경 사항을 적용할까요?",
-  "Save without applying": "적용하지 않고 저장"
+  "Save without applying": "적용하지 않고 저장",
+  "Applies to {0} of {1} selected objects": "선택한 {1}개 중 {0}개에 적용",
+  "Mirror X around 0": "0을 중심으로 X 반전",
+  "Duplicate offset · +{0} beats": "복제 간격 · +{0}비트",
+  "Repeat settings": "반복 설정",
+  "{0} notes · {1} storyboard events": "노트 {0}개 · 스토리보드 이벤트 {1}개",
+  "Clipboard · {0}": "클립보드 · {0}",
+  "Multi-select": "다중 선택",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "탭하여 선택에 추가하거나 해제합니다. PC에서는 Shift 또는 Ctrl도 가능합니다.",
+  "Tap a note to edit it. Drag a selected note to move it.": "노트를 탭하여 편집하고 선택한 노트를 드래그하여 이동하세요."
 }

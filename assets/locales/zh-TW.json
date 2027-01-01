@@ -3048,5 +3048,14 @@
   "Mirror pattern": "鏡像樣板",
   "Apply and save": "套用並儲存",
   "Apply changes before saving?": "儲存前套用變更？",
-  "Save without applying": "不套用並儲存"
+  "Save without applying": "不套用並儲存",
+  "Applies to {0} of {1} selected objects": "套用至選取的 {1} 個物件中的 {0} 個",
+  "Mirror X around 0": "沿 X = 0 鏡像",
+  "Duplicate offset · +{0} beats": "複製偏移 · +{0} 拍",
+  "Repeat settings": "重複設定",
+  "{0} notes · {1} storyboard events": "{0} 個音符 · {1} 個分鏡事件",
+  "Clipboard · {0}": "剪貼簿 · {0}",
+  "Multi-select": "多選",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "點按可加入或取消選取。桌面版也可按住 Shift 或 Ctrl。",
+  "Tap a note to edit it. Drag a selected note to move it.": "點按音符以編輯，拖曳選取的音符以移動。"
 }

@@ -97,6 +97,23 @@ impl Workbench {
                 _ => {}
             }
         });
+        let options = self.tools.mirror_options();
+        let mut summary = vec![];
+        if let Some(x) = options.x {
+            summary.push(format!("{} {x}", tr("Mirror center X")));
+        }
+        if let Some(y) = options.y {
+            summary.push(format!("{} {y}", tr("Mirror center Y")));
+        }
+        if options.rotation {
+            summary.push(tr("Mirror rotation"));
+        }
+        if options.flip_side {
+            summary.push(tr("Flip above / below"));
+        }
+        if !summary.is_empty() {
+            ui.small(summary.join(" · "));
+        }
     }
 }
 

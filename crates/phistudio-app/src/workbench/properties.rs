@@ -1,20 +1,26 @@
 use super::*;
 
 impl Workbench {
+    fn tool_hint(&self) -> &'static str {
+        match self.timeline.tool {
+            Tool::BoxSelect => "Drag to select an area",
+            Tool::Erase => "Swipe to erase objects",
+            Tool::Event => "Drag upwards to draw an interval",
+            Tool::Place(NoteKind::Hold) => {
+                "Select a note on the grid to edit it. Drag upward to place a Hold."
+            }
+            Tool::Place(_) => "Pinch to zoom and pan. Swipe to scroll. Tap to place a note.",
+            Tool::Select => "Tap a note to edit it. Drag a selected note to move it.",
+        }
+    }
+
     pub(super) fn properties(&mut self, ui: &mut egui::Ui) {
         if self.selected.is_some() {
             self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Note);
         }
         let Some(id) = self.selected else {
             ui.label(RichText::new(crate::i18n::tr("Note properties")).strong());
-            ui.label(
-                RichText::new(crate::i18n::tr(
-                    "Select a note on the grid to edit it. Drag upward to place a Hold.",
-                ))
-                .color(muted()),
-            );
-            ui.add_space(8.);
-            ui.small(RichText::new(crate::i18n::tr("Line events share the timeline on the right. Use the right grid selector for Storyboard.")).color(muted()));
+            ui.label(RichText::new(crate::i18n::tr(self.tool_hint())).color(muted()));
             return;
         };
         let revision = self.editor.revision();

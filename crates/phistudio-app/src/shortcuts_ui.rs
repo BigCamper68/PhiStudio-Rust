@@ -13,7 +13,7 @@ fn bindings() -> Vec<(&'static str, Key, Modifiers)> {
         ("Hold", Key::Num2, n),
         ("Flick", Key::Num3, n),
         ("Drag", Key::Num4, n),
-        ("Mirror X", Key::M, n),
+        ("Mirror X around 0", Key::M, n),
         ("Reverse time", Key::R, n),
         ("Quantize", Key::Q, n),
         ("Play / pause", Key::Space, n),

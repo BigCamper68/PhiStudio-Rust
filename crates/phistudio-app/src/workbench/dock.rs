@@ -451,7 +451,7 @@ impl Workbench {
             Panel::NoiseGenerator => self.noise_generator_ui(ui),
             Panel::Edit => self.edit_actions(ui),
             Panel::Paste => self.paste_actions(ui),
-            Panel::Selection => self.selection_actions(ui),
+            Panel::Selection => self.selection_tools_ui(ui),
             Panel::Clipboard => self.clipboard_history_ui(ui),
             Panel::Participants => self.participants_panel(ui),
             Panel::Tools => self.tools_content(ui),

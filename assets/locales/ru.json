@@ -3048,5 +3048,14 @@
   "Mirror pattern": "Отразить паттерн",
   "Apply and save": "Применить и сохранить",
   "Apply changes before saving?": "Применить изменения перед сохранением?",
-  "Save without applying": "Сохранить без применения"
+  "Save without applying": "Сохранить без применения",
+  "Applies to {0} of {1} selected objects": "Будут изменены {0} из {1} выбранных объектов",
+  "Mirror X around 0": "Отразить X вокруг 0",
+  "Duplicate offset · +{0} beats": "Сдвиг дубликата в долях · +{0}",
+  "Repeat settings": "Настройки повторения",
+  "{0} notes · {1} storyboard events": "Ноты — {0} · Сториборд — {1}",
+  "Clipboard · {0}": "Буфер · {0}",
+  "Multi-select": "Мультивыбор",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Касайтесь объектов, чтобы добавить или убрать их из выделения. На компьютере можно удерживать Shift или Ctrl.",
+  "Tap a note to edit it. Drag a selected note to move it.": "Коснитесь ноты, чтобы изменить её. Перетащите выбранную ноту для перемещения."
 }
