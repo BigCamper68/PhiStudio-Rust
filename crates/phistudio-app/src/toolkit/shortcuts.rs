@@ -85,7 +85,8 @@ impl Workbench {
                     } else if self.close_detached_panel() {
                     } else if self.tools.show {
                         self.tools.show = false;
-                    } else {
+                    } else if !self.guard_inspector(|app| app.select(None)) {
+                        // Escape cancels the gesture without invoking action hooks.
                         self.select(None);
                     }
                 }
@@ -96,21 +97,45 @@ impl Workbench {
                 Key::Num2 => self.set_tool(Tool::Place(NoteKind::Hold)),
                 Key::Num3 => self.set_tool(Tool::Place(NoteKind::Flick)),
                 Key::Num4 => self.set_tool(Tool::Place(NoteKind::Drag)),
-                Key::M => self.transform_selection(Transform::MirrorX(0.)),
-                Key::R => self.transform_selection(Transform::ReverseTime),
-                Key::Q => self.transform_selection(Transform::Quantize(self.timeline.division)),
-                Key::ArrowUp => self.nudge(1, 0),
-                Key::ArrowDown => self.nudge(-1, 0),
-                Key::ArrowLeft => self.nudge(0, -1),
-                Key::ArrowRight => self.nudge(0, 1),
+                Key::M => self.request_editor_action(phistudio_sdk::EditorAction::MirrorX),
+                Key::R => self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime),
+                Key::Q => self.request_editor_action(phistudio_sdk::EditorAction::Quantize),
+                Key::ArrowUp => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 1,
+                    lanes: 0,
+                }),
+                Key::ArrowDown => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: -1,
+                    lanes: 0,
+                }),
+                Key::ArrowLeft => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: -1,
+                }),
+                Key::ArrowRight => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: 1,
+                }),
                 _ => return false,
             }
         } else if modifiers.matches_exact(egui::Modifiers::SHIFT) {
             match key {
-                Key::ArrowUp => self.nudge(4, 0),
-                Key::ArrowDown => self.nudge(-4, 0),
-                Key::ArrowLeft => self.nudge(0, -4),
-                Key::ArrowRight => self.nudge(0, 4),
+                Key::ArrowUp => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 4,
+                    lanes: 0,
+                }),
+                Key::ArrowDown => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: -4,
+                    lanes: 0,
+                }),
+                Key::ArrowLeft => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: -4,
+                }),
+                Key::ArrowRight => self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: 4,
+                }),
                 _ => return false,
             }
         } else {

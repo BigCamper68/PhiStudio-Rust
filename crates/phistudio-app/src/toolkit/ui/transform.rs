@@ -195,6 +195,9 @@ impl Workbench {
             }
         });
         ui.separator();
+        if std::mem::take(&mut self.tools.scroll_to_repeat) {
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
         form.field(ui, "Additional copies", |ui| {
             ui.add(crate::numeric::Value::field(&mut self.tools.repeat_count).range(1..=4096));
         });

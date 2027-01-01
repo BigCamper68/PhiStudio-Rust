@@ -3053,5 +3053,15 @@
   "All tools": "모든 도구",
   "Save parameters for {0}": "{0} 매개변수 저장",
   "Working copy · Save to keep this version": "작업 사본 · 이 버전을 저장하세요",
-  "Saving chart…": "채보 저장 중…"
+  "Saving chart…": "채보 저장 중…",
+  "Action history": "작업 기록",
+  "Mirror X around 0": "0을 중심으로 X 반전",
+  "Duplicate offset · +{0} beats": "복제 간격 · +{0}비트",
+  "Repeat settings": "반복 설정",
+  "{0} notes · {1} storyboard events": "노트 {0}개 · 스토리보드 이벤트 {1}개",
+  "Clipboard · {0}": "클립보드 · {0}",
+  "Save copy as pattern": "복사본을 패턴으로 저장",
+  "Multi-select": "다중 선택",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "탭하여 선택에 추가하거나 해제합니다. PC에서는 Shift 또는 Ctrl도 가능합니다.",
+  "Pattern saved": "패턴 저장됨"
 }

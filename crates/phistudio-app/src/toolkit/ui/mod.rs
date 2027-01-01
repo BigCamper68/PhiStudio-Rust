@@ -97,7 +97,14 @@ impl Workbench {
                         app.ui_region(ui, "editor.tools.pages", |app, ui, id| {
                             if let Some((_, page, label)) = pages.iter().find(|p| p.0 == id) {
                                 let title = app.ui_section_title(id, label);
-                                ui.selectable_value(&mut app.tools.page, *page, title);
+                                if *page == Page::Clipboard {
+                                    if ui.selectable_label(false, title).clicked() {
+                                        app.open_panel(crate::workbench::Panel::Clipboard);
+                                        ui.close();
+                                    }
+                                } else {
+                                    ui.selectable_value(&mut app.tools.page, *page, title);
+                                }
                             }
                         });
                     });
@@ -116,9 +123,6 @@ impl Workbench {
             Page::Configurations | Page::Clipboard | Page::Motion
         ) {
             self.quick_edits(ui);
-            if rows::link(ui, "Edit").clicked() {
-                self.open_panel(crate::workbench::Panel::Edit);
-            }
         }
         ui.separator();
         ui.push_id(self.tools.page as u8, |ui| {

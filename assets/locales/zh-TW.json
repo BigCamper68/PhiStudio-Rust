@@ -3053,5 +3053,15 @@
   "All tools": "所有工具",
   "Save parameters for {0}": "儲存「{0}」參數",
   "Working copy · Save to keep this version": "工作副本 · 儲存以保留此版本",
-  "Saving chart…": "正在儲存譜面…"
+  "Saving chart…": "正在儲存譜面…",
+  "Action history": "操作歷史",
+  "Mirror X around 0": "沿 X = 0 鏡像",
+  "Duplicate offset · +{0} beats": "複製偏移 · +{0} 拍",
+  "Repeat settings": "重複設定",
+  "{0} notes · {1} storyboard events": "{0} 個音符 · {1} 個分鏡事件",
+  "Clipboard · {0}": "剪貼簿 · {0}",
+  "Save copy as pattern": "將副本存為範本",
+  "Multi-select": "多選",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "點按可加入或取消選取。桌面版也可按住 Shift 或 Ctrl。",
+  "Pattern saved": "範本已儲存"
 }

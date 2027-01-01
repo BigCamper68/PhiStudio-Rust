@@ -3053,5 +3053,15 @@
   "All tools": "All tools",
   "Save parameters for {0}": "Save parameters for {0}",
   "Working copy · Save to keep this version": "Working copy · Save to keep this version",
-  "Saving chart…": "Saving chart…"
+  "Saving chart…": "Saving chart…",
+  "Action history": "Action history",
+  "Mirror X around 0": "Mirror X around 0",
+  "Duplicate offset · +{0} beats": "Duplicate offset · +{0} beats",
+  "Repeat settings": "Repeat settings",
+  "{0} notes · {1} storyboard events": "{0} notes · {1} storyboard events",
+  "Clipboard · {0}": "Clipboard · {0}",
+  "Save copy as pattern": "Save copy as pattern",
+  "Multi-select": "Multi-select",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
+  "Pattern saved": "Pattern saved"
 }

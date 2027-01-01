@@ -349,8 +349,23 @@ impl Workbench {
             {
                 self.close_expanded_preview();
             }
-            if !self.modal_open() && i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
-                self.request_editor_playback(!self.transport.playing);
+            if !self.modal_open() && self.preview.expanded() {
+                i.events.retain(|event| {
+                    if let egui::Event::Key {
+                        key,
+                        modifiers,
+                        pressed: true,
+                        repeat: false,
+                        ..
+                    } = event
+                        && self.resolve_tool_key(*key, *modifiers)
+                            == Some((egui::Key::Space, egui::Modifiers::NONE))
+                    {
+                        self.request_editor_playback(!self.transport.playing);
+                        return false;
+                    }
+                    true
+                });
             }
         });
     }

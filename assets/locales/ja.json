@@ -3053,5 +3053,15 @@
   "All tools": "すべてのツール",
   "Save parameters for {0}": "「{0}」の設定を保存",
   "Working copy · Save to keep this version": "作業コピー · このバージョンを保存してください",
-  "Saving chart…": "譜面を保存中…"
+  "Saving chart…": "譜面を保存中…",
+  "Action history": "操作履歴",
+  "Mirror X around 0": "X を 0 中心で反転",
+  "Duplicate offset · +{0} beats": "複製の間隔 · +{0} 拍",
+  "Repeat settings": "繰り返し設定",
+  "{0} notes · {1} storyboard events": "ノーツ {0} · 絵コンテイベント {1}",
+  "Clipboard · {0}": "クリップボード · {0}",
+  "Save copy as pattern": "コピーをパターンとして保存",
+  "Multi-select": "複数選択",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "タップで選択に追加・解除します。PC では Shift または Ctrl も使えます。",
+  "Pattern saved": "パターンを保存しました"
 }

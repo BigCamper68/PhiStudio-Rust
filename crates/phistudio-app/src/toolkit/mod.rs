@@ -67,6 +67,8 @@ pub(crate) struct ToolsState {
     pub show: bool,
     #[serde(skip)]
     pub additive: bool,
+    #[serde(skip)]
+    pub(crate) scroll_to_repeat: bool,
     pub note_selection_step: usize,
     pub event_selection_step: usize,
     pub scope: Scope,
@@ -134,6 +136,7 @@ impl Default for ToolsState {
             clipboard: None,
             show: false,
             additive: false,
+            scroll_to_repeat: false,
             note_selection_step: 1,
             event_selection_step: 1,
             scope: Scope::Notes,

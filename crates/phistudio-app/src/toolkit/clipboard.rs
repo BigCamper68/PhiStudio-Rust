@@ -1,6 +1,50 @@
 use super::*;
 
+fn duplicate_spacing(first: Beat, last: Beat) -> Result<Beat, ChartError> {
+    let span = last.checked_sub(first)?.as_f64();
+    Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)
+}
+
+struct OffsetPreview {
+    stamp: (u64, u64, bool),
+    normal: Selection,
+    stories: Vec<crate::advanced_ui::StoryId>,
+    offset: Beat,
+}
+
 impl Workbench {
+    pub(super) fn duplicate_offset(&self, ctx: &egui::Context) -> Result<Beat, ChartError> {
+        let normal = self.selection();
+        let stories = self.story_selection();
+        let key = egui::Id::unique("duplicate-offset");
+        let stamp = (self.session, self.editor.revision(), self.options.xy_link);
+        if let Some(cache) = ctx.data(|data| data.get_temp::<Arc<OffsetPreview>>(key))
+            && cache.stamp == stamp
+            && cache.normal == normal
+            && cache.stories == stories
+        {
+            return Ok(cache.offset);
+        }
+        let copy = phistudio_core::objects::ObjectClipboard::copy(
+            self.editor.document(),
+            &self.link_selection(&normal)?,
+            &stories,
+        )?;
+        let offset = duplicate_spacing(copy.first, copy.last)?;
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                key,
+                Arc::new(OffsetPreview {
+                    stamp,
+                    normal,
+                    stories,
+                    offset,
+                }),
+            )
+        });
+        Ok(offset)
+    }
+
     pub(crate) fn copy_selection(&mut self, cut: bool) {
         self.request_editor_action(if cut {
             phistudio_sdk::EditorAction::Cut
@@ -99,22 +143,25 @@ impl Workbench {
 
     pub(crate) fn duplicate_selection_now(&mut self) {
         if !self.story_selection().is_empty() {
-            let edit = phistudio_core::objects::ObjectClipboard::copy(
-                self.editor.document(),
-                &self.selection(),
-                &self.story_selection(),
-            )
-            .and_then(|c| {
-                let span = c.last.checked_sub(c.first)?.as_f64();
-                let spacing = Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)?;
-                c.paste(
-                    self.editor.document(),
-                    c.origin_line,
-                    c.origin_layer,
-                    c.first.checked_add(spacing)?,
-                    false,
-                )
-            });
+            let edit = self
+                .timing_selection()
+                .and_then(|normal| {
+                    phistudio_core::objects::ObjectClipboard::copy(
+                        self.editor.document(),
+                        &normal,
+                        &self.story_selection(),
+                    )
+                })
+                .and_then(|c| {
+                    let spacing = duplicate_spacing(c.first, c.last)?;
+                    c.paste(
+                        self.editor.document(),
+                        c.origin_line,
+                        c.origin_layer,
+                        c.first.checked_add(spacing)?,
+                        false,
+                    )
+                });
             self.apply_object_tool(edit);
             return;
         }
@@ -126,8 +173,7 @@ impl Workbench {
             }
         };
         let edit = ChartClipboard::copy(self.editor.document(), &selection).and_then(|c| {
-            let span = c.last.checked_sub(c.first)?.as_f64();
-            let spacing = Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)?;
+            let spacing = duplicate_spacing(c.first, c.last)?;
             tools::repeat(self.editor.document(), &selection, 1, spacing)
         });
         self.apply_tool(edit);

@@ -3053,5 +3053,15 @@
   "All tools": "Todas las herramientas",
   "Save parameters for {0}": "Guardar parámetros de {0}",
   "Working copy · Save to keep this version": "Copia de trabajo · Guarda esta versión",
-  "Saving chart…": "Guardando el mapa…"
+  "Saving chart…": "Guardando el mapa…",
+  "Action history": "Historial de acciones",
+  "Mirror X around 0": "Reflejar X sobre 0",
+  "Duplicate offset · +{0} beats": "Desplazamiento de la copia · +{0} pulsos",
+  "Repeat settings": "Ajustes de repetición",
+  "{0} notes · {1} storyboard events": "{0} notas · {1} eventos de guion",
+  "Clipboard · {0}": "Portapapeles · {0}",
+  "Save copy as pattern": "Guardar copia como patrón",
+  "Multi-select": "Selección múltiple",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Toca para añadir o quitar objetos. En escritorio también puedes usar Mayús o Ctrl.",
+  "Pattern saved": "Patrón guardado"
 }

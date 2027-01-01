@@ -125,46 +125,50 @@ impl Workbench {
         }
         if self.advanced.history {
             let mut open = true;
-            window("History", ctx).open(&mut open).show(ctx, |ui| {
-                if self.modal_open() {
-                    ui.disable()
-                };
-                let [undo, redo] = crate::theme::rows::pair(
-                    ui,
-                    ("Undo", self.editor.can_undo()),
-                    ("Redo", self.editor.can_redo()),
-                );
-                if undo.clicked() {
-                    self.history_step(false);
-                }
-                if redo.clicked() {
-                    self.history_step(true);
-                }
-                crate::theme::checkbox(
-                    ui,
-                    &mut self.options.history_jump,
-                    crate::i18n::tr("Jump to changed objects on Undo / Redo"),
-                );
-                egui::ScrollArea::vertical()
-                    .id_salt("history-scroll")
-                    .max_height(ui.available_height().max(90.))
-                    .touch_show(ui, |ui| {
-                        for (i, (label, applied)) in self.editor.history_rows().iter().enumerate() {
-                            ui.label(format!(
-                                "{} {} · {}",
-                                crate::i18n::tr(if self.editor.history_waiting(i) {
-                                    "Waiting for changes"
-                                } else if *applied {
-                                    "Done"
-                                } else {
-                                    "Redo"
-                                }),
-                                i + 1,
-                                crate::i18n::tr(label)
-                            ));
-                        }
-                    });
-            });
+            window("Action history", ctx)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    if self.modal_open() {
+                        ui.disable()
+                    };
+                    let [undo, redo] = crate::theme::rows::pair(
+                        ui,
+                        ("Undo", self.editor.can_undo()),
+                        ("Redo", self.editor.can_redo()),
+                    );
+                    if undo.clicked() {
+                        self.history_step(false);
+                    }
+                    if redo.clicked() {
+                        self.history_step(true);
+                    }
+                    crate::theme::checkbox(
+                        ui,
+                        &mut self.options.history_jump,
+                        crate::i18n::tr("Jump to changed objects on Undo / Redo"),
+                    );
+                    egui::ScrollArea::vertical()
+                        .id_salt("history-scroll")
+                        .max_height(ui.available_height().max(90.))
+                        .touch_show(ui, |ui| {
+                            for (i, (label, applied)) in
+                                self.editor.history_rows().iter().enumerate()
+                            {
+                                ui.label(format!(
+                                    "{} {} · {}",
+                                    crate::i18n::tr(if self.editor.history_waiting(i) {
+                                        "Waiting for changes"
+                                    } else if *applied {
+                                        "Done"
+                                    } else {
+                                        "Redo"
+                                    }),
+                                    i + 1,
+                                    crate::i18n::tr(label)
+                                ));
+                            }
+                        });
+                });
             self.advanced.history = open;
         }
     }

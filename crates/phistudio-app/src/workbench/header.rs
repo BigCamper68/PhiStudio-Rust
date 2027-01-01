@@ -339,7 +339,7 @@ impl Workbench {
             "multiplayer" => "Multiplayer",
             "patterns" => "Patterns…",
             "resources" => "Project resources…",
-            "versions" if self.current_workspace().is_some() => "Version history",
+            "versions" if self.current_workspace().is_some() => "Project versions",
             "properties" => "Chart properties…",
             "playtest" => "Playtest…",
             "video" => "Export MP4…",
@@ -478,7 +478,12 @@ impl Workbench {
                 .check(ui, &mut self.windows.grid, label("Grid settings"), true)
                 .changed(),
             "history" => face
-                .check(ui, &mut self.advanced.history, label("History"), true)
+                .check(
+                    ui,
+                    &mut self.advanced.history,
+                    label("Action history"),
+                    true,
+                )
                 .changed(),
             "help" => {
                 let hit = face

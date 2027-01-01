@@ -285,7 +285,7 @@ impl Workbench {
         if ui
             .add_enabled(
                 ready && (rename || self.workspace.resource_undo.is_some()),
-                egui::Button::new(tr("Undo")),
+                egui::Button::new(tr("Undo resource change")).truncate(),
             )
             .on_hover_text(tr("Undo resource change"))
             .clicked()

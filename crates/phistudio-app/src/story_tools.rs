@@ -1,9 +1,5 @@
 //! Storyboard uses the same sparse authoring history and touch-safe forms.
-use crate::{
-    advanced_ui::StoryId,
-    scroll::{TouchCombo, TouchScroll as _},
-    workbench::Workbench,
-};
+use crate::{advanced_ui::StoryId, scroll::TouchCombo, workbench::Workbench};
 use phistudio_core::{
     Beat, ChartError,
     story_tools::{self, StoryEdit},
@@ -166,22 +162,18 @@ impl Workbench {
             }
         }
     }
-    pub(crate) fn paste_story_selection(&mut self, original_time: bool) {
-        self.paste_selection(false, original_time);
-    }
     pub(crate) fn select_all_stories(&mut self, invert: bool) {
         self.select_scope(crate::toolkit::Scope::Events, invert);
     }
     pub(crate) fn story_tools_ui(&mut self, ui: &mut egui::Ui) {
-        ui.strong(crate::i18n::tr("Storyboard tools"));
-        ui.small({
-            let __i18n_arg_0 = &(self.story_selection().len());
-            let __i18n_arg_1 = &(self.tools.clipboard.as_ref().map_or(0, |c| c.len()));
-            crate::i18n::format(
-                "{0} selected · Clipboard: {1}",
-                &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
-            )
-        });
+        if !crate::story_grid::active(self) {
+            if crate::theme::rows::row(ui, "Storyboard").clicked() {
+                self.request_editor_action(phistudio_sdk::EditorAction::SetMode {
+                    mode: phistudio_sdk::GridMode::Storyboard,
+                });
+            }
+            return;
+        }
         ui.vertical(|ui| {
             if crate::theme::rows::row(ui, "Select all").clicked() {
                 self.select_all_stories(false);
@@ -192,160 +184,139 @@ impl Workbench {
             crate::theme::checkbox(
                 ui,
                 &mut self.tools.additive,
-                crate::i18n::tr("Add to selection"),
+                crate::i18n::tr("Multi-select"),
             );
         });
+        ui.separator();
+        ui.label(crate::i18n::tr("Select time range (beats)"));
+        let form = crate::form::Form::new(
+            ui,
+            &[
+                "From beat",
+                "To beat",
+                "Shift (beats)",
+                "Time scale",
+                "Copies",
+                "Spacing (beats)",
+            ],
+        );
+        form.beat(
+            ui,
+            "From beat",
+            &mut self.story_tools.range[0],
+            self.transport.beat,
+        );
+        form.beat(
+            ui,
+            "To beat",
+            &mut self.story_tools.range[1],
+            self.transport.beat,
+        );
+        if crate::theme::rows::row(ui, "Select range").clicked() {
+            let [start, end] = self.story_tools.range.clone();
+            self.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
+        }
+        ui.separator();
+        let selected = !self.story_selection().is_empty();
+        ui.strong(crate::i18n::tr("Time transforms"));
         ui.vertical(|ui| {
-            let selected = !self.story_selection().is_empty();
-            for (label, action) in [("Cut", 0), ("Copy", 1), ("Duplicate", 2), ("Delete", 3)] {
+            form.text(ui, "Shift (beats)", &mut self.story_tools.shift);
+            if crate::theme::rows::enabled_row(ui, "Shift", selected).clicked() {
+                let edit = self.story_tools.shift.parse::<Beat>().and_then(|beats| {
+                    story_tools::transform(
+                        self.editor.document(),
+                        &self.story_selection(),
+                        Transform::Shift { beats, x: 0. },
+                    )
+                });
+                self.apply_story_tool(edit);
+            }
+        });
+        ui.vertical(|ui| {
+            form.text(ui, "Time scale", &mut self.story_tools.scale);
+            if crate::theme::rows::enabled_row(ui, "Scale", selected).clicked() {
+                let edit = self.story_tools.scale.parse::<Beat>().and_then(|factor| {
+                    story_tools::transform(
+                        self.editor.document(),
+                        &self.story_selection(),
+                        Transform::ScaleTime(factor),
+                    )
+                });
+                self.apply_story_tool(edit);
+            }
+        });
+        ui.vertical(|ui| {
+            for (label, op) in [
+                ("Reverse time", Transform::ReverseTime),
+                ("Swap values", Transform::ReverseValues),
+                ("Quantize", Transform::Quantize(self.timeline.division)),
+            ] {
                 if crate::theme::rows::enabled_row(ui, label, selected).clicked() {
-                    match action {
-                        0 => self.copy_selection(true),
-                        1 => self.copy_selection(false),
-                        2 => self.duplicate_selection(),
-                        _ => self.delete_selected(),
+                    match op {
+                        Transform::ReverseTime => {
+                            self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime)
+                        }
+                        Transform::Quantize(_) => {
+                            self.request_editor_action(phistudio_sdk::EditorAction::Quantize)
+                        }
+                        _ => self.transform_selection(op),
                     }
                 }
-            }
-            if crate::theme::rows::enabled_row(
-                ui,
-                "Paste at cursor",
-                self.tools.clipboard.is_some(),
-            )
-            .clicked()
-            {
-                self.paste_story_selection(false);
             }
         });
         ui.separator();
-        // The parent has already laid out the clipboard actions. Reserve most
-        // of its viewport for the nested list, leaving room to scroll back up.
-        let height = ui.clip_rect().height() * 0.8;
-        egui::ScrollArea::vertical()
-            .id_salt("story-tools-scroll")
-            .min_scrolled_height(height)
-            .max_height(height)
-            .touch_show(ui, |ui| {
-                ui.label(crate::i18n::tr("Select time range (beats)"));
-                let form = crate::form::Form::new(
-                    ui,
-                    &[
-                        "From beat",
-                        "To beat",
-                        "Shift (beats)",
-                        "Time scale",
-                        "Copies",
-                        "Spacing (beats)",
-                    ],
-                );
-                form.beat(
-                    ui,
-                    "From beat",
-                    &mut self.story_tools.range[0],
-                    self.transport.beat,
-                );
-                form.beat(
-                    ui,
-                    "To beat",
-                    &mut self.story_tools.range[1],
-                    self.transport.beat,
-                );
-                if crate::theme::rows::row(ui, "Select range").clicked() {
-                    let [start, end] = self.story_tools.range.clone();
-                    self.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
-                }
-                ui.separator();
-                ui.strong(crate::i18n::tr("Time transforms"));
-                ui.vertical(|ui| {
-                    form.text(ui, "Shift (beats)", &mut self.story_tools.shift);
-                    if crate::theme::rows::row(ui, "Shift").clicked() {
-                        let edit = self.story_tools.shift.parse::<Beat>().and_then(|beats| {
-                            story_tools::transform(
-                                self.editor.document(),
-                                &self.story_selection(),
-                                Transform::Shift { beats, x: 0. },
-                            )
-                        });
-                        self.apply_story_tool(edit);
-                    }
-                });
-                ui.vertical(|ui| {
-                    form.text(ui, "Time scale", &mut self.story_tools.scale);
-                    if crate::theme::rows::row(ui, "Scale").clicked() {
-                        let edit = self.story_tools.scale.parse::<Beat>().and_then(|factor| {
-                            story_tools::transform(
-                                self.editor.document(),
-                                &self.story_selection(),
-                                Transform::ScaleTime(factor),
-                            )
-                        });
-                        self.apply_story_tool(edit);
-                    }
-                });
-                ui.vertical(|ui| {
-                    for (label, op) in [
-                        ("Reverse time", Transform::ReverseTime),
-                        ("Swap values", Transform::ReverseValues),
-                        ("Quantize", Transform::Quantize(self.timeline.division)),
-                    ] {
-                        if crate::theme::rows::row(ui, label).clicked() {
-                            self.transform_selection(op);
-                        }
-                    }
-                });
-                ui.separator();
-                ui.strong(crate::i18n::tr("Clone / move"));
-                TouchCombo::from_id_salt("story-clone-line")
-                    .selected_text(crate::theme::rows::combo(ui, {
-                        let __i18n_arg_0 = &(self.story_tools.destination);
-                        crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
-                    }))
-                    .touch_show_ui(ui, |ui| {
-                        for line in self.line_summaries().iter() {
-                            ui.selectable_value(&mut self.story_tools.destination, line.index, {
-                                let __i18n_arg_0 = &(line.index);
-                                let __i18n_arg_1 = &(line.name);
-                                crate::i18n::format(
-                                    "L{0} · {1}",
-                                    &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
-                                )
-                            });
-                        }
+        if std::mem::take(&mut self.tools.scroll_to_repeat) {
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
+        ui.strong(crate::i18n::tr("Clone / move"));
+        TouchCombo::from_id_salt("story-clone-line")
+            .selected_text(crate::theme::rows::combo(ui, {
+                let __i18n_arg_0 = &(self.story_tools.destination);
+                crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
+            }))
+            .touch_show_ui(ui, |ui| {
+                for line in self.line_summaries().iter() {
+                    ui.selectable_value(&mut self.story_tools.destination, line.index, {
+                        let __i18n_arg_0 = &(line.index);
+                        let __i18n_arg_1 = &(line.name);
+                        crate::i18n::format(
+                            "L{0} · {1}",
+                            &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
+                        )
                     });
-                form.field(ui, "Copies", |ui| {
-                    ui.add(
-                        crate::numeric::Value::field(&mut self.story_tools.count).range(1..=2000),
-                    );
-                });
-                form.text(ui, "Spacing (beats)", &mut self.story_tools.spacing);
-                crate::theme::checkbox(
-                    ui,
-                    &mut self.story_tools.move_source,
-                    crate::i18n::tr("Move source"),
-                );
-                if crate::theme::rows::enabled_row(
-                    ui,
-                    "Apply clone / move",
-                    !self.story_selection().is_empty(),
-                )
-                .clicked()
-                {
-                    let edit = self
-                        .story_tools
-                        .spacing
-                        .parse::<Beat>()
-                        .and_then(|spacing| {
-                            story_tools::repeat(
-                                self.editor.document(),
-                                &self.story_selection(),
-                                self.story_tools.count,
-                                spacing,
-                                Some(self.story_tools.destination),
-                                self.story_tools.move_source,
-                            )
-                        });
-                    self.apply_story_tool(edit);
                 }
             });
+        form.field(ui, "Copies", |ui| {
+            ui.add(crate::numeric::Value::field(&mut self.story_tools.count).range(1..=2000));
+        });
+        form.text(ui, "Spacing (beats)", &mut self.story_tools.spacing);
+        crate::theme::checkbox(
+            ui,
+            &mut self.story_tools.move_source,
+            crate::i18n::tr("Move source"),
+        );
+        if crate::theme::rows::enabled_row(
+            ui,
+            "Apply clone / move",
+            !self.story_selection().is_empty(),
+        )
+        .clicked()
+        {
+            let edit = self
+                .story_tools
+                .spacing
+                .parse::<Beat>()
+                .and_then(|spacing| {
+                    story_tools::repeat(
+                        self.editor.document(),
+                        &self.story_selection(),
+                        self.story_tools.count,
+                        spacing,
+                        Some(self.story_tools.destination),
+                        self.story_tools.move_source,
+                    )
+                });
+            self.apply_story_tool(edit);
+        }
     }
 }

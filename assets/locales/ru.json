@@ -3053,5 +3053,15 @@
   "All tools": "Все инструменты",
   "Save parameters for {0}": "Сохранить параметры для «{0}»",
   "Working copy · Save to keep this version": "Рабочая копия · Сохраните эту версию",
-  "Saving chart…": "Сохранение чарта…"
+  "Saving chart…": "Сохранение чарта…",
+  "Action history": "История действий",
+  "Mirror X around 0": "Отразить X вокруг 0",
+  "Duplicate offset · +{0} beats": "Сдвиг дубликата в долях · +{0}",
+  "Repeat settings": "Настройки повторения",
+  "{0} notes · {1} storyboard events": "Ноты — {0} · Сториборд — {1}",
+  "Clipboard · {0}": "Буфер · {0}",
+  "Save copy as pattern": "Сохранить копию как шаблон",
+  "Multi-select": "Мультивыбор",
+  "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Касайтесь объектов, чтобы добавить или убрать их из выделения. На компьютере можно удерживать Shift или Ctrl.",
+  "Pattern saved": "Шаблон сохранён"
 }

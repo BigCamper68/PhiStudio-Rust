@@ -215,23 +215,29 @@ impl Workbench {
                 });
         }
         if self.windows.help {
-            crate::i18n::window("PhiStudio Rust · Help").open(&mut self.windows.help).default_width(440.).show(ctx,|ui| {
+            let mut open = true;
+            crate::i18n::window("PhiStudio Rust · Help").open(&mut open).default_width(440.).show(ctx,|ui| {
                 egui::ScrollArea::vertical().id_salt("help-scroll").max_height((ctx.viewport_rect().height()-110.).max(80.)).touch_show(ui,|ui|{
                 ui.label(crate::i18n::tr("Tap / Flick / Drag: tap to place, swipe to scroll. Hold: drag upward. Select: tap an object, then drag to move it; drag the endpoints to resize a Hold. Repeated taps on overlapping objects cycle from front to back. Two fingers: zoom and pan. Mouse wheel: scroll. Ctrl+wheel: zoom."));
                 ui.separator();
-                ui.label(crate::i18n::tr("Box (B): select an area across either grid. Add or Shift/Ctrl: toggle objects with taps. Drag a selected object to move the whole group. Erase (E): swipe to erase, with one Undo for the entire stroke. Select and the beat ruler scroll time."));
-                ui.separator();
-                ui.label(crate::i18n::tr("Edit: Cut/Copy/Paste, mirrored paste, duplicate, select all/invert and clear. Ctrl+X/C/V/D/A/I use these actions; Ctrl+Shift+V pastes mirrored. Arrows nudge a selection; Shift+arrows nudge four steps. M: mirror X. R: reverse time. Q: quantize. 1–4: Tap/Hold/Flick/Drag. V: Select. Escape: close Tools or clear the selection."));
+                ui.label(crate::i18n::tr("Tap to add or remove objects. Shift or Ctrl also works on desktop."));
+                for keys in [
+                    &["Select","Box","Erase","Tap","Hold","Flick","Drag"][..],
+                    &["Copy","Cut","Paste","Paste mirrored","Duplicate","Delete"],
+                    &["Select all","Invert selection","Clear selection","Mirror X around 0","Reverse time","Quantize"],
+                    &["Play / pause","Undo","Redo","Redo (alternate)","Save"],
+                ] {
+                    ui.label(keys.iter().map(|key|self.shortcut_hint(key)).collect::<Vec<_>>().join("   "));
+                }
                 ui.separator();
                 ui.label(crate::i18n::tr("Tools: range filters, timing/position transforms, note type/side/Fake conversion, line/layer transfer, repeats, batch profiles, note patterns, event split/subdivide/join/connect/easing and paired motion generators. Beat and scale fields accept exact rational values such as 2:1/3. Every tool action has one Undo; failed operations keep the chart unchanged."));
-                ui.separator();
-                ui.label(crate::i18n::tr("Space: play/pause. Ctrl+Z: undo. Ctrl+Shift+Z or Ctrl+Y: redo. Ctrl+S: save. Delete: delete the selection."));
                 ui.separator();
                 ui.label(crate::i18n::tr("Events: choose a layer and Create, then drag upward in one of the five tracks. Select an event first, then drag to move it; drag its endpoints to resize. Properties apply values and the native easing curve. Layers above 3 are read only. Windows: floating preview, properties, judge line properties, BPM timeline and grid settings. File: import ZIP/PEZ packages and save projects in the library. Preview uses Phira autoplay and package music. Playtest uses native judgement: Perfect keeps the AP line color, Good changes it to FC, and Bad/Miss turns it white."));
                 ui.separator();
                 ui.label(crate::i18n::tr("Shaders: choose Shaders in the Events/Storyboard selector. Use + Shader to draw an interval upward. Effect, Parameters, Animation and FX BPM stay above the grid. Choose a parameter, Apply its value or Animate it. Back to effect and Escape/Android Back return from parameter editing. The Animation grid edits only the selected parameter's keyframes."));
                 });
             });
+            self.windows.help = open;
         }
         if self.close_requested && !self.files.package_dialog && !self.files.saving {
             crate::i18n::window("Quit the editor?")
