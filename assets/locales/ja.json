@@ -3063,5 +3063,10 @@
   "Save copy as pattern": "コピーをパターンとして保存",
   "Multi-select": "複数選択",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "タップで選択に追加・解除します。PC では Shift または Ctrl も使えます。",
-  "Pattern saved": "パターンを保存しました"
+  "Pattern saved": "パターンを保存しました",
+  "Open preview in…": "プレビューの表示先…",
+  "Use workspace by default": "既定で作業領域に表示",
+  "Tap a note to edit it. Drag a selected note to move it.": "ノーツをタップして編集し、選択したノーツをドラッグして移動します。",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "三点ボタンで選択ハンドルを設定できます。ハンドルをドラッグして選択対象を調整します。",
+  "Multi-select · On": "複数選択 · オン"
 }

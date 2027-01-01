@@ -15,8 +15,17 @@ pub(crate) use notes::{NoteBatch, draw_note, draw_texture_at};
 pub(crate) use notes::{draw_with_outline, note_margin};
 use phistudio_core::{Note, NoteId, NoteKind};
 
-pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
-pub(crate) const NOTE_HEADER_ICON_SIZE: egui::Vec2 = vec2(36., 28.);
+pub(crate) const NAVIGATION_HEIGHT: f32 = 36.;
+pub(crate) fn note_header_icon_size(ui: &egui::Ui) -> egui::Vec2 {
+    vec2(
+        if ui.clip_rect().width() < 218. {
+            32.
+        } else {
+            36.
+        },
+        32.,
+    )
+}
 const LINE_GROUP_HEIGHT: f32 = 14.;
 
 // Keep a small inset on both sides of the 38-point ruler. Measure the
@@ -64,7 +73,7 @@ fn current_beat_label(painter: &egui::Painter, left: f32, y: f32, beat: f64) -> 
 }
 
 fn header_icon(ui: &mut egui::Ui, key: &str, selected: Option<bool>) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(NOTE_HEADER_ICON_SIZE, Sense::click());
+    let (rect, response) = ui.allocate_exact_size(note_header_icon_size(ui), Sense::click());
     let label = crate::i18n::tr(key);
     response.widget_info(|| match selected {
         Some(active) => {
@@ -193,6 +202,10 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         if app.modal_open() {
             ui.disable()
         };
+        let compact = notes_header.width() < 218.;
+        if compact {
+            ui.spacing_mut().item_spacing.x = 2.;
+        }
         navigation_row(ui, "notes-navigation-scroll", |ui| {
             app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
                 "editor.timeline.notes.camera" => {
@@ -208,8 +221,10 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                         egui::TextStyle::Button.resolve(ui.style()),
                         color,
                     );
-                    let (rect, response) =
-                        ui.allocate_exact_size(vec2(galley.size().x.max(48.), 28.), Sense::click());
+                    let (rect, response) = ui.allocate_exact_size(
+                        vec2(galley.size().x.max(if compact { 32. } else { 48. }), 32.),
+                        Sense::click(),
+                    );
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
@@ -580,18 +595,49 @@ pub(crate) fn navigation_row(ui: &mut egui::Ui, id: &str, content: impl FnOnce(&
         state.weak_bg_fill = Color32::TRANSPARENT;
         state.expansion = 0.;
     }
-    ui.spacing_mut().interact_size.y = 28.;
+    ui.spacing_mut().interact_size.y = 32.;
     ui.spacing_mut().scroll.bar_width = 3.;
     ui.spacing_mut().scroll.bar_inner_margin = 1.;
-    egui::ScrollArea::horizontal()
+    let output = egui::ScrollArea::horizontal()
         .id_salt(id)
         .touch_show_x(ui, |ui| {
             ui.allocate_ui_with_layout(
-                vec2(ui.available_width(), 28.),
+                vec2(ui.available_width(), 32.),
                 egui::Layout::left_to_right(egui::Align::Center),
                 content,
             );
         });
+    scroll_edges(ui, &output);
+}
+
+pub(crate) fn scroll_edges<R>(ui: &egui::Ui, output: &egui::scroll_area::ScrollAreaOutput<R>) {
+    let rect = output.inner_rect;
+    let offset = output.state.clamped_offset().x;
+    for (enabled, center, dir) in [
+        (offset > 1., rect.left_center(), -1.),
+        (
+            offset + rect.width() + 1. < output.content_size.x,
+            rect.right_center(),
+            1.,
+        ),
+    ] {
+        if enabled {
+            let at = center - vec2(dir * 5., 0.);
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(
+                Rect::from_center_size(at, vec2(10., 20.)),
+                3.,
+                crate::theme::panel(),
+            );
+            let tip = at + vec2(dir * 2., 0.);
+            for dy in [-4., 4.] {
+                painter.line_segment(
+                    [at + vec2(-dir * 2., dy), tip],
+                    egui::Stroke::new(1.5, crate::theme::accent()),
+                );
+            }
+        }
+    }
 }
 
 // Work is proportional to the visible portion, even for a Hold spanning hours.

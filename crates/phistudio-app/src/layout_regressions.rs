@@ -261,10 +261,7 @@ fn sidebar_preview_fits_both_dimensions_and_the_add_line_button_remains_visible(
                 let output = draw(&mut app, &ctx, size, vec![]);
                 let preview_buttons = ["▣", "↗", "♪"].map(|label| button(&output, label));
                 for rect in preview_buttons {
-                    assert!(
-                        (rect.width() - 25.5).abs() <= 0.5 && (rect.height() - 24.).abs() <= 0.5,
-                        "{rect:?}"
-                    );
+                    assert!(rect.width() >= 33.5 && rect.height() >= 31.5, "{rect:?}");
                     assert!((rect.center().y - preview_buttons[0].center().y).abs() < 0.5);
                     assert!(pane.contains_rect(rect));
                 }
@@ -1064,7 +1061,7 @@ fn toolbar_note_textures_replace_labels_only_when_enabled() {
                 assert!(visible(&crate::i18n::tr("Select")));
                 assert!(!visible("…"));
                 if language == Language::English {
-                    for command in ["Grid", "Edit", "Tools", "Add"] {
+                    for command in ["Grid", "Edit", "Tools", "Multi-select"] {
                         assert!(
                             texts(&out).any(|(clip, t)| {
                                 t.pos.y > size.y - 70.
@@ -1839,4 +1836,40 @@ fn pattern_selection_cancels_pending_deletion_and_inserts_the_selected_pattern()
     assert!(
         matches!(app.files.request,Some(FileRequest::Workspace(WorkspaceJob::InsertPattern { ref id, .. })) if id=="Third phrase")
     );
+}
+
+#[test]
+fn edit_and_current_layer_stay_visible_on_a_scaled_landscape_phone() {
+    for scale in [1., 1.25, 1.5] {
+        let size = vec2(873., 393.) / scale;
+        let mut app = Workbench::new(ChartDocument::empty("Phone", 120.).unwrap(), None);
+        app.options.language = Language::Russian;
+        let ctx = context();
+        width(&ctx, size, 190.);
+        for _ in 0..4 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let output = draw(&mut app, &ctx, size, vec![]);
+        assert!(texts(&output).any(|(clip, t)| t.galley.job.text == "Правки"
+            && clip.contains_rect(Rect::from_min_size(t.pos, t.galley.size()))));
+        for (id, min_width) in [
+            ("editor.timeline.events.layer", 36.),
+            ("editor.timeline.notes.handles", 31.),
+            ("editor.toolbar.edit", 38.),
+        ] {
+            let item = app
+                .plugins
+                .composition
+                .frame
+                .nodes
+                .iter()
+                .find(|n| n.id == id)
+                .unwrap_or_else(|| panic!("{id} absent at {scale}"));
+            assert!(
+                item.rect[2] >= min_width && item.rect[3] >= 30.,
+                "{id} at {scale}: {:?}",
+                item.rect
+            );
+        }
+    }
 }

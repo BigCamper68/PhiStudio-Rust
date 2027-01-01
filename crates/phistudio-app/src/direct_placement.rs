@@ -195,7 +195,10 @@ impl Workbench {
         }
     }
 
-    fn open_direct_placement(&mut self) {
+    pub(crate) fn open_direct_placement(&mut self) {
+        if self.guard_inspector(Self::open_direct_placement) {
+            return;
+        }
         if !self.preview.in_workspace {
             return;
         }

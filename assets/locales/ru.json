@@ -3063,5 +3063,10 @@
   "Save copy as pattern": "Сохранить копию как шаблон",
   "Multi-select": "Мультивыбор",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Касайтесь объектов, чтобы добавить или убрать их из выделения. На компьютере можно удерживать Shift или Ctrl.",
-  "Pattern saved": "Шаблон сохранён"
+  "Pattern saved": "Шаблон сохранён",
+  "Open preview in…": "Открыть превью в…",
+  "Use workspace by default": "По умолчанию в рабочей области",
+  "Tap a note to edit it. Drag a selected note to move it.": "Коснитесь ноты, чтобы изменить её. Перетащите выбранную ноту для перемещения.",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "Три точки открывают настройки маркеров. Потяните маркер, чтобы изменить выделенные объекты.",
+  "Multi-select · On": "Мультивыбор · Вкл."
 }

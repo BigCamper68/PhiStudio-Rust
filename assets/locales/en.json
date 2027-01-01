@@ -3063,5 +3063,10 @@
   "Save copy as pattern": "Save copy as pattern",
   "Multi-select": "Multi-select",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
-  "Pattern saved": "Pattern saved"
+  "Pattern saved": "Pattern saved",
+  "Open preview in…": "Open preview in…",
+  "Use workspace by default": "Use workspace by default",
+  "Tap a note to edit it. Drag a selected note to move it.": "Tap a note to edit it. Drag a selected note to move it.",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "The three dots open selection handles. Drag a handle to adjust selected objects.",
+  "Multi-select · On": "Multi-select · On"
 }

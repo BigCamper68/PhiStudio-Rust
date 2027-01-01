@@ -30,6 +30,9 @@ impl Workbench {
     }
 
     pub(crate) fn request_close(&mut self) {
+        if self.preview.fullscreen && self.unsaved_edits() {
+            self.close_expanded_preview();
+        }
         self.transport.playing = false;
         if !self.guard_inspector(Self::request_close) {
             self.close_requested = true;
@@ -120,6 +123,7 @@ impl Workbench {
             self.windows.dock.leave = None;
             return;
         }
+        let stamp = pending.stamp;
         let (question, apply, skip) = if pending.saving {
             (
                 "Apply changes before saving?",
@@ -147,6 +151,15 @@ impl Workbench {
         });
         if dialog.should_close() {
             self.windows.dock.leave = None;
+        }
+        // A modal click takes focus from the text field. Return it only to
+        // the same uncommitted draft after validation or cancellation.
+        if self.windows.dock.leave.is_none()
+            && stamp == (self.session, self.editor.revision())
+            && self.inspector_dirty()
+            && let Some(field) = self.windows.dock.draft_focus.take()
+        {
+            ctx.memory_mut(|m| m.request_focus(field));
         }
     }
 
@@ -181,6 +194,18 @@ impl Workbench {
                 self.inspector_footer(ui);
             }
         });
+        if page == Panel::Properties && self.windows.dock.leave.is_none() {
+            if !self.inspector_dirty() {
+                self.windows.dock.draft_focus = None;
+            } else if let Some(id) = ui.memory(|m| m.focused())
+                && let Some(response) = ui.ctx().read_response(id)
+                && response.layer_id == ui.layer_id()
+                && body.inner_rect.intersects(response.rect)
+                && egui::TextEdit::load_state(ui.ctx(), id).is_some()
+            {
+                self.windows.dock.draft_focus = Some(id);
+            }
+        }
         if fixed {
             ui.scope(|ui| {
                 ui.set_max_width(body.inner_rect.width());

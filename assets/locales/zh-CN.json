@@ -3063,5 +3063,10 @@
   "Save copy as pattern": "将副本存为模板",
   "Multi-select": "多选",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "点击可添加或取消选择。桌面端也可按住 Shift 或 Ctrl。",
-  "Pattern saved": "模板已保存"
+  "Pattern saved": "模板已保存",
+  "Open preview in…": "打开预览…",
+  "Use workspace by default": "默认在工作区打开",
+  "Tap a note to edit it. Drag a selected note to move it.": "点击音符以编辑，拖动选中的音符以移动。",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "点击三点打开选择手柄设置，拖动手柄调整选中的对象。",
+  "Multi-select · On": "多选 · 开"
 }

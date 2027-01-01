@@ -11,7 +11,7 @@ use egui::{Stroke, Ui};
 pub(crate) fn button(app: &mut Workbench, ui: &mut Ui) {
     let resp = ui
         .add_sized(
-            crate::timeline::NOTE_HEADER_ICON_SIZE,
+            crate::timeline::note_header_icon_size(ui),
             egui::Button::selectable(app.tools.axes.open, "").frame_when_inactive(false),
         )
         .on_hover_text(tr("Selection handles"));
@@ -55,12 +55,12 @@ pub(crate) fn window(app: &mut Workbench, ctx: &egui::Context) {
                 "handle-page",
                 page,
                 &[
+                    (5, "Presets"),
                     (0, "General"),
                     (1, "Notes"),
                     (2, "Events"),
                     (3, "Appearance"),
                     (4, "Interaction"),
-                    (5, "Presets"),
                 ],
             );
             let page = *page;
@@ -194,8 +194,15 @@ fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
     let h = &mut app.options.handles;
     match page {
         0 => {
+            ui.small(tr(
+                "The three dots open selection handles. Drag a handle to adjust selected objects.",
+            ));
             toggle(ui, &mut app.options.selection_handles, "Selection handles");
+            if rows::link(ui, "Presets").clicked() {
+                app.tools.axes.page = 5;
+            }
             let g = &mut h.general;
+            slider(ui, "Auto-hide (s, 0 = off)", &mut g.idle, 0., 30.);
             toggle(ui, &mut g.single, "Single selection");
             toggle(ui, &mut g.group, "Multiple selection");
             toggle(ui, &mut g.mixed, "Mixed selection");
@@ -203,7 +210,6 @@ fn body(app: &mut Workbench, ui: &mut Ui, page: usize) {
             toggle(ui, &mut g.box_select, "Box select");
             toggle(ui, &mut g.playback, "During playback");
             toggle(ui, &mut g.smart, "Hide unavailable actions");
-            slider(ui, "Auto-hide (s, 0 = off)", &mut g.idle, 0., 30.);
             toggle(ui, &mut g.reposition, "Allow repositioning handles");
             if g.reposition {
                 ui.small(tr(

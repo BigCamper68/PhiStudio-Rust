@@ -4,8 +4,13 @@ impl Workbench {
     pub(crate) fn workspace_selector(&mut self, ui: &mut egui::Ui) {
         let before = self.advanced.right_mode;
         let mut next = before;
+        let width = if before == RightMode::Events && ui.clip_rect().width() < 202. {
+            (ui.clip_rect().width() - 56.).clamp(54., 104.)
+        } else {
+            104.
+        };
         TouchCombo::from_id_salt("right-grid-mode")
-            .width(104.)
+            .width(width)
             .selected_text(crate::i18n::tr(match before {
                 RightMode::Events => "Events",
                 RightMode::Storyboard => "Storyboard",

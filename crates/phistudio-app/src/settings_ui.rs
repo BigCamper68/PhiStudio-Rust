@@ -151,6 +151,10 @@ impl Category {
             ],
             Self::Editing => &[
                 Group {
+                    draw: Workbench::settings_handles,
+                    labels: &["Selection handles", "Presets"],
+                },
+                Group {
                     draw: Workbench::creation_defaults_buttons,
                     labels: &[
                         "New note defaults",
@@ -573,6 +577,14 @@ impl Workbench {
                 ui.label(tr("No matching settings"));
             }
         });
+    }
+
+    fn settings_handles(&mut self, ui: &mut egui::Ui) {
+        if rows::link(ui, "Selection handles").clicked() {
+            self.timeline.cancel_gesture();
+            self.windows.settings = false;
+            self.tools.axes.open = true;
+        }
     }
 
     fn settings_presence(&mut self, ui: &mut egui::Ui) {

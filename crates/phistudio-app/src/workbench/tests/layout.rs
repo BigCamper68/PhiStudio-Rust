@@ -333,6 +333,8 @@ fn phone_sidebar_shortcuts_preserve_selection_and_horizontal_navigation() {
     });
     let id = NoteId { line: 0, index: 0 };
     app.transport.beat = 5.;
+    // Keep the notes header scrollable even with compact navigation buttons.
+    app.timeline.split = 0.35;
     let ctx = egui::Context::default();
     ctx.set_fonts(crate::fonts::definitions());
     let size = egui::vec2(600., 320.);

@@ -3063,5 +3063,10 @@
   "Save copy as pattern": "복사본을 패턴으로 저장",
   "Multi-select": "다중 선택",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "탭하여 선택에 추가하거나 해제합니다. PC에서는 Shift 또는 Ctrl도 가능합니다.",
-  "Pattern saved": "패턴 저장됨"
+  "Pattern saved": "패턴 저장됨",
+  "Open preview in…": "미리보기 열기…",
+  "Use workspace by default": "기본으로 작업 영역에서 열기",
+  "Tap a note to edit it. Drag a selected note to move it.": "노트를 탭하여 편집하고 선택한 노트를 드래그하여 이동하세요.",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "점 세 개로 선택 핸들 설정을 엽니다. 핸들을 드래그하여 선택한 개체를 조정하세요.",
+  "Multi-select · On": "다중 선택 · 켜짐"
 }

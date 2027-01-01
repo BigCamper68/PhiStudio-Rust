@@ -351,9 +351,18 @@ impl Workbench {
             }
             "add" => {
                 clicked = face
-                    .select(ui, tr(title.unwrap_or("Add")), true, self.tools.additive)
+                    .select(
+                        ui,
+                        tr(title.unwrap_or(if self.tools.additive {
+                            "Multi-select · On"
+                        } else {
+                            "Multi-select"
+                        })),
+                        true,
+                        self.tools.additive,
+                    )
                     .on_hover_text(tr(
-                        "Add or remove objects by tapping; hold Shift on desktop",
+                        "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
                     ))
                     .clicked();
                 if clicked {

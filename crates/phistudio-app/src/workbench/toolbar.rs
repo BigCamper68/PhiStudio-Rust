@@ -84,7 +84,6 @@ impl Workbench {
         jump
     }
     fn status_hint(&self) -> &str {
-        use crate::advanced_ui::RightMode;
         if self.files.saving {
             return "Saving chart…";
         }
@@ -94,6 +93,11 @@ impl Workbench {
         if self.status != "Select a note or a placement tool" {
             return &self.status;
         }
+        self.tool_hint()
+    }
+
+    pub(super) fn tool_hint(&self) -> &'static str {
+        use crate::advanced_ui::RightMode;
         match (self.timeline.tool, self.advanced.right_mode) {
             (Tool::BoxSelect, _) => "Drag to select an area",
             (Tool::Erase, _) => "Swipe to erase objects",
@@ -114,7 +118,8 @@ impl Workbench {
             (Tool::Place(NoteKind::Hold), _) => {
                 "Select a note on the grid to edit it. Drag upward to place a Hold."
             }
-            _ => &self.status,
+            (Tool::Place(_), _) => "Pinch to zoom and pan. Swipe to scroll. Tap to place a note.",
+            _ => "Tap a note to edit it. Drag a selected note to move it.",
         }
     }
 
@@ -152,6 +157,24 @@ impl Workbench {
                 }
                 "editor.status.message" => {
                     ui.separator();
+                    if ui.available_width() > 128. && ui.ctx().viewport_rect().width() < 810. {
+                        let tool = match app.timeline.tool {
+                            Tool::Select => "Select",
+                            Tool::Place(NoteKind::Tap) => "Tap",
+                            Tool::Place(NoteKind::Hold) => "Hold",
+                            Tool::Place(NoteKind::Flick) => "Flick",
+                            Tool::Place(NoteKind::Drag) => "Drag",
+                            Tool::BoxSelect => "Box",
+                            Tool::Erase => "Erase",
+                            Tool::Event => "+ Event",
+                        };
+                        let mut label = crate::i18n::tr(tool);
+                        if app.advanced.right_mode == crate::advanced_ui::RightMode::Events {
+                            label.push_str(&format!(" · L{}", app.events.layer));
+                        }
+                        ui.small(RichText::new(label).color(accent()));
+                        ui.separator();
+                    }
                     let count = app.problems().count();
                     if count > 0 {
                         let description =
@@ -169,15 +192,31 @@ impl Workbench {
                             app.windows.problems = true;
                         }
                     } else {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(crate::i18n::tr(app.status_hint()))
-                                    .color(muted())
-                                    .size(11.),
+                        let message = if !app.files.working_copy
+                            && !app.files.saving
+                            && let Some(id) = app.selected
+                            && let Ok(note) = app.editor.document().note(id.line, id.index)
+                        {
+                            let kind = match note.kind {
+                                NoteKind::Tap => "Tap",
+                                NoteKind::Hold => "Hold",
+                                NoteKind::Drag => "Drag",
+                                NoteKind::Flick => "Flick",
+                            };
+                            format!(
+                                "{} · {} · X {:.1}",
+                                crate::i18n::tr(kind),
+                                note.start_time,
+                                note.x
                             )
-                            .truncate(),
+                        } else {
+                            crate::i18n::tr(app.status_hint())
+                        };
+                        ui.add(
+                            egui::Label::new(RichText::new(&message).color(muted()).size(11.))
+                                .truncate(),
                         )
-                        .on_hover_text(crate::i18n::tr(app.status_hint()));
+                        .on_hover_text(message);
                     }
                 }
                 _ => {}
@@ -189,24 +228,81 @@ impl Workbench {
         ui.spacing_mut().interact_size.y = 36.;
         if ui.available_width() < 600. {
             ui.spacing_mut().item_spacing.x = 1.;
+            ui.spacing_mut().button_padding.x = 3.;
         }
         ui.spacing_mut().scroll.bar_width = 2.;
         ui.spacing_mut().scroll.bar_inner_margin = 0.;
-        egui::ScrollArea::horizontal()
+        let tree = self.plugins.composition.tree.clone();
+        let Some(nodes) = tree.children.get("editor.toolbar") else {
+            return;
+        };
+        // Keep the stock Edit entry reachable while the rest of the strip scrolls.
+        // Never synthesize a replacement for a hidden, customized or moved node.
+        let pinned = nodes.iter().position(|node| {
+            node.id == "editor.toolbar.edit"
+                && node.owner.is_none()
+                && node.style == phistudio_sdk::UiStyle::default()
+                && (170.0..760.).contains(&ui.available_width())
+                && !self.preview.placement.enabled
+        });
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), 36.),
+            egui::Layout::right_to_left(Align::Center),
+            |ui| {
+                if let Some(i) = pinned {
+                    self.ui_child(
+                        ui,
+                        &tree,
+                        "editor.toolbar",
+                        &nodes[i],
+                        false,
+                        &mut |_, _, _| {},
+                    );
+                }
+                ui.allocate_ui_with_layout(
+                    ui.available_size(),
+                    egui::Layout::top_down(Align::Min),
+                    |ui| self.scrolling_tools(ui, &tree, pinned),
+                );
+            },
+        );
+    }
+
+    fn scrolling_tools(
+        &mut self,
+        ui: &mut egui::Ui,
+        tree: &phistudio_sdk::UiTree,
+        pinned: Option<usize>,
+    ) {
+        let nodes = &tree.children["editor.toolbar"];
+        let output = egui::ScrollArea::horizontal()
             .id_salt("editor-tools-scroll")
             .min_scrolled_width(0.)
             .touch_show_x(ui, |ui| {
                 ui.horizontal(|ui| {
-                    self.ui_region(ui, "editor.toolbar", |app, ui, id| match id {
-                        "editor.toolbar.plugins" if !app.preview.placement.enabled => {
-                            app.plugin_tools_toolbar(ui)
+                    for (i, node) in nodes.iter().enumerate() {
+                        if Some(i) == pinned {
+                            continue;
                         }
-                        "editor.toolbar.divider" => {
-                            ui.separator();
-                        }
-                        _ => {}
-                    });
+                        self.ui_child(
+                            ui,
+                            tree,
+                            "editor.toolbar",
+                            node,
+                            false,
+                            &mut |app, ui, id| match id {
+                                "editor.toolbar.plugins" if !app.preview.placement.enabled => {
+                                    app.plugin_tools_toolbar(ui)
+                                }
+                                "editor.toolbar.divider" => {
+                                    ui.separator();
+                                }
+                                _ => {}
+                            },
+                        );
+                    }
                 });
             });
+        crate::timeline::scroll_edges(ui, &output);
     }
 }

@@ -200,7 +200,7 @@ impl Workbench {
             ui.disable()
         };
         if detail {
-            ui.horizontal(|ui| {
+            rows::strip(ui, |ui| {
                 if ui.button(tr("Back")).clicked() {
                     if !state.page.back() {
                         state.compact_detail = false;
@@ -311,7 +311,8 @@ impl Workbench {
     fn resource_toolbar(&mut self, ui: &mut Ui, state: &mut Browser) -> bool {
         let width = ui.available_width();
         let mut changed = false;
-        let wide = width >= 530.;
+        // Reserve space for the localized undo action and the search/filter controls.
+        let wide = width >= 660.;
         let mut actions = |ui: &mut Ui, state: &mut Browser| {
             if ui
                 .add_enabled(

@@ -64,26 +64,18 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
             assert!(labeled(&output, "▣").x < sound.x);
             assert!(sound.x < labeled(&output, "↗").x);
         }
-        let icon_color = |output: &egui::FullOutput| {
-            output
-                .shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.job.text == "▣" => {
-                        Some(text.galley.job.sections[0].format.color)
-                    }
-                    _ => None,
-                })
-                .unwrap()
-        };
         assert!(app.options.preview_in_workspace);
-        assert_eq!(icon_color(&output), egui::Color32::WHITE);
         tap(&mut app, labeled(&output, "▣"));
-        assert!(!app.options.preview_in_workspace);
-        let output = draw(&mut app, vec![], false);
-        assert_eq!(icon_color(&output), egui::Color32::GRAY);
-        tap(&mut app, labeled(&output, "▣"));
-        assert!(app.options.preview_in_workspace);
+        let _ = draw(&mut app, vec![], false);
+        let menu = draw(&mut app, vec![], false);
+        assert!(app.options.preview_in_workspace && !app.preview.expanded());
+        let target = labeled(&menu, "Open Preview fullscreen");
+        tap(&mut app, target);
+        assert!(app.preview.fullscreen && app.options.preview_in_workspace);
+        app.close_expanded_preview();
+        for _ in 0..3 {
+            draw(&mut app, vec![], false);
+        }
         let previous_preview = app.preview.rect.center();
         let launch = if behind_grid {
             labeled(&draw(&mut app, vec![], false), "Open Preview in workspace")

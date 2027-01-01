@@ -4,7 +4,7 @@ use crate::{theme::*, workbench::Workbench};
 use egui::{self, Rect, Sense, Vec2, pos2, vec2};
 use std::collections::BTreeMap;
 
-const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(25.5, 24.);
+const SIDEBAR_PREVIEW_BUTTON_SIZE: Vec2 = vec2(34., 32.);
 
 pub(crate) struct PreviewState {
     pub rect: Rect,
@@ -188,26 +188,81 @@ impl Workbench {
                         app.preview.floating = true;
                     }
                     "editor.preview.mode" => {
-                        let in_workspace = app.options.preview_in_workspace;
-                        let toggle =
-                            egui::Button::new(egui::RichText::new("▣").color(if in_workspace {
-                                egui::Color32::WHITE
-                            } else {
-                                egui::Color32::GRAY
-                            }))
-                            .small()
-                            .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE);
-                        if ui
-                            .add(toggle)
-                            .on_hover_text(tr(if in_workspace {
-                                "Open Preview fullscreen"
-                            } else {
-                                "Open Preview in workspace"
-                            }))
-                            .clicked()
-                        {
-                            app.options.preview_in_workspace = !in_workspace;
+                        let response = ui
+                            .add(
+                                egui::Button::new("▣")
+                                    .small()
+                                    .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
+                            )
+                            .on_hover_text(tr("Open preview in…"));
+                        let popup = ui.make_persistent_id("preview-destinations");
+                        if response.clicked() {
+                            egui::Popup::toggle_id(ui.ctx(), popup);
                         }
+                        egui::Popup::from_response(&response)
+                            .align(crate::scroll::placement(&response).0)
+                            .align_alternatives(&[])
+                            .id(popup)
+                            .open_memory(None)
+                            .show(|ui| {
+                                ui.set_width((ui.ctx().viewport_rect().width() - 32.).min(280.));
+                                *ui.spacing_mut() = ui.ctx().global_style().spacing.clone();
+                                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                    use crate::scroll::TouchScroll as _;
+                                    egui::ScrollArea::vertical()
+                                        .max_height(
+                                            (ui.ctx().viewport_rect().height() - 88.).max(96.),
+                                        )
+                                        .touch_show_y(ui, |ui| {
+                                            ui.strong(tr("Open preview in…"));
+                                            for (key, fullscreen) in [
+                                                ("Open Preview in workspace", false),
+                                                ("Open Preview fullscreen", true),
+                                            ] {
+                                                if rows::row(ui, key).clicked() {
+                                                    app.open_expanded_preview(fullscreen);
+                                                    ui.close();
+                                                }
+                                            }
+                                            if rows::enabled_row(
+                                                ui,
+                                                "Open in a floating window",
+                                                !app.options.preview_behind_grid
+                                                    && !app.preview.floating,
+                                            )
+                                            .clicked()
+                                            {
+                                                app.preview.floating = true;
+                                                ui.close();
+                                            }
+                                            crate::theme::checkbox(
+                                                ui,
+                                                &mut app.options.preview_in_workspace,
+                                                tr("Use workspace by default"),
+                                            );
+                                            ui.separator();
+                                            if rows::enabled_row(
+                                                ui,
+                                                "Direct note placement",
+                                                !app.editor.read_only(),
+                                            )
+                                            .clicked()
+                                            {
+                                                app.open_expanded_preview(false);
+                                                app.open_direct_placement();
+                                                ui.close();
+                                            }
+                                            if rows::row(ui, "Playtest…").clicked() {
+                                                app.playtest.setup = true;
+                                                ui.close();
+                                            }
+                                            if rows::row(ui, "Export MP4…").clicked() {
+                                                app.open_video();
+                                                ui.close();
+                                            }
+                                        });
+                                });
+                            });
                     }
                     "editor.preview.title" => {
                         // Allow two words to stack next to the controls. On very narrow

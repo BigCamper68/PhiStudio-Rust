@@ -7,14 +7,7 @@ impl Workbench {
         }
         let Some(id) = self.selected else {
             ui.label(RichText::new(crate::i18n::tr("Note properties")).strong());
-            ui.label(
-                RichText::new(crate::i18n::tr(
-                    "Select a note on the grid to edit it. Drag upward to place a Hold.",
-                ))
-                .color(muted()),
-            );
-            ui.add_space(8.);
-            ui.small(RichText::new(crate::i18n::tr("Line events share the timeline on the right. Use the right grid selector for Storyboard.")).color(muted()));
+            ui.label(RichText::new(crate::i18n::tr(self.tool_hint())).color(muted()));
             return;
         };
         let revision = self.editor.revision();

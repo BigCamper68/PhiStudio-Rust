@@ -218,16 +218,20 @@ impl Workbench {
     }
 
     pub fn event_layer_picker(&mut self, ui: &mut egui::Ui) {
-        let before = self.events.layer;
+        let mut next = self.events.layer;
+        let compact = ui.clip_rect().width() < 202.;
         TouchCombo::from_id_salt("event-layer")
-            .width(85.)
+            .width(if compact { 48. } else { 85. })
             .selected_text({
                 let __i18n_arg_0 = &(self.events.layer);
-                crate::i18n::format("Layer {0}", &[__i18n_arg_0.to_string()])
+                crate::i18n::format(
+                    if compact { "L{0}" } else { "Layer {0}" },
+                    &[__i18n_arg_0.to_string()],
+                )
             })
             .touch_show_ui(ui, |ui| {
                 for layer in 0..self.editor.document().event_layer_count(self.line).max(4) {
-                    ui.selectable_value(&mut self.events.layer, layer, {
+                    ui.selectable_value(&mut next, layer, {
                         let __i18n_arg_0 =
                             &(crate::i18n::tr(if layer > 3 { " · read only" } else { "" }));
                         crate::i18n::format(
@@ -237,13 +241,21 @@ impl Workbench {
                     });
                 }
             });
-        if before != self.events.layer {
-            self.clear_event_selection();
-            self.timeline.cancel_gesture();
-            self.unlink_invalid_xy();
-        }
+        self.change_event_layer(next);
         if self.events.layer > 3 {
             ui.small(RichText::new(crate::i18n::tr("Read only")).color(muted()));
         }
+    }
+
+    fn change_event_layer(&mut self, next: usize) {
+        if next == self.events.layer
+            || self.guard_inspector(move |app| app.change_event_layer(next))
+        {
+            return;
+        }
+        self.events.layer = next;
+        self.clear_event_selection();
+        self.timeline.cancel_gesture();
+        self.unlink_invalid_xy();
     }
 }
