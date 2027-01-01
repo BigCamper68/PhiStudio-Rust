@@ -3057,5 +3057,7 @@
   "Clipboard · {0}": "Clipboard · {0}",
   "Multi-select": "Multi-select",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
-  "Tap a note to edit it. Drag a selected note to move it.": "Tap a note to edit it. Drag a selected note to move it."
+  "Tap a note to edit it. Drag a selected note to move it.": "Tap a note to edit it. Drag a selected note to move it.",
+  "Save copy as pattern": "Save copy as pattern",
+  "Pattern saved": "Pattern saved"
 }

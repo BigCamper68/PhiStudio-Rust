@@ -10,11 +10,13 @@ enum Job {
     Pin(String, bool),
     Remove(String),
     Activate(String, Option<PathBuf>, u64),
+    SavePattern(String, String, u64),
     Flush(mpsc::Sender<()>),
 }
 enum Reply {
     History(History),
     Active(ObjectClipboard, u64),
+    Pattern(u64, Result<(), String>),
 }
 #[derive(Default)]
 pub(crate) struct ClipboardState {
@@ -48,6 +50,7 @@ impl Workbench {
     pub(crate) fn update_clipboard_history(&mut self, root: &Path) {
         let state = &mut self.clipboard_history;
         if state.root.as_deref() != Some(root) {
+            let patterns = root.join("patterns");
             let root = root.join("clipboard-history");
             state.root = Some(root.parent().unwrap().to_owned());
             let (tx, rx) = mpsc::channel();
@@ -77,6 +80,23 @@ impl Workbench {
                             let _ = out.send(result);
                             continue;
                         }
+                        Job::SavePattern(id, name, session) => {
+                            // Resolve archived sounds in private staging, never in the current chart.
+                            let saved = (|| -> Result<(), phistudio_core::ChartError> {
+                                let stage = tempfile::tempdir_in(&root)?;
+                                let copy = history.activate(&root, &id, Some(stage.path()))?;
+                                phistudio_core::patterns::save(
+                                    &patterns,
+                                    &name,
+                                    copy,
+                                    Some(stage.path()),
+                                )?;
+                                Ok(())
+                            })()
+                            .map_err(|e| e.to_string());
+                            let _ = out.send(Ok(Reply::Pattern(session, saved)));
+                            continue;
+                        }
                         Job::Flush(tx) => {
                             let _ = tx.send(());
                             continue;
@@ -95,6 +115,15 @@ impl Workbench {
             while let Ok(result) = rx.try_recv() {
                 match result {
                     Ok(Reply::History(h)) => state.history = h,
+                    Ok(Reply::Pattern(session, result)) if session == self.session => {
+                        match result {
+                            Ok(()) => {
+                                self.status = "Pattern saved".into();
+                                self.error = None;
+                            }
+                            Err(e) => self.error = Some(e),
+                        }
+                    }
                     Ok(Reply::Active(c, session)) if session == self.session => {
                         active = Some(Arc::new(c))
                     }
@@ -183,6 +212,20 @@ impl Workbench {
                 if crate::theme::rows::row(ui, "Activate clipboard").clicked() {
                     state.send(Job::Activate(id.clone(), assets.clone(), self.session));
                 }
+                if crate::theme::rows::enabled_row(
+                    ui,
+                    "Save copy as pattern",
+                    self.multiplayer.copies_allowed(),
+                )
+                .clicked()
+                {
+                    let name = if state.name.trim().is_empty() {
+                        crate::i18n::tr("Copy")
+                    } else {
+                        state.name.clone()
+                    };
+                    state.send(Job::SavePattern(id.clone(), name, self.session));
+                }
                 if crate::theme::rows::row(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
                     state.send(Job::Pin(id.clone(), !pinned));
                 }
@@ -264,4 +307,31 @@ mod tests {
         assert_eq!(app.editor.revision(), revision);
         assert_eq!(*app.editor.document().as_json(), before);
     }
+}
+
+#[test]
+fn promoting_a_copy_does_not_replace_the_active_clipboard_or_edit_the_chart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Chart", 120.).unwrap(),
+        None,
+    );
+    app.select_scope_now(crate::toolkit::Scope::Events, false);
+    app.copy_selection(false);
+    let active = app.tools.clipboard.clone().unwrap();
+    app.update_clipboard_history(dir.path());
+    app.clipboard_history.flush().unwrap();
+    app.update_clipboard_history(dir.path());
+    let id = app.clipboard_history.history.entries[0].id.clone();
+    app.clipboard_history
+        .send(Job::SavePattern(id, "Rhythm".into(), app.session));
+    app.clipboard_history.flush().unwrap();
+    app.update_clipboard_history(dir.path());
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(
+        phistudio_core::patterns::list(&dir.path().join("patterns")).unwrap()[0].name,
+        "Rhythm"
+    );
+    assert!(Arc::ptr_eq(&active, app.tools.clipboard.as_ref().unwrap()));
+    assert!(!app.editor.is_dirty());
 }

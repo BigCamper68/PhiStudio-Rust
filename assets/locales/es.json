@@ -3057,5 +3057,7 @@
   "Clipboard · {0}": "Portapapeles · {0}",
   "Multi-select": "Selección múltiple",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Toca para añadir o quitar objetos. En escritorio también puedes usar Mayús o Ctrl.",
-  "Tap a note to edit it. Drag a selected note to move it.": "Toca una nota para editarla. Arrastra la nota seleccionada para moverla."
+  "Tap a note to edit it. Drag a selected note to move it.": "Toca una nota para editarla. Arrastra la nota seleccionada para moverla.",
+  "Save copy as pattern": "Guardar copia como patrón",
+  "Pattern saved": "Patrón guardado"
 }

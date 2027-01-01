@@ -3057,5 +3057,7 @@
   "Clipboard · {0}": "剪貼簿 · {0}",
   "Multi-select": "多選",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "點按可加入或取消選取。桌面版也可按住 Shift 或 Ctrl。",
-  "Tap a note to edit it. Drag a selected note to move it.": "點按音符以編輯，拖曳選取的音符以移動。"
+  "Tap a note to edit it. Drag a selected note to move it.": "點按音符以編輯，拖曳選取的音符以移動。",
+  "Save copy as pattern": "將副本存為範本",
+  "Pattern saved": "範本已儲存"
 }
