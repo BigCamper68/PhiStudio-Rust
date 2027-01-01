@@ -3048,5 +3048,6 @@
   "Mirror pattern": "Reflejar patrón",
   "Apply and save": "Aplicar y guardar",
   "Apply changes before saving?": "¿Aplicar cambios antes de guardar?",
-  "Save without applying": "Guardar sin aplicar"
+  "Save without applying": "Guardar sin aplicar",
+  "Applies to {0} of {1} selected objects": "Se aplica a {0} de {1} objetos seleccionados"
 }

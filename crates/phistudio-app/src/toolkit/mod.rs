@@ -76,6 +76,14 @@ pub(crate) struct ToolsState {
     pub(crate) last_page: Page,
     #[serde(skip)]
     pub(crate) nav_context: Option<bool>,
+    selection_range: [String; 2],
+    arrange_x: [f64; 2],
+    convert_kind: NoteKind,
+    convert_length: String,
+    event_easing: i32,
+    generator_easing: i32,
+    generator_cycles: f64,
+    generator_seed: u64,
     start: String,
     end: String,
     filter_kind: Option<NoteKind>,
@@ -133,6 +141,14 @@ impl Default for ToolsState {
             page: Page::Selection,
             last_page: Page::Selection,
             nav_context: None,
+            selection_range: ["0".into(), "4".into()],
+            arrange_x: [-450., 450.],
+            convert_kind: NoteKind::Drag,
+            convert_length: "1".into(),
+            event_easing: 1,
+            generator_easing: 1,
+            generator_cycles: 1.,
+            generator_seed: 1,
             start: "0".into(),
             end: "4".into(),
             filter_kind: None,
@@ -186,11 +202,27 @@ mod pair_tests;
 
 impl ToolsState {
     fn uses_multipliers(&self) -> bool {
-        if self.field == ValueField::ChainEventValues {
-            self.profile == Profile::Ramp && self.chain_multiply_sequence
-        } else {
-            self.multiply_sequence
+        self.profile == Profile::Ramp
+            && if self.field == ValueField::ChainEventValues {
+                self.chain_multiply_sequence
+            } else {
+                self.multiply_sequence
+            }
+    }
+
+    fn uses_sequence(&self) -> bool {
+        self.profile == Profile::Sequence || self.uses_multipliers()
+    }
+
+    fn hold_duration(kind: NoteKind, text: &str) -> Result<Beat, ChartError> {
+        if kind != NoteKind::Hold {
+            return Ok(Beat::ZERO);
         }
+        let length = text.parse::<Beat>()?;
+        if length <= Beat::ZERO {
+            return Err(ChartError::Invalid("Hold length must be positive".into()));
+        }
+        Ok(length)
     }
 
     pub(crate) fn legacy_batch_curve(&self) -> Option<LineEvent> {
@@ -208,6 +240,8 @@ impl ToolsState {
 
     pub(crate) fn sanitize(&mut self) {
         self.easing = self.easing.clamp(1, 29);
+        self.event_easing = self.event_easing.clamp(1, 29);
+        self.generator_easing = self.generator_easing.clamp(1, 29);
         self.parts = self.parts.clamp(1, 20000);
         self.target_layer = self.target_layer.min(3);
     }

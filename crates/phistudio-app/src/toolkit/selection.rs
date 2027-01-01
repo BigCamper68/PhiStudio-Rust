@@ -243,8 +243,8 @@ impl Workbench {
     pub(super) fn select_range(&mut self) {
         self.select_grid_range(
             self.tools.scope,
-            &self.tools.start.clone(),
-            &self.tools.end.clone(),
+            &self.tools.selection_range[0].clone(),
+            &self.tools.selection_range[1].clone(),
         );
     }
 

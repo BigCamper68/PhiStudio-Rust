@@ -3,7 +3,8 @@ use super::*;
 impl Workbench {
     pub(super) fn generator_range_ui(&mut self, ui: &mut egui::Ui, form: &Form) {
         ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Use selection bounds").clicked() {
+            if rows::enabled_row(ui, "Use selection bounds", !self.selection().is_empty()).clicked()
+            {
                 self.selection_bounds();
             }
             if crate::theme::rows::row(ui, "Start at cursor").clicked() {
@@ -56,14 +57,26 @@ impl Workbench {
             form.number(ui, "Control 1 X", &mut self.tools.controls[0], 1., 5);
             form.number(ui, "Control 2 X", &mut self.tools.controls[1], 1., 5);
         }
-        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
-        form.number(ui, "Cycles", &mut self.tools.cycles, 1., 5);
+        if self.tools.pattern == tools::Pattern::Line {
+            crate::authoring_ui::easing_picker(
+                ui,
+                &form,
+                "Easing",
+                &mut self.tools.generator_easing,
+                true,
+            );
+        }
+        if self.tools.pattern.uses_cycles() {
+            form.number(ui, "Cycles", &mut self.tools.generator_cycles, 1., 5);
+        }
         if self.tools.note_kind == NoteKind::Hold {
             form.text(ui, "Hold length", &mut self.tools.hold_length);
         }
-        form.field(ui, "Random seed", |ui| {
-            ui.add(crate::numeric::Value::field(&mut self.tools.seed));
-        });
+        if self.tools.pattern == tools::Pattern::Random {
+            form.field(ui, "Random seed", |ui| {
+                ui.add(crate::numeric::Value::field(&mut self.tools.generator_seed));
+            });
+        }
         crate::theme::checkbox(
             ui,
             &mut self.tools.include_ends,

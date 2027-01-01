@@ -31,6 +31,16 @@ impl ValueProfile {
     pub fn values(
         &self,
         count: usize,
+        tween: impl FnMut(i32, f64) -> f64,
+    ) -> Result<Vec<f64>, ChartError> {
+        self.values_prefix(count, count, tween)
+    }
+
+    /// Keep the full ramp duration and random stream when sampling a preview.
+    pub fn values_prefix(
+        &self,
+        count: usize,
+        limit: usize,
         mut tween: impl FnMut(i32, f64) -> f64,
     ) -> Result<Vec<f64>, ChartError> {
         // A chain of N events samples N + 1 junctions.
@@ -51,7 +61,7 @@ impl ValueProfile {
             seed = (seed.wrapping_mul(0x5DEECE66D).wrapping_add(11)) & ((1 << 48) - 1);
             seed >> (48 - bits)
         };
-        (0..count)
+        (0..count.min(limit))
             .map(|i| {
                 let t = if count <= 1 {
                     0.

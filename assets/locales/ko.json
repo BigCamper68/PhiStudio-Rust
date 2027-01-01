@@ -3048,5 +3048,6 @@
   "Mirror pattern": "패턴 반전",
   "Apply and save": "적용 후 저장",
   "Apply changes before saving?": "저장하기 전에 변경 사항을 적용할까요?",
-  "Save without applying": "적용하지 않고 저장"
+  "Save without applying": "적용하지 않고 저장",
+  "Applies to {0} of {1} selected objects": "선택한 {1}개 중 {0}개에 적용"
 }
