@@ -14,6 +14,19 @@ fn draw(app: &mut Workbench, ctx: &Context, size: Vec2, events: Vec<Event>) -> F
         |ctx| app.ui(ctx, false),
     )
 }
+
+pub(crate) fn lock_center(app: &Workbench) -> Option<Pos2> {
+    let [x, y, w, h] = app
+        .plugins
+        .composition
+        .frame
+        .nodes
+        .iter()
+        .find(|node| node.id == "editor.timeline.notes.lock")?
+        .rect;
+    Some(pos2(x + w * 0.5, y + h * 0.5))
+}
+
 fn context() -> Context {
     let ctx = Context::default();
     ctx.set_fonts(crate::fonts::definitions());
@@ -1679,6 +1692,14 @@ fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
         draw(&mut app, &ctx, size, vec![]);
     }
     let out = draw(&mut app, &ctx, size, vec![]);
+    let (_, camera) = texts(&out)
+        .find(|(_, t)| t.galley.job.text == "X 0")
+        .unwrap();
+    assert_eq!(
+        camera.galley.job.sections[0].format.color,
+        crate::theme::muted()
+    );
+    assert!(!texts(&out).any(|(_, t)| t.galley.job.text == "X locked"));
     let center = |label: &str| {
         let (_, text) = texts(&out)
             .find(|(_, t)| t.galley.job.text == label)
@@ -1700,7 +1721,7 @@ fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
             },
         ],
     );
-    for point in [pos, center("X locked"), center("Events")] {
+    for point in [pos, lock_center(&app).unwrap(), center("Events")] {
         for s in &pressed.shapes {
             if let Shape::Rect(r) = &s.shape
                 && r.rect.contains(point)

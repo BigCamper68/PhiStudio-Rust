@@ -205,7 +205,8 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
     }
     assert!(!labels.contains_key("Link X/Y"));
     let x = labels["X 0"];
-    let lock = labels["Lock X"];
+    assert!(!labels.contains_key("Lock X"));
+    let lock = crate::layout_regressions::lock_center(&app).unwrap();
     let events = labels["Events"];
     // Only the transport bar above the grid still has a Notes label.
     assert!(labels["Notes"].y < x.y - 2.);
@@ -219,6 +220,14 @@ fn compact_headers_align_and_mode_switch_replaces_events_without_link_button() {
         false,
     );
     assert!(app.options.lock_horizontal);
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![pointer(lock, true), pointer(lock, false)],
+        false,
+    );
+    assert!(!app.options.lock_horizontal);
     frame(
         &mut app,
         &ctx,

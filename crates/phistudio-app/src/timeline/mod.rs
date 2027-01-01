@@ -176,8 +176,15 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                         .add_sized(
                             [60., 28.],
                             egui::Button::new({
-                                let __i18n_arg_0 = &(app.timeline.camera_x);
-                                crate::i18n::format("X {0}", &[format!("{:.0}", __i18n_arg_0)])
+                                let label = egui::RichText::new(crate::i18n::format(
+                                    "X {0}",
+                                    &[format!("{:.0}", app.timeline.camera_x)],
+                                ));
+                                if app.options.lock_horizontal {
+                                    label.color(muted())
+                                } else {
+                                    label
+                                }
                             })
                             .frame_when_inactive(false),
                         )
@@ -190,14 +197,24 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                 }
                 "editor.timeline.notes.lock" => {
                     let locked = app.options.lock_horizontal;
-                    if ui
-                        .add(
-                            egui::Button::selectable(
-                                locked,
-                                crate::i18n::tr(if locked { "X locked" } else { "Lock X" }),
-                            )
-                            .fill(Color32::TRANSPARENT),
+                    let key = if locked { "X locked" } else { "Lock X" };
+                    let (rect, response) = ui.allocate_exact_size(vec2(32., 28.), Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::Button,
+                            ui.is_enabled(),
+                            locked,
+                            crate::i18n::tr(key),
                         )
+                    });
+                    let color = ButtonKind::Ghost.paint(ui, &response);
+                    rows::glyph(
+                        &ui.painter_at(rect),
+                        rect.center(),
+                        key,
+                        if locked { accent() } else { color },
+                    );
+                    if response
                         .on_hover_text(crate::i18n::tr(
                             "Lock horizontal note-grid navigation; keep vertical scrubbing",
                         ))

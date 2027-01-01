@@ -221,14 +221,10 @@ fn paired_shader_grids_reflow_with_the_inspector() {
     assert_eq!(before.y(3.), narrow.y(3.));
     assert_eq!(app.transport.beat, 2.);
     let out = frame(&mut app, &ctx, size, vec![]);
-    for label in ["Notes", "Lock X"] {
-        assert!(
-            !out.shapes.iter().any(
-                |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==label && t.pos.y > 40.)
-            ),
-            "Unexpected note-grid UI: {label}"
-        );
-    }
+    assert!(!out.shapes.iter().any(
+        |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text=="Notes" && t.pos.y > 40.)
+    ));
+    assert!(crate::layout_regressions::lock_center(&app).is_none());
     app.windows.sidebar = false;
     for _ in 0..3 {
         frame(&mut app, &ctx, size, vec![]);

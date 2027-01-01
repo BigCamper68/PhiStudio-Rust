@@ -236,6 +236,31 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
         );
     };
     match key {
+        "Lock X" | "X locked" => {
+            // Web Alpha's Icon.svelte lock uses a 24-unit viewBox at 17 points.
+            let scale = 17. / 24.;
+            let point = |x: f32, y: f32| p((x - 12.) * scale, (y - 12.) * scale);
+            let ink = Stroke::new(1.8 * scale, color);
+            painter.add(egui::Shape::closed_line(
+                vec![
+                    point(5., 10.),
+                    point(19., 10.),
+                    point(19., 21.),
+                    point(5., 21.),
+                ],
+                ink,
+            ));
+            let mut shackle = vec![point(8., 10.)];
+            for i in 0..=12 {
+                let angle = std::f32::consts::PI * i as f32 / 12.;
+                shackle.push(point(12. - 4. * angle.cos(), 7. - 4. * angle.sin()));
+            }
+            if key == "X locked" {
+                shackle.push(point(16., 10.));
+            }
+            painter.add(egui::Shape::line(shackle, ink));
+            painter.line_segment([point(12., 14.), point(12., 17.)], ink);
+        }
         "Cut" => {
             for sign in [-1., 1.] {
                 painter.circle_stroke(p(-4., sign * 4.), 2.3, stroke);
