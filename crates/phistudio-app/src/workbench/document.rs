@@ -18,8 +18,11 @@ impl Workbench {
     pub fn accept_saved_workspace(
         &mut self,
         location: phistudio_core::ProjectLocation,
-        unchanged: bool,
+        point: phistudio_core::SavePoint,
     ) {
+        if !self.editor.mark_saved_at(point) {
+            return;
+        }
         let previous_assets = self.asset_root().map(Path::to_path_buf);
         self.files.working_copy = false;
         self.file = Some(location.chart);
@@ -28,13 +31,10 @@ impl Workbench {
             self.asset_revision = self.asset_revision.wrapping_add(1);
         }
         self.sync_plugin_project();
-        if unchanged {
-            self.editor.mark_saved();
-        }
         self.plugins.macros.saved();
         self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
         self.error = None;
-        self.status = if unchanged {
+        self.status = if !self.editor.is_dirty() {
             "Project saved in the library"
         } else {
             "Project saved; newer edits are still unsaved"
@@ -246,16 +246,15 @@ impl Workbench {
         }
     }
 
-    pub(crate) fn chart_saved(&mut self, path: PathBuf, revision: u64) {
-        let unchanged = self.editor.revision() == revision;
-        if unchanged {
-            self.editor.mark_saved();
+    pub(crate) fn chart_saved(&mut self, path: PathBuf, point: phistudio_core::SavePoint) {
+        if !self.editor.mark_saved_at(point) {
+            return;
         }
         self.plugins.macros.saved();
         self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
         self.file = Some(path);
         self.files.working_copy = false;
-        self.status = if unchanged {
+        self.status = if !self.editor.is_dirty() {
             "Chart saved"
         } else {
             "Project saved; newer edits are still unsaved"

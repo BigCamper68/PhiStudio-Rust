@@ -249,24 +249,18 @@ impl FileManager {
                             app.status = "Projects loaded".into();
                             app.error = None;
                         }
-                        Ok(WorkerResult::RoomCopy(session, revision)) => {
-                            if app.session == session {
-                                if app.editor.revision() == revision {
-                                    app.editor.mark_saved();
-                                }
+                        Ok(WorkerResult::RoomCopy(session, point)) => {
+                            if app.session == session && app.editor.mark_saved_at(point) {
                                 app.status = crate::i18n::tr("Copy saved in Projects");
                             }
                         }
                         Ok(WorkerResult::Saved {
                             location,
                             session,
-                            revision,
+                            point,
                         }) => {
                             if app.session == session {
-                                app.accept_saved_workspace(
-                                    location,
-                                    app.editor.revision() == revision,
-                                );
+                                app.accept_saved_workspace(location, point);
                             }
                         }
                         Err(error) => {

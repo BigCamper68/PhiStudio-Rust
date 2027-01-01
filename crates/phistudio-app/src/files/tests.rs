@@ -378,3 +378,31 @@ fn known_path_saves_pin_the_revision_and_ignore_results_from_other_sessions() {
     saved.finish(&mut app);
     assert!(app.file.is_none() && app.editor.is_dirty());
 }
+
+#[test]
+fn undo_during_save_keeps_the_on_disk_state_as_the_history_checkpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.json");
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Chart", 120.).unwrap(),
+        Some(path.clone()),
+    );
+    app.save(path.clone());
+    app.execute(phistudio_core::Command::AddNote {
+        line: 0,
+        note: Default::default(),
+    });
+    let pending = ChartSave::capture(&app, path.clone());
+    app.history_step_now(false);
+    assert!(!app.editor.is_dirty());
+    pending.run().finish(&mut app);
+    assert_eq!(phistudio_core::load_chart(&path).unwrap().note_count(), 1);
+    assert_eq!(app.editor.document().note_count(), 0);
+    assert!(
+        app.editor.is_dirty(),
+        "Undo differs from the saved snapshot"
+    );
+    app.history_step_now(true);
+    assert_eq!(app.editor.document().note_count(), 1);
+    assert!(!app.editor.is_dirty(), "Redo returns to the saved snapshot");
+}

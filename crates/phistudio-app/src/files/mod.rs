@@ -126,7 +126,7 @@ impl FileRequest {
 /// Capture the approved revision before queueing I/O. The editor uses copy-on-write.
 pub(crate) struct ChartSave {
     session: u64,
-    revision: u64,
+    point: phistudio_core::SavePoint,
     path: PathBuf,
     root: Option<PathBuf>,
     document: std::sync::Arc<phistudio_core::ChartDocument>,
@@ -135,7 +135,7 @@ pub(crate) struct ChartSave {
 
 pub(crate) struct ChartSaved {
     session: u64,
-    revision: u64,
+    point: phistudio_core::SavePoint,
     path: PathBuf,
     result: Result<(), String>,
 }
@@ -144,7 +144,7 @@ impl ChartSave {
     pub(crate) fn capture(app: &Workbench, path: PathBuf) -> Self {
         Self {
             session: app.session,
-            revision: app.editor.revision(),
+            point: app.editor.save_point(),
             path,
             root: app.workspace.root.clone(),
             document: app.editor.document_snapshot(),
@@ -169,7 +169,7 @@ impl ChartSave {
         .map_err(|e| e.to_string());
         ChartSaved {
             session: self.session,
-            revision: self.revision,
+            point: self.point,
             path: self.path,
             result,
         }
@@ -183,7 +183,7 @@ impl ChartSaved {
         }
         app.files.saving = false;
         match self.result {
-            Ok(()) => app.chart_saved(self.path, self.revision),
+            Ok(()) => app.chart_saved(self.path, self.point),
             Err(error) => app.error = Some(error),
         }
     }
@@ -266,11 +266,11 @@ enum WorkerResult {
         recovery: Option<phistudio_core::RecoverySnapshot>,
         error: Option<String>,
     },
-    RoomCopy(u64, u64),
+    RoomCopy(u64, phistudio_core::SavePoint),
     Saved {
         location: phistudio_core::ProjectLocation,
         session: u64,
-        revision: u64,
+        point: phistudio_core::SavePoint,
     },
 }
 struct WorkspaceQuery {
