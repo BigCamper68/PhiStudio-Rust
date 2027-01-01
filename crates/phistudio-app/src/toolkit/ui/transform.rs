@@ -54,17 +54,17 @@ impl Workbench {
         form.text(ui, "Shift beats", &mut self.tools.shift);
         form.number(ui, "Shift note X", &mut self.tools.shift_x, 1., 5);
         if crate::theme::rows::row(ui, "Apply shift").clicked() {
-            let edit = self.tools.shift.parse::<Beat>().and_then(|beats| {
-                tools::transform(
-                    self.editor.document(),
-                    &selection,
-                    Transform::Shift {
-                        beats,
-                        x: self.tools.shift_x,
+            match self.tools.shift.parse::<Beat>() {
+                Ok(beats) => self.transform_selection(Transform::Shift {
+                    beats,
+                    x: if selection.notes.is_empty() {
+                        0.
+                    } else {
+                        self.tools.shift_x
                     },
-                )
-            });
-            self.apply_tool(edit);
+                }),
+                Err(error) => self.error = Some(error.to_string()),
+            }
         }
         ui.separator();
         self.mirror_controls(ui, "editor.tools.mirror");
@@ -92,41 +92,35 @@ impl Workbench {
         });
         form.text(ui, "Time scale", &mut self.tools.factor);
         if crate::theme::rows::row(ui, "Scale from selection start").clicked() {
-            let edit = self.tools.factor.parse::<Beat>().and_then(|factor| {
-                tools::transform(
-                    self.editor.document(),
-                    &selection,
-                    Transform::ScaleTime(factor),
-                )
-            });
-            self.apply_tool(edit);
+            match self.tools.factor.parse::<Beat>() {
+                Ok(factor) => self.transform_selection(Transform::ScaleTime(factor)),
+                Err(error) => self.error = Some(error.to_string()),
+            }
         }
         ui.separator();
-        form.number(ui, "Arrange from X", &mut self.tools.pattern_x[0], 1., 5);
-        form.number(ui, "Arrange to X", &mut self.tools.pattern_x[1], 1., 5);
+        form.number(ui, "Arrange from X", &mut self.tools.arrange_x[0], 1., 5);
+        form.number(ui, "Arrange to X", &mut self.tools.arrange_x[1], 1., 5);
         if crate::theme::rows::row(ui, "Distribute note X evenly").clicked() {
             self.transform_selection(Transform::ArrangeX {
-                from: self.tools.pattern_x[0],
-                to: self.tools.pattern_x[1],
+                from: self.tools.arrange_x[0],
+                to: self.tools.arrange_x[1],
             });
         }
-        choice(ui, "convert-kind", &mut self.tools.note_kind, &KINDS);
-        form.text(ui, "Hold length", &mut self.tools.hold_length);
+        choice(ui, "convert-kind", &mut self.tools.convert_kind, &KINDS);
+        form.text(ui, "Hold length", &mut self.tools.convert_length);
         if crate::theme::rows::row(ui, "Convert note type").clicked() {
-            let edit = self
-                .tools
-                .hold_length
-                .parse::<Beat>()
-                .and_then(|hold_length| {
-                    tools::transform(
-                        self.editor.document(),
-                        &selection,
-                        Transform::NoteType {
-                            kind: self.tools.note_kind,
-                            hold_length,
-                        },
-                    )
-                });
+            let edit =
+                ToolsState::hold_duration(self.tools.convert_kind, &self.tools.convert_length)
+                    .and_then(|hold_length| {
+                        tools::transform(
+                            self.editor.document(),
+                            &selection,
+                            Transform::NoteType {
+                                kind: self.tools.convert_kind,
+                                hold_length,
+                            },
+                        )
+                    });
             self.apply_tool(edit);
         }
         ui.vertical(|ui| {
@@ -268,18 +262,18 @@ impl Workbench {
         {
             if chain {
                 self.tools.chain_multiply_sequence = multipliers;
-                if multipliers {
-                    self.tools.profile = Profile::Ramp;
-                }
             } else {
                 self.tools.multiply_sequence = multipliers;
+            }
+            if multipliers {
+                self.tools.profile = Profile::Ramp;
             }
         }
         form.field(ui, "Random seed", |ui| {
             ui.add(crate::numeric::Value::field(&mut self.tools.seed));
         });
         ui.small(RichText::new(crate::i18n::tr("Values follow start-beat order. Equal-beat objects keep source order. Every field change retains custom hitsound/control data.")).color(muted()));
-        match self.profile_values() {
+        match self.profile_samples(6) {
             Ok(values) => {
                 ui.small({
                     let __i18n_arg_0 = &(values
@@ -291,13 +285,16 @@ impl Workbench {
                     crate::i18n::format("Preview: {0}", std::slice::from_ref(__i18n_arg_0))
                 });
                 if crate::theme::rows::row(ui, "Apply batch values").clicked() {
-                    self.apply_tool(tools::batch_values(
-                        self.editor.document(),
-                        &self.selection(),
-                        self.tools.field,
-                        self.tools.mode,
-                        &values,
-                    ));
+                    let edit = self.profile_values().and_then(|values| {
+                        tools::batch_values(
+                            self.editor.document(),
+                            &self.selection(),
+                            self.tools.field,
+                            self.tools.mode,
+                            &values,
+                        )
+                    });
+                    self.apply_tool(edit);
                 }
             }
             Err(e) => {

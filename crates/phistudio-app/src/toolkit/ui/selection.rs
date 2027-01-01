@@ -65,8 +65,18 @@ impl Workbench {
             ],
         );
         let form = Form::new(ui, &["From beat", "To beat", "Minimum X", "Maximum X"]);
-        form.beat(ui, "From beat", &mut self.tools.start, self.transport.beat);
-        form.beat(ui, "To beat", &mut self.tools.end, self.transport.beat);
+        form.beat(
+            ui,
+            "From beat",
+            &mut self.tools.selection_range[0],
+            self.transport.beat,
+        );
+        form.beat(
+            ui,
+            "To beat",
+            &mut self.tools.selection_range[1],
+            self.transport.beat,
+        );
         form.number(ui, "Minimum X", &mut self.tools.x_range[0], 1., 5);
         form.number(ui, "Maximum X", &mut self.tools.x_range[1], 1., 5);
         choice(

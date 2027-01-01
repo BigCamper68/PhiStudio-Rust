@@ -116,8 +116,8 @@ fn range_filters_can_select_a_small_region_of_a_chart_over_the_batch_limit() {
             .collect(),
     );
     let mut app = Workbench::new(ChartDocument::from_value(root).unwrap(), None);
-    app.tools.start = "19999".into();
-    app.tools.end = "20000".into();
+    app.tools.selection_range[0] = "19999".into();
+    app.tools.selection_range[1] = "20000".into();
     app.select_range();
     assert!(app.error.is_none());
     assert_eq!(app.selection().notes.len(), 2);
@@ -138,8 +138,8 @@ fn event_stride_uses_start_times_for_range_and_box_and_preserves_additive_select
     let mut app = Workbench::new(ChartDocument::from_value(raw).unwrap(), None);
     app.tools.scope = Scope::Events;
     app.tools.filter_track = Some(EventType::MoveX);
-    app.tools.start = "1".into();
-    app.tools.end = "4".into();
+    app.tools.selection_range[0] = "1".into();
+    app.tools.selection_range[1] = "4".into();
     app.tools.event_selection_step = 2;
     let doc = app.editor.document().as_json().clone();
     let grid = crate::grid_input::geometry(
@@ -353,8 +353,8 @@ fn story_range_must_not_delete_hidden_line_events() {
     app.select_scope_now(Scope::Events, false);
     assert_eq!(app.story_selection().len(), 1);
     app.tools.page = Page::Selection;
-    app.tools.start = "3".into();
-    app.tools.end = "4".into();
+    app.tools.selection_range[0] = "3".into();
+    app.tools.selection_range[1] = "4".into();
     app.select_range();
     let selected = (app.selection().events.len(), app.story_selection().len());
     let counts = |app: &Workbench| {
@@ -447,4 +447,70 @@ fn mirrored_note_twice_keeps_side_encoding() {
     assert_eq!(app.editor.document().note(0, 0).unwrap().above, 1);
     app.transform_selection(flip);
     assert_eq!(app.editor.document().note(0, 0).unwrap().above, 0);
+}
+
+#[test]
+fn tap_generation_does_not_depend_on_hidden_hold_length() {
+    let mut app = Workbench::new(ChartDocument::empty("Generator", 120.).unwrap(), None);
+    app.tools.note_kind = NoteKind::Hold;
+    app.tools.hold_length.clear();
+    app.tools.note_kind = NoteKind::Tap;
+    let result = app.generated_notes();
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
+#[test]
+fn constant_batch_does_not_require_a_sequence() {
+    let mut app = Workbench::new(ChartDocument::empty("Batch", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note::default(),
+    });
+    app.select(Some(NoteId { line: 0, index: 0 }));
+    app.tools.profile = Profile::Constant;
+    app.tools.sequence.clear();
+    assert!(!app.tools.uses_multipliers());
+    assert_eq!(app.profile_values().unwrap(), vec![app.tools.values[0]]);
+}
+
+#[test]
+fn inactive_cycles_do_not_break_line_generation() {
+    let mut app = Workbench::new(ChartDocument::empty("Cycles", 120.).unwrap(), None);
+    app.tools.pattern = tools::Pattern::Line;
+    app.tools.generator_cycles = 0.;
+    let result = app.generated_notes();
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
+#[test]
+fn preview_prefix_retains_the_full_ramp_and_seeded_junctions() {
+    let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
+    assert!(app.profile_samples(6).is_err());
+    app.tools.selection.notes = (0..20_000).map(|index| NoteId { line: 0, index }).collect();
+    app.tools.disturbance = 5.;
+    for profile in [
+        Profile::Sequence,
+        Profile::Sine,
+        Profile::Ramp,
+        Profile::Random,
+        Profile::Constant,
+    ] {
+        app.tools.profile = profile;
+        for multiply in [true, false] {
+            app.tools.multiply_sequence = multiply;
+            assert_eq!(
+                app.profile_samples(6).unwrap(),
+                app.profile_values().unwrap()[..6]
+            );
+        }
+    }
+    app.tools.selection_range[0].clear();
+    app.tools.convert_length.clear();
+    app.tools.cycles = 0.;
+    app.tools.pattern = tools::Pattern::Sine;
+    assert!(app.generated_notes().is_ok());
+    app.tools.generator_cycles = 0.;
+    assert!(app.generated_notes().is_err());
+    assert!(ToolsState::hold_duration(NoteKind::Hold, "").is_err());
+    assert!(ToolsState::hold_duration(NoteKind::Tap, "").is_ok());
 }

@@ -2,43 +2,54 @@ use super::*;
 
 impl Workbench {
     pub(super) fn profile_values(&self) -> Result<Vec<f64>, ChartError> {
-        let selection = self.selection();
+        self.profile_samples(usize::MAX)
+    }
+
+    pub(super) fn profile_samples(&self, limit: usize) -> Result<Vec<f64>, ChartError> {
         let s = &self.tools;
         let chain = s.field == ValueField::ChainEventValues;
+        let counts = self.selection_counts();
         let count = if s.field.targets_events() {
-            selection.events.len()
+            counts.events
         } else {
-            selection.notes.len()
+            counts.notes
         };
-        if chain && count == 0 {
+        if count == 0 {
             return Err(ChartError::Invalid(
                 "Select objects matching the chosen field".into(),
             ));
         }
         if count > tools::MAX_OBJECTS
-            || !s.cycles.is_finite()
             || !s.disturbance.is_finite()
-            || s.cycles <= 0.
+            || (s.profile == Profile::Sine && (!s.cycles.is_finite() || s.cycles <= 0.))
         {
             return Err(ChartError::Invalid(
                 "Use positive cycles and finite disturbance".into(),
             ));
         }
-        let sequence: Vec<f64> = s
-            .sequence
-            .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-            .filter(|s| !s.is_empty())
-            .map(str::parse::<f64>)
-            .collect::<Result<_, _>>()
-            .map_err(|_| {
-                ChartError::Invalid("Enter a numeric sequence separated by commas".into())
-            })?;
-        if sequence.is_empty() || sequence.len() > 256 || sequence.iter().any(|v| !v.is_finite()) {
-            return Err(ChartError::Invalid(
-                "A sequence needs 1–256 finite values".into(),
-            ));
-        }
-        let count = count.max(1) + usize::from(chain);
+        let sequence = if s.uses_sequence() {
+            let sequence: Vec<f64> = s
+                .sequence
+                .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+                .filter(|s| !s.is_empty())
+                .map(str::parse::<f64>)
+                .collect::<Result<_, _>>()
+                .map_err(|_| {
+                    ChartError::Invalid("Enter a numeric sequence separated by commas".into())
+                })?;
+            if sequence.is_empty()
+                || sequence.len() > 256
+                || sequence.iter().any(|v| !v.is_finite())
+            {
+                return Err(ChartError::Invalid(
+                    "A sequence needs 1–256 finite values".into(),
+                ));
+            }
+            sequence
+        } else {
+            Vec::new()
+        };
+        let count = count + usize::from(chain);
         let curve = phistudio_prpr::EventCurve::new(
             EventType::MoveX,
             &LineEvent {
@@ -64,10 +75,10 @@ impl Workbench {
                 disturbance: s.disturbance,
                 seed: s.seed,
             }
-            .values(count, |_, t| sample(t));
+            .values_prefix(count, limit, |_, t| sample(t));
         }
         let mut random = tools::Random(s.seed);
-        Ok((0..count)
+        (0..count.min(limit))
             .map(|i| {
                 let t = if count < 2 {
                     0.
@@ -87,9 +98,14 @@ impl Workbench {
                         s.values[0] + (s.values[1] - s.values[0]) * random.next_f64()
                     }
                 };
-                value + (random.next_f64() * 2. - 1.) * s.disturbance
+                let value = value + (random.next_f64() * 2. - 1.) * s.disturbance;
+                if value.is_finite() {
+                    Ok(value)
+                } else {
+                    Err(ChartError::Invalid("Value profile overflow".into()))
+                }
             })
-            .collect())
+            .collect()
     }
 
     pub(super) fn generated_notes(&mut self) -> Result<Arc<Vec<phistudio_core::Note>>, ChartError> {
@@ -98,18 +114,34 @@ impl Workbench {
             start: s.start.parse()?,
             end: s.end.parse()?,
             step: s.step.parse()?,
-            hold_length: s.hold_length.parse()?,
+            hold_length: ToolsState::hold_duration(s.note_kind, &s.hold_length)?,
             kind: s.note_kind,
             from_x: s.pattern_x[0],
             to_x: s.pattern_x[1],
             pattern: s.pattern,
-            cycles: s.cycles,
-            control: s.controls,
-            seed: s.seed,
+            cycles: if s.pattern.uses_cycles() {
+                s.generator_cycles
+            } else {
+                1.
+            },
+            control: if s.pattern == tools::Pattern::Bezier {
+                s.controls
+            } else {
+                [0.; 2]
+            },
+            seed: if s.pattern == tools::Pattern::Random {
+                s.generator_seed
+            } else {
+                0
+            },
             lanes: self.timeline.lanes,
             include_endpoints: s.include_ends,
         };
-        let easing = s.easing;
+        let easing = if s.pattern == tools::Pattern::Line {
+            s.generator_easing
+        } else {
+            1
+        };
         if self.tools.note_preview.as_ref().is_none_or(|cache| {
             cache.pattern != pattern
                 || cache.easing != easing

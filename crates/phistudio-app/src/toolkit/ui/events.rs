@@ -81,14 +81,22 @@ impl Workbench {
             self.transform_selection(Transform::ReverseValues);
         }
         if crate::theme::rows::row(ui, "Reverse events in time").clicked() {
-            self.transform_selection(Transform::ReverseTime);
+            let only_events = Selection {
+                notes: Vec::new(),
+                events: selection.events.clone(),
+            };
+            self.apply_tool(tools::transform(
+                self.editor.document(),
+                &only_events,
+                Transform::ReverseTime,
+            ));
         }
-        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.easing, true);
+        crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.event_easing, true);
         form.number(ui, "Easing left", &mut self.tools.curve_window[0], 1., 5);
         form.number(ui, "Easing right", &mut self.tools.curve_window[1], 1., 5);
         if crate::theme::rows::row(ui, "Apply easing to selection").clicked() {
             self.transform_selection(Transform::Curve {
-                easing: self.tools.easing,
+                easing: self.tools.event_easing,
                 window: self.tools.curve_window,
                 bezier: None,
             });

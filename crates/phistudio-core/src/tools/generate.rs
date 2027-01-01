@@ -27,17 +27,22 @@ pub struct NotePattern {
     pub include_endpoints: bool,
 }
 
+impl Pattern {
+    pub fn uses_cycles(self) -> bool {
+        matches!(self, Self::Staircase | Self::Zigzag | Self::Sine)
+    }
+}
+
 impl NotePattern {
     pub fn notes(&self, mut easing: impl FnMut(f64) -> f64) -> Result<Vec<Note>, ChartError> {
         if self.start < Beat::ZERO
             || self.end <= self.start
             || self.step <= Beat::ZERO
-            || !self.cycles.is_finite()
-            || self.cycles <= 0.
-            || ![self.from_x, self.to_x, self.control[0], self.control[1]]
-                .iter()
-                .all(|v| v.is_finite())
-            || self.lanes < 2
+            || (self.pattern.uses_cycles() && (!self.cycles.is_finite() || self.cycles <= 0.))
+            || !self.from_x.is_finite()
+            || !self.to_x.is_finite()
+            || (self.pattern == Pattern::Bezier && !self.control.iter().all(|v| v.is_finite()))
+            || (self.pattern == Pattern::Staircase && self.lanes < 2)
         {
             return Err(invalid(
                 "Use an ordered nonnegative range, positive step/cycles and finite positions",
@@ -57,40 +62,27 @@ impl NotePattern {
             let t = beat.checked_sub(self.start)?.as_f64() / duration.as_f64();
             if self.include_endpoints || (beat != self.start && beat != self.end) {
                 let phase = t * self.cycles;
-                let v = match self.pattern {
-                    Pattern::Line => easing(t),
+                let position = |v| self.from_x + (self.to_x - self.from_x) * v;
+                let x = match self.pattern {
+                    Pattern::Line => position(easing(t)),
                     Pattern::Staircase => {
                         let f = if phase > 0. && phase.fract().abs() < 1e-12 {
                             1.
                         } else {
                             phase.fract()
                         };
-                        (f * (self.lanes - 1) as f64).floor() / (self.lanes - 1) as f64
+                        position((f * (self.lanes - 1) as f64).floor() / (self.lanes - 1) as f64)
                     }
-                    Pattern::Zigzag => 1. - (phase.rem_euclid(1.) * 2. - 1.).abs(),
-                    Pattern::Sine => 0.5 - 0.5 * (phase * std::f64::consts::TAU).cos(),
+                    Pattern::Zigzag => position(1. - (phase.rem_euclid(1.) * 2. - 1.).abs()),
+                    Pattern::Sine => position(0.5 - 0.5 * (phase * std::f64::consts::TAU).cos()),
                     Pattern::Bezier => {
                         let u = 1. - t;
-                        let x = u * u * u * self.from_x
+                        u * u * u * self.from_x
                             + 3. * u * u * t * self.control[0]
                             + 3. * u * t * t * self.control[1]
-                            + t * t * t * self.to_x;
-                        if self.from_x == self.to_x {
-                            0.
-                        } else {
-                            (x - self.from_x) / (self.to_x - self.from_x)
-                        }
+                            + t * t * t * self.to_x
                     }
-                    Pattern::Random => random.next_f64(),
-                };
-                let x = if self.pattern == Pattern::Bezier {
-                    let u = 1. - t;
-                    u * u * u * self.from_x
-                        + 3. * u * u * t * self.control[0]
-                        + 3. * u * t * t * self.control[1]
-                        + t * t * t * self.to_x
-                } else {
-                    self.from_x + (self.to_x - self.from_x) * v
+                    Pattern::Random => position(random.next_f64()),
                 };
                 let end_time = if self.kind == NoteKind::Hold {
                     if self.hold_length <= Beat::ZERO {

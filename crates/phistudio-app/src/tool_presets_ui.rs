@@ -106,6 +106,10 @@ impl Workbench {
         }
         let mut tools: crate::toolkit::ToolsState =
             serde_json::from_value(value["tools"].clone()).map_err(|e| e.to_string())?;
+        // Older v1 snapshots stored just one set of inputs for several tools.
+        if value["tools"].get("selection_range").is_none() {
+            tools.migrate_shared_fields();
+        }
         let story = serde_json::from_value(value["story"].clone()).map_err(|e| e.to_string())?;
         let spec: phistudio_core::trajectories::Spec =
             serde_json::from_value(value["trajectory"].clone()).map_err(|e| e.to_string())?;
@@ -260,6 +264,25 @@ impl PresetsState {
 mod tests {
     use super::*;
     use phistudio_core::{ChartDocument, NoteId, tools::Selection};
+    #[test]
+    fn legacy_inputs_are_split_once_and_round_trip_independently() {
+        let mut app = Workbench::new(ChartDocument::empty("Legacy", 120.).unwrap(), None);
+        let mut snapshot = app.parameter_snapshot().unwrap();
+        snapshot["tools"] =
+            json!({"start":"7","end":"9","cycles":4.0,"easing":3,"hold_length":"2"});
+        app.load_parameters(snapshot).unwrap();
+        let mut split = app.parameter_snapshot().unwrap();
+        assert_eq!(split["version"], 1);
+        assert_eq!(split["tools"]["selection_range"], json!(["7", "9"]));
+        assert_eq!(split["tools"]["generator_cycles"], 4.0);
+        assert_eq!(split["tools"]["event_easing"], 3);
+        assert_eq!(split["tools"]["convert_length"], "2");
+        split["tools"]["start"] = json!("15");
+        split["tools"]["cycles"] = json!(1.0);
+        app.load_parameters(split.clone()).unwrap();
+        assert_eq!(app.parameter_snapshot().unwrap(), split);
+    }
+
     #[test]
     fn loading_parameters_keeps_chart_selection_clipboard_and_history() {
         let mut app = Workbench::new(ChartDocument::empty("Parameters", 120.).unwrap(), None);
