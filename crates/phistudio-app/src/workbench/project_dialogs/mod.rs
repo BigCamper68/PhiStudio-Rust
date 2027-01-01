@@ -162,6 +162,9 @@ impl Workbench {
         self.status = "Project deleted".into();
     }
     pub fn open_projects(&mut self) {
+        if self.guard_inspector(Self::open_projects) {
+            return;
+        }
         if self.preview.expanded() {
             self.close_expanded_preview();
         }

@@ -3,6 +3,7 @@ use super::*;
 use crate::{advanced_ui::RightMode, i18n::tr};
 
 pub(super) struct PendingLeave {
+    saving: bool,
     stamp: (u64, u64),
     resume: Box<dyn FnOnce(&mut Workbench) + Send + Sync>,
 }
@@ -17,12 +18,32 @@ impl Workbench {
     }
 
     pub(crate) fn inspector_dirty(&self) -> bool {
-        self.inspector_form().is_some_and(|(_, dirty)| dirty)
+        match self.advanced.right_mode {
+            RightMode::Events => self.event_draft_dirty(),
+            RightMode::Storyboard => self.story_draft_dirty(),
+            _ => self.inspector_form().is_some_and(|(_, dirty)| dirty),
+        }
+    }
+
+    pub(crate) fn unsaved_edits(&self) -> bool {
+        self.editor.is_dirty() || self.inspector_dirty()
+    }
+
+    pub(crate) fn request_close(&mut self) {
+        if self.preview.fullscreen && self.unsaved_edits() {
+            self.close_expanded_preview();
+        }
+        self.transport.playing = false;
+        if !self.guard_inspector(Self::request_close) {
+            self.close_requested = true;
+        }
     }
 
     fn apply_inspector(&mut self) -> bool {
         let mode = self.advanced.right_mode;
         let ok = match mode {
+            RightMode::Events => self.apply_event_draft(),
+            RightMode::Storyboard => self.apply_story_draft(),
             RightMode::Shaders => self.apply_shader_form(),
             RightMode::NoiseFields if self.flush_noise_draft() => {
                 self.reset_noise_form();
@@ -44,7 +65,11 @@ impl Workbench {
         {
             self.error = None;
         }
-        self.reset_dedicated_form();
+        match self.advanced.right_mode {
+            RightMode::Events => self.clear_event_draft(),
+            RightMode::Storyboard => self.advanced.story = None,
+            _ => self.reset_dedicated_form(),
+        }
     }
 
     /// Never replay a pointer gesture or carry navigation into another revision.
@@ -52,11 +77,20 @@ impl Workbench {
         &mut self,
         resume: impl FnOnce(&mut Self) + Send + Sync + 'static,
     ) -> bool {
+        self.guard_draft(false, resume)
+    }
+
+    pub(super) fn guard_draft(
+        &mut self,
+        saving: bool,
+        resume: impl FnOnce(&mut Self) + Send + Sync + 'static,
+    ) -> bool {
         if !self.inspector_dirty() {
             return false;
         }
         if self.windows.dock.leave.is_none() {
             self.windows.dock.leave = Some(PendingLeave {
+                saving,
                 stamp: (self.session, self.editor.revision()),
                 resume: Box::new(resume),
             });
@@ -75,7 +109,7 @@ impl Workbench {
             if !self.apply_inspector() {
                 return;
             }
-        } else {
+        } else if !pending.saving {
             self.discard_inspector();
         }
         (pending.resume)(self);
@@ -89,13 +123,27 @@ impl Workbench {
             self.windows.dock.leave = None;
             return;
         }
+        let stamp = pending.stamp;
+        let (question, apply, skip) = if pending.saving {
+            (
+                "Apply changes before saving?",
+                "Apply and save",
+                "Save without applying",
+            )
+        } else {
+            (
+                "Apply these changes before leaving?",
+                "Apply",
+                "Discard changes",
+            )
+        };
         let dialog = egui::Modal::new(egui::Id::unique("inspector-leave")).show(ctx, |ui| {
             ui.set_width((ctx.viewport_rect().width() - 40.).clamp(120., 320.));
             ui.strong(tr("Unapplied changes"));
-            ui.label(tr("Apply these changes before leaving?"));
-            if rows::row(ui, "Apply").clicked() {
+            ui.label(tr(question));
+            if rows::row(ui, apply).clicked() {
                 self.resolve_inspector(true);
-            } else if rows::row(ui, "Discard changes").clicked() {
+            } else if rows::row(ui, skip).clicked() {
                 self.resolve_inspector(false);
             } else if rows::row(ui, "Keep editing").clicked() {
                 self.windows.dock.leave = None;
@@ -103,6 +151,15 @@ impl Workbench {
         });
         if dialog.should_close() {
             self.windows.dock.leave = None;
+        }
+        // A modal click takes focus from the text field. Return it only to
+        // the same uncommitted draft after validation or cancellation.
+        if self.windows.dock.leave.is_none()
+            && stamp == (self.session, self.editor.revision())
+            && self.inspector_dirty()
+            && let Some(field) = self.windows.dock.draft_focus.take()
+        {
+            ctx.memory_mut(|m| m.request_focus(field));
         }
     }
 
@@ -137,6 +194,18 @@ impl Workbench {
                 self.inspector_footer(ui);
             }
         });
+        if page == Panel::Properties && self.windows.dock.leave.is_none() {
+            if !self.inspector_dirty() {
+                self.windows.dock.draft_focus = None;
+            } else if let Some(id) = ui.memory(|m| m.focused())
+                && let Some(response) = ui.ctx().read_response(id)
+                && response.layer_id == ui.layer_id()
+                && body.inner_rect.intersects(response.rect)
+                && egui::TextEdit::load_state(ui.ctx(), id).is_some()
+            {
+                self.windows.dock.draft_focus = Some(id);
+            }
+        }
         if fixed {
             ui.scope(|ui| {
                 ui.set_max_width(body.inner_rect.width());

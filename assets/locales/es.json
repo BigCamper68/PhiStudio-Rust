@@ -3045,5 +3045,8 @@
   "Mirror center Y": "Centro de reflejo Y",
   "Choose at least one mirror option": "Elige al menos una opción de reflejo",
   "Paste mirrored at original time": "Pegar reflejado en el tiempo original",
-  "Mirror pattern": "Reflejar patrón"
+  "Mirror pattern": "Reflejar patrón",
+  "Apply and save": "Aplicar y guardar",
+  "Apply changes before saving?": "¿Aplicar cambios antes de guardar?",
+  "Save without applying": "Guardar sin aplicar"
 }

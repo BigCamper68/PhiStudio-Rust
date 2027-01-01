@@ -308,7 +308,7 @@ impl Workbench {
             return;
         }
         self.line = self.line.min(self.editor.document().line_count() - 1);
-        if !self.editor.is_dirty()
+        if !self.unsaved_edits()
             && let Some(path) = self.files.pending_open.take()
         {
             self.load(path);

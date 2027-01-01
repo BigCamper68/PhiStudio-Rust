@@ -34,6 +34,7 @@ struct EventDraft {
     id: EventId,
     revision: u64,
     event: LineEvent,
+    original: LineEvent,
     start: String,
     end: String,
 }

@@ -284,9 +284,7 @@ impl Workbench {
         match response {
             Ok(Response::Rooms(rooms)) => self.lobby.public = rooms,
             Ok(Response::Join(info, invite))
-                if self.multiplayer.open
-                    && !self.multiplayer.active()
-                    && !self.editor.is_dirty() =>
+                if self.multiplayer.open && !self.multiplayer.active() && !self.unsaved_edits() =>
             {
                 let mut record = Record {
                     info,

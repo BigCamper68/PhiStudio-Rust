@@ -3045,5 +3045,8 @@
   "Mirror center Y": "Центр отражения Y",
   "Choose at least one mirror option": "Выберите хотя бы один параметр отражения",
   "Paste mirrored at original time": "Вставить зеркально в исходное время",
-  "Mirror pattern": "Отразить паттерн"
+  "Mirror pattern": "Отразить паттерн",
+  "Apply and save": "Применить и сохранить",
+  "Apply changes before saving?": "Применить изменения перед сохранением?",
+  "Save without applying": "Сохранить без применения"
 }

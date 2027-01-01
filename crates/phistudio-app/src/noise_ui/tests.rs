@@ -1187,3 +1187,39 @@ fn field_and_key_inspector_changes_reach_the_grid_only_after_apply() {
     app.refresh_noise();
     assert!(paint(&app) != before);
 }
+
+#[test]
+fn noise_leaving_properties_guard() {
+    let mut app = app();
+    app.noise.format = Format::Next;
+    app.add_noise();
+    app.open_panel(crate::workbench::Panel::Properties);
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Draft");
+    assert!(app.inspector_dirty());
+    app.open_panel(crate::workbench::Panel::Edit);
+    assert!(app.modal_open());
+    app.resolve_inspector(false);
+    assert!(!app.inspector_dirty());
+}
+
+#[test]
+fn applying_a_noise_draft_on_save_writes_it_and_preserves_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("noise.json");
+    let mut app = app();
+    app.noise.format = Format::Next;
+    app.add_noise();
+    app.save(path.clone());
+    let original = app.editor.document().as_json().clone();
+    app.open_panel(crate::workbench::Panel::Properties);
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Updated");
+    app.save_action();
+    assert!(app.inspector_dirty() && app.modal_open());
+    app.resolve_inspector(true);
+    assert!(!app.unsaved_edits(), "{:?}", app.error);
+    let reopened = phistudio_core::load_chart(&path).unwrap();
+    assert_ne!(reopened.as_json(), &original);
+    assert_eq!(reopened.as_json(), app.editor.document().as_json());
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+}

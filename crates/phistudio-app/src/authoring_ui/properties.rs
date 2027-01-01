@@ -1,6 +1,43 @@
 use super::*;
 
 impl Workbench {
+    pub(crate) fn event_draft_dirty(&self) -> bool {
+        self.events.draft.as_ref().is_some_and(|d| {
+            self.events.selected == Some(d.id)
+                && d.revision == self.editor.revision()
+                && (d.event != d.original
+                    || d.start != d.original.start_time.to_string()
+                    || d.end != d.original.end_time.to_string())
+        })
+    }
+
+    pub(crate) fn apply_event_draft(&mut self) -> bool {
+        let Some(d) = self.events.draft.as_ref() else {
+            return false;
+        };
+        let id = d.id;
+        let mut event = d.event.clone();
+        let times = d
+            .start
+            .parse::<Beat>()
+            .and_then(|start| d.end.parse::<Beat>().map(|end| (start, end)));
+        match times {
+            Ok((start, end)) => {
+                event.start_time = start;
+                event.end_time = end;
+                if event == d.original {
+                    self.clear_event_draft();
+                    return true;
+                }
+                self.commit_authoring(Command::UpdateEvent { id, event })
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+                false
+            }
+        }
+    }
+
     pub fn event_properties(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Event);
         let Some(id) = self.events.selected else {
@@ -24,6 +61,7 @@ impl Workbench {
                         revision,
                         start: event.start_time.to_string(),
                         end: event.end_time.to_string(),
+                        original: event.clone(),
                         event,
                     })
                 }
@@ -132,19 +170,7 @@ impl Workbench {
         let apply = apply_button.clicked();
         let delete = crate::theme::rows::enabled_row(ui, "Delete event", editable).clicked();
         if apply {
-            match draft
-                .start
-                .parse::<Beat>()
-                .and_then(|start| draft.end.parse::<Beat>().map(|end| (start, end)))
-            {
-                Ok((start, end)) => {
-                    let mut event = draft.event.clone();
-                    event.start_time = start;
-                    event.end_time = end;
-                    self.commit_authoring(Command::UpdateEvent { id, event });
-                }
-                Err(e) => self.error = Some(e.to_string()),
-            }
+            self.apply_event_draft();
         } else if delete {
             self.commit_authoring(Command::DeleteEvent(id));
         } else if change_speed_mode {
@@ -220,4 +246,46 @@ pub(crate) fn event_form(
         form.field(ui, label, |ui| crate::beat_input::edit(ui, text, playhead));
     }
     form
+}
+
+#[test]
+fn invalid_event_time_keeps_the_draft_and_blocks_project_replacement() {
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Chart", 120.).unwrap(),
+        None,
+    );
+    let id = EventId {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        index: 0,
+    };
+    app.execute(Command::AddEvent {
+        line: 0,
+        layer: 0,
+        kind: id.kind,
+        event: LineEvent {
+            end_time: Beat::ONE,
+            ..Default::default()
+        },
+    });
+    app.select_event(Some(id));
+    let event = app.editor.document().event(id).unwrap();
+    app.events.draft = Some(EventDraft {
+        id,
+        revision: app.editor.revision(),
+        original: event.clone(),
+        start: "?".into(),
+        end: event.end_time.to_string(),
+        event,
+    });
+    app.open("other.json".into());
+    app.resolve_inspector(true);
+    assert!(app.files.pending_open.is_none() && app.error.is_some() && app.inspector_dirty());
+    app.events.draft.as_mut().unwrap().start = Beat::ZERO.to_string();
+    app.events.draft.as_mut().unwrap().event.end = 25.;
+    app.request_close();
+    app.resolve_inspector(true);
+    assert!(app.close_requested && app.editor.is_dirty() && !app.inspector_dirty());
+    assert_eq!(app.editor.document().event(id).unwrap().end, 25.);
 }

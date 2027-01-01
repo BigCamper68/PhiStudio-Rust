@@ -196,7 +196,7 @@ impl Workbench {
     }
 
     fn open_direct_placement(&mut self) {
-        if !self.preview.in_workspace {
+        if !self.preview.in_workspace || self.guard_inspector(Self::open_direct_placement) {
             return;
         }
         self.cancel_plugin_input();

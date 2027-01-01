@@ -305,7 +305,7 @@ impl Workbench {
                 self.transport.playing = was_playing;
                 return;
             }
-            self.close_requested = true;
+            self.request_close();
         }
     }
 }

@@ -174,6 +174,24 @@ impl Workbench {
         }
     }
     pub(crate) fn request_editor_action(&mut self, action: EditorAction) {
+        if matches!(
+            action,
+            EditorAction::SelectScope { .. }
+                | EditorAction::ClearSelection
+                | EditorAction::Cut
+                | EditorAction::Paste { .. }
+                | EditorAction::DeleteSelection
+                | EditorAction::Duplicate
+                | EditorAction::MirrorX
+                | EditorAction::ReverseTime
+                | EditorAction::Quantize
+                | EditorAction::Nudge { .. }
+                | EditorAction::SelectLine { .. }
+        ) && self.inspector_dirty()
+        {
+            self.guard_inspector(move |app| app.request_editor_action(action));
+            return;
+        }
         self.begin_editor_action(action, Source::User);
     }
     // Keep the initiating settings across asynchronous hook approval. SDK
@@ -183,6 +201,9 @@ impl Workbench {
         options: phistudio_core::tools::Mirror,
         original_time: bool,
     ) {
+        if self.guard_inspector(move |app| app.request_mirrored_paste(options, original_time)) {
+            return;
+        }
         self.begin_editor_action(
             EditorAction::Paste {
                 mirrored: true,

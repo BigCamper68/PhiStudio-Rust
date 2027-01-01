@@ -55,6 +55,14 @@ impl Workbench {
     }
 
     pub fn open(&mut self, path: PathBuf) {
+        if self.inspector_dirty() {
+            let assets = self.files.pending_asset_directory.take();
+            self.guard_inspector(move |app| {
+                app.files.pending_asset_directory = assets;
+                app.open(path);
+            });
+            return;
+        }
         if self.editor.is_dirty() {
             self.files.pending_open = Some(path);
             return;
@@ -201,8 +209,15 @@ impl Workbench {
     }
 
     pub fn save(&mut self, path: PathBuf) {
+        let target = path.clone();
+        if !self.guard_draft(true, move |app| app.save_resolved(target)) {
+            self.save_resolved(path);
+        }
+    }
+
+    fn save_resolved(&mut self, path: PathBuf) {
         if self.multiplayer.temporary() {
-            self.save_action();
+            self.save_action_resolved();
             return;
         }
         if let Some(path) = self.plugin_before_save(path) {
@@ -211,7 +226,7 @@ impl Workbench {
     }
     pub(crate) fn save_now(&mut self, path: PathBuf) {
         if self.multiplayer.temporary() {
-            self.save_action();
+            self.save_action_resolved();
             return;
         }
         let result = (|| {
@@ -241,6 +256,12 @@ impl Workbench {
     }
 
     pub(crate) fn save_action(&mut self) {
+        if !self.files.busy && !self.guard_draft(true, Self::save_action_resolved) {
+            self.save_action_resolved();
+        }
+    }
+
+    fn save_action_resolved(&mut self) {
         if self.files.busy {
             return;
         }
@@ -253,7 +274,7 @@ impl Workbench {
                 crate::files::FileRequest::ExportCurrent
             });
         } else if let Some(path) = self.file.clone() {
-            self.save(path);
+            self.save_resolved(path);
         } else {
             self.files.request = Some(crate::files::FileRequest::SaveWorkspace);
         }

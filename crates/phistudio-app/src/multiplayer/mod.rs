@@ -192,7 +192,7 @@ impl Workbench {
 
     fn start_multiplayer(&mut self, host: bool) {
         let resume = std::mem::take(&mut self.multiplayer.resume);
-        if !host && !resume && self.editor.is_dirty() {
+        if !host && !resume && self.unsaved_edits() {
             return;
         }
         let join = (!host).then_some((self.multiplayer.invite.as_str(), self.editor.revision()));
@@ -338,7 +338,7 @@ impl Workbench {
                 reply,
             } => {
                 if self.editor.revision() == expected
-                    && !self.editor.is_dirty()
+                    && !self.unsaved_edits()
                     && !self.files.busy
                     && !self.close_requested
                 {
@@ -953,7 +953,7 @@ impl Workbench {
             self.start_multiplayer(false);
             return;
         }
-        let ready = named && !self.multiplayer.invite.trim().is_empty() && !self.editor.is_dirty();
+        let ready = named && !self.multiplayer.invite.trim().is_empty() && !self.unsaved_edits();
         ui.add_space(4.);
         if room_button(ui, "Join room", ready) {
             self.start_join();

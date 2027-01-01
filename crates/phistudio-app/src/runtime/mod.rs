@@ -311,14 +311,9 @@ pub(crate) async fn run(options: Options) -> Result<()> {
                 .beat_at(preview.transport_time());
         }
         if is_quit_requested() {
-            if app.editor.is_dirty() {
-                app.close_requested = true;
-                app.transport.playing = false;
-            } else {
-                break;
-            }
+            app.request_close();
         }
-        if app.close_confirmed || (app.close_requested && !app.editor.is_dirty()) {
+        if app.close_confirmed || (app.close_requested && !app.unsaved_edits()) {
             break;
         }
         let background = theme::base().to_array();

@@ -34,6 +34,7 @@ pub(crate) struct Dock {
     properties_visible: bool,
     pub(super) leave: Option<super::inspector_edits::PendingLeave>,
     pub(super) validation_error: Option<String>,
+    pub(super) draft_focus: Option<egui::Id>,
 }
 
 impl Dock {

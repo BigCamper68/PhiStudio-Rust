@@ -3045,5 +3045,8 @@
   "Mirror center Y": "镜像中心 Y",
   "Choose at least one mirror option": "请至少选择一项镜像选项",
   "Paste mirrored at original time": "在原时间镜像粘贴",
-  "Mirror pattern": "镜像模板"
+  "Mirror pattern": "镜像模板",
+  "Apply and save": "应用并保存",
+  "Apply changes before saving?": "保存前应用更改？",
+  "Save without applying": "不应用并保存"
 }
