@@ -3059,5 +3059,7 @@
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Касайтесь объектов, чтобы добавить или убрать их из выделения. На компьютере можно удерживать Shift или Ctrl.",
   "Tap a note to edit it. Drag a selected note to move it.": "Коснитесь ноты, чтобы изменить её. Перетащите выбранную ноту для перемещения.",
   "Save copy as pattern": "Сохранить копию как шаблон",
-  "Pattern saved": "Шаблон сохранён"
+  "Pattern saved": "Шаблон сохранён",
+  "All tools": "Все инструменты",
+  "Save parameters for {0}": "Сохранить параметры для «{0}»"
 }

@@ -3059,5 +3059,7 @@
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "タップで選択に追加・解除します。PC では Shift または Ctrl も使えます。",
   "Tap a note to edit it. Drag a selected note to move it.": "ノーツをタップして編集し、選択したノーツをドラッグして移動します。",
   "Save copy as pattern": "コピーをパターンとして保存",
-  "Pattern saved": "パターンを保存しました"
+  "Pattern saved": "パターンを保存しました",
+  "All tools": "すべてのツール",
+  "Save parameters for {0}": "「{0}」の設定を保存"
 }

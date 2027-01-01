@@ -3059,5 +3059,7 @@
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "탭하여 선택에 추가하거나 해제합니다. PC에서는 Shift 또는 Ctrl도 가능합니다.",
   "Tap a note to edit it. Drag a selected note to move it.": "노트를 탭하여 편집하고 선택한 노트를 드래그하여 이동하세요.",
   "Save copy as pattern": "복사본을 패턴으로 저장",
-  "Pattern saved": "패턴 저장됨"
+  "Pattern saved": "패턴 저장됨",
+  "All tools": "모든 도구",
+  "Save parameters for {0}": "{0} 매개변수 저장"
 }

@@ -1,5 +1,5 @@
 //! Parameter snapshots are loaded into forms; applying remains an explicit action.
-use crate::{scroll::TouchCombo, workbench::Workbench};
+use crate::{scroll::TouchCombo, toolkit::Page, workbench::Workbench};
 use phistudio_core::tool_presets::Library;
 use serde_json::{Value, json};
 use std::{
@@ -87,40 +87,179 @@ impl PresetsState {
         Ok(())
     }
 }
-impl Workbench {
-    pub(crate) fn parameter_snapshot(&self) -> Result<Value, serde_json::Error> {
-        let mut tools = serde_json::to_value(&self.tools)?;
-        if matches!(
-            self.tools.page(),
-            crate::toolkit::Page::Configurations | crate::toolkit::Page::Clipboard
-        ) {
-            tools["page"] = serde_json::to_value(self.tools.last_page)?;
-        }
-        Ok(
-            json!({"version":1,"tools":tools,"story":serde_json::to_value(&self.story_tools)?,"trajectory":self.trajectory.spec,"trajectory_name":self.trajectory.name,"text_composition":self.text_composition.spec}),
-        )
+// Only these persisted fields can be changed by a single-tool configuration.
+// Transient selection, handles, clipboard and document state are never serialized.
+fn fields(page: Page) -> &'static [&'static str] {
+    match page {
+        Page::Selection => &[
+            "selection_range",
+            "scope",
+            "filter_kind",
+            "filter_side",
+            "filter_fake",
+            "filter_track",
+            "x_range",
+            "note_selection_step",
+            "event_selection_step",
+        ],
+        Page::Transform => &[
+            "shift",
+            "shift_x",
+            "factor",
+            "mirror",
+            "mirror_y",
+            "mirror_mode",
+            "mirror_custom",
+            "target_line",
+            "target_layer",
+            "repeat_count",
+            "repeat_spacing",
+            "arrange_x",
+            "convert_kind",
+            "convert_length",
+        ],
+        Page::Notes => &[
+            "start",
+            "end",
+            "step",
+            "pattern",
+            "pattern_x",
+            "controls",
+            "note_kind",
+            "hold_length",
+            "include_ends",
+            "generator_easing",
+            "generator_cycles",
+            "generator_seed",
+        ],
+        Page::Events => &[
+            "parts",
+            "curve_window",
+            "curve_points",
+            "curve_bezier",
+            "event_easing",
+        ],
+        Page::Values => &[
+            "field",
+            "mode",
+            "profile",
+            "values",
+            "sequence",
+            "cycles",
+            "seed",
+            "disturbance",
+            "easing",
+            "multiply_sequence",
+            "chain_multiply_sequence",
+        ],
+        _ => &[],
     }
+}
+
+fn page_caption(page: Page) -> String {
+    crate::i18n::tr(match page {
+        Page::Transform => "Transform / arrange",
+        Page::Values => "Batch values",
+        Page::Notes => "Note generator",
+        Page::Events => "Event tools",
+        Page::Motion => "Motion generator",
+        Page::Text => "Text from notes / lines",
+        Page::Story => "Storyboard tools",
+        Page::Selection => "Selection",
+        Page::Configurations | Page::Clipboard => "All tools",
+    })
+}
+
+fn caption(value: &Value) -> String {
+    if value["version"] == 1 {
+        return crate::i18n::tr("All tools");
+    }
+    page_caption(serde_json::from_value(value["tools"]["page"].clone()).unwrap_or_default())
+}
+
+impl Workbench {
+    fn preset_page(&self) -> Page {
+        match self.tools.page() {
+            Page::Configurations | Page::Clipboard => self.tools.last_page,
+            page => page,
+        }
+    }
+
+    pub(crate) fn parameter_snapshot(&self) -> Result<Value, serde_json::Error> {
+        let page = self.preset_page();
+        let mut tools = serde_json::to_value(&self.tools)?;
+        if let Some(map) = tools.as_object_mut() {
+            map.retain(|key, _| fields(page).contains(&key.as_str()));
+        }
+        tools["page"] = serde_json::to_value(page)?;
+        let mut snapshot = json!({"version":2,"tools":tools});
+        match page {
+            Page::Story => snapshot["story"] = serde_json::to_value(&self.story_tools)?,
+            Page::Motion => {
+                snapshot["trajectory"] = serde_json::to_value(&self.trajectory.spec)?;
+                snapshot["trajectory_name"] = json!(self.trajectory.name);
+            }
+            Page::Text => {
+                snapshot["text_composition"] = serde_json::to_value(&self.text_composition.spec)?
+            }
+            _ => {}
+        }
+        Ok(snapshot)
+    }
+
     fn load_parameters(&mut self, value: Value) -> Result<(), String> {
-        if value["version"] != 1 {
+        let legacy = value["version"] == 1;
+        if !legacy && value["version"] != 2 {
             return Err("Unsupported tool configuration".into());
         }
-        let mut tools: crate::toolkit::ToolsState =
-            serde_json::from_value(value["tools"].clone()).map_err(|e| e.to_string())?;
-        // Older v1 snapshots stored just one set of inputs for several tools.
-        if value["tools"].get("selection_range").is_none() {
-            tools.migrate_shared_fields();
+        let parse_error = |e: serde_json::Error| e.to_string();
+        let data = &value["tools"];
+        let mut tools: crate::toolkit::ToolsState = if legacy {
+            let mut tools: crate::toolkit::ToolsState =
+                serde_json::from_value(data.clone()).map_err(parse_error)?;
+            // Later v1 presets already have independent inputs for each tool.
+            if data.get("selection_range").is_none() {
+                tools.migrate_shared_fields();
+            }
+            tools
+        } else {
+            let page: Page = serde_json::from_value(data["page"].clone()).map_err(parse_error)?;
+            // Merge only the declared tool. Never let a foreign key overwrite another page.
+            let mut merged = serde_json::to_value(&self.tools).map_err(parse_error)?;
+            for &key in fields(page) {
+                if let Some(v) = data.get(key) {
+                    merged[key] = v.clone();
+                }
+            }
+            merged["page"] = data["page"].clone();
+            merged["last_page"] = data["page"].clone();
+            serde_json::from_value(merged).map_err(parse_error)?
+        };
+        let page = tools.page();
+        let story = (legacy || page == Page::Story)
+            .then(|| serde_json::from_value(value["story"].clone()))
+            .transpose()
+            .map_err(parse_error)?;
+        let spec: Option<phistudio_core::trajectories::Spec> = (legacy || page == Page::Motion)
+            .then(|| serde_json::from_value(value["trajectory"].clone()))
+            .transpose()
+            .map_err(parse_error)?;
+        if page == Page::Motion
+            && let Some(s) = &spec
+        {
+            s.compile().map_err(|e| e.to_string())?;
         }
-        let story = serde_json::from_value(value["story"].clone()).map_err(|e| e.to_string())?;
-        let spec: phistudio_core::trajectories::Spec =
-            serde_json::from_value(value["trajectory"].clone()).map_err(|e| e.to_string())?;
-        if tools.page() == crate::toolkit::Page::Motion {
-            spec.compile().map_err(|e| e.to_string())?;
-        }
-        let text_spec: phistudio_core::text_composition::Spec =
-            serde_json::from_value(value.get("text_composition").cloned().unwrap_or_else(|| {
-                serde_json::to_value(phistudio_core::text_composition::Spec::default()).unwrap()
-            }))
-            .map_err(|e| e.to_string())?;
+        let text_spec = (legacy || page == Page::Text)
+            .then(|| {
+                value
+                    .get("text_composition")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+            })
+            .transpose()
+            .map_err(parse_error)?
+            .flatten();
         tools.sanitize();
         tools.restore_context(
             crate::story_grid::active(self)
@@ -129,18 +268,25 @@ impl Workbench {
         );
         tools.selection = std::mem::take(&mut self.tools.selection);
         tools.clipboard = self.tools.clipboard.take();
+        tools.axes = std::mem::take(&mut self.tools.axes);
         tools.show = self.tools.show;
         tools.additive = self.tools.additive;
-        self.text_composition.load(text_spec);
         self.tools = tools;
-        self.story_tools = story;
-        self.trajectory.load_configuration(
-            spec,
-            value["trajectory_name"]
-                .as_str()
-                .unwrap_or("Trajectory")
-                .to_owned(),
-        );
+        if let Some(spec) = text_spec {
+            self.text_composition.load(spec);
+        }
+        if let Some(story) = story {
+            self.story_tools = story;
+        }
+        if let Some(spec) = spec {
+            self.trajectory.load_configuration(
+                spec,
+                value["trajectory_name"]
+                    .as_str()
+                    .unwrap_or("Trajectory")
+                    .to_owned(),
+            );
+        }
         self.status = "Tool configuration loaded; apply the operation when ready".into();
         Ok(())
     }
@@ -180,6 +326,10 @@ impl Workbench {
                 .desired_width(ui.available_width())
                 .hint_text(crate::i18n::tr("Name")),
         );
+        ui.small(crate::i18n::format(
+            "Save parameters for {0}",
+            &[page_caption(self.preset_page())],
+        ));
         if crate::theme::rows::enabled_row(ui, "Save parameters", state.library.is_some()).clicked()
         {
             match self.parameter_snapshot() {
@@ -192,16 +342,19 @@ impl Workbench {
             .as_ref()
             .map(|l| l.presets.as_slice())
             .unwrap_or_default();
-        let caption = entries
+        let selected_name = entries
             .iter()
             .find(|p| Some(p.id) == state.selected)
             .map_or_else(|| crate::i18n::tr("Choose"), |p| p.name.clone());
         TouchCombo::from_id_salt("saved-tool-configurations")
-            .selected_text(crate::theme::rows::combo(ui, caption))
+            .selected_text(crate::theme::rows::combo(ui, selected_name))
             .touch_show_ui(ui, |ui| {
                 for entry in entries {
                     if ui
-                        .selectable_label(state.selected == Some(entry.id), &entry.name)
+                        .selectable_label(
+                            state.selected == Some(entry.id),
+                            format!("{} · {}", entry.name, caption(&entry.parameters)),
+                        )
                         .clicked()
                     {
                         state.selected = Some(entry.id);
@@ -224,21 +377,8 @@ impl Workbench {
             .touch_show_ui(ui, |ui| {
                 if let Some(library) = &state.library {
                     for (i, value) in library.recent.iter().enumerate() {
-                        let page = match value["tools"]["page"].as_str().unwrap_or("Selection") {
-                            "Transform" => "Transform / arrange",
-                            "Values" => "Batch values",
-                            "Notes" => "Note generator",
-                            "Events" => "Event tools",
-                            "Motion" => "Motion generator",
-                            "Text" => "Text from notes / lines",
-                            "Story" => "Storyboard tools",
-                            _ => "Selection",
-                        };
                         if ui
-                            .selectable_label(
-                                false,
-                                format!("{} · {}", i + 1, crate::i18n::tr(page)),
-                            )
+                            .selectable_label(false, format!("{} · {}", i + 1, caption(value)))
                             .clicked()
                         {
                             load = Some(value.clone());
@@ -265,22 +405,44 @@ mod tests {
     use super::*;
     use phistudio_core::{ChartDocument, NoteId, tools::Selection};
     #[test]
-    fn legacy_inputs_are_split_once_and_round_trip_independently() {
+    fn split_v1_fields_survive_loading_and_resaving_individual_tools() {
+        let mut app = Workbench::new(ChartDocument::empty("Split", 120.).unwrap(), None);
+        let v1 = json!({
+            "version": 1,
+            "tools": {
+                "start":"15", "end":"17", "selection_range":["7","9"],
+                "generator_cycles":4., "cycles":1., "event_easing":3,
+                "easing":11, "convert_length":"2", "hold_length":"1"
+            },
+            "story": app.story_tools, "trajectory": app.trajectory.spec,
+        });
+        app.load_parameters(v1).unwrap();
+        for (page, key, expected) in [
+            (Page::Selection, "selection_range", json!(["7", "9"])),
+            (Page::Notes, "generator_cycles", json!(4.)),
+            (Page::Events, "event_easing", json!(3)),
+            (Page::Transform, "convert_length", json!("2")),
+        ] {
+            app.tools.page = page;
+            let snapshot = app.parameter_snapshot().unwrap();
+            assert_eq!(snapshot["version"], 2);
+            assert_eq!(snapshot["tools"][key], expected);
+            app.load_parameters(snapshot.clone()).unwrap();
+            assert_eq!(app.parameter_snapshot().unwrap(), snapshot);
+        }
+    }
+
+    #[test]
+    fn legacy_snapshot_seeds_the_new_independent_forms() {
         let mut app = Workbench::new(ChartDocument::empty("Legacy", 120.).unwrap(), None);
-        let mut snapshot = app.parameter_snapshot().unwrap();
-        snapshot["tools"] =
-            json!({"start":"7","end":"9","cycles":4.0,"easing":3,"hold_length":"2"});
-        app.load_parameters(snapshot).unwrap();
-        let mut split = app.parameter_snapshot().unwrap();
-        assert_eq!(split["version"], 1);
-        assert_eq!(split["tools"]["selection_range"], json!(["7", "9"]));
-        assert_eq!(split["tools"]["generator_cycles"], 4.0);
-        assert_eq!(split["tools"]["event_easing"], 3);
-        assert_eq!(split["tools"]["convert_length"], "2");
-        split["tools"]["start"] = json!("15");
-        split["tools"]["cycles"] = json!(1.0);
-        app.load_parameters(split.clone()).unwrap();
-        assert_eq!(app.parameter_snapshot().unwrap(), split);
+        let value = json!({"version":1,"tools":{"page":"Notes","start":"7","end":"9","cycles":4.,"easing":11,"hold_length":"2"},"story":{"count":7},"trajectory":app.trajectory.spec});
+        app.load_parameters(value).unwrap();
+        let tools = serde_json::to_value(&app.tools).unwrap();
+        assert_eq!(tools["selection_range"], json!(["7", "9"]));
+        assert_eq!(tools["convert_length"], "2");
+        assert_eq!(tools["generator_cycles"], 4.);
+        assert_eq!(tools["event_easing"], 11);
+        assert_eq!(serde_json::to_value(&app.story_tools).unwrap()["count"], 7);
     }
 
     #[test]
@@ -294,12 +456,21 @@ mod tests {
         };
         let before = app.editor.document().as_json().clone();
         let revision = app.editor.revision();
+        app.tools.page = Page::Transform;
         let mut value = app.parameter_snapshot().unwrap();
         assert!(value["tools"].get("selection").is_none());
         assert!(value["tools"].get("clipboard").is_none());
         value["tools"]["shift_x"] = json!(222.);
         value["tools"]["page"] = json!("Transform");
-        value["story"]["count"] = json!(7);
+        assert!(value.get("story").is_none());
+        assert!(value["tools"].get("cycles").is_none());
+        let mut injected = value.clone();
+        injected["story"] = json!({"count":7});
+        injected["tools"]["cycles"] = json!(123.);
+        let original = serde_json::to_value(&app.story_tools).unwrap();
+        app.load_parameters(injected).unwrap();
+        assert_eq!(original, serde_json::to_value(&app.story_tools).unwrap());
+        assert_eq!(serde_json::to_value(&app.tools).unwrap()["cycles"], 1.);
         app.load_parameters(value.clone()).unwrap();
         assert_eq!(app.parameter_snapshot().unwrap(), value);
         assert_eq!(app.selection().notes.len(), 1);
@@ -333,7 +504,7 @@ mod navigation_tests {
         assert_eq!(app.tools.page(), crate::toolkit::Page::Motion);
         let mut value = app.parameter_snapshot().unwrap();
         value["tools"]["page"] = json!("Story");
-        value["tools"]["scope"] = json!("Events");
+        value["story"] = serde_json::to_value(&app.story_tools).unwrap();
         let revision = app.editor.revision();
         app.load_parameters(value).unwrap();
         let ctx = egui::Context::default();
