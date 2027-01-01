@@ -3049,5 +3049,7 @@
   "Apply and save": "Apply and save",
   "Apply changes before saving?": "Apply changes before saving?",
   "Save without applying": "Save without applying",
-  "Applies to {0} of {1} selected objects": "Applies to {0} of {1} selected objects"
+  "Applies to {0} of {1} selected objects": "Applies to {0} of {1} selected objects",
+  "All tools": "All tools",
+  "Save parameters for {0}": "Save parameters for {0}"
 }

@@ -238,6 +238,21 @@ impl ToolsState {
         self.curve_bezier = false;
     }
 
+    pub(crate) fn migrate_shared_fields(&mut self) {
+        self.selection_range = [self.start.clone(), self.end.clone()];
+        self.convert_kind = self.note_kind;
+        self.convert_length = self.hold_length.clone();
+        self.arrange_x = self.pattern_x;
+        self.event_easing = self.easing;
+        self.generator_easing = self.easing;
+        self.generator_cycles = self.cycles;
+        self.generator_seed = self.seed;
+        // The old multiplier option overrode the selected profile.
+        if self.multiply_sequence && self.field != ValueField::ChainEventValues {
+            self.profile = Profile::Ramp;
+        }
+    }
+
     pub(crate) fn sanitize(&mut self) {
         self.easing = self.easing.clamp(1, 29);
         self.event_easing = self.event_easing.clamp(1, 29);

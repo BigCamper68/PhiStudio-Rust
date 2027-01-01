@@ -3049,5 +3049,7 @@
   "Apply and save": "应用并保存",
   "Apply changes before saving?": "保存前应用更改？",
   "Save without applying": "不应用并保存",
-  "Applies to {0} of {1} selected objects": "应用于选中 {1} 个对象中的 {0} 个"
+  "Applies to {0} of {1} selected objects": "应用于选中 {1} 个对象中的 {0} 个",
+  "All tools": "全部工具",
+  "Save parameters for {0}": "保存「{0}」参数"
 }

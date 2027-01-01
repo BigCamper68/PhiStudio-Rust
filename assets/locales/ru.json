@@ -3049,5 +3049,7 @@
   "Apply and save": "Применить и сохранить",
   "Apply changes before saving?": "Применить изменения перед сохранением?",
   "Save without applying": "Сохранить без применения",
-  "Applies to {0} of {1} selected objects": "Будут изменены {0} из {1} выбранных объектов"
+  "Applies to {0} of {1} selected objects": "Будут изменены {0} из {1} выбранных объектов",
+  "All tools": "Все инструменты",
+  "Save parameters for {0}": "Сохранить параметры для «{0}»"
 }
