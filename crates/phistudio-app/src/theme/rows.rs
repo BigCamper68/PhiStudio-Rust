@@ -235,12 +235,35 @@ pub(crate) fn glyph(painter: &egui::Painter, c: egui::Pos2, key: &str, color: Co
             egui::StrokeKind::Middle,
         );
     };
+    // Web Alpha's Icon.svelte stack and lock share a 24-unit viewBox at 17 points.
+    let scale = 17. / 24.;
+    let point = |x: f32, y: f32| p((x - 12.) * scale, (y - 12.) * scale);
+    let ink = Stroke::new(1.8 * scale, color);
     match key {
+        "Audio guide" => {
+            for (i, height) in [2., 4.5, 7., 3., 5.5, 3.5, 1.5].into_iter().enumerate() {
+                let x = (i as f32 - 3.) * 2.5;
+                line(p(x, -height), p(x, height));
+            }
+        }
+        "Multiple lines" => {
+            painter.add(egui::Shape::closed_line(
+                vec![
+                    point(3., 7.),
+                    point(12., 3.),
+                    point(21., 7.),
+                    point(12., 11.),
+                ],
+                ink,
+            ));
+            for y in [12., 17.] {
+                painter.add(egui::Shape::line(
+                    vec![point(3., y), point(12., y + 4.), point(21., y)],
+                    ink,
+                ));
+            }
+        }
         "Lock X" | "X locked" => {
-            // Web Alpha's Icon.svelte lock uses a 24-unit viewBox at 17 points.
-            let scale = 17. / 24.;
-            let point = |x: f32, y: f32| p((x - 12.) * scale, (y - 12.) * scale);
-            let ink = Stroke::new(1.8 * scale, color);
             painter.add(egui::Shape::closed_line(
                 vec![
                     point(5., 10.),

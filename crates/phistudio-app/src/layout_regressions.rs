@@ -16,15 +16,20 @@ fn draw(app: &mut Workbench, ctx: &Context, size: Vec2, events: Vec<Event>) -> F
 }
 
 pub(crate) fn lock_center(app: &Workbench) -> Option<Pos2> {
+    note_header_rect(app, "lock").map(|rect| rect.center())
+}
+
+fn note_header_rect(app: &Workbench, key: &str) -> Option<Rect> {
+    let id = format!("editor.timeline.notes.{key}");
     let [x, y, w, h] = app
         .plugins
         .composition
         .frame
         .nodes
         .iter()
-        .find(|node| node.id == "editor.timeline.notes.lock")?
+        .find(|node| node.id == id)?
         .rect;
-    Some(pos2(x + w * 0.5, y + h * 0.5))
+    Some(Rect::from_min_size(pos2(x, y), vec2(w, h)))
 }
 
 fn context() -> Context {
@@ -1683,6 +1688,53 @@ fn grid_gestures_cross_the_divider_above_its_background() {
 }
 
 #[test]
+fn note_header_icons_share_width_and_open_their_windows() {
+    for key in ["audio", "multi"] {
+        let mut app = Workbench::new(ChartDocument::empty("Header", 120.).unwrap(), None);
+        let ctx = context();
+        let size = vec2(1200., 700.);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let out = draw(&mut app, &ctx, size, vec![]);
+        let left = |label: &str| {
+            texts(&out)
+                .find(|(_, t)| t.galley.job.text == label)
+                .unwrap()
+                .1
+                .pos
+                .x
+        };
+        assert!((left("X 0") - left("-675")).abs() < 0.5);
+        let lock = note_header_rect(&app, "lock").unwrap();
+        for name in ["audio", "multi", "handles"] {
+            let rect = note_header_rect(&app, name).unwrap();
+            assert_eq!(rect.width(), lock.width());
+            assert_eq!(rect.center().y, lock.center().y);
+        }
+        let pos = note_header_rect(&app, key).unwrap().center();
+        for pressed in [true, false] {
+            draw(
+                &mut app,
+                &ctx,
+                size,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        assert_eq!(app.audio_guide.show, key == "audio");
+        assert_eq!(app.multi_line.show, key == "multi");
+    }
+}
+
+#[test]
 fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
     let mut app = Workbench::new(ChartDocument::empty("Grid header", 120.).unwrap(), None);
     let ctx = context();
@@ -1706,7 +1758,7 @@ fn pressing_a_grid_header_button_keeps_its_background_and_border_clear() {
             .unwrap();
         text.pos + text.galley.rect.center().to_vec2()
     };
-    let pos = center("Audio guide");
+    let pos = note_header_rect(&app, "audio").unwrap().center();
     let pressed = draw(
         &mut app,
         &ctx,

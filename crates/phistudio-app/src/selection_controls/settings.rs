@@ -11,7 +11,7 @@ use egui::{Stroke, Ui};
 pub(crate) fn button(app: &mut Workbench, ui: &mut Ui) {
     let resp = ui
         .add_sized(
-            [32., 28.],
+            crate::timeline::NOTE_HEADER_ICON_SIZE,
             egui::Button::selectable(app.tools.axes.open, "").frame_when_inactive(false),
         )
         .on_hover_text(tr("Selection handles"));

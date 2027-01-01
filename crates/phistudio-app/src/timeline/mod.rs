@@ -16,6 +16,7 @@ pub(crate) use notes::{draw_with_outline, note_margin};
 use phistudio_core::{Note, NoteId, NoteKind};
 
 pub(crate) const NAVIGATION_HEIGHT: f32 = 32.;
+pub(crate) const NOTE_HEADER_ICON_SIZE: egui::Vec2 = vec2(36., 28.);
 const LINE_GROUP_HEIGHT: f32 = 14.;
 
 // Keep a small inset on both sides of the 38-point ruler. Measure the
@@ -60,6 +61,33 @@ fn current_beat_label(painter: &egui::Painter, left: f32, y: f32, beat: f64) -> 
         39.,
         base(),
     )
+}
+
+fn header_icon(ui: &mut egui::Ui, key: &str, selected: Option<bool>) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(NOTE_HEADER_ICON_SIZE, Sense::click());
+    let label = crate::i18n::tr(key);
+    response.widget_info(|| match selected {
+        Some(active) => {
+            egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, &label)
+        }
+        None => egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label),
+    });
+    let color = ButtonKind::Ghost.paint(ui, &response);
+    rows::glyph(
+        &ui.painter_at(rect),
+        rect.center(),
+        key,
+        if selected == Some(true) {
+            accent()
+        } else {
+            color
+        },
+    );
+    if selected.is_none() {
+        response.on_hover_text(label)
+    } else {
+        response
+    }
 }
 
 pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sidebar: bool) {
@@ -167,50 +195,47 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
         };
         navigation_row(ui, "notes-navigation-scroll", |ui| {
             app.ui_region(ui, "editor.timeline.notes", |app, ui, id| match id {
-                "editor.timeline.notes.camera"
-                    if ui
-                        .add_sized(
-                            [60., 28.],
-                            egui::Button::new({
-                                let label = egui::RichText::new(crate::i18n::format(
-                                    "X {0}",
-                                    &[format!("{:.0}", app.timeline.camera_x)],
-                                ));
-                                if app.options.lock_horizontal {
-                                    label.color(muted())
-                                } else {
-                                    label
-                                }
-                            })
-                            .frame_when_inactive(false),
+                "editor.timeline.notes.camera" => {
+                    let label =
+                        crate::i18n::format("X {0}", &[format!("{:.0}", app.timeline.camera_x)]);
+                    let color = if app.options.lock_horizontal {
+                        muted()
+                    } else {
+                        text()
+                    };
+                    let galley = ui.painter().layout_no_wrap(
+                        label,
+                        egui::TextStyle::Button.resolve(ui.style()),
+                        color,
+                    );
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(galley.size().x.max(48.), 28.), Sense::click());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            ui.is_enabled(),
+                            &galley.job.text,
                         )
+                    });
+                    ButtonKind::Ghost.paint(ui, &response);
+                    ui.painter().galley(
+                        rect.left_center() - vec2(0., galley.size().y * 0.5),
+                        galley,
+                        color,
+                    );
+                    if response
                         .on_hover_text(crate::i18n::tr(
                             "Reset horizontal camera; ±675 is the standard playfield",
                         ))
-                        .clicked() =>
-                {
-                    app.timeline.camera_x = 0.;
+                        .clicked()
+                    {
+                        app.timeline.camera_x = 0.;
+                    }
                 }
                 "editor.timeline.notes.lock" => {
                     let locked = app.options.lock_horizontal;
                     let key = if locked { "X locked" } else { "Lock X" };
-                    let (rect, response) = ui.allocate_exact_size(vec2(32., 28.), Sense::click());
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::Role::Button,
-                            ui.is_enabled(),
-                            locked,
-                            crate::i18n::tr(key),
-                        )
-                    });
-                    let color = ButtonKind::Ghost.paint(ui, &response);
-                    rows::glyph(
-                        &ui.painter_at(rect),
-                        rect.center(),
-                        key,
-                        if locked { accent() } else { color },
-                    );
-                    if response
+                    if header_icon(ui, key, Some(locked))
                         .on_hover_text(crate::i18n::tr(
                             "Lock horizontal note-grid navigation; keep vertical scrubbing",
                         ))
@@ -222,16 +247,11 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
                     }
                 }
                 "editor.timeline.notes.handles" => crate::selection_controls::button(app, ui),
-                "editor.timeline.notes.audio" => {
-                    app.audio_guide_button(ui);
+                "editor.timeline.notes.audio" if header_icon(ui, "Audio guide", None).clicked() => {
+                    app.audio_guide.show = true;
                 }
                 "editor.timeline.notes.multi"
-                    if ui
-                        .add(
-                            egui::Button::new(crate::i18n::tr("Multiple lines"))
-                                .frame_when_inactive(false),
-                        )
-                        .clicked() =>
+                    if header_icon(ui, "Multiple lines", None).clicked() =>
                 {
                     app.open_multi_line();
                 }

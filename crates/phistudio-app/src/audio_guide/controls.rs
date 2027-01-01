@@ -237,15 +237,6 @@ fn band_name(band: usize) -> &'static str {
     BANDS[band.min(3)]
 }
 impl crate::workbench::Workbench {
-    pub(crate) fn audio_guide_button(&mut self, ui: &mut egui::Ui) {
-        if ui
-            .add(egui::Button::new(crate::i18n::tr("Audio guide")).frame_when_inactive(false))
-            .clicked()
-        {
-            self.audio_guide.show = true;
-        }
-    }
-
     pub(crate) fn audio_guide_window(&mut self, ctx: &egui::Context) {
         if self.show_projects || !self.audio_guide.show {
             return;
