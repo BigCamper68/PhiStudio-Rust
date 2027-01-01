@@ -92,6 +92,7 @@ pub enum Intent {
     Place(NoteKind),
     Select(Option<NoteId>, bool),
     PickNoiseNote(NoteId),
+    Inspect { events: bool, additive: bool },
     SelectEvent(Option<EventId>, bool),
     SelectStory(Option<crate::advanced_ui::StoryId>, bool),
     SelectShader(Option<usize>, bool),
@@ -171,7 +172,28 @@ pub enum Gesture {
     },
 }
 
+pub(crate) fn keeps_selection<T: PartialEq>(
+    target: Option<T>,
+    current: Option<T>,
+    additive: bool,
+) -> bool {
+    if additive {
+        target.is_none()
+    } else {
+        target == current
+    }
+}
+
 impl Gesture {
+    pub(crate) fn inspect(grid: Grid, origin: Pos2, events: bool, additive: bool) -> Self {
+        Self::Tap {
+            origin,
+            grid,
+            intent: Intent::Inspect { events, additive },
+            moved: false,
+        }
+    }
+
     pub(crate) fn box_points(&self) -> Option<(Pos2, Pos2)> {
         use crate::{noise_ui::grid::NoiseGesture, shader_ui::grid::ShaderGesture};
         match self {

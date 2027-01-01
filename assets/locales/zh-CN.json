@@ -3061,5 +3061,6 @@
   "Save copy as pattern": "将副本存为模板",
   "Pattern saved": "模板已保存",
   "All tools": "全部工具",
-  "Save parameters for {0}": "保存「{0}」参数"
+  "Save parameters for {0}": "保存「{0}」参数",
+  "Warn before discarding event edits": "丢弃事件修改前提示"
 }

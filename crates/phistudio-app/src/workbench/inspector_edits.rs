@@ -89,6 +89,12 @@ impl Workbench {
             return false;
         }
         if self.windows.dock.leave.is_none() {
+            if !self.options.warn_event_drafts {
+                self.discard_inspector();
+                self.windows.dock.draft_focus = None;
+                resume(self);
+                return true;
+            }
             self.windows.dock.leave = Some(PendingLeave {
                 saving,
                 stamp: (self.session, self.editor.revision()),

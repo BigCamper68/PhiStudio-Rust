@@ -115,12 +115,19 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
             moved,
             intent,
         } => {
-            let panel_scroll =
-                if matches!(intent, Intent::SelectEvent(..) | Intent::SelectStory(..)) {
-                    app.multi_active(true)
-                } else {
-                    app.multi_active(false) && !app.multi_line.merged
-                };
+            let events = matches!(
+                intent,
+                Intent::SelectEvent(..)
+                    | Intent::SelectStory(..)
+                    | Intent::Inspect { events: true, .. }
+            );
+            let dedicated =
+                matches!(intent, Intent::Inspect { .. }) && app.advanced.right_mode.dedicated();
+            let panel_scroll = if events {
+                app.multi_active(true)
+            } else {
+                app.multi_active(false) && !app.multi_line.merged
+            };
             let delta = pos - *origin;
             *moved |= delta.length() > SLOP;
             if *moved {
@@ -128,22 +135,13 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
                     if delta.y.abs() > 8. && delta.y.abs() >= delta.x.abs() * 0.6 {
                         app.timeline.navigation_axis = Some(false);
                     } else if grid.placement.is_none()
-                        && matches!(
-                            intent,
-                            Intent::Select(..)
-                                | Intent::PickNoiseNote(_)
-                                | Intent::SelectEvent(..)
-                                | Intent::SelectStory(..)
-                                | Intent::Place(..)
-                                | Intent::Pan
-                                | Intent::SelectShader(..)
-                        )
-                        && (!matches!(intent, Intent::SelectEvent(..) | Intent::SelectStory(..))
-                            || app.multi_active(true))
+                        && !matches!(intent, Intent::Seek)
+                        && (!events || panel_scroll || dedicated)
                         && (!app.options.lock_horizontal
                             || panel_scroll
+                            || dedicated
                             || matches!(intent, Intent::SelectShader(..)))
-                        && grid.rect.contains(*origin)
+                        && (if events { grid.event_rect } else { grid.rect }).contains(*origin)
                         && delta.x.abs() > 18.
                         && delta.x.abs() > delta.y.abs() * 2.
                     {
@@ -155,9 +153,22 @@ pub(super) fn update(app: &mut Workbench, pos: Pos2) {
                     return;
                 };
                 if horizontal {
-                    if matches!(intent, Intent::SelectShader(..)) {
+                    if dedicated {
                         app.timeline.input.panel_navigation = true;
-                        crate::shader_ui::layout::navigate(app, *grid, delta.x);
+                        if app.advanced.right_mode == crate::advanced_ui::RightMode::Shaders {
+                            crate::shader_ui::layout::navigate(app, *grid, events, delta.x);
+                        } else if !events {
+                            app.noise.offset = grid.camera_x;
+                            crate::noise_ui::layout::pan(app, *grid, -f64::from(delta.x));
+                        }
+                    } else if matches!(intent, Intent::SelectShader(..)) {
+                        app.timeline.input.panel_navigation = true;
+                        crate::shader_ui::layout::navigate(
+                            app,
+                            *grid,
+                            app.shaders.animation_track().is_some(),
+                            delta.x,
+                        );
                     } else if panel_scroll {
                         app.timeline.input.panel_navigation = true;
                         let i = usize::from(app.multi_line.events);

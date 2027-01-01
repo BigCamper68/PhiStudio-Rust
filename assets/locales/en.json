@@ -3061,5 +3061,6 @@
   "Save copy as pattern": "Save copy as pattern",
   "Pattern saved": "Pattern saved",
   "All tools": "All tools",
-  "Save parameters for {0}": "Save parameters for {0}"
+  "Save parameters for {0}": "Save parameters for {0}",
+  "Warn before discarding event edits": "Warn before discarding event edits"
 }

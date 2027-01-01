@@ -341,37 +341,31 @@ impl Workbench {
             ..grid
         })
     }
-    pub(crate) fn input_line_grid(&mut self, grid: Grid, pos: Pos2) -> Option<Grid> {
+    pub(crate) fn line_grid_at(&self, grid: Grid, pos: Pos2) -> Option<(usize, Grid)> {
         let events = grid.event_rect.contains(pos);
-        if !grid.rect.contains(pos) && !events {
-            return Some(grid);
+        if (!grid.rect.contains(pos) && !events)
+            || !self.multi_active(events)
+            || (!events && self.multi_line.merged)
+        {
+            return Some((self.line, grid));
         }
-        if !self.multi_active(events) {
-            return Some(grid);
+        self.line_panels(grid, events)
+            .into_iter()
+            .find(|(_, p)| (if events { p.event_rect } else { p.rect }).contains(pos))
+    }
+
+    pub(crate) fn input_line_grid(&mut self, grid: Grid, pos: Pos2) -> Option<Grid> {
+        let (line, panel) = self.line_grid_at(grid, pos)?;
+        if self.line != line && !self.inspector_dirty() {
+            self.line = line;
+            self.draft = None;
+            self.clear_event_draft();
         }
-        if !events && self.multi_line.merged {
-            return Some(grid);
-        }
-        if let Some((line, panel)) = self.line_panels(grid, events).into_iter().find(|(_, p)| {
-            if events {
-                p.event_rect.contains(pos)
-            } else {
-                p.rect.contains(pos)
-            }
-        }) {
-            if self.line != line {
-                self.line = line;
-                self.draft = None;
-                self.clear_event_draft();
-            }
-            Some(panel)
-        } else {
-            None
-        }
+        Some(panel)
     }
 
     fn focus_column(&mut self, line: usize) {
-        if line == self.line {
+        if line == self.line || self.guard_inspector(move |app| app.focus_column(line)) {
             return;
         }
         self.line = line;

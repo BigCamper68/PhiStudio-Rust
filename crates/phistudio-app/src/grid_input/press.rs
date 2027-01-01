@@ -1,14 +1,18 @@
 use super::*;
 
 pub(super) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) {
-    if !app.advanced.right_mode.dedicated()
-        && (grid.rect.contains(pos) || grid.event_rect.contains(pos))
-        && app.guard_inspector(|_| {})
-    {
-        return;
-    }
+    // A press may become a pan or a pinch. Defer even the line change until
+    // a completed tap, since input_line_grid can clear the current draft.
+    let events = grid.event_rect.contains(pos);
+    let inspecting = !app.advanced.right_mode.dedicated()
+        && (grid.rect.contains(pos) || events)
+        && app.inspector_dirty();
     // Handles belong to the full pane and may straddle a gap between line columns.
-    let control = crate::selection_controls::begin(app, grid, pos);
+    let control = if inspecting {
+        Some(Gesture::inspect(grid, pos, events, additive))
+    } else {
+        crate::selection_controls::begin(app, grid, pos)
+    };
     let Some(grid) = (if control.is_some() {
         Some(grid)
     } else {

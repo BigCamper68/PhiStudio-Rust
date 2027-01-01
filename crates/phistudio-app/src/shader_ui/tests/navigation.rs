@@ -538,3 +538,30 @@ fn save_close_and_switch_protect_the_shader_draft() {
     app.resolve_inspector(false);
     assert_eq!(app.file, Some(b));
 }
+
+#[test]
+fn panning_either_grid_keeps_the_shader_draft_until_leaving() {
+    let mut app = app();
+    app.add_shader();
+    app.open_panel(crate::workbench::Panel::Properties);
+    let revision = app.editor.revision();
+    app.shaders.draft.as_mut().unwrap().start = "unfinished".into();
+    let area = Rect::from_min_max(pos2(0., 80.), pos2(900., 700.));
+    for keys in [false, true] {
+        let grid = crate::grid_input::geometry(area, &app);
+        let p = if keys {
+            grid.event_rect.center()
+        } else {
+            grid.rect.center()
+        };
+        let before = app.transport.beat;
+        let events = [pointer(p, true), pointer(p + vec2(0., 40.), false)];
+        crate::grid_input::handle(&mut app, &events, grid, area, |_| true, false);
+        assert!(app.transport.beat > before);
+        assert!(app.inspector_dirty() && !app.modal_open());
+    }
+    app.options.warn_event_drafts = false;
+    app.panel_back();
+    assert!(!app.inspector_dirty() && !app.modal_open());
+    assert_eq!(app.editor.revision(), revision);
+}

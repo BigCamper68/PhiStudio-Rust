@@ -194,6 +194,18 @@ pub(super) fn finish(app: &mut Workbench, pos: egui::Pos2) {
             intent,
             moved: false,
         }) => match intent {
+            Intent::Inspect { events, additive } => {
+                use crate::advanced_ui::RightMode;
+                match app.advanced.right_mode {
+                    RightMode::Shaders => {
+                        crate::shader_ui::grid::inspect_tap(app, grid, origin, events, additive)
+                    }
+                    RightMode::NoiseFields => {
+                        crate::noise_ui::grid::inspect_tap(app, grid, origin, events, additive)
+                    }
+                    _ => inspect_tap(app, grid, origin, events, additive),
+                }
+            }
             Intent::PickNoiseNote(id) => {
                 app.finish_noise_note_pick(Some(id));
             }
@@ -273,6 +285,49 @@ pub(super) fn finish(app: &mut Workbench, pos: egui::Pos2) {
         // Commits can remap source IDs and reselect the edited objects. Only an
         // explicit selection/creation should reveal Properties, not that remap.
         app.windows.scroll_to_properties = properties_scroll;
+    }
+}
+
+// Only a tap that changes the selection leaves Properties. Resolve the
+// target again after Apply, since editing time can reorder event indices.
+fn inspect_tap(app: &mut Workbench, grid: Grid, pos: Pos2, events: bool, additive: bool) {
+    let story = events && crate::story_grid::active(app);
+    if app.inspector_dirty() {
+        let Some((line, panel)) = app.line_grid_at(grid, pos) else {
+            return;
+        };
+        let unchanged = if story {
+            let target = crate::story_grid::hits(app, panel.events(), pos)
+                .last()
+                .copied();
+            keeps_selection(target, app.advanced.story_selected, additive)
+        } else if events && line == app.line {
+            let target = crate::event_grid::pick(app, panel.events(), pos).map(|(id, _)| id);
+            keeps_selection(target, app.events.selected, additive)
+        } else {
+            !events && additive && pick(app, panel, pos).is_none()
+        };
+        if unchanged {
+            return;
+        }
+        app.guard_inspector(move |app| inspect_tap(app, grid, pos, events, additive));
+        return;
+    }
+    let Some(panel) = app.input_line_grid(grid, pos) else {
+        return;
+    };
+    app.transport.playing = false;
+    if story {
+        let id = crate::story_grid::hits(app, panel.events(), pos)
+            .last()
+            .copied();
+        app.toggle_story(id, additive);
+    } else if events {
+        let id = crate::event_grid::pick(app, panel.events(), pos).map(|(id, _)| id);
+        app.toggle_event(id, additive);
+    } else {
+        let id = pick(app, panel, pos).map(|(id, _)| id);
+        app.toggle_note(id, additive);
     }
 }
 

@@ -68,8 +68,7 @@ pub(crate) fn pan(app: &mut Workbench, grid: Grid, keys: bool, pixels: f64) {
         };
     }
 }
-pub(crate) fn navigate(app: &mut Workbench, grid: Grid, pixels: f32) {
-    let keys = app.shaders.animation_track().is_some();
+pub(crate) fn navigate(app: &mut Workbench, grid: Grid, keys: bool, pixels: f32) {
     app.shaders.offsets[usize::from(keys)] = grid.camera_x;
     pan(app, grid, keys, -f64::from(pixels));
 }

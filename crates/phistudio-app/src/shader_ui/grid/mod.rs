@@ -5,7 +5,7 @@ use hit_test::{at, hit, interval, row_column, rows, rows_for};
 pub(crate) use hit_test::{cycle_hits, selected_hit};
 use serde::Deserialize;
 mod gestures;
-pub(crate) use gestures::{begin_dual, finish, select, tap, toggle, update};
+pub(crate) use gestures::{begin_dual, finish, inspect_tap, select, tap, toggle, update};
 mod paint;
 mod selection;
 mod view;

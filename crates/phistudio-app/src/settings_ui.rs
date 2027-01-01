@@ -173,6 +173,7 @@ impl Category {
                     labels: &[
                         "Jump to changed objects on Undo / Redo",
                         "Connect following event after value edits",
+                        "Warn before discarding event edits",
                         "Copy multi-selection automatically",
                     ],
                 },
@@ -970,6 +971,11 @@ impl Workbench {
             ui,
             &mut self.options.auto_connect_events,
             crate::i18n::tr("Connect following event after value edits"),
+        );
+        crate::theme::checkbox(
+            ui,
+            &mut self.options.warn_event_drafts,
+            tr("Warn before discarding event edits"),
         );
         crate::theme::checkbox(
             ui,

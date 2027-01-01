@@ -226,25 +226,48 @@ pub(crate) fn begin_dual(
     additive: bool,
 ) -> Option<Gesture> {
     let keys = grid.event_rect.contains(pos);
-    let surface = if keys { grid.events() } else { grid };
-    let track = if keys {
-        let tracks = Track::all(app.noise_format());
-        *tracks.get(layout::at(app, surface, true, pos).max(0.) as usize)?
-    } else {
-        app.noise.track
-    };
-    if app.inspector_dirty()
-        && (app.noise.animation != keys
-            || track != app.noise.track
-            || additive
-            || app.timeline.tool != Tool::Select)
-    {
-        app.guard_inspector(|_| {});
-        return None;
+    let mut surface = if keys { grid.events() } else { grid };
+    if app.inspector_dirty() {
+        surface.camera_x = app.noise.offset;
+        return Some(Gesture::inspect(surface, pos, keys, additive));
     }
-    app.focus_noise(keys, track);
+    app.focus_noise(keys, track_at(app, surface, pos, keys)?);
     begin(app, surface, pos, additive)
 }
+
+fn track_at(app: &Workbench, grid: Grid, pos: Pos2, keys: bool) -> Option<Track> {
+    if keys {
+        Track::all(app.noise_format())
+            .get(layout::at(app, grid, true, pos).max(0.) as usize)
+            .copied()
+    } else {
+        Some(app.noise.track)
+    }
+}
+
+pub(crate) fn inspect_tap(app: &mut Workbench, grid: Grid, pos: Pos2, keys: bool, additive: bool) {
+    let Some(track) = track_at(app, grid, pos, keys) else {
+        return;
+    };
+    if app.inspector_dirty() {
+        if app.noise.animation == keys && track == app.noise.track {
+            let current = if keys {
+                app.noise.key_selected
+            } else {
+                app.noise.selected
+            };
+            let target = hits(app, grid, pos).last().copied();
+            if crate::grid_input::keeps_selection(target, current, additive) {
+                return;
+            }
+        }
+        app.guard_inspector(move |app| inspect_tap(app, grid, pos, keys, additive));
+        return;
+    }
+    app.focus_noise(keys, track);
+    app.select_noise(hits(app, grid, pos).last().copied(), additive);
+}
+
 pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<Gesture> {
     app.refresh_noise();
     if app.timeline.tool == Tool::Erase {
@@ -293,9 +316,6 @@ pub(crate) fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) 
             offset: app.noise.offset,
             horizontal: None,
         })));
-    }
-    if app.guard_inspector(|_| {}) {
-        return None;
     }
     let start = grid.beat(pos.y);
     let end = start

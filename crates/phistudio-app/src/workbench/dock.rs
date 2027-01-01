@@ -31,6 +31,7 @@ pub(crate) struct Dock {
     stack: Vec<(Panel, bool)>,
     detached: Vec<Panel>,
     pub(super) return_to_preview: bool,
+    pub(super) pending_jump: Option<Action>,
     properties_visible: bool,
     pub(super) leave: Option<super::inspector_edits::PendingLeave>,
     pub(super) validation_error: Option<String>,

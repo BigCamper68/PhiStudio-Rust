@@ -20,7 +20,7 @@ impl Workbench {
         jump
     }
     pub(super) fn toolbar_contents(&mut self, ui: &mut egui::Ui) -> Option<Action> {
-        let mut jump = None;
+        let mut jump = self.windows.dock.pending_jump.take();
         if self.modal_open() {
             ui.disable()
         };
@@ -60,9 +60,11 @@ impl Workbench {
                     if action.button(ui, size, selected, true).clicked() {
                         if action == Action::Sidebar {
                             app.windows.sidebar = !app.windows.sidebar;
-                        } else if !(action == Action::Preview
+                        } else if !(matches!(action, Action::Preview | Action::Line(_))
                             && app.windows.dock.current() == Some(Panel::Properties)
-                            && app.guard_inspector(|app| app.windows.dock.home()))
+                            && app.guard_inspector(move |app| {
+                                app.windows.dock.pending_jump = Some(action)
+                            }))
                         {
                             jump = Some(action);
                         }

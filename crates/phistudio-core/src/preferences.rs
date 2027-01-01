@@ -226,6 +226,7 @@ pub struct EditorOptions {
     pub xy_link: bool,
     pub history_jump: bool,
     pub auto_connect_events: bool,
+    pub warn_event_drafts: bool,
     pub auto_copy_selection: bool,
     pub selection_handles: bool,
     pub handles: handles::Handles,
@@ -322,6 +323,7 @@ impl Default for EditorOptions {
             xy_link: false,
             history_jump: false,
             auto_connect_events: false,
+            warn_event_drafts: true,
             auto_copy_selection: false,
             selection_handles: true,
             handles: Default::default(),
@@ -699,4 +701,17 @@ pub fn save_editor_preferences(
     preferences: &EditorPreferences,
 ) -> Result<(), ChartError> {
     crate::storage::write_json(&path(root)?, &preferences.clone().normalized())
+}
+
+#[test]
+fn event_draft_warnings_default_on_and_remember_opt_out() {
+    let mut options: EditorOptions = serde_json::from_str("{}").unwrap();
+    assert!(options.warn_event_drafts);
+    options.warn_event_drafts = false;
+    let saved = serde_json::to_value(options).unwrap();
+    assert!(
+        !serde_json::from_value::<EditorOptions>(saved)
+            .unwrap()
+            .warn_event_drafts
+    );
 }

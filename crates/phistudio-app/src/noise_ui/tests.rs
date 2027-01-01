@@ -1223,3 +1223,46 @@ fn applying_a_noise_draft_on_save_writes_it_and_preserves_undo() {
     app.history_step(false);
     assert_eq!(app.editor.document().as_json(), &original);
 }
+
+#[test]
+fn panning_either_grid_keeps_the_noise_draft_with_warnings_disabled() {
+    let mut app = app();
+    app.add_noise();
+    app.open_panel(crate::workbench::Panel::Properties);
+    app.options.warn_event_drafts = false;
+    let original = app.editor.document().as_json().clone();
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Draft");
+    let grid =
+        crate::grid_input::geometry(Rect::from_min_max(pos2(0., 80.), pos2(900., 700.)), &app);
+    for p in [grid.rect.center(), grid.event_rect.center()] {
+        let before = app.transport.beat;
+        input(
+            &mut app,
+            &[button(p, true), button(p + vec2(0., 40.), false)],
+            false,
+        );
+        assert!(app.transport.beat > before);
+        assert!(app.inspector_dirty() && !app.modal_open() && !app.noise.animation);
+    }
+    app.panel_back();
+    assert!(!app.inspector_dirty() && !app.modal_open());
+    assert_eq!(app.editor.document().as_json(), &original);
+}
+
+#[test]
+fn saving_without_warnings_drops_the_draft_and_only_writes_committed_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("noise.json");
+    let mut app = app();
+    app.add_noise();
+    app.options.warn_event_drafts = false;
+    let original = app.editor.document().as_json().clone();
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Unapplied");
+    assert!(app.inspector_dirty());
+    app.save(path.clone());
+    assert!(!app.modal_open() && !app.inspector_dirty());
+    assert_eq!(
+        phistudio_core::load_chart(&path).unwrap().as_json(),
+        &original
+    );
+}

@@ -3061,5 +3061,6 @@
   "Save copy as pattern": "복사본을 패턴으로 저장",
   "Pattern saved": "패턴 저장됨",
   "All tools": "모든 도구",
-  "Save parameters for {0}": "{0} 매개변수 저장"
+  "Save parameters for {0}": "{0} 매개변수 저장",
+  "Warn before discarding event edits": "이벤트 변경 사항을 버리기 전에 경고"
 }

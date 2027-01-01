@@ -149,6 +149,7 @@ fn interval_drag_commits_once_without_applying_pending_uniform_changes() {
     let ctx = egui::Context::default();
     let size = vec2(1194., 834.);
     app.add_shader();
+    app.open_panel(crate::workbench::Panel::Properties);
     for _ in 0..3 {
         frame(&mut app, &ctx, size, vec![]);
     }
@@ -157,6 +158,8 @@ fn interval_drag_commits_once_without_applying_pending_uniform_changes() {
     let grid = crate::grid_input::geometry(app.timeline.area, &app);
     let pos = pos2(effect_x(&app, grid, 0), grid.y(2.));
     click(&mut app, &ctx, size, pos);
+    assert!(!app.modal_open() && app.inspector_dirty());
+    assert!(app.panel_back());
     assert!(app.modal_open() && app.inspector_dirty());
     app.resolve_inspector(false);
     for _ in 0..3 {

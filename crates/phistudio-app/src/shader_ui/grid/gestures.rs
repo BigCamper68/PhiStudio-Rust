@@ -37,32 +37,16 @@ pub(crate) fn begin_dual(
     } else {
         None
     };
-    // Decide on a tap at release so an empty-space pan keeps the draft.
+    surface.camera_x = app.shaders.offsets[usize::from(keys)];
     if app.inspector_dirty() {
-        if !additive
-            && app.timeline.tool == Tool::Select
-            && (app.shaders.page == ShaderPage::Effect && !keys
-                || keys && parameter.as_deref() == app.shaders.animation_track())
-        {
-            surface.camera_x = app.shaders.offsets[usize::from(keys)];
-            let target = hit(app, surface, pos, None);
-            let current = if keys {
-                app.shaders.animation.as_ref().map(|a| a.index)
-            } else {
-                app.shaders.selected
-            };
-            if target != current {
-                return Some(Gesture::Tap {
-                    origin: pos,
-                    grid: surface,
-                    intent: Intent::SelectShader(target, false),
-                    moved: false,
-                });
-            }
-        }
-        app.guard_inspector(|_| {});
-        return None;
+        return Some(Gesture::inspect(surface, pos, keys, additive));
     }
+    focus(app, parameter, additive);
+    begin(app, surface, pos, additive)
+}
+
+fn focus(app: &mut Workbench, parameter: Option<String>, additive: bool) {
+    let keys = parameter.is_some();
     if additive
         && app.shaders.selection.is_empty()
         && keys == app.shaders.animation_track().is_some()
@@ -78,8 +62,41 @@ pub(crate) fn begin_dual(
         }
     }
     app.focus_shader_grid(parameter);
-    surface.camera_x = app.shaders.offsets[usize::from(keys)];
-    begin(app, surface, pos, additive)
+}
+
+pub(crate) fn inspect_tap(app: &mut Workbench, grid: Grid, pos: Pos2, keys: bool, additive: bool) {
+    let parameter = if keys {
+        let Some(name) = layout::parameter_at(app, grid, pos) else {
+            return;
+        };
+        Some(name)
+    } else {
+        None
+    };
+    if app.inspector_dirty() {
+        if (app.shaders.page == ShaderPage::Effect && !keys)
+            || (keys && parameter.as_deref() == app.shaders.animation_track())
+        {
+            let target = hit(app, grid, pos, None);
+            let current = if keys {
+                app.shaders.animation.as_ref().map(|a| a.index)
+            } else {
+                app.shaders.selected
+            };
+            if crate::grid_input::keeps_selection(target, current, additive) {
+                return;
+            }
+        }
+        app.guard_inspector(move |app| inspect_tap(app, grid, pos, keys, additive));
+        return;
+    }
+    focus(app, parameter, additive);
+    let target = hit(app, grid, pos, None);
+    if additive {
+        toggle(app, target);
+    } else {
+        select(app, target);
+    }
 }
 
 fn begin(app: &mut Workbench, grid: Grid, pos: Pos2, additive: bool) -> Option<Gesture> {

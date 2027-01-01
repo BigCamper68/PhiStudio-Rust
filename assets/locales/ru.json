@@ -3061,5 +3061,6 @@
   "Save copy as pattern": "Сохранить копию как шаблон",
   "Pattern saved": "Шаблон сохранён",
   "All tools": "Все инструменты",
-  "Save parameters for {0}": "Сохранить параметры для «{0}»"
+  "Save parameters for {0}": "Сохранить параметры для «{0}»",
+  "Warn before discarding event edits": "Предупреждать о сбросе изменений события"
 }

@@ -3061,5 +3061,6 @@
   "Save copy as pattern": "Guardar copia como patrón",
   "Pattern saved": "Patrón guardado",
   "All tools": "Todas las herramientas",
-  "Save parameters for {0}": "Guardar parámetros de {0}"
+  "Save parameters for {0}": "Guardar parámetros de {0}",
+  "Warn before discarding event edits": "Avisar antes de descartar cambios de eventos"
 }

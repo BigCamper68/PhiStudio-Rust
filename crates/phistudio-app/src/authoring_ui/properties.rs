@@ -289,3 +289,72 @@ fn invalid_event_time_keeps_the_draft_and_blocks_project_replacement() {
     assert!(app.close_requested && app.editor.is_dirty() && !app.inspector_dirty());
     assert_eq!(app.editor.document().event(id).unwrap().end, 25.);
 }
+
+#[test]
+fn timeline_navigation_keeps_drafts_until_a_real_selection_change() {
+    use crate::workbench::{Panel, Tool};
+    use egui::{Event, Pos2, Rect, pos2};
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: Default::default(),
+    };
+    let area = Rect::from_min_max(Pos2::ZERO, pos2(900., 600.));
+    let send = |app: &mut Workbench, events: &[Event]| {
+        let grid = crate::grid_input::geometry(area, app);
+        crate::grid_input::handle(app, events, grid, area, |_| true, false);
+    };
+    for warn in [true, false] {
+        let mut app = Workbench::new(
+            phistudio_core::ChartDocument::empty("Draft", 120.).unwrap(),
+            None,
+        );
+        app.options.warn_event_drafts = warn;
+        app.timeline.tool = Tool::Select;
+        let id = EventId {
+            line: 0,
+            layer: 0,
+            kind: EventType::MoveX,
+            index: 0,
+        };
+        let event = app.editor.document().event(id).unwrap();
+        app.select_event(Some(id));
+        app.open_panel(Panel::Properties);
+        app.events.draft = Some(EventDraft {
+            id,
+            revision: app.editor.revision(),
+            original: event.clone(),
+            start: "unfinished".into(),
+            end: event.end_time.to_string(),
+            event,
+        });
+        let revision = app.editor.revision();
+        let grid = crate::grid_input::geometry(area, &app);
+        let same = pos2(
+            grid.event_rect.left() + grid.event_rect.width() * 0.1,
+            grid.y(0.),
+        );
+        send(&mut app, &[button(same, true), button(same, false)]);
+        assert!(app.inspector_dirty() && !app.modal_open());
+        for p in [grid.rect.center(), grid.event_rect.center(), same] {
+            let end = p + egui::vec2(0., 32.);
+            let before = app.transport.beat;
+            send(&mut app, &[button(p, true)]);
+            assert!(!app.modal_open());
+            send(&mut app, &[Event::PointerMoved(end), button(end, false)]);
+            assert!(app.transport.beat > before);
+            assert_eq!(app.events.draft.as_ref().unwrap().start, "unfinished");
+            assert!(!app.modal_open());
+        }
+        let p = grid.rect.center();
+        send(&mut app, &[button(p, true), button(p, false)]);
+        assert_eq!(app.modal_open(), warn);
+        if warn {
+            assert!(app.inspector_dirty());
+            app.resolve_inspector(false);
+        }
+        assert!(app.events.selected.is_none() && !app.inspector_dirty());
+        assert_eq!(app.editor.revision(), revision);
+    }
+}

@@ -365,3 +365,28 @@ fn invalid_story_time_survives_save_and_can_be_corrected_in_place() {
         Beat::new(3, 0, 1).unwrap()
     );
 }
+
+#[test]
+fn leaving_story_properties_without_warnings_discards_even_invalid_edits() {
+    use crate::workbench::Panel;
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Story", 120.).unwrap(),
+        None,
+    );
+    app.open_storyboard();
+    let kind = StoryKind::ScaleX;
+    app.apply_story(
+        None,
+        kind,
+        Some(StoryEvent::new(kind, Beat::ZERO, Beat::ONE)),
+    );
+    app.open_panel(Panel::Properties);
+    let revision = app.editor.revision();
+    app.advanced.story.as_mut().unwrap().end = "invalid".into();
+    assert!(app.inspector_dirty());
+    app.options.warn_event_drafts = false;
+    assert!(app.panel_back());
+    assert!(!app.modal_open() && !app.inspector_dirty());
+    assert_eq!(revision, app.editor.revision());
+    assert!(app.advanced.story.is_none());
+}
