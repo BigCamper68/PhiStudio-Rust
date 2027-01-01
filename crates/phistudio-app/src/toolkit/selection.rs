@@ -1,4 +1,7 @@
 use super::*;
+use crate::advanced_ui::StoryId;
+use phistudio_core::story_tools;
+type Targets = (Selection, Vec<StoryId>);
 
 impl Workbench {
     pub(crate) fn selection(&self) -> Selection {
@@ -96,170 +99,170 @@ impl Workbench {
         });
     }
 
-    pub(crate) fn select_scope_now(&mut self, scope: Scope, invert: bool) {
-        if crate::story_grid::active(self) && scope != Scope::Notes {
-            let result = self.visible_story_ids().and_then(|mut stories| {
-                let mut normal = Selection::default();
-                if scope == Scope::Both {
-                    for line in self.target_lines(false) {
-                        normal.notes.extend(
-                            Selection::all(
-                                self.editor.document(),
-                                line,
-                                self.events.layer,
-                                true,
-                                false,
-                            )?
-                            .notes,
-                        );
-                    }
-                }
-                if invert {
-                    let old = self.selection();
-                    normal.notes.retain(|id| !old.notes.contains(id));
-                    let old = self.story_selection();
-                    stories.retain(|id| !old.contains(id));
-                }
-                Ok((normal, stories))
-            });
-            match result {
-                Ok((normal, stories)) => {
-                    self.set_object_selection(normal, stories);
-                    self.tools.scope = scope;
-                    self.error = None;
-                }
-                Err(error) => self.error = Some(error.to_string()),
+    /// All selection methods follow the same visible lines and right-hand grid.
+    /// Filter before enforcing the operation limit, even on very large charts.
+    fn grid_targets(
+        &self,
+        scope: Scope,
+        range: Option<(Beat, Beat)>,
+    ) -> Result<Targets, ChartError> {
+        let doc = self.editor.document();
+        let mut normal = Selection::default();
+        let mut stories = vec![];
+        if scope != Scope::Events {
+            for line in self.target_lines(false) {
+                normal.notes.extend(
+                    doc.iter_notes(line)
+                        .filter(|(_, n)| {
+                            range.is_none_or(|(start, end)| {
+                                n.start_time >= start
+                                    && n.start_time <= end
+                                    && (self.tools.x_range[0]..=self.tools.x_range[1])
+                                        .contains(&n.x)
+                                    && self.tools.filter_kind.is_none_or(|v| v == n.kind)
+                                    && self
+                                        .tools
+                                        .filter_side
+                                        .is_none_or(|v| (v == 1) == n.is_above())
+                                    && self.tools.filter_fake.is_none_or(|v| v == (n.is_fake != 0))
+                            })
+                        })
+                        .map(|(index, _)| NoteId { line, index }),
+                );
             }
-            return;
         }
-        let result = (|| {
-            let mut selected = Selection::default();
-            if scope != Scope::Events {
-                for line in self.target_lines(false) {
-                    selected.notes.extend(
-                        Selection::all(
-                            self.editor.document(),
-                            line,
-                            self.events.layer,
-                            true,
-                            false,
-                        )?
-                        .notes,
+        if scope != Scope::Notes && !self.advanced.right_mode.dedicated() {
+            let layer = self.events.layer;
+            for line in self.target_lines(true) {
+                if crate::story_grid::active(self) {
+                    stories.extend(match range {
+                        Some((start, end)) => story_tools::range(doc, line, start, end)?,
+                        None => story_tools::all(doc, line)?,
+                    });
+                    continue;
+                }
+                for kind in EventType::ALL {
+                    if range.is_some() && self.tools.filter_track.is_some_and(|track| track != kind)
+                    {
+                        continue;
+                    }
+                    normal.events.extend(
+                        doc.events(line, layer, kind)?
+                            .into_iter()
+                            .filter(|(_, e)| {
+                                range.is_none_or(|(start, end)| {
+                                    e.start_time <= end && e.end_time >= start
+                                })
+                            })
+                            .map(|(index, _)| EventId {
+                                line,
+                                layer,
+                                kind,
+                                index,
+                            }),
                     );
                 }
             }
-            if scope != Scope::Notes && !crate::story_grid::active(self) {
-                for line in self.target_lines(true) {
-                    selected.events.extend(
-                        Selection::all(
-                            self.editor.document(),
-                            line,
-                            self.events.layer,
-                            false,
-                            true,
-                        )?
-                        .events,
-                    );
-                }
+        }
+        Ok((normal, stories))
+    }
+
+    fn commit_targets(&mut self, targets: Result<Targets, ChartError>) {
+        match targets.and_then(|(normal, mut stories)| {
+            let normal = normal.checked(self.editor.document())?;
+            stories.sort_unstable();
+            stories.dedup();
+            if normal.len() + stories.len() > tools::MAX_OBJECTS {
+                return Err(ChartError::Invalid(
+                    "Select at most 20,000 objects per operation".into(),
+                ));
             }
-            selected.checked(self.editor.document())
-        })();
-        match result {
-            Ok(mut selected) => {
-                if invert {
-                    let old = self.selection();
-                    selected.notes.retain(|n| !old.notes.contains(n));
-                    selected.events.retain(|e| !old.events.contains(e));
-                }
-                self.tools.scope = scope;
-                self.set_selection(selected);
+            Ok((normal, stories))
+        }) {
+            Ok((normal, stories)) => {
+                self.set_object_selection(normal, stories);
                 self.error = None;
             }
             Err(e) => self.error = Some(e.to_string()),
         }
     }
 
+    pub(crate) fn select_scope_now(&mut self, scope: Scope, invert: bool) {
+        let result = self
+            .grid_targets(scope, None)
+            .map(|(mut normal, mut stories)| {
+                if invert {
+                    let old = self.selection();
+                    normal
+                        .notes
+                        .retain(|id| old.notes.binary_search(id).is_err());
+                    normal
+                        .events
+                        .retain(|id| old.events.binary_search(id).is_err());
+                    let mut old = self.story_selection();
+                    old.sort_unstable();
+                    stories.retain(|id| old.binary_search(id).is_err());
+                }
+                (normal, stories)
+            });
+        self.commit_targets(result);
+        self.tools.scope = scope;
+    }
+
+    pub(crate) fn select_candidates(
+        &mut self,
+        mut normal: Selection,
+        mut stories: Vec<StoryId>,
+        additive: bool,
+    ) {
+        let old = if additive {
+            self.selection()
+        } else {
+            Selection::default()
+        };
+        let old_stories = if additive {
+            self.story_selection()
+        } else {
+            vec![]
+        };
+        let doc = self.editor.document();
+        normal.thin_notes(doc, self.tools.note_selection_step, &old.notes);
+        normal.thin_events(doc, self.tools.event_selection_step, &old.events);
+        story_tools::thin(
+            doc,
+            &mut stories,
+            self.tools.event_selection_step,
+            &old_stories,
+        );
+        normal.notes.extend(old.notes);
+        normal.events.extend(old.events);
+        stories.extend(old_stories);
+        self.commit_targets(Ok((normal, stories)));
+    }
+
     pub(super) fn select_range(&mut self) {
+        self.select_grid_range(
+            self.tools.scope,
+            &self.tools.start.clone(),
+            &self.tools.end.clone(),
+        );
+    }
+
+    pub(crate) fn select_grid_range(&mut self, scope: Scope, start: &str, end: &str) {
         let result = (|| {
-            let start = self.tools.start.parse::<Beat>()?;
-            let end = self.tools.end.parse::<Beat>()?;
-            if start > end || self.tools.x_range[0] > self.tools.x_range[1] {
+            let start = start.parse::<Beat>()?;
+            let end = end.parse::<Beat>()?;
+            if start > end
+                || (scope != Scope::Events && self.tools.x_range[0] > self.tools.x_range[1])
+            {
                 return Err(ChartError::Invalid(
                     "Selection range must be ordered".into(),
                 ));
             }
-            let scope = self.tools.scope;
-            let mut selected = Selection::default();
-            if scope != Scope::Events {
-                for line in self.target_lines(false) {
-                    selected.notes.extend(
-                        self.editor
-                            .document()
-                            .notes(line)
-                            .into_iter()
-                            .map(|(index, _)| NoteId { line, index }),
-                    );
-                }
-            }
-            if scope != Scope::Notes {
-                for line in self.target_lines(true) {
-                    for kind in EventType::ALL {
-                        selected.events.extend(
-                            self.editor
-                                .document()
-                                .events(line, self.events.layer, kind)?
-                                .into_iter()
-                                .map(|(index, _)| EventId {
-                                    line,
-                                    layer: self.events.layer,
-                                    kind,
-                                    index,
-                                }),
-                        );
-                    }
-                }
-            }
-            selected.notes.retain(|id| {
-                let n = self.editor.document().note(id.line, id.index).unwrap();
-                n.start_time >= start
-                    && n.start_time <= end
-                    && (self.tools.x_range[0]..=self.tools.x_range[1]).contains(&n.x)
-                    && self.tools.filter_kind.is_none_or(|v| v == n.kind)
-                    && self.tools.filter_side.is_none_or(|v| v == n.above)
-                    && self.tools.filter_fake.is_none_or(|v| v == (n.is_fake != 0))
-            });
-            selected.events.retain(|id| {
-                let e = self.editor.document().event(*id).unwrap();
-                e.start_time <= end
-                    && e.end_time >= start
-                    && self.tools.filter_track.is_none_or(|v| v == id.kind)
-            });
-            let old = if self.tools.additive {
-                self.selection()
-            } else {
-                Selection::default()
-            };
-            selected.thin_notes(
-                self.editor.document(),
-                self.tools.note_selection_step,
-                &old.notes,
-            );
-            selected.thin_events(
-                self.editor.document(),
-                self.tools.event_selection_step,
-                &old.events,
-            );
-            if self.tools.additive {
-                selected.notes.extend(old.notes);
-                selected.events.extend(old.events);
-            }
-            selected.checked(self.editor.document())
+            self.grid_targets(scope, Some((start, end)))
         })();
         match result {
-            Ok(s) => {
-                self.set_selection(s);
-                self.error = None;
-            }
+            Ok((normal, stories)) => self.select_candidates(normal, stories, self.tools.additive),
             Err(e) => self.error = Some(e.to_string()),
         }
     }

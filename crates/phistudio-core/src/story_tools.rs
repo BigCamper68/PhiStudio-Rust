@@ -45,6 +45,14 @@ pub fn checked(doc: &ChartDocument, ids: &[StoryId]) -> Result<Vec<StoryId>, Cha
     }
     Ok(ids)
 }
+pub fn thin(doc: &ChartDocument, ids: &mut Vec<StoryId>, step: usize, selected: &[StoryId]) {
+    crate::tools::selection::thin(ids, step, selected, |id| {
+        StoryEvent::deserialize(raw(doc, id).ok()?)
+            .ok()
+            .map(|event| event.start_time)
+    });
+}
+
 pub fn all(doc: &ChartDocument, line: usize) -> Result<Vec<StoryId>, ChartError> {
     let mut ids = vec![];
     for kind in StoryKind::EDITABLE {

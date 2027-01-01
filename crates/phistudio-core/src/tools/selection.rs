@@ -81,7 +81,7 @@ impl Selection {
     }
 }
 
-fn thin<Id: Copy + Ord>(
+pub(crate) fn thin<Id: Copy + Ord>(
     ids: &mut Vec<Id>,
     step: usize,
     already_selected: &[Id],

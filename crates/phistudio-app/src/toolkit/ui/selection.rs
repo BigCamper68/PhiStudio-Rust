@@ -67,57 +67,67 @@ impl Workbench {
         let form = Form::new(ui, &["From beat", "To beat", "Minimum X", "Maximum X"]);
         form.beat(ui, "From beat", &mut self.tools.start, self.transport.beat);
         form.beat(ui, "To beat", &mut self.tools.end, self.transport.beat);
-        form.number(ui, "Minimum X", &mut self.tools.x_range[0], 1., 5);
-        form.number(ui, "Maximum X", &mut self.tools.x_range[1], 1., 5);
-        choice(
-            ui,
-            "select-kind",
-            &mut self.tools.filter_kind,
-            &[
-                (None, "Any note type"),
-                (Some(NoteKind::Tap), "Tap"),
-                (Some(NoteKind::Hold), "Hold"),
-                (Some(NoteKind::Flick), "Flick"),
-                (Some(NoteKind::Drag), "Drag"),
-            ],
-        );
-        choice(
-            ui,
-            "select-side",
-            &mut self.tools.filter_side,
-            &[
-                (None, "Either side"),
-                (Some(1), "Above"),
-                (Some(2), "Below"),
-            ],
-        );
-        choice(
-            ui,
-            "select-fake",
-            &mut self.tools.filter_fake,
-            &[
-                (None, "Real and Fake"),
-                (Some(false), "Real notes"),
-                (Some(true), "Fake notes"),
-            ],
-        );
-        choice(
-            ui,
-            "select-track",
-            &mut self.tools.filter_track,
-            &[
-                (None, "Any event track"),
-                (Some(EventType::MoveX), "Move X"),
-                (Some(EventType::MoveY), "Move Y"),
-                (Some(EventType::Rotate), "Rotate"),
-                (Some(EventType::Alpha), "Alpha"),
-                (Some(EventType::Speed), "Speed"),
-            ],
-        );
+        if self.tools.scope != Scope::Events {
+            form.number(ui, "Minimum X", &mut self.tools.x_range[0], 1., 5);
+            form.number(ui, "Maximum X", &mut self.tools.x_range[1], 1., 5);
+            choice(
+                ui,
+                "select-kind",
+                &mut self.tools.filter_kind,
+                &[
+                    (None, "Any note type"),
+                    (Some(NoteKind::Tap), "Tap"),
+                    (Some(NoteKind::Hold), "Hold"),
+                    (Some(NoteKind::Flick), "Flick"),
+                    (Some(NoteKind::Drag), "Drag"),
+                ],
+            );
+            choice(
+                ui,
+                "select-side",
+                &mut self.tools.filter_side,
+                &[
+                    (None, "Either side"),
+                    (Some(1), "Above"),
+                    (Some(2), "Below"),
+                ],
+            );
+            choice(
+                ui,
+                "select-fake",
+                &mut self.tools.filter_fake,
+                &[
+                    (None, "Real and Fake"),
+                    (Some(false), "Real notes"),
+                    (Some(true), "Fake notes"),
+                ],
+            );
+        }
+        if self.tools.scope != Scope::Notes && !crate::story_grid::active(self) {
+            choice(
+                ui,
+                "select-track",
+                &mut self.tools.filter_track,
+                &[
+                    (None, "Any event track"),
+                    (Some(EventType::MoveX), "Move X"),
+                    (Some(EventType::MoveY), "Move Y"),
+                    (Some(EventType::Rotate), "Rotate"),
+                    (Some(EventType::Alpha), "Alpha"),
+                    (Some(EventType::Speed), "Speed"),
+                ],
+            );
+        }
         if crate::theme::rows::row(ui, "Select range").clicked() {
             self.select_range();
         }
-        if crate::theme::rows::row(ui, "Remove exact duplicate notes").clicked() {
+        if crate::theme::rows::enabled_row(
+            ui,
+            "Remove exact duplicate notes",
+            !self.selection().notes.is_empty(),
+        )
+        .clicked()
+        {
             self.apply_tool(tools::remove_duplicates(
                 self.editor.document(),
                 &self.selection(),

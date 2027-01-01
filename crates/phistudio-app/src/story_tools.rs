@@ -169,25 +169,8 @@ impl Workbench {
     pub(crate) fn paste_story_selection(&mut self, original_time: bool) {
         self.paste_selection(false, original_time);
     }
-    pub(crate) fn visible_story_ids(&self) -> Result<Vec<StoryId>, ChartError> {
-        let mut ids = vec![];
-        for line in self.target_lines(true) {
-            ids.extend(story_tools::all(self.editor.document(), line)?);
-        }
-        Ok(ids)
-    }
     pub(crate) fn select_all_stories(&mut self, invert: bool) {
-        match self.visible_story_ids() {
-            Ok(mut ids) => {
-                if invert {
-                    let old = self.story_selection();
-                    ids.retain(|i| !old.contains(i));
-                }
-                self.set_story_selection(ids);
-                self.error = None;
-            }
-            Err(error) => self.error = Some(error.to_string()),
-        }
+        self.select_scope(crate::toolkit::Scope::Events, invert);
     }
     pub(crate) fn story_tools_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong(crate::i18n::tr("Storyboard tools"));
@@ -268,31 +251,8 @@ impl Workbench {
                     self.transport.beat,
                 );
                 if crate::theme::rows::row(ui, "Select range").clicked() {
-                    let result = (|| {
-                        let start = self.story_tools.range[0].parse::<Beat>()?;
-                        let end = self.story_tools.range[1].parse::<Beat>()?;
-                        if end < start {
-                            return Err(ChartError::Invalid(
-                                "Selection range must be ordered".into(),
-                            ));
-                        }
-                        self.target_lines(true)
-                            .into_iter()
-                            .map(|line| {
-                                story_tools::range(self.editor.document(), line, start, end)
-                            })
-                            .collect::<Result<Vec<_>, _>>()
-                            .map(|groups| groups.into_iter().flatten().collect::<Vec<_>>())
-                    })();
-                    match result {
-                        Ok(mut ids) => {
-                            if self.tools.additive {
-                                ids.extend(self.story_selection());
-                            }
-                            self.set_story_selection(ids);
-                        }
-                        Err(error) => self.error = Some(error.to_string()),
-                    }
+                    let [start, end] = self.story_tools.range.clone();
+                    self.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
                 }
                 ui.separator();
                 ui.strong(crate::i18n::tr("Time transforms"));

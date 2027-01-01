@@ -90,6 +90,18 @@ impl Default for Note {
     }
 }
 impl Note {
+    /// RPE charts use both 0 and 2 below the line. Leave the source byte
+    /// intact unless a command actually changes the side.
+    pub fn is_above(&self) -> bool {
+        self.above == 1
+    }
+
+    pub fn set_above(&mut self, above: bool) {
+        if self.is_above() != above {
+            self.above = u8::from(above);
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ChartError> {
         if self
             .judge_area

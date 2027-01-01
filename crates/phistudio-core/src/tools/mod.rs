@@ -1,5 +1,5 @@
 //! Selection tools retain raw RPE extensions and prepare one reversible transaction.
-mod selection;
+pub(crate) mod selection;
 pub use selection::Selection;
 mod transaction;
 pub use transaction::delete;
