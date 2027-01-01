@@ -37,7 +37,11 @@ impl Workbench {
         if events == 0 {
             ui.small(crate::i18n::tr("Select objects matching the chosen field"));
         }
-        ui.add_enabled_ui(events > 0, |ui| {
+        ui.add_enabled_ui(events > 0, |ui| self.selected_event_tools(ui, selection));
+        ui.small(RichText::new(crate::i18n::tr("Event tracks reject overlaps. Join requires matching metadata and slopes, so the resulting motion stays the same.")).color(muted()));
+    }
+
+    fn selected_event_tools(&mut self, ui: &mut egui::Ui, selection: Selection) {
         ui.small(RichText::new(crate::i18n::tr("Split and subdivision retain the original prpr curve, including Bezier and easing windows. Split fractions account for BPM changes.")).color(muted()));
         if crate::theme::rows::row(ui, "Split selected events at cursor").clicked() {
             let edit =
@@ -73,7 +77,13 @@ impl Workbench {
                 phistudio_prpr::slice_event,
             ));
         }
-        if rows::enabled_row(ui,"Join continuous linear events", events >= 2).clicked() {
+        if rows::enabled_row(
+            ui,
+            "Join continuous linear events",
+            selection.events.len() >= 2,
+        )
+        .clicked()
+        {
             self.apply_tool(tools::join_events(self.editor.document(), &selection));
         }
         if crate::theme::rows::row(ui, "Connect start values to previous ends").clicked() {
@@ -86,8 +96,15 @@ impl Workbench {
             self.transform_selection(Transform::ReverseValues);
         }
         if crate::theme::rows::row(ui, "Reverse events in time").clicked() {
-            let only_events = Selection { notes: vec![], events: selection.events.clone() };
-            self.apply_tool(tools::transform(self.editor.document(), &only_events, Transform::ReverseTime));
+            let only_events = Selection {
+                notes: vec![],
+                events: selection.events.clone(),
+            };
+            self.apply_tool(tools::transform(
+                self.editor.document(),
+                &only_events,
+                Transform::ReverseTime,
+            ));
         }
         crate::authoring_ui::easing_picker(ui, &form, "Easing", &mut self.tools.event_easing, true);
         form.number(ui, "Easing left", &mut self.tools.curve_window[0], 1., 5);
@@ -102,7 +119,5 @@ impl Workbench {
         if crate::theme::rows::row(ui, "Select matching X/Y intervals").clicked() {
             self.select_xy_pairs();
         }
-        });
-        ui.small(RichText::new(crate::i18n::tr("Event tracks reject overlaps. Join requires matching metadata and slopes, so the resulting motion stays the same.")).color(muted()));
     }
 }

@@ -195,6 +195,14 @@ impl Workbench {
         }
     }
 
+    pub(crate) fn launch_direct_placement(&mut self) {
+        if self.editor.read_only() || self.guard_inspector(Self::launch_direct_placement) {
+            return;
+        }
+        self.open_expanded_preview(false);
+        self.open_direct_placement();
+    }
+
     pub(crate) fn open_direct_placement(&mut self) {
         if self.guard_inspector(Self::open_direct_placement) {
             return;

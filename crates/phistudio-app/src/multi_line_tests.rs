@@ -872,9 +872,11 @@ fn multi_header_taps_select_and_swipes_pan_only_the_requested_columns() {
 
 #[test]
 fn transfer_reveals_destination_without_scrolling_the_other_grid() {
-    let mut view = crate::multi_line::MultiLine::default();
-    view.lines = vec![2, 0];
-    view.widths = [200., 300.];
+    let mut view = crate::multi_line::MultiLine {
+        lines: vec![2, 0],
+        widths: [200., 300.],
+        ..Default::default()
+    };
     view.reveal_target(false, 1, 320.);
     assert_eq!(view.lines, [2, 0, 1]);
     assert_eq!(view.offsets, [296., 0.]);

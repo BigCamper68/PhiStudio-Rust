@@ -350,6 +350,9 @@ fn invalid_story_time_survives_save_and_can_be_corrected_in_place() {
     app.save(path.clone());
     let before = std::fs::read(&path).unwrap();
     app.advanced.story.as_mut().unwrap().end = "invalid".into();
+    app.launch_direct_placement();
+    app.resolve_inspector(true);
+    assert!(!app.preview.expanded() && app.inspector_dirty());
     app.save_action();
     app.resolve_inspector(true);
     assert!(app.inspector_dirty() && app.error.is_some());

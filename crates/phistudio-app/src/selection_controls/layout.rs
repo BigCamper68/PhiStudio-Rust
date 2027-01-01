@@ -404,7 +404,7 @@ fn buttons(app: &mut Workbench, p: &Painter, l: &Layout, events: bool) {
         } else {
             at
         };
-        super::visual::marker(p, style, i, k, draw_at, fade, hovered, l.hit);
+        super::visual::marker(p, style, (i, k), draw_at, fade, hovered, l.hit);
         if hovered && app.options.handles.input.info != 0 {
             let hint = match a {
                 Action::MoveNotes => "Move notes",

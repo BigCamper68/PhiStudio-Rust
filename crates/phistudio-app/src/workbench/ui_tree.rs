@@ -370,27 +370,18 @@ impl Workbench {
                 }
             }
             _ => {
-                let (tool, label, default_color) = match key {
-                    "select" => (Tool::Select, "Select", text()),
-                    "tap" => (Tool::Place(NoteKind::Tap), "Tap", tap()),
-                    "hold" => (Tool::Place(NoteKind::Hold), "Hold", hold()),
-                    "flick" => (Tool::Place(NoteKind::Flick), "Flick", flick()),
-                    "drag" => (Tool::Place(NoteKind::Drag), "Drag", drag()),
-                    "event" => (
-                        Tool::Event,
-                        if noise {
-                            self.noise_placement_label()
-                        } else if shaders {
-                            self.shader_placement_label()
-                        } else {
-                            "+ Event"
-                        },
-                        accent(),
-                    ),
-                    "box" => (Tool::BoxSelect, "Box", text()),
-                    "erase" => (Tool::Erase, "Erase", flick()),
+                let (tool, default_color) = match key {
+                    "select" => (Tool::Select, text()),
+                    "tap" => (Tool::Place(NoteKind::Tap), tap()),
+                    "hold" => (Tool::Place(NoteKind::Hold), hold()),
+                    "flick" => (Tool::Place(NoteKind::Flick), flick()),
+                    "drag" => (Tool::Place(NoteKind::Drag), drag()),
+                    "event" => (Tool::Event, accent()),
+                    "box" => (Tool::BoxSelect, text()),
+                    "erase" => (Tool::Erase, flick()),
                     _ => return,
                 };
+                let label = self.tool_label(tool);
                 if (shaders && matches!(tool, Tool::Place(_)))
                     || (self.preview.placement.enabled && tool == Tool::Event)
                 {

@@ -96,20 +96,38 @@ impl Workbench {
         self.tool_hint()
     }
 
+    pub(super) fn tool_label(&self, tool: Tool) -> &'static str {
+        use crate::advanced_ui::RightMode;
+        match tool {
+            Tool::Select => "Select",
+            Tool::Place(NoteKind::Tap) => "Tap",
+            Tool::Place(NoteKind::Hold) => "Hold",
+            Tool::Place(NoteKind::Flick) => "Flick",
+            Tool::Place(NoteKind::Drag) => "Drag",
+            Tool::BoxSelect => "Box",
+            Tool::Erase => "Erase",
+            Tool::Event => match self.advanced.right_mode {
+                RightMode::NoiseFields => self.noise_placement_label(),
+                RightMode::Shaders => self.shader_placement_label(),
+                _ => "+ Event",
+            },
+        }
+    }
+
     pub(super) fn tool_hint(&self) -> &'static str {
         use crate::advanced_ui::RightMode;
         match (self.timeline.tool, self.advanced.right_mode) {
             (Tool::BoxSelect, _) => "Drag to select an area",
             (Tool::Erase, _) => "Swipe to erase objects",
-            (Tool::Event, _) => "Drag upwards to draw an interval",
             (_, RightMode::Shaders) if self.shader_placement_label() == "+ Keyframe" => {
                 "Select a keyframe or draw one on the animation track."
             }
-            (_, RightMode::Shaders) => {
-                "Select an effect on the timeline or in the effect list above."
-            }
             (_, RightMode::NoiseFields) if self.noise.animation => {
                 "Select a keyframe or draw one on the animation track."
+            }
+            (Tool::Event, _) => "Drag upwards to draw an interval",
+            (_, RightMode::Shaders) => {
+                "Select an effect on the timeline or in the effect list above."
             }
             (_, RightMode::NoiseFields) => {
                 "Choose + Field and draw its lifetime upwards, or select an existing field."
@@ -158,17 +176,7 @@ impl Workbench {
                 "editor.status.message" => {
                     ui.separator();
                     if ui.available_width() > 128. && ui.ctx().viewport_rect().width() < 810. {
-                        let tool = match app.timeline.tool {
-                            Tool::Select => "Select",
-                            Tool::Place(NoteKind::Tap) => "Tap",
-                            Tool::Place(NoteKind::Hold) => "Hold",
-                            Tool::Place(NoteKind::Flick) => "Flick",
-                            Tool::Place(NoteKind::Drag) => "Drag",
-                            Tool::BoxSelect => "Box",
-                            Tool::Erase => "Erase",
-                            Tool::Event => "+ Event",
-                        };
-                        let mut label = crate::i18n::tr(tool);
+                        let mut label = crate::i18n::tr(app.tool_label(app.timeline.tool));
                         if app.advanced.right_mode == crate::advanced_ui::RightMode::Events {
                             label.push_str(&format!(" · L{}", app.events.layer));
                         }
@@ -197,12 +205,7 @@ impl Workbench {
                             && let Some(id) = app.selected
                             && let Ok(note) = app.editor.document().note(id.line, id.index)
                         {
-                            let kind = match note.kind {
-                                NoteKind::Tap => "Tap",
-                                NoteKind::Hold => "Hold",
-                                NoteKind::Drag => "Drag",
-                                NoteKind::Flick => "Flick",
-                            };
+                            let kind = app.tool_label(Tool::Place(note.kind));
                             format!(
                                 "{} · {} · X {:.1}",
                                 crate::i18n::tr(kind),

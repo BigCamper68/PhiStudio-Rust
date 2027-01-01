@@ -5,8 +5,7 @@ use egui::{Color32, FontId, Painter, Shape, Stroke, StrokeKind};
 pub(super) fn marker(
     p: &Painter,
     s: &HandleStyle,
-    i: usize,
-    k: usize,
+    (i, k): (usize, usize),
     at: Pos2,
     fade: f32,
     hover: bool,

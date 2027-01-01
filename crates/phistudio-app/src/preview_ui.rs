@@ -160,6 +160,82 @@ impl Workbench {
         self.paint_note_trace_path(ui.painter(), rect);
         self.plugin_preview_overlay(ui.painter(), rect, "preview");
     }
+    fn preview_destinations(&mut self, ui: &mut egui::Ui) {
+        use crate::i18n::tr;
+        let response = ui
+            .add(
+                egui::Button::new("▣")
+                    .small()
+                    .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
+            )
+            .on_hover_text(tr("Open preview in…"));
+        let (align, height) = crate::scroll::placement(&response);
+        let popup = ui.make_persistent_id("preview-destinations");
+        if response.clicked() {
+            egui::Popup::toggle_id(ui.ctx(), popup);
+        }
+        egui::Popup::from_response(&response)
+            .align(align)
+            .align_alternatives(&[])
+            .id(popup)
+            .open_memory(None)
+            .show(|ui| {
+                ui.set_width((ui.ctx().viewport_rect().width() - 32.).clamp(1., 280.));
+                *ui.spacing_mut() = ui.ctx().global_style().spacing.clone();
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    use crate::scroll::TouchScroll as _;
+                    egui::ScrollArea::vertical()
+                        .max_height(height)
+                        .touch_show_y(ui, |ui| {
+                            ui.strong(tr("Open preview in…"));
+                            for (key, fullscreen) in [
+                                ("Open Preview in workspace", false),
+                                ("Open Preview fullscreen", true),
+                            ] {
+                                if rows::row(ui, key).clicked() {
+                                    self.open_expanded_preview(fullscreen);
+                                    ui.close();
+                                }
+                            }
+                            if rows::enabled_row(
+                                ui,
+                                "Open in a floating window",
+                                !self.options.preview_behind_grid && !self.preview.floating,
+                            )
+                            .clicked()
+                            {
+                                self.preview.floating = true;
+                                ui.close();
+                            }
+                            crate::theme::checkbox(
+                                ui,
+                                &mut self.options.preview_in_workspace,
+                                tr("Use workspace by default"),
+                            );
+                            ui.separator();
+                            if rows::enabled_row(
+                                ui,
+                                "Direct note placement",
+                                !self.editor.read_only(),
+                            )
+                            .clicked()
+                            {
+                                self.launch_direct_placement();
+                                ui.close();
+                            }
+                            if rows::row(ui, "Playtest…").clicked() {
+                                self.playtest.setup = true;
+                                ui.close();
+                            }
+                            if rows::row(ui, "Export MP4…").clicked() {
+                                self.open_video();
+                                ui.close();
+                            }
+                        });
+                });
+            });
+    }
+
     pub(crate) fn sidebar_preview(&mut self, ui: &mut egui::Ui) {
         self.plugin_context_menu(ui, phistudio_sdk::ContextTarget::Preview);
         use crate::i18n::tr;
@@ -187,83 +263,7 @@ impl Workbench {
                     {
                         app.preview.floating = true;
                     }
-                    "editor.preview.mode" => {
-                        let response = ui
-                            .add(
-                                egui::Button::new("▣")
-                                    .small()
-                                    .min_size(SIDEBAR_PREVIEW_BUTTON_SIZE),
-                            )
-                            .on_hover_text(tr("Open preview in…"));
-                        let popup = ui.make_persistent_id("preview-destinations");
-                        if response.clicked() {
-                            egui::Popup::toggle_id(ui.ctx(), popup);
-                        }
-                        egui::Popup::from_response(&response)
-                            .align(crate::scroll::placement(&response).0)
-                            .align_alternatives(&[])
-                            .id(popup)
-                            .open_memory(None)
-                            .show(|ui| {
-                                ui.set_width((ui.ctx().viewport_rect().width() - 32.).min(280.));
-                                *ui.spacing_mut() = ui.ctx().global_style().spacing.clone();
-                                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                                    use crate::scroll::TouchScroll as _;
-                                    egui::ScrollArea::vertical()
-                                        .max_height(
-                                            (ui.ctx().viewport_rect().height() - 88.).max(96.),
-                                        )
-                                        .touch_show_y(ui, |ui| {
-                                            ui.strong(tr("Open preview in…"));
-                                            for (key, fullscreen) in [
-                                                ("Open Preview in workspace", false),
-                                                ("Open Preview fullscreen", true),
-                                            ] {
-                                                if rows::row(ui, key).clicked() {
-                                                    app.open_expanded_preview(fullscreen);
-                                                    ui.close();
-                                                }
-                                            }
-                                            if rows::enabled_row(
-                                                ui,
-                                                "Open in a floating window",
-                                                !app.options.preview_behind_grid
-                                                    && !app.preview.floating,
-                                            )
-                                            .clicked()
-                                            {
-                                                app.preview.floating = true;
-                                                ui.close();
-                                            }
-                                            crate::theme::checkbox(
-                                                ui,
-                                                &mut app.options.preview_in_workspace,
-                                                tr("Use workspace by default"),
-                                            );
-                                            ui.separator();
-                                            if rows::enabled_row(
-                                                ui,
-                                                "Direct note placement",
-                                                !app.editor.read_only(),
-                                            )
-                                            .clicked()
-                                            {
-                                                app.open_expanded_preview(false);
-                                                app.open_direct_placement();
-                                                ui.close();
-                                            }
-                                            if rows::row(ui, "Playtest…").clicked() {
-                                                app.playtest.setup = true;
-                                                ui.close();
-                                            }
-                                            if rows::row(ui, "Export MP4…").clicked() {
-                                                app.open_video();
-                                                ui.close();
-                                            }
-                                        });
-                                });
-                            });
-                    }
+                    "editor.preview.mode" => app.preview_destinations(ui),
                     "editor.preview.title" => {
                         // Allow two words to stack next to the controls. On very narrow
                         // panels, move the title to its own row instead of hiding it.
