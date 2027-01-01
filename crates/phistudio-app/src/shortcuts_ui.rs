@@ -80,6 +80,11 @@ impl Workbench {
         if self.plugin_key(key, m) {
             return true;
         }
+        self.resolve_tool_key(key, m)
+            .is_some_and(|(key, mods)| self.default_tool_key(key, mods))
+    }
+
+    pub(crate) fn resolve_tool_key(&self, key: Key, m: Modifiers) -> Option<(Key, Modifiers)> {
         let pressed = spelling(key, m);
         for (_, original, mods) in bindings() {
             let default = spelling(original, mods);
@@ -89,7 +94,7 @@ impl Workbench {
                 .get(&default)
                 .is_some_and(|s| s == &pressed)
             {
-                return self.default_tool_key(original, mods);
+                return Some((original, mods));
             }
         }
         if self
@@ -98,9 +103,9 @@ impl Workbench {
             .get(&pressed)
             .is_some_and(|s| s != &pressed)
         {
-            return false;
+            return None;
         }
-        self.default_tool_key(key, m)
+        Some((key, m))
     }
     pub(crate) fn capture_shortcut(&mut self, ctx: &egui::Context) {
         let Some(action) = self.advanced.shortcut_capture.clone() else {

@@ -514,3 +514,52 @@ fn preview_prefix_retains_the_full_ramp_and_seeded_junctions() {
     assert!(ToolsState::hold_duration(NoteKind::Hold, "").is_err());
     assert!(ToolsState::hold_duration(NoteKind::Tap, "").is_ok());
 }
+
+#[test]
+fn duplicate_four_beats_placement() {
+    let mut app = Workbench::new(ChartDocument::empty("Spacing", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note {
+            kind: NoteKind::Hold,
+            end_time: Beat::new(4, 0, 1).unwrap(),
+            ..Default::default()
+        },
+    });
+    app.select(Some(NoteId { line: 0, index: 0 }));
+    app.duplicate_selection();
+    let copied = app.editor.document().note(0, 1).unwrap();
+    assert_eq!(copied.start_time, Beat::new(8, 0, 1).unwrap());
+}
+
+#[test]
+fn preview_honors_play_pause_binding() {
+    let mut app = Workbench::new(ChartDocument::empty("Preview", 120.).unwrap(), None);
+    app.open_expanded_preview(true);
+    app.options.shortcuts.insert("Space".into(), "Alt+P".into());
+    let ctx = egui::Context::default();
+    let emit = |key, modifiers| egui::Event::Key {
+        key,
+        modifiers,
+        pressed: true,
+        physical_key: None,
+        repeat: false,
+    };
+    let mut states = vec![];
+    for e in [
+        emit(egui::Key::P, egui::Modifiers::ALT),
+        emit(egui::Key::Space, egui::Modifiers::NONE),
+    ] {
+        app.transport.playing = false;
+        let _ = crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                events: vec![e],
+                ..Default::default()
+            },
+            |ctx| app.expanded_preview_shortcuts(ctx),
+        );
+        states.push(app.transport.playing);
+    }
+    assert_eq!(states, vec![true, false]);
+}

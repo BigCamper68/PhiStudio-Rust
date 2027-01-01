@@ -13,20 +13,32 @@ impl Workbench {
         ui.vertical(|ui| {
             let [left, right] = rows::pair(ui, ("←", true), ("→", true));
             if left.clicked() {
-                self.nudge(0, -1);
+                self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: -1,
+                });
             }
             if right.clicked() {
-                self.nudge(0, 1);
+                self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 0,
+                    lanes: 1,
+                });
             }
             let [earlier, later] = rows::pair(ui, ("Earlier", true), ("Later", true));
             if earlier.clicked() {
-                self.nudge(-1, 0);
+                self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: -1,
+                    lanes: 0,
+                });
             }
             if later.clicked() {
-                self.nudge(1, 0);
+                self.request_editor_action(phistudio_sdk::EditorAction::Nudge {
+                    steps: 1,
+                    lanes: 0,
+                });
             }
             if crate::theme::rows::row(ui, "Quantize").clicked() {
-                self.transform_selection(Transform::Quantize(self.timeline.division));
+                self.request_editor_action(phistudio_sdk::EditorAction::Quantize);
             }
         });
         ui.small({
@@ -81,7 +93,7 @@ impl Workbench {
         ui.separator();
         ui.vertical(|ui| {
             if crate::theme::rows::row(ui, "Reverse time · R").clicked() {
-                self.transform_selection(Transform::ReverseTime);
+                self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime);
             }
             if crate::theme::rows::row(ui, "Flip above / below").clicked() {
                 self.transform_selection(Transform::FlipSide);

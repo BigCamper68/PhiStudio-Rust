@@ -186,17 +186,17 @@ impl Workbench {
         });
         ui.vertical(|ui| {
             if rows::row(ui, "Mirror X").clicked() {
-                self.transform_selection(Transform::MirrorX(0.));
+                self.request_editor_action(phistudio_sdk::EditorAction::MirrorX);
             }
             if rows::link(ui, "Mirror options").clicked() {
                 self.open_panel(Panel::Tools);
                 self.tools.page = Page::Transform;
             }
             if crate::theme::rows::row(ui, "Reverse time").clicked() {
-                self.transform_selection(Transform::ReverseTime);
+                self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime);
             }
             if crate::theme::rows::row(ui, "Quantize").clicked() {
-                self.transform_selection(Transform::Quantize(self.timeline.division));
+                self.request_editor_action(phistudio_sdk::EditorAction::Quantize);
             }
         });
         if crate::theme::rows::row(ui, "Transform and batch tools…").clicked() {
