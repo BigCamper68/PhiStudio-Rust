@@ -109,7 +109,15 @@ fn worker_integration_creates_versions_restores_unsaved_work_and_publishes_only_
         0
     );
     let file = app.file.clone().unwrap();
+    assert!(app.files.working_copy);
     app.save(file);
+    let start = std::time::Instant::now();
+    while !app.files.idle() {
+        files.update(&mut app);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(!app.files.working_copy);
     assert!(app.error.is_none() && !app.editor.is_dirty());
     let project = core::open_project(root.path(), &ws).unwrap();
     assert_eq!(

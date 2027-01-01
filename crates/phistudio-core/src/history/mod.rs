@@ -178,7 +178,14 @@ struct Entry {
     after: u64,
 }
 
-/// History stores changed notes/fields, not a full chart snapshot per action.
+/// The history position captured alongside an immutable document for a file worker.
+#[derive(Debug)]
+pub struct SavePoint {
+    editor: std::sync::Arc<()>,
+    state: u64,
+}
+
+/// History stores changed notes and fields for each action.
 /// Saved-state identity survives undo, redo and branching correctly.
 #[derive(Debug)]
 pub struct Editor {
@@ -244,6 +251,24 @@ impl Editor {
     pub fn mark_saved(&mut self) {
         self.saved_state = self.state;
     }
+
+    pub fn save_point(&self) -> SavePoint {
+        SavePoint {
+            editor: self.identity.clone(),
+            state: self.state,
+        }
+    }
+
+    /// A successful write moves the saved position even if Undo, Redo or a
+    /// new edit moved the cursor during I/O. Ignore a replaced document.
+    pub fn mark_saved_at(&mut self, point: SavePoint) -> bool {
+        if !std::sync::Arc::ptr_eq(&self.identity, &point.editor) {
+            return false;
+        }
+        self.saved_state = point.state;
+        true
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.read_only() && self.action_index(false).is_some()
     }

@@ -34,11 +34,7 @@ fn settle(app: &mut Workbench, files: &mut FileManager, ctx: &egui::Context) {
     let end = Instant::now() + Duration::from_secs(30);
     loop {
         frame(app, files, ctx, vec![]);
-        if !app.plugins.working()
-            && !app.files.busy
-            && app.files.request.is_none()
-            && app.plugins.providers.active.is_none()
-        {
+        if !app.plugins.working() && app.files.idle() && app.plugins.providers.active.is_none() {
             break;
         }
         assert!(
@@ -168,6 +164,7 @@ fn compiled_wasm_envelope_exports_and_imports_from_the_editor_menu_and_keeps_unk
     assert_eq!(app.editor.document().name(), "Envelope test");
     let saved = root.path().join("without-plugin.rpe.json");
     app.save(saved.clone());
+    settle(&mut app, &mut files, &ctx);
     assert_eq!(
         phistudio_core::load_chart(&saved).unwrap().as_json()["pluginData"],
         value["pluginData"]

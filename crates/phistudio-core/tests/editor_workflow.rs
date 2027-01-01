@@ -119,6 +119,25 @@ fn invalid_command_leaves_chart_history_and_saved_state_untouched() {
 }
 
 #[test]
+fn delayed_save_points_belong_to_one_editor_and_survive_branching() {
+    let mut editor = Editor::new(demo());
+    editor
+        .execute(Command::RenameChart("First".into()))
+        .unwrap();
+    let point = editor.save_point();
+    assert!(editor.undo());
+    editor
+        .execute(Command::RenameChart("Branch".into()))
+        .unwrap();
+    assert!(editor.mark_saved_at(point));
+    assert!(editor.is_dirty());
+    assert!(editor.undo());
+    assert!(editor.is_dirty());
+    assert!(!editor.mark_saved_at(Editor::new(demo()).save_point()));
+    assert!(editor.is_dirty());
+}
+
+#[test]
 fn saved_state_is_correct_after_undo_redo_and_branching() {
     let mut editor = Editor::new(demo());
     editor

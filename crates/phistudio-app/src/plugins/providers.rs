@@ -128,7 +128,7 @@ impl Workbench {
             ))
             && !self.modal_open_except_projects()
             && !self.plugins.busy()
-            && self.files.request.is_none()
+            && self.files.idle()
             && (!self.show_projects
                 || matches!(
                     provider,

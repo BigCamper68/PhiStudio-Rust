@@ -103,6 +103,10 @@ impl Default for Windows {
 pub(crate) struct FileWorkflow {
     pub(crate) project_search: String,
     pub(crate) busy: bool,
+    pub(crate) background_saves: bool,
+    pub(crate) saving: bool,
+    pub(crate) write: Option<Box<crate::files::ChartSave>>,
+    pub(crate) working_copy: bool,
     pub(crate) request: Option<crate::files::FileRequest>,
     pub(crate) package_dialog: bool,
     pub(crate) path_input: String,
@@ -147,6 +151,10 @@ impl Windows {
     }
 }
 impl FileWorkflow {
+    pub(crate) fn idle(&self) -> bool {
+        !self.busy && !self.saving && self.request.is_none()
+    }
+
     pub fn modal_open(&self) -> bool {
         self.busy
             || self.media.is_some()

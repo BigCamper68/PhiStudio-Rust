@@ -260,7 +260,8 @@ impl Workbench {
             }
             "save" => {
                 let dirty = self.unsaved_edits();
-                let enabled = !self.files.busy && self.multiplayer.copies_allowed();
+                let enabled =
+                    !self.files.busy && !self.files.saving && self.multiplayer.copies_allowed();
                 let save = if face.stock() && !menu {
                     let width = if ui.ctx().viewport_rect().width() >= 960. {
                         let label = ui.painter().layout_no_wrap(
@@ -349,7 +350,8 @@ impl Workbench {
         };
         let enabled = match key {
             "projects" => self.managed_storage,
-            "save" | "export" => self.multiplayer.copies_allowed(),
+            "save" => !self.files.saving && self.multiplayer.copies_allowed(),
+            "export" => self.multiplayer.copies_allowed(),
             "resources" => self.multiplayer.temporary() || self.current_workspace().is_some(),
             _ => true,
         };

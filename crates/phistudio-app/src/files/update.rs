@@ -3,6 +3,7 @@ use super::*;
 impl FileManager {
     pub fn update(&mut self, app: &mut Workbench) {
         app.workspace.root = self.root.clone();
+        app.files.background_saves = true;
         self.edit_time.update(app);
         if let Some(root) = &self.root {
             app.update_clipboard_history(root);
@@ -95,6 +96,7 @@ impl FileManager {
                     self.worker = None;
                     app.files.busy = false;
                     match result {
+                        Ok(WorkerResult::ChartSaved(saved)) => saved.finish(app),
                         Ok(WorkerResult::PreparedNoteCreation { target, result }) => {
                             app.receive_note_creation(*target, result)
                         }
@@ -247,24 +249,18 @@ impl FileManager {
                             app.status = "Projects loaded".into();
                             app.error = None;
                         }
-                        Ok(WorkerResult::RoomCopy(session, revision)) => {
-                            if app.session == session {
-                                if app.editor.revision() == revision {
-                                    app.editor.mark_saved();
-                                }
+                        Ok(WorkerResult::RoomCopy(session, point)) => {
+                            if app.session == session && app.editor.mark_saved_at(point) {
                                 app.status = crate::i18n::tr("Copy saved in Projects");
                             }
                         }
                         Ok(WorkerResult::Saved {
                             location,
                             session,
-                            revision,
+                            point,
                         }) => {
                             if app.session == session {
-                                app.accept_saved_workspace(
-                                    location,
-                                    app.editor.revision() == revision,
-                                );
+                                app.accept_saved_workspace(location, point);
                             }
                         }
                         Err(error) => {
@@ -276,6 +272,9 @@ impl FileManager {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.worker = None;
+                    if app.files.write.is_none() {
+                        app.files.saving = false;
+                    }
                     app.note_creation.clear_project();
                     app.files.busy = false;
                     app.files.recovery_loading = false;
@@ -397,10 +396,16 @@ impl FileManager {
             }
         }
         app.poll_storage();
-        if app.files.busy || app.workspace.storage.applying() {
+        if self.worker.is_some() || app.files.busy || app.workspace.storage.applying() {
             return;
         }
-        if let Some(request) = app.files.request.take() {
+        if let Some(write) = app.files.write.take() {
+            let (sender, receiver) = mpsc::channel();
+            self.worker = Some(receiver);
+            std::thread::spawn(move || {
+                let _ = sender.send(Ok(WorkerResult::ChartSaved(write.run())));
+            });
+        } else if let Some(request) = app.files.request.take() {
             self.request(app, request);
         }
     }

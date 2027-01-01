@@ -171,8 +171,7 @@ impl Scene {
         loop {
             self.frame();
             if !self.app.plugins.working()
-                && !self.app.files.busy
-                && self.app.files.request.is_none()
+                && self.app.files.idle()
                 && !self.app.plugin_file_hook_modal()
             {
                 break;

@@ -26,7 +26,7 @@ impl Workbench {
     }
 
     pub(crate) fn unsaved_edits(&self) -> bool {
-        self.editor.is_dirty() || self.inspector_dirty()
+        self.files.working_copy || self.editor.is_dirty() || self.inspector_dirty()
     }
 
     pub(crate) fn request_close(&mut self) {

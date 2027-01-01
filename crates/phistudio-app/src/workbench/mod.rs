@@ -23,9 +23,7 @@ use crate::theme::*;
 #[cfg(test)]
 use crate::timeline;
 use egui::{self, Align, Frame, RichText, Sense, Vec2};
-use phistudio_core::{
-    Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, load_chart, save_chart,
-};
+use phistudio_core::{Beat, ChartDocument, Command, Editor, Note, NoteId, NoteKind, load_chart};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -309,6 +307,7 @@ impl Workbench {
         }
         self.line = self.line.min(self.editor.document().line_count() - 1);
         if !self.unsaved_edits()
+            && !self.files.saving
             && let Some(path) = self.files.pending_open.take()
         {
             self.load(path);

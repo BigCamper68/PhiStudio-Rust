@@ -395,7 +395,7 @@ impl FileManager {
                     .then(|| app.files.last_deleted.clone())
                     .flatten();
                 let session = app.session;
-                let revision = app.editor.revision();
+                let point = app.editor.save_point();
                 app.transport.playing = false;
                 app.timeline.cancel_gesture();
                 app.files.busy = true;
@@ -466,13 +466,13 @@ impl FileManager {
                                     &location,
                                     &options,
                                 )
-                                .map(|_| WorkerResult::RoomCopy(session, revision))
+                                .map(|_| WorkerResult::RoomCopy(session, point))
                             } else {
                                 phistudio_core::create_project(&root, &snapshot).map(|location| {
                                     WorkerResult::Saved {
                                         location,
                                         session,
-                                        revision,
+                                        point,
                                     }
                                 })
                             }
