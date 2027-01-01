@@ -165,9 +165,14 @@ fn workspace_reuses_preview_selection_note_drag_and_erase() {
     let point = scene.point(200., 4., true);
     scene.gesture(point, point);
     scene.app.select(None);
+    scene.app.panel_back();
     scene.app.timeline.tool = Tool::Select;
     scene.gesture(point, point);
     assert!(scene.app.selected.is_some());
+    assert_eq!(
+        scene.app.windows.dock.current(),
+        Some(crate::workbench::Panel::Properties)
+    );
     let final_point = scene.point(400., 6., true);
     scene.gesture(point, final_point);
     let (_, note) = scene.app.editor.document().iter_notes(0).next().unwrap();
@@ -550,4 +555,58 @@ fn overlapping_chooser_identifies_scrollable_results_and_scrolls_by_touch() {
     assert_eq!(scene.app.preview.placement.choices.len(), 16);
     assert!(!after.iter().any(|(label, _)| label == "L0 · 100%"));
     assert!(last_visible_line(&after).0 > last_before);
+}
+
+#[test]
+fn box_selection_reveals_selection_in_workspace() {
+    let mut scene = Workspace::new();
+    scene.open();
+    scene.app.timeline.tool = Tool::Place(NoteKind::Tap);
+    for x in [-150., 150.] {
+        let point = scene.point(x, 3., true);
+        scene.gesture(point, point);
+    }
+    scene.app.select(None);
+    scene.app.panel_back();
+    scene.app.timeline.tool = Tool::BoxSelect;
+    scene.gesture(scene.point(-300., 2., true), scene.point(300., 4., true));
+    assert_eq!(scene.app.selection().notes.len(), 2);
+    assert_eq!(
+        scene.app.windows.dock.current(),
+        Some(crate::workbench::Panel::Properties)
+    );
+    let out = scene.frame(vec![]);
+    assert!(
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == "Selection"))
+    );
+}
+
+#[test]
+fn placement_actions_reach_the_sidebar_edge_above_the_hint() {
+    let mut scene = Workspace::new();
+    scene.choose_line();
+    let out = scene.frame(vec![]);
+    let row = |label: &str| {
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == label => {
+                    Some(t.pos.y + t.galley.size().y * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"))
+    };
+    let placement = row("Direct note placement");
+    let current = row("Current line");
+    assert!(placement < current && current < row("Choose a judge line in Preview"));
+    let edge = scene.context.viewport_rect().right() - 32.;
+    let point = pos2(edge, current);
+    scene.gesture(point, point);
+    assert!(scene.app.preview.placement.editing());
+    let point = pos2(edge, placement);
+    scene.gesture(point, point);
+    assert!(!scene.app.preview.placement.enabled);
 }

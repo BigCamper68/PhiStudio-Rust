@@ -59,6 +59,11 @@ fn workspace_preview_replaces_each_grid_and_returns_through_the_sidebar() {
         }
         let grid = app.timeline.area;
         let output = draw(&mut app, vec![], false);
+        if !behind_grid {
+            let sound = labeled(&output, "♪");
+            assert!(labeled(&output, "▣").x < sound.x);
+            assert!(sound.x < labeled(&output, "↗").x);
+        }
         let icon_color = |output: &egui::FullOutput| {
             output
                 .shapes

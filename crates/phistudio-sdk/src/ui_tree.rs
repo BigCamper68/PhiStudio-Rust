@@ -411,7 +411,7 @@ const REGIONS: &[(&str, &[&str])] = &[
         "editor.navigation",
         &["*sidebar", "*properties", "*line", "*preview"],
     ),
-    ("editor.preview", &["*sounds", "*float", "*mode", "*title"]),
+    ("editor.preview", &["*float", "*sounds", "*mode", "*title"]),
     ("editor.overlay", &[]),
     (
         "editor.note",

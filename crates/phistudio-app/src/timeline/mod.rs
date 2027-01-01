@@ -143,14 +143,10 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             Sense::drag(),
         )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-    let dragging = dragging_divider(app, &splitter);
-    if !app.modal_open()
-        && dragging
-        && let Some(pos) = splitter.interact_pointer_pos()
-    {
-        app.timeline.split =
-            ((pos.x - initial.rect.left()) / initial.full_rect().width()).clamp(0.35, 0.7);
-    }
+    let dragging = !canceled
+        && !resizing
+        && !app.modal_open()
+        && resize_divider(app, &splitter, initial.full_rect());
     let divider_active = splitter.hovered() || dragging;
 
     let grid = grid_input::geometry(area, app);
@@ -286,7 +282,7 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
             },
             canceled,
         );
-    } else {
+    } else if !dragging {
         app.timeline.cancel_gesture();
     }
     let grid = grid_input::geometry(area, app);
@@ -416,15 +412,50 @@ pub fn show(app: &mut Workbench, ui: &mut egui::Ui, canceled: bool, resizing_sid
 
 // A press and a move can arrive in one frame. egui hit-tests the last
 // position, while the grid router starts the gesture at the actual press.
-fn dragging_divider(app: &Workbench, response: &egui::Response) -> bool {
-    response.dragged()
-        && !app.timeline.input.is_scrubbing()
-        && (!response.drag_started()
-            || response.ctx.input(|i| {
-                i.pointer
-                    .press_origin()
-                    .is_some_and(|p| response.rect.contains(p))
-            }))
+fn resize_divider(app: &mut Workbench, response: &egui::Response, full: Rect) -> bool {
+    if app.timeline.input.is_scrubbing() {
+        return false;
+    }
+    let (press, pos, down) = response.ctx.input(|i| {
+        let mut press = None;
+        for event in &i.events {
+            if let egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                ..
+            } = event
+            {
+                if *pressed {
+                    press = Some(*pos);
+                } else {
+                    return (press, Some(*pos), false);
+                }
+            }
+        }
+        (press, i.pointer.interact_pos(), i.pointer.primary_down())
+    });
+    if let Some(start) = press {
+        // Match egui's hover tolerance without extending over toolbar controls.
+        let radius = response.ctx.global_style().interaction.interact_radius;
+        let hit = response.rect.contains(start)
+            || (start.y >= full.top() && response.rect.expand2(vec2(radius, 0.)).contains(start));
+        if !hit || response.ctx.layer_id_at(start) != Some(response.layer_id) {
+            return false;
+        }
+        app.timeline.cancel_gesture();
+        app.timeline.input.divider_offset = Some(start.x - response.rect.center().x);
+    }
+    let Some(offset) = app.timeline.input.divider_offset else {
+        return false;
+    };
+    if let Some(pos) = pos {
+        app.timeline.split = ((pos.x - offset - full.left()) / full.width()).clamp(0.35, 0.7);
+    }
+    if !down {
+        app.timeline.input.divider_offset = None;
+    }
+    true
 }
 
 fn paint_divider(p: &egui::Painter, grid: Grid, top: f32, active: bool) {

@@ -8,6 +8,7 @@ use crate::{
     grid_input::{self, Grid},
     i18n::tr,
     scroll::TouchScroll as _,
+    theme::rows,
     workbench::Workbench,
 };
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
@@ -107,7 +108,10 @@ impl Workbench {
     pub(crate) fn direct_placement_controls(&mut self, ui: &mut egui::Ui) {
         let enabled = self.preview.placement.enabled;
         if ui
-            .selectable_label(enabled, tr("Direct note placement"))
+            .add_sized(
+                [ui.available_width(), 32.],
+                egui::Button::selectable(enabled, tr("Direct note placement")),
+            )
             .clicked()
         {
             if enabled {
@@ -120,17 +124,17 @@ impl Workbench {
             return;
         }
         if self.preview.placement.choosing {
-            ui.small(tr("Choose a judge line in Preview"));
             if self
                 .preview
                 .placement
                 .lines
                 .iter()
                 .any(|line| line.id == self.line)
-                && ui.button(tr("Current line")).clicked()
+                && rows::row(ui, "Current line").clicked()
             {
                 self.select_placement_line(self.line);
             }
+            ui.small(tr("Choose a judge line in Preview"));
         } else if ui.button(tr("Choose a judge line")).clicked() {
             self.timeline.cancel_gesture();
             self.select(None);

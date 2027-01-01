@@ -68,10 +68,15 @@ impl Workbench {
             // Reserve the sidebar before laying out the grid. On a grid
             // release, let the gesture router select the object before we
             // paint its inspector in this same frame.
+            let selection_area = if self.preview.placement.editing() {
+                self.preview.rect
+            } else {
+                self.timeline.area
+            };
             let defer = jump.is_none()
                 && !canceled
                 && !resizing_sidebar
-                && !self.preview.in_workspace
+                && (!self.preview.in_workspace || self.preview.placement.editing())
                 && !self.windows.floating_properties
                 && !self.windows.dock.pinned()
                 && !self.modal_open()
@@ -82,7 +87,7 @@ impl Workbench {
                             e,
                             egui::Event::PointerButton {
                                 pos, button: egui::PointerButton::Primary, pressed: false, ..
-                            } if self.timeline.area.contains(*pos)
+                            } if selection_area.contains(*pos)
                         )
                     })
                 });
@@ -126,7 +131,9 @@ impl Workbench {
     pub(super) fn reveal_properties(&mut self, jump: Option<Action>) {
         if self.windows.scroll_to_properties
             && !self.windows.floating_properties
-            && (!self.preview.in_workspace || jump == Some(Action::Properties))
+            && (!self.preview.in_workspace
+                || self.preview.placement.editing()
+                || jump == Some(Action::Properties))
         {
             if !self.windows.dock.pinned() || jump == Some(Action::Properties) {
                 self.open_panel(Panel::Properties);

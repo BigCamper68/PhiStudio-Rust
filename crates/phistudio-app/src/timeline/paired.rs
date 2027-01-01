@@ -48,15 +48,10 @@ pub(crate) fn show(
             Sense::drag(),
         )
         .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-    let dragging = dragging_divider(app, &response);
-    if !app.modal_open()
-        && dragging
-        && let Some(pos) = response.interact_pointer_pos()
-    {
-        app.timeline.split =
-            ((pos.x - initial.full_rect().left()) / initial.full_rect().width()).clamp(0.35, 0.7);
-        app.timeline.cancel_gesture();
-    }
+    let dragging = !canceled
+        && !resizing
+        && !app.modal_open()
+        && resize_divider(app, &response, initial.full_rect());
     let grid = grid_input::geometry(area, app);
     header(app, ui, grid, frame);
     app.timeline.area = area;
@@ -86,7 +81,7 @@ pub(crate) fn show(
             },
             canceled,
         );
-    } else {
+    } else if !dragging {
         app.timeline.cancel_gesture();
     }
     let grid = grid_input::geometry(area, app);

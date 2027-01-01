@@ -583,3 +583,61 @@ fn resize_handles_outside_visible_edges_own_the_whole_drag() {
         assert!(app.transport.beat > 4.);
     }
 }
+
+#[test]
+fn divider_resize_owns_the_highlighted_edge_and_final_release() {
+    let mut app = Workbench::new(ChartDocument::empty("Divider", 120.).unwrap(), None);
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1280., 800.);
+    app.transport.beat = 5.;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    let grid = crate::grid_input::geometry(app.timeline.area, &app);
+    let start = egui::pos2(grid.rect.right() - 2., 350.);
+    let end = start + egui::vec2(80., 75.);
+    let before = app.timeline.split;
+    frame(&mut app, &ctx, size, vec![pointer(start, true)], false);
+    assert!(!app.timeline.input.is_scrubbing());
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![
+            egui::Event::PointerMoved(end),
+            pointer(end, false),
+            egui::Event::PointerGone,
+        ],
+        false,
+    );
+    assert!((app.timeline.split - before - 80. / grid.full_rect().width()).abs() < 0.001);
+    assert_eq!(app.transport.beat, 5.);
+    assert_eq!(app.timeline.camera_x, 0.);
+}
+
+#[test]
+fn divider_resize_handles_batched_down_and_up() {
+    let mut app = Workbench::new(ChartDocument::empty("Divider", 120.).unwrap(), None);
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1280., 800.);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![], false);
+    }
+    let grid = crate::grid_input::geometry(app.timeline.area, &app);
+    let start = egui::pos2(grid.rect.right() + 6., 350.);
+    let end = start - egui::vec2(100., 40.);
+    let before = app.timeline.split;
+    frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![
+            pointer(start, true),
+            egui::Event::PointerMoved(end),
+            pointer(end, false),
+            egui::Event::PointerMoved(start),
+        ],
+        false,
+    );
+    assert!((app.timeline.split - before + 100. / grid.full_rect().width()).abs() < 0.001);
+}

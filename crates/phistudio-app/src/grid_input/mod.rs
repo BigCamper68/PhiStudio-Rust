@@ -223,6 +223,7 @@ pub struct GridInput {
     owns_touches: bool,
     pinch: Option<Pinch>,
     pointer_active: bool,
+    pub(crate) divider_offset: Option<f32>,
     pub(crate) panel_offset: f32,
     pub(crate) panel_navigation: bool,
 }
