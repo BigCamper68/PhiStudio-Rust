@@ -1,5 +1,10 @@
 use super::*;
 
+fn duplicate_spacing(first: Beat, last: Beat) -> Result<Beat, ChartError> {
+    let span = last.checked_sub(first)?.as_f64();
+    Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)
+}
+
 impl Workbench {
     pub(crate) fn copy_selection(&mut self, cut: bool) {
         self.request_editor_action(if cut {
@@ -99,22 +104,25 @@ impl Workbench {
 
     pub(crate) fn duplicate_selection_now(&mut self) {
         if !self.story_selection().is_empty() {
-            let edit = phistudio_core::objects::ObjectClipboard::copy(
-                self.editor.document(),
-                &self.selection(),
-                &self.story_selection(),
-            )
-            .and_then(|c| {
-                let span = c.last.checked_sub(c.first)?.as_f64();
-                let spacing = Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)?;
-                c.paste(
-                    self.editor.document(),
-                    c.origin_line,
-                    c.origin_layer,
-                    c.first.checked_add(spacing)?,
-                    false,
-                )
-            });
+            let edit = self
+                .timing_selection()
+                .and_then(|normal| {
+                    phistudio_core::objects::ObjectClipboard::copy(
+                        self.editor.document(),
+                        &normal,
+                        &self.story_selection(),
+                    )
+                })
+                .and_then(|c| {
+                    let spacing = duplicate_spacing(c.first, c.last)?;
+                    c.paste(
+                        self.editor.document(),
+                        c.origin_line,
+                        c.origin_layer,
+                        c.first.checked_add(spacing)?,
+                        false,
+                    )
+                });
             self.apply_object_tool(edit);
             return;
         }
@@ -126,8 +134,7 @@ impl Workbench {
             }
         };
         let edit = ChartClipboard::copy(self.editor.document(), &selection).and_then(|c| {
-            let span = c.last.checked_sub(c.first)?.as_f64();
-            let spacing = Beat::from_grid(((span + 1e-7) / 4.).ceil().max(1.) * 4., 1)?;
+            let spacing = duplicate_spacing(c.first, c.last)?;
             tools::repeat(self.editor.document(), &selection, 1, spacing)
         });
         self.apply_tool(edit);

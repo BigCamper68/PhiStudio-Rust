@@ -103,36 +103,14 @@ pub(super) fn finish(app: &mut Workbench, pos: egui::Pos2) {
             {
                 app.tools.scope = crate::toolkit::Scope::Both;
             }
-            let mut selection = box_selection(app, grid, origin, current);
-            let old = if additive {
-                app.selection()
-            } else {
-                Selection::default()
-            };
-            selection.thin_notes(
-                app.editor.document(),
-                app.tools.note_selection_step,
-                &old.notes,
-            );
-            selection.thin_events(
-                app.editor.document(),
-                app.tools.event_selection_step,
-                &old.events,
-            );
-            if additive {
-                selection.notes.extend(old.notes);
-                selection.events.extend(old.events);
-            }
-            let mut stories = if crate::story_grid::active(app) {
+            let selection = box_selection(app, grid, origin, current);
+            let stories = if crate::story_grid::active(app) {
                 crate::story_grid::box_hits(app, grid.events(), Rect::from_two_pos(origin, current))
             } else {
                 vec![]
             };
-            if additive {
-                stories.extend(app.story_selection());
-            }
-            let empty = selection.is_empty() && stories.is_empty();
-            app.set_object_selection(selection, stories);
+            app.select_candidates(selection, stories, additive);
+            let empty = app.selection().is_empty() && app.story_selection().is_empty();
             if empty {
                 app.reveal_grid_selection(false);
             }

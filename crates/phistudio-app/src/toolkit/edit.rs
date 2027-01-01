@@ -11,7 +11,7 @@ impl Workbench {
         } else if dedicated {
             self.shader_edit_availability()
         } else {
-            let count = self.selection().len() + self.story_selection().len();
+            let count = self.selected_object_count();
             let copied = self.tools.clipboard.as_ref().map_or(0, |c| c.len());
             ui.small(crate::i18n::format(
                 "Selected {0} · Clipboard {1}",

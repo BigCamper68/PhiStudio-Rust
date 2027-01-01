@@ -94,7 +94,7 @@ impl Mirror {
                 }
             }
             if self.flip_side {
-                item.value["above"] = serde_json::json!(if note.above == 1 { 2 } else { 1 });
+                item.value["above"] = serde_json::json!(u8::from(!note.is_above()));
             }
         }
         Ok(())
@@ -274,8 +274,8 @@ pub(crate) fn transform_bounds(
             {
                 let mut note = Note::deserialize(&item.value)?;
                 match operation {
-                    Transform::FlipSide => note.above = if note.above == 1 { 2 } else { 1 },
-                    Transform::Side(side) => note.above = side,
+                    Transform::FlipSide => note.above = u8::from(!note.is_above()),
+                    Transform::Side(side) => note.set_above(side == 1),
                     Transform::Fake(fake) => note.is_fake = u8::from(fake),
                     Transform::NoteType { kind, hold_length } => {
                         if kind == NoteKind::Hold && hold_length <= Beat::ZERO {

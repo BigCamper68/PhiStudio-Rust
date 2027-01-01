@@ -61,15 +61,13 @@ impl Workbench {
         if self.advanced.story_selected.is_some() {
             self.windows.sidebar = true;
             self.windows.scroll_to_properties = true;
-            self.tools.scope = if self.selection().is_empty() {
+            self.tools.scope = if self.tools.selection.is_empty() {
                 crate::toolkit::Scope::Events
             } else {
                 crate::toolkit::Scope::Both
             };
         }
-        if self.options.auto_copy_selection
-            && self.selection().len() + self.story_selection().len() > 1
-        {
+        if self.options.auto_copy_selection && self.selected_object_count() > 1 {
             self.copy_selection_now(false);
         }
     }
@@ -169,30 +167,24 @@ impl Workbench {
     pub(crate) fn paste_story_selection(&mut self, original_time: bool) {
         self.paste_selection(false, original_time);
     }
-    pub(crate) fn visible_story_ids(&self) -> Result<Vec<StoryId>, ChartError> {
-        let mut ids = vec![];
-        for line in self.target_lines(true) {
-            ids.extend(story_tools::all(self.editor.document(), line)?);
+    fn ensure_story_grid(&mut self) -> bool {
+        if !crate::story_grid::active(self) {
+            self.request_editor_action(phistudio_sdk::EditorAction::SetMode {
+                mode: phistudio_sdk::GridMode::Storyboard,
+            });
         }
-        Ok(ids)
+        crate::story_grid::active(self)
     }
+
     pub(crate) fn select_all_stories(&mut self, invert: bool) {
-        match self.visible_story_ids() {
-            Ok(mut ids) => {
-                if invert {
-                    let old = self.story_selection();
-                    ids.retain(|i| !old.contains(i));
-                }
-                self.set_story_selection(ids);
-                self.error = None;
-            }
-            Err(error) => self.error = Some(error.to_string()),
+        if self.ensure_story_grid() {
+            self.select_scope(crate::toolkit::Scope::Events, invert);
         }
     }
     pub(crate) fn story_tools_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong(crate::i18n::tr("Storyboard tools"));
         ui.small({
-            let __i18n_arg_0 = &(self.story_selection().len());
+            let __i18n_arg_0 = &(self.selected_object_count());
             let __i18n_arg_1 = &(self.tools.clipboard.as_ref().map_or(0, |c| c.len()));
             crate::i18n::format(
                 "{0} selected · Clipboard: {1}",
@@ -267,32 +259,10 @@ impl Workbench {
                     &mut self.story_tools.range[1],
                     self.transport.beat,
                 );
-                if crate::theme::rows::row(ui, "Select range").clicked() {
-                    let result = (|| {
-                        let start = self.story_tools.range[0].parse::<Beat>()?;
-                        let end = self.story_tools.range[1].parse::<Beat>()?;
-                        if end < start {
-                            return Err(ChartError::Invalid(
-                                "Selection range must be ordered".into(),
-                            ));
-                        }
-                        self.target_lines(true)
-                            .into_iter()
-                            .map(|line| {
-                                story_tools::range(self.editor.document(), line, start, end)
-                            })
-                            .collect::<Result<Vec<_>, _>>()
-                            .map(|groups| groups.into_iter().flatten().collect::<Vec<_>>())
-                    })();
-                    match result {
-                        Ok(mut ids) => {
-                            if self.tools.additive {
-                                ids.extend(self.story_selection());
-                            }
-                            self.set_story_selection(ids);
-                        }
-                        Err(error) => self.error = Some(error.to_string()),
-                    }
+                if crate::theme::rows::row(ui, "Select range").clicked() && self.ensure_story_grid()
+                {
+                    let [start, end] = self.story_tools.range.clone();
+                    self.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
                 }
                 ui.separator();
                 ui.strong(crate::i18n::tr("Time transforms"));

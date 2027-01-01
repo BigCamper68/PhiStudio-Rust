@@ -115,34 +115,33 @@ impl Workbench {
             );
             return;
         }
-        if changed {
-            self.sounds.emit(if redo {
-                phistudio_core::EditorSoundEvent::Redo
-            } else {
-                phistudio_core::EditorSoundEvent::Undo
-            });
-            if let Some(change) = multi_action.and_then(|id| self.multi_line.line_history.get(&id))
-            {
-                self.multi_line.lines = if redo {
-                    change.after.clone()
-                } else {
-                    change.before.clone()
-                };
-                self.line = if redo {
-                    change.after_line
-                } else {
-                    change.before_line
-                };
-            }
-            self.transport.playing = false;
+        if !changed {
+            return;
         }
+        self.sounds.emit(if redo {
+            phistudio_core::EditorSoundEvent::Redo
+        } else {
+            phistudio_core::EditorSoundEvent::Undo
+        });
+        if let Some(change) = multi_action.and_then(|id| self.multi_line.line_history.get(&id)) {
+            self.multi_line.lines = if redo {
+                change.after.clone()
+            } else {
+                change.before.clone()
+            };
+            self.line = if redo {
+                change.after_line
+            } else {
+                change.before_line
+            };
+        }
+        self.transport.playing = false;
         self.line = self.line.min(self.editor.document().line_count() - 1);
         self.multi_line
             .lines
             .retain(|i| *i < self.editor.document().line_count());
         self.select(None);
-        if changed
-            && self.options.history_jump
+        if self.options.history_jump
             && let Some(anchor) = anchor
         {
             if !structural {
@@ -193,11 +192,13 @@ impl Workbench {
 
     fn delete_selected_objects(&mut self) {
         if !self.story_selection().is_empty() {
-            let edit = phistudio_core::objects::delete(
-                self.editor.document(),
-                &self.selection(),
-                &self.story_selection(),
-            );
+            let edit = self.timing_selection().and_then(|normal| {
+                phistudio_core::objects::delete(
+                    self.editor.document(),
+                    &normal,
+                    &self.story_selection(),
+                )
+            });
             self.apply_object_tool(edit);
             return;
         }

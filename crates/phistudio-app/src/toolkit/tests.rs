@@ -314,3 +314,137 @@ fn generator_hold_fills_positions_to_tenths_but_leaves_the_step_alone() {
     assert_eq!(app.tools.start, "17.6");
     assert_eq!(app.tools.end, "17.6");
 }
+
+#[test]
+fn explicit_story_selection_never_targets_the_ordinary_grid() {
+    let mut app = Workbench::new(ChartDocument::empty("Grid", 120.).unwrap(), None);
+    app.select_all_stories(false);
+    assert!(crate::story_grid::active(&app));
+    assert_eq!(app.selected_object_count(), 0);
+    app.delete_selected();
+    assert!(!app.editor.is_dirty());
+}
+
+#[test]
+fn story_range_must_not_delete_hidden_line_events() {
+    use phistudio_core::{StoryEvent, StoryKind};
+    let mut app = Workbench::new(ChartDocument::empty("Range", 120.).unwrap(), None);
+    let at = |i| Beat::new(i, 0, 1).unwrap();
+    app.execute(Command::AddEvent {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        event: LineEvent {
+            start_time: at(3),
+            end_time: at(4),
+            end: 100.,
+            ..Default::default()
+        },
+    });
+    app.execute(Command::EditStoryboard {
+        line: 0,
+        kind: StoryKind::ScaleX,
+        index: None,
+        event: Some(StoryEvent::new(StoryKind::ScaleX, at(3), at(4))),
+    });
+    assert!(app.error.is_none());
+    let original = app.editor.document().as_json().clone();
+    app.open_storyboard();
+    app.select_scope_now(Scope::Events, false);
+    assert_eq!(app.story_selection().len(), 1);
+    app.tools.page = Page::Selection;
+    app.tools.start = "3".into();
+    app.tools.end = "4".into();
+    app.select_range();
+    let selected = (app.selection().events.len(), app.story_selection().len());
+    let counts = |app: &Workbench| {
+        (
+            app.editor
+                .document()
+                .events(0, 0, EventType::MoveX)
+                .unwrap()
+                .len(),
+            app.editor
+                .document()
+                .story_events(0, StoryKind::ScaleX)
+                .unwrap()
+                .len(),
+        )
+    };
+    assert_eq!(selected, (0, 1));
+    let before = counts(&app);
+    app.delete_selected();
+    let after = counts(&app);
+    app.history_step(false);
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert_eq!(after, (before.0, 0));
+}
+
+#[test]
+fn event_range_ignores_note_x_bounds() {
+    let mut app = Workbench::new(ChartDocument::empty("Range", 120.).unwrap(), None);
+    app.tools.scope = Scope::Events;
+    app.tools.x_range = [300., -300.];
+    app.select_range();
+    assert!(app.error.is_none(), "{:?}", app.error);
+}
+
+#[test]
+fn empty_undo_preserves_selection() {
+    let mut app = Workbench::new(ChartDocument::empty("History", 120.).unwrap(), None);
+    app.select_scope_now(Scope::Events, false);
+    assert!(!app.editor.can_undo());
+    let selected = app.selection().len();
+    assert!(selected > 0);
+    app.configured_tool_key(egui::Key::Z, egui::Modifiers::COMMAND);
+    assert_eq!(app.selection().len(), selected);
+}
+
+#[test]
+fn below_filter_covers_both_editor_encodings() {
+    let mut app = Workbench::new(ChartDocument::empty("Below", 120.).unwrap(), None);
+    for (i, above) in [0, 1, 2].into_iter().enumerate() {
+        let beat = Beat::new(i as i32, 0, 1).unwrap();
+        app.execute(Command::AddNote {
+            line: 0,
+            note: Note {
+                start_time: beat,
+                end_time: beat,
+                above,
+                ..Default::default()
+            },
+        });
+        assert!(app.error.is_none());
+    }
+    app.tools.scope = Scope::Notes;
+    app.tools.filter_side = Some(2);
+    app.select_range();
+    let found = app
+        .selection()
+        .notes
+        .iter()
+        .map(|n| app.editor.document().note(n.line, n.index).unwrap().above)
+        .collect::<Vec<_>>();
+    assert_eq!(found, vec![0, 2]);
+}
+
+#[test]
+fn mirrored_note_twice_keeps_side_encoding() {
+    let mut app = Workbench::new(ChartDocument::empty("Two flips", 120.).unwrap(), None);
+    app.execute(Command::AddNote {
+        line: 0,
+        note: Note {
+            above: 0,
+            ..Default::default()
+        },
+    });
+    app.select(Some(NoteId { line: 0, index: 0 }));
+    let flip = Transform::Mirror(tools::Mirror {
+        flip_side: true,
+        ..Default::default()
+    });
+    app.transform_selection(flip.clone());
+    assert_eq!(app.editor.document().note(0, 0).unwrap().above, 1);
+    app.transform_selection(flip);
+    assert_eq!(app.editor.document().note(0, 0).unwrap().above, 0);
+}
