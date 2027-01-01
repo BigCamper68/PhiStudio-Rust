@@ -168,7 +168,7 @@ fn preview(ui: &mut Ui, h: &Handles, tap: Option<phistudio_prpr::SkinTexture>) {
             layout::centers(pane, bounds, &h.style, i, order.len(), egui::Vec2::ZERO)
         {
             for (at, k) in pts.into_iter().zip(order) {
-                visual::marker(p, &h.style, i, k, at, 1., false, hit);
+                visual::marker(p, &h.style, (i, k), at, 1., false, hit);
             }
         }
     }
