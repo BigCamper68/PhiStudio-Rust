@@ -8,6 +8,7 @@ use phistudio_core::{ChartDocument, NoteKind};
 struct Workspace {
     app: Workbench,
     context: Context,
+    size: Vec2,
     router: crate::touch::TouchRouter,
     line: PlacementLine,
     overlaps: Vec<PlacementLine>,
@@ -25,6 +26,7 @@ impl Workspace {
         Self {
             app,
             context,
+            size: vec2(1000., 550.),
             router: Default::default(),
             line: PlacementLine {
                 id: 0,
@@ -58,7 +60,7 @@ impl Workspace {
         crate::gui::run_headless(
             self.context.clone(),
             RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 550.))),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
                 events,
                 ..Default::default()
             },
@@ -587,26 +589,95 @@ fn box_selection_reveals_selection_in_workspace() {
 fn placement_actions_reach_the_sidebar_edge_above_the_hint() {
     let mut scene = Workspace::new();
     scene.choose_line();
-    let out = scene.frame(vec![]);
-    let row = |label: &str| {
+    let row = |out: &egui::FullOutput, label: &str| {
         out.shapes
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.job.text == label => {
-                    Some(t.pos.y + t.galley.size().y * 0.5)
+                    Some(t.pos + vec2(0., t.galley.size().y * 0.5))
                 }
                 _ => None,
             })
             .unwrap_or_else(|| panic!("Missing {label}"))
     };
-    let placement = row("Direct note placement");
-    let current = row("Current line");
-    assert!(placement < current && current < row("Choose a judge line in Preview"));
+    let out = scene.frame(vec![]);
+    let placement = row(&out, "Direct note placement");
+    let current = row(&out, "Current line");
+    assert!(placement.y < current.y && current.y < row(&out, "Choose a judge line in Preview").y);
     let edge = scene.context.viewport_rect().right() - 32.;
-    let point = pos2(edge, current);
+    let point = pos2(edge, current.y);
     scene.gesture(point, point);
     assert!(scene.app.preview.placement.editing());
-    let point = pos2(edge, placement);
+    let out = scene.frame(vec![]);
+    let choose = row(&out, "Choose a judge line");
+    assert!((choose.x - placement.x).abs() <= 2.);
+    let point = pos2(edge, choose.y);
+    scene.gesture(point, point);
+    assert!(scene.app.preview.placement.choosing_line());
+    let point = pos2(edge, placement.y);
     scene.gesture(point, point);
     assert!(!scene.app.preview.placement.enabled);
+}
+
+#[test]
+fn matching_lines_show_whole_rows_and_own_their_scrollbar() {
+    for (height, count, rows) in [(294., 2, 2), (262., 300, 2), (294., 16, 2), (550., 16, 3)] {
+        let mut scene = Workspace::new();
+        scene.size = vec2(650., height);
+        scene.choose_line();
+        scene
+            .overlaps
+            .extend((1..count).map(|id| PlacementLine { id, ..scene.line }));
+        let center = scene.app.preview.rect.center();
+        scene.gesture(center, center);
+        for _ in 0..3 {
+            scene.frame(vec![]);
+        }
+        let output = scene.frame(vec![]);
+        let labels: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| {
+                if let egui::Shape::Text(t) = &shape.shape
+                    && t.galley.job.text.ends_with(" · 100%")
+                {
+                    let center = t.pos + t.galley.size() * 0.5;
+                    if shape.clip_rect.contains(center) {
+                        let row = Rect::from_center_size(center, vec2(1., 32.));
+                        assert!(
+                            shape.clip_rect.expand(0.5).contains_rect(row),
+                            "{row:?} clipped by {:?}",
+                            shape.clip_rect
+                        );
+                        return Some(center);
+                    }
+                }
+                None
+            })
+            .collect();
+        assert_eq!(labels.len(), rows, "{height}, {count}, {labels:?}");
+        if count == rows {
+            continue;
+        }
+        let zone = crate::scroll::at(&scene.context, labels[0]).unwrap();
+        assert_eq!(zone.rect.height(), rows as f32 * 37. - 5.);
+        let start = zone.rect.right_top() + vec2(6., 5.);
+        let end = zone.rect.right_bottom() + vec2(6., -5.);
+        assert!(crate::scroll::at(&scene.context, start).is_none());
+        scene.touch(1, TouchPhase::Start, start);
+        scene.touch(1, TouchPhase::Move, end);
+        let offset = |scene: &Workspace| {
+            crate::scroll::Position::load(&scene.context, zone.id)
+                .unwrap()
+                .offset
+                .y
+        };
+        assert!(offset(&scene) > 0.);
+        scene.touch(1, TouchPhase::Move, start);
+        scene.touch(1, TouchPhase::End, start);
+        assert_eq!(offset(&scene), 0.);
+        assert_eq!(scene.app.preview.placement.choices.len(), count);
+        scene.gesture(labels[0], labels[0]);
+        assert!(scene.app.preview.placement.editing());
+    }
 }

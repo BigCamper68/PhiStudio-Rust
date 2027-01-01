@@ -119,6 +119,7 @@ impl Position {
 fn show_area<R>(
     mut area: ScrollArea,
     ui: &mut Ui,
+    axis: usize,
     content: impl FnOnce(&mut Ui) -> R,
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
     let slot = ui.next_auto_id().with("touch-scroll-area");
@@ -128,8 +129,19 @@ fn show_area<R>(
     }) {
         area = area.scroll_offset(position.offset);
     }
-    // Keep egui's clip aligned with its edge fades, including in nested lists.
+    // egui 0.38 clamps track clicks to [start, end - handle_length].
+    // A nested viewport can have less room than the default handle, which
+    // inverts those bounds and panics. Leave room for the handle to move.
+    let length = ui.available_size_before_wrap()[axis].max(0.);
+    let minimum = ui.spacing().scroll.handle_min_length;
+    let compact = length < minimum * 2.;
+    if compact {
+        ui.spacing_mut().scroll.handle_min_length = length * 0.5;
+    }
     let output = area.show(ui, content);
+    if compact {
+        ui.spacing_mut().scroll.handle_min_length = minimum;
+    }
     ui.data_mut(|d| d.insert_temp(slot, output.id));
     output
 }
@@ -157,10 +169,7 @@ impl TouchScroll for ScrollArea {
         ui: &mut Ui,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> egui::scroll_area::ScrollAreaOutput<R> {
-        let layer = ui.layer_id();
-        let output = show_area(self.hscroll(false).auto_shrink([false, true]), ui, content);
-        register(ui, layer, &output, 1);
-        output
+        touch_area(self.hscroll(false), ui, content, 1)
     }
     fn touch_show<R>(
         self,
@@ -185,7 +194,7 @@ fn touch_area<R>(
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
     let layer = ui.layer_id();
     // Respect the builder's axes. Only code editors opt into both directions.
-    let output = show_area(area.auto_shrink([false, true]), ui, content);
+    let output = show_area(area.auto_shrink([false, true]), ui, axis, content);
     register(ui, layer, &output, axis);
     output
 }
@@ -196,6 +205,13 @@ fn register<R>(
     axis: usize,
 ) {
     if output.content_size[axis] > output.inner_rect.size()[axis] + 0.5 {
+        // The track lies outside inner_rect. Without this reservation a
+        // surrounding panel intercepts touch drags meant for the scrollbar.
+        if let Some(bar) = ui.ctx().read_response(output.id.with(axis))
+            && bar.sense.contains(egui::Sense::DRAG)
+        {
+            reserve(ui, bar.interact_rect);
+        }
         let zone = Zone {
             id: output.id,
             layer,
@@ -211,3 +227,56 @@ fn register<R>(
 
 mod combo;
 pub(crate) use combo::{TouchCombo, menu, placement};
+
+#[test]
+fn dragging_the_edge_of_a_track_shorter_than_the_default_handle_is_safe() {
+    use egui::{Event, PointerButton, vec2};
+    let ctx = Context::default();
+    ctx.set_global_style(crate::theme::style());
+    let frame = |events| {
+        let mut rect = Rect::NOTHING;
+        let mut offset = 0.;
+        crate::gui::run_headless(
+            ctx.clone(),
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(200., 100.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                begin_frame(ctx);
+                ctx.root_ui(|ui| {
+                    ui.set_width(160.);
+                    ui.set_height(10.);
+                    let out = ScrollArea::vertical()
+                        .min_scrolled_height(0.)
+                        .scroll_bar_visibility(
+                            egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                        )
+                        .touch_show_y(ui, |ui| ui.set_min_height(80.));
+                    rect = out.inner_rect;
+                    offset = out.state.clamped_offset().y;
+                    assert_eq!(ui.spacing().scroll.handle_min_length, 12.);
+                });
+            },
+        );
+        (rect, offset)
+    };
+    for _ in 0..4 {
+        frame(vec![]);
+    }
+    let rect = frame(vec![]).0;
+    assert_eq!(rect.height(), 10.);
+    let start = rect.right_center() + vec2(10., 0.);
+    let end = start + vec2(0., 30.);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        pressed,
+        button: PointerButton::Primary,
+        modifiers: Default::default(),
+    };
+    frame(vec![Event::PointerMoved(start), button(start, true)]);
+    let (_, offset) = frame(vec![Event::PointerMoved(end)]);
+    assert!(offset > 0.);
+    frame(vec![button(end, false)]);
+}

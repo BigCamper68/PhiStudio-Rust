@@ -110,7 +110,11 @@ impl Workbench {
         if ui
             .add_sized(
                 [ui.available_width(), 32.],
-                egui::Button::selectable(enabled, tr("Direct note placement")),
+                egui::Button::selectable(
+                    enabled,
+                    (tr("Direct note placement"), egui::Atom::grow()),
+                )
+                .truncate(),
             )
             .clicked()
         {
@@ -135,7 +139,7 @@ impl Workbench {
                 self.select_placement_line(self.line);
             }
             ui.small(tr("Choose a judge line in Preview"));
-        } else if ui.button(tr("Choose a judge line")).clicked() {
+        } else if rows::row(ui, "Choose a judge line").clicked() {
             self.timeline.cancel_gesture();
             self.select(None);
             self.preview.placement.choosing = true;
@@ -149,28 +153,33 @@ impl Workbench {
                 ))
                 .strong(),
             );
-            let max_height = (ui.available_height() * 0.4).clamp(48., 140.);
-            let row_height = ui.spacing().interact_size.y;
-            let scroll_needed = choices.len() as f32 * (row_height + ui.spacing().item_spacing.y)
-                - ui.spacing().item_spacing.y
-                > max_height;
-            let mut scroll = egui::ScrollArea::vertical()
-                .id_salt("placement-line-choices")
-                .max_height(max_height)
-                .min_scrolled_height(0.)
-                .scroll_bar_visibility(if scroll_needed {
-                    egui::scroll_area::ScrollBarVisibility::AlwaysVisible
-                } else {
-                    egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
-                });
-            if std::mem::take(&mut self.preview.placement.reset_choices_scroll) {
-                scroll = scroll.vertical_scroll_offset(0.);
-            }
+            let reveal = std::mem::take(&mut self.preview.placement.reset_choices_scroll);
             let mut selected = None;
-            egui::Frame::new()
+            let list = egui::Frame::new()
                 .stroke(egui::Stroke::new(1_f32, crate::theme::border()))
                 .inner_margin(egui::Margin::same(4))
                 .show(ui, |ui| {
+                    // The sidebar can scroll past these controls. Never shrink the
+                    // nested list to the space left below the heading.
+                    let row_height = ui.spacing().interact_size.y;
+                    let gap = ui.spacing().item_spacing.y;
+                    let height = |rows: usize| rows as f32 * (row_height + gap) - gap;
+                    let rows = if choices.len() >= 3 && ui.available_height() >= height(3) {
+                        3
+                    } else {
+                        2
+                    };
+                    ui.set_height(height(rows));
+                    let mut scroll = egui::ScrollArea::vertical()
+                        .id_salt("placement-line-choices")
+                        .scroll_bar_visibility(if choices.len() > rows {
+                            egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+                        } else {
+                            egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+                        });
+                    if reveal {
+                        scroll = scroll.vertical_scroll_offset(0.);
+                    }
                     scroll.touch_show_y(ui, |ui| {
                         for line in choices {
                             if ui
@@ -189,6 +198,13 @@ impl Workbench {
                         }
                     });
                 });
+            if reveal {
+                ui.scroll_to_rect_animation(
+                    list.response.rect,
+                    None,
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
             if let Some(id) = selected {
                 self.select_placement_line(id);
             }
