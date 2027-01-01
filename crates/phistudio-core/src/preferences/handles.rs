@@ -37,7 +37,7 @@ section!(Visibility {
     playback: bool = false,
     idle: f32 = 0.,
     smart: bool = true,
-    reposition: bool = true,
+    reposition: bool = false,
 });
 section!(NoteControls {
     show: [bool; 3] = [true; 3],
@@ -86,16 +86,16 @@ section!(HandleInput {
     slop: f32 = 8.,
     line_step: f32 = 50.,
     event_threshold: f32 = 75.,
-    edge: bool = true,
+    edge: bool = false,
     zone: f32 = 40.,
     delay: f32 = 0.45,
     rate: f32 = 5.,
     sound: bool = true,
     cancel: bool = true,
-    info: u8 = 1,
+    info: u8 = 2,
     dx: f32 = 64.,
     dy: f32 = 82.,
-    font: f32 = 14.,
+    font: f32 = 11.,
     hold: f32 = 0.4,
 });
 

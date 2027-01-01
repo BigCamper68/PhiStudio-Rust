@@ -179,7 +179,8 @@ pub(super) fn scaling(app: &Workbench, p: &Painter, grid: Grid, s: &Selection) {
 
 #[test]
 fn feedback_flips_at_edges_and_stays_inside_pane() {
-    let h = Handles::default();
+    let mut h = Handles::default();
+    h.input.info = 1;
     let pane = Rect::from_min_size(Pos2::ZERO, vec2(360., 480.));
     for at in [
         pane.left_top(),

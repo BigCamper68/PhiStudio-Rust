@@ -136,3 +136,90 @@ fn ime_resize_keeps_the_focused_editor_open_and_button_focus_does_not_request_im
         Some(false)
     );
 }
+
+#[test]
+fn handle_settings_numeric_tap_requests_keyboard() {
+    for batched in [true, false] {
+        let ctx = egui::Context::default();
+        ctx.set_global_style(crate::theme::style());
+        let mut app = crate::workbench::Workbench::new(
+            phistudio_core::ChartDocument::empty("IME", 120.).unwrap(),
+            None,
+        );
+        app.tools.axes.open = true;
+        app.options.handles.general.idle = 17.;
+        let mut touch = crate::touch::TouchRouter::default();
+        let mut gate = ImeGate::default();
+        let mut focus = None;
+        let mut frame = |events, height| {
+            let out = run_headless(
+                ctx.clone(),
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(440., height),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.ui(ctx, false),
+            );
+            let tap = ctx.input(|i| i.pointer.any_click());
+            collapse_focus_selection(&ctx, tap || gate.pending > 0, &mut focus);
+            let text = keyboard_text_ready(&ctx, out.platform_output.ime.is_some(), gate.visible);
+            gate.update(text, tap, false);
+            (out, gate.visible)
+        };
+        for _ in 0..4 {
+            frame(vec![], 720.);
+        }
+        let (output, _) = frame(vec![], 720.);
+        let at = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text.parse::<f32>() == Ok(17.) => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let mut events = touch
+            .event_with_context(&ctx, egui::TouchPhase::Start, 1, at, 0.2)
+            .0;
+        if !batched {
+            frame(std::mem::take(&mut events), 720.);
+        }
+        events.extend(
+            touch
+                .event_with_context(&ctx, egui::TouchPhase::End, 1, at, 0.3)
+                .0,
+        );
+        frame(events, 720.);
+        assert!(
+            frame(touch.frame_start(), 720.).1,
+            "keyboard did not open, batched={batched}"
+        );
+        for _ in 0..5 {
+            assert!(frame(vec![], 300.).1, "lost focus on resize");
+        }
+        let focused = ctx.memory(|m| m.focused()).unwrap();
+        let response = ctx.read_response(focused).unwrap();
+        assert!(
+            response.interact_rect.contains(response.rect.center()),
+            "field hidden by keyboard"
+        );
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut edits = vec![key(egui::Key::Backspace); 10];
+        edits.push(egui::Event::Text("9".into()));
+        frame(edits, 300.);
+        frame(vec![key(egui::Key::Enter)], 300.);
+        assert_eq!(app.options.handles.general.idle, 9.);
+    }
+}

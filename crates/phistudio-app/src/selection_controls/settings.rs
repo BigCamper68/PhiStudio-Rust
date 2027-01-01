@@ -79,7 +79,29 @@ pub(crate) fn window(app: &mut Workbench, ctx: &egui::Context) {
                     if height < 240. {
                         preview(ui, &app.options.handles, tap);
                     }
-                    body(app, ui, page);
+                    // The preview moves into this scroll area when the keyboard
+                    // shrinks the window. Keep field IDs independent of that move.
+                    let id = egui::Id::unique(("selection-handle-fields", page));
+                    ui.scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                        body(app, ui, page);
+                    });
+                    // Reveal the editor on resize without fighting subsequent manual scrolling.
+                    let shrank = ui.data_mut(|d| {
+                        let previous = d.get_temp_mut_or_insert_with(id.with("height"), || height);
+                        std::mem::replace(previous, height) > height
+                    });
+                    if shrank
+                        && let Some(field) = ui.memory(|m| m.focused())
+                        && let Some(response) = ctx.read_response(field)
+                        && response.layer_id == ui.layer_id()
+                        && egui::TextEdit::load_state(ctx, field).is_some()
+                    {
+                        ui.scroll_to_rect_animation(
+                            response.rect,
+                            None,
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
                 });
         });
     app.tools.axes.open = open;
@@ -472,7 +494,6 @@ fn preset(index: usize) -> Handles {
             h.style.touch = 56.;
             h.style.spacing = 58.;
             h.style.gap = 36.;
-            h.input.info = 2;
         }
         3 => {
             h.style.display = 2;
@@ -486,7 +507,7 @@ fn preset(index: usize) -> Handles {
             h.style.radius = 9.;
             h.style.touch = 34.;
             h.style.spacing = 34.;
-            h.input.edge = false;
+            h.input.info = 1;
             h.general.smart = false;
         }
         _ => {}
@@ -551,6 +572,17 @@ fn presets(app: &mut Workbench, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn built_in_presets_share_defaults_except_classic_label_position() {
+        let defaults = Handles::default();
+        for (index, h) in (0..5).map(|i| (i, preset(i))).chain([(5, defaults)]) {
+            assert!(!h.general.reposition);
+            assert!(!h.input.edge);
+            assert_eq!(h.input.font, 11.);
+            assert_eq!(h.input.info, if index == 4 { 1 } else { 2 });
+        }
+    }
+
     #[test]
     fn settings_pages_and_preset_previews_fit_compact_windows() {
         let mut app = Workbench::new(

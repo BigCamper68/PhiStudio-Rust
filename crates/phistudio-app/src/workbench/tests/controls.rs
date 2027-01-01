@@ -256,6 +256,7 @@ fn handle_tick(app: &mut Workbench, time: f64, at: egui::Pos2) {
 #[test]
 fn holding_between_handles_moves_only_the_overlay_and_cancel_discards_it() {
     let mut app = group_app();
+    app.options.handles.general.reposition = true;
     app.set_selection(Selection {
         notes: vec![NoteId { line: 0, index: 0 }, NoteId { line: 0, index: 1 }],
         events: vec![],
@@ -295,6 +296,7 @@ fn edge_hover_advances_without_another_pointer_move_and_undo_restores_source() {
         notes: vec![NoteId { line: 0, index: 0 }],
         events: vec![],
     });
+    app.options.handles.input.edge = true;
     app.options.handles.input.line_step = 180.;
     let grid = test_grid(&app);
     let at = positions(&app, grid, false).unwrap()[2];
