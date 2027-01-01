@@ -85,6 +85,12 @@ impl Workbench {
     }
     fn status_hint(&self) -> &str {
         use crate::advanced_ui::RightMode;
+        if self.files.saving {
+            return "Saving chart…";
+        }
+        if self.files.working_copy {
+            return "Working copy · Save to keep this version";
+        }
         if self.status != "Select a note or a placement tool" {
             return &self.status;
         }

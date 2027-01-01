@@ -414,8 +414,7 @@ impl Workbench {
     }
     pub(crate) fn devtools_window(&mut self, ctx: &egui::Context) {
         if let Some(job) = &self.plugins.devtools.export_job
-            && !self.files.busy
-            && self.files.request.is_none()
+            && self.files.idle()
             && !self.modal_open()
         {
             use std::sync::mpsc::TryRecvError;

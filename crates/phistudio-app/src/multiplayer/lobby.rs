@@ -250,8 +250,7 @@ impl Workbench {
             && self.files.imported_project.is_none()
             && self.files.pending_open.is_none()
             && !self.plugin_file_hook_modal()
-            && !self.files.busy
-            && self.files.request.is_none()
+            && self.files.idle()
         {
             self.lobby.requested = None;
         }

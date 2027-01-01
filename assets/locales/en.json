@@ -3051,5 +3051,7 @@
   "Save without applying": "Save without applying",
   "Applies to {0} of {1} selected objects": "Applies to {0} of {1} selected objects",
   "All tools": "All tools",
-  "Save parameters for {0}": "Save parameters for {0}"
+  "Save parameters for {0}": "Save parameters for {0}",
+  "Working copy · Save to keep this version": "Working copy · Save to keep this version",
+  "Saving chart…": "Saving chart…"
 }

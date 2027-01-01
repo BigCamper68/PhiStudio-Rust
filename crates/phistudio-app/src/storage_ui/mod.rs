@@ -217,9 +217,8 @@ impl Workbench {
         }
         if state.due.is_some_and(|d| Instant::now() >= d)
             && !active
-            && !self.files.busy
+            && self.files.idle()
             && !self.workspace.loading
-            && self.files.request.is_none()
             && state.confirm.is_none()
             && !self.files.recovery_loading
             && self.files.recovery.is_none()
@@ -381,10 +380,7 @@ impl Workbench {
             return;
         }
         ui.separator();
-        let ready = !self.files.busy
-            && !self.workspace.loading
-            && self.files.request.is_none()
-            && !self.multiplayer.active();
+        let ready = self.files.idle() && !self.workspace.loading && !self.multiplayer.active();
         if !ready {
             ui.small(tr("Storage is in use. Try again later."));
         }

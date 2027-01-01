@@ -177,11 +177,12 @@ impl Workbench {
                     });
                 });
         }
-        if let Some(path) = self
-            .files
-            .pending_open
-            .clone()
-            .filter(|_| !self.files.package_dialog)
+        if !self.files.saving
+            && let Some(path) = self
+                .files
+                .pending_open
+                .clone()
+                .filter(|_| !self.files.package_dialog)
         {
             crate::i18n::window("Unsaved changes")
                 .dialog()
@@ -232,7 +233,7 @@ impl Workbench {
                 });
             });
         }
-        if self.close_requested && !self.files.package_dialog {
+        if self.close_requested && !self.files.package_dialog && !self.files.saving {
             crate::i18n::window("Quit the editor?")
                 .dialog()
                 .resizable(false)

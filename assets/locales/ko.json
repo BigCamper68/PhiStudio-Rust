@@ -3051,5 +3051,7 @@
   "Save without applying": "적용하지 않고 저장",
   "Applies to {0} of {1} selected objects": "선택한 {1}개 중 {0}개에 적용",
   "All tools": "모든 도구",
-  "Save parameters for {0}": "{0} 매개변수 저장"
+  "Save parameters for {0}": "{0} 매개변수 저장",
+  "Working copy · Save to keep this version": "작업 사본 · 이 버전을 저장하세요",
+  "Saving chart…": "채보 저장 중…"
 }

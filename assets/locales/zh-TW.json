@@ -3051,5 +3051,7 @@
   "Save without applying": "不套用並儲存",
   "Applies to {0} of {1} selected objects": "套用至選取的 {1} 個物件中的 {0} 個",
   "All tools": "所有工具",
-  "Save parameters for {0}": "儲存「{0}」參數"
+  "Save parameters for {0}": "儲存「{0}」參數",
+  "Working copy · Save to keep this version": "工作副本 · 儲存以保留此版本",
+  "Saving chart…": "正在儲存譜面…"
 }

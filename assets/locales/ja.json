@@ -3051,5 +3051,7 @@
   "Save without applying": "適用せずに保存",
   "Applies to {0} of {1} selected objects": "選択した {1} 個のうち {0} 個に適用",
   "All tools": "すべてのツール",
-  "Save parameters for {0}": "「{0}」の設定を保存"
+  "Save parameters for {0}": "「{0}」の設定を保存",
+  "Working copy · Save to keep this version": "作業コピー · このバージョンを保存してください",
+  "Saving chart…": "譜面を保存中…"
 }

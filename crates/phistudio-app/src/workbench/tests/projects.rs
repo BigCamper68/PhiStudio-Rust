@@ -349,7 +349,7 @@ fn opening_another_document_keeps_grid_layout_and_audio_preferences() {
     app.windows.sidebar = false;
     let expected = app.preferences();
     let path = root.path().join("second.json");
-    save_chart(&ChartDocument::empty("Second", 170.).unwrap(), &path).unwrap();
+    phistudio_core::save_chart(&ChartDocument::empty("Second", 170.).unwrap(), &path).unwrap();
     app.open(path);
     assert_eq!(app.preferences(), expected);
 }

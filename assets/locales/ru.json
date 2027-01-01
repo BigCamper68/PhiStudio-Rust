@@ -3051,5 +3051,7 @@
   "Save without applying": "Сохранить без применения",
   "Applies to {0} of {1} selected objects": "Будут изменены {0} из {1} выбранных объектов",
   "All tools": "Все инструменты",
-  "Save parameters for {0}": "Сохранить параметры для «{0}»"
+  "Save parameters for {0}": "Сохранить параметры для «{0}»",
+  "Working copy · Save to keep this version": "Рабочая копия · Сохраните эту версию",
+  "Saving chart…": "Сохранение чарта…"
 }

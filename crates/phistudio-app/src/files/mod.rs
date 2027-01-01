@@ -123,7 +123,74 @@ impl FileRequest {
     }
 }
 
+/// Capture the approved revision before queueing I/O. The editor uses copy-on-write.
+pub(crate) struct ChartSave {
+    session: u64,
+    revision: u64,
+    path: PathBuf,
+    root: Option<PathBuf>,
+    document: std::sync::Arc<phistudio_core::ChartDocument>,
+    options: phistudio_core::ProjectOptions,
+}
+
+pub(crate) struct ChartSaved {
+    session: u64,
+    revision: u64,
+    path: PathBuf,
+    result: Result<(), String>,
+}
+
+impl ChartSave {
+    pub(crate) fn capture(app: &Workbench, path: PathBuf) -> Self {
+        Self {
+            session: app.session,
+            revision: app.editor.revision(),
+            path,
+            root: app.workspace.root.clone(),
+            document: app.editor.document_snapshot(),
+            options: app.project_options.clone(),
+        }
+    }
+
+    pub(crate) fn run(self) -> ChartSaved {
+        let result = (|| {
+            if let Some(root) = &self.root
+                && phistudio_core::vcs::save_working_copy(
+                    root,
+                    &self.path,
+                    &self.document,
+                    &self.options,
+                )?
+            {
+                return Ok(());
+            }
+            phistudio_core::save_chart(&self.document, &self.path)
+        })()
+        .map_err(|e| e.to_string());
+        ChartSaved {
+            session: self.session,
+            revision: self.revision,
+            path: self.path,
+            result,
+        }
+    }
+}
+
+impl ChartSaved {
+    pub(crate) fn finish(self, app: &mut Workbench) {
+        if self.session != app.session {
+            return;
+        }
+        app.files.saving = false;
+        match self.result {
+            Ok(()) => app.chart_saved(self.path, self.revision),
+            Err(error) => app.error = Some(error),
+        }
+    }
+}
+
 enum WorkerResult {
+    ChartSaved(ChartSaved),
     SoundPack(phistudio_core::EditorSoundPack),
     ProviderResource {
         operation: phistudio_plugins::Operation,

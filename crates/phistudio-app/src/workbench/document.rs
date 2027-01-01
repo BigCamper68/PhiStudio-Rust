@@ -21,6 +21,7 @@ impl Workbench {
         unchanged: bool,
     ) {
         let previous_assets = self.asset_root().map(Path::to_path_buf);
+        self.files.working_copy = false;
         self.file = Some(location.chart);
         self.asset_directory = location.assets;
         if previous_assets.as_deref() != self.asset_root() {
@@ -63,7 +64,7 @@ impl Workbench {
             });
             return;
         }
-        if self.editor.is_dirty() {
+        if self.editor.is_dirty() || self.files.saving {
             self.files.pending_open = Some(path);
             return;
         }
@@ -137,10 +138,12 @@ impl Workbench {
         let floating = self.preview.floating;
         let show_context = self.windows.sidebar;
         let managed_storage = self.managed_storage;
+        let background_saves = self.files.background_saves;
         let timeline_split = self.timeline.split;
         let video_media_root = self.video.media_root.take();
         let lobby = std::mem::take(&mut self.lobby);
         *self = Self::new(document, file);
+        self.files.background_saves = background_saves;
         self.multiplayer = multiplayer;
         self.lobby = lobby;
         self.video.media_root = video_media_root;
@@ -150,6 +153,7 @@ impl Workbench {
             .as_deref()
             .is_some_and(phistudio_core::vcs::is_working_copy)
         {
+            self.files.working_copy = true;
             self.editor = Editor::recovered(self.editor.document().clone());
         }
         self.session = session;
@@ -229,34 +233,42 @@ impl Workbench {
             self.save_action_resolved();
             return;
         }
-        let result = (|| {
-            if let Some(root) = &self.workspace.root
-                && phistudio_core::vcs::save_working_copy(
-                    root,
-                    &path,
-                    self.editor.document(),
-                    &self.project_options,
-                )?
-            {
-                return Ok(());
-            }
-            save_chart(self.editor.document(), &path)
-        })();
-        match result {
-            Ok(()) => {
-                self.editor.mark_saved();
-                self.plugins.macros.saved();
-                self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
-                self.file = Some(path);
-                self.status = "Chart saved".into();
-                self.error = None;
-            }
-            Err(e) => self.error = Some(e.to_string()),
+        if self.files.saving {
+            return;
+        }
+        let write = crate::files::ChartSave::capture(self, path);
+        if self.files.background_saves {
+            self.files.saving = true;
+            self.files.write = Some(Box::new(write));
+        } else {
+            // Standalone Workbench callers have no FileManager to poll.
+            write.run().finish(self);
         }
     }
 
+    pub(crate) fn chart_saved(&mut self, path: PathBuf, revision: u64) {
+        let unchanged = self.editor.revision() == revision;
+        if unchanged {
+            self.editor.mark_saved();
+        }
+        self.plugins.macros.saved();
+        self.sounds.emit(phistudio_core::EditorSoundEvent::Save);
+        self.file = Some(path);
+        self.files.working_copy = false;
+        self.status = if unchanged {
+            "Chart saved"
+        } else {
+            "Project saved; newer edits are still unsaved"
+        }
+        .into();
+        self.error = None;
+    }
+
     pub(crate) fn save_action(&mut self) {
-        if !self.files.busy && !self.guard_draft(true, Self::save_action_resolved) {
+        if !self.files.busy
+            && !self.files.saving
+            && !self.guard_draft(true, Self::save_action_resolved)
+        {
             self.save_action_resolved();
         }
     }

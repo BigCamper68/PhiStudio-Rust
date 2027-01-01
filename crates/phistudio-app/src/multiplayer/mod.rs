@@ -255,11 +255,7 @@ impl Workbench {
             self.leave_room();
             self.multiplayer.open = false;
         }
-        if self.multiplayer.reload_resources
-            && !self.files.busy
-            && !self.workspace.loading
-            && self.files.request.is_none()
-        {
+        if self.multiplayer.reload_resources && self.files.idle() && !self.workspace.loading {
             self.multiplayer.reload_resources = false;
             if self.workspace.view == Some(crate::workspace_ui::View::Resources) {
                 self.workspace_request(crate::workspace_ui::WorkspaceJob::Resources);

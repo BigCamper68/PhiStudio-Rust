@@ -16,7 +16,7 @@ async fn settle(
         paint(gui, app, preview, 280.)?;
         next_frame().await;
         ensure!(app.error.is_none(), "Repository worker: {:?}", app.error);
-        if !app.files.busy && app.files.request.is_none() {
+        if app.files.idle() {
             return Ok(());
         }
         ensure!(get_time() < until, "Repository worker timeout");
@@ -248,6 +248,7 @@ pub(super) async fn run(
         "Cleanup did not finish"
     );
     app.save(app.file.clone().unwrap());
+    settle(gui, app, preview, &mut files).await?;
     ensure!(app.error.is_none() && !app.editor.is_dirty(), "Save failed");
     let saved = phistudio_core::open_project(root.path(), &workspace)?;
     ensure!(

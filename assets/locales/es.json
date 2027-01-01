@@ -3051,5 +3051,7 @@
   "Save without applying": "Guardar sin aplicar",
   "Applies to {0} of {1} selected objects": "Se aplica a {0} de {1} objetos seleccionados",
   "All tools": "Todas las herramientas",
-  "Save parameters for {0}": "Guardar parámetros de {0}"
+  "Save parameters for {0}": "Guardar parámetros de {0}",
+  "Working copy · Save to keep this version": "Copia de trabajo · Guarda esta versión",
+  "Saving chart…": "Guardando el mapa…"
 }

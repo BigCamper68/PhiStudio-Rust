@@ -328,3 +328,53 @@ fn project_deletions_replace_the_undo_slot_only_after_success_and_purge_on_exit(
     assert!(app.files.last_deleted.is_none());
     assert!(!last_slot.exists());
 }
+
+#[test]
+fn known_path_saves_pin_the_revision_and_ignore_results_from_other_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.json");
+    let mut app = Workbench::new(
+        phistudio_core::ChartDocument::empty("Chart", 120.).unwrap(),
+        Some(path.clone()),
+    );
+    let mut files = FileManager::new(None);
+    files.update(&mut app);
+    let insert = |app: &mut Workbench| {
+        app.execute(phistudio_core::Command::AddNote {
+            line: 0,
+            note: Default::default(),
+        })
+    };
+    insert(&mut app);
+    app.save_action();
+    assert!(app.files.saving && app.editor.is_dirty() && !path.exists());
+    insert(&mut app);
+    let wait = |files: &mut FileManager, app: &mut Workbench| {
+        let start = std::time::Instant::now();
+        while app.files.saving {
+            assert!(start.elapsed() < std::time::Duration::from_secs(10));
+            files.update(app);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    };
+    wait(&mut files, &mut app);
+    assert_eq!(phistudio_core::load_chart(&path).unwrap().note_count(), 1);
+    assert!(app.editor.is_dirty());
+    app.save_action();
+    wait(&mut files, &mut app);
+    assert!(!app.editor.is_dirty());
+    assert_eq!(phistudio_core::load_chart(&path).unwrap().note_count(), 2);
+    insert(&mut app);
+    app.save(dir.path().to_owned());
+    wait(&mut files, &mut app);
+    assert!(app.editor.is_dirty() && app.error.is_some());
+    let saved = ChartSave::capture(&app, path).run();
+    app.replace_document(
+        phistudio_core::ChartDocument::empty("Next", 120.).unwrap(),
+        None,
+        None,
+    );
+    insert(&mut app);
+    saved.finish(&mut app);
+    assert!(app.file.is_none() && app.editor.is_dirty());
+}

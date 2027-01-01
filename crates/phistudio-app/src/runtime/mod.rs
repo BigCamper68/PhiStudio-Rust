@@ -313,7 +313,9 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         if is_quit_requested() {
             app.request_close();
         }
-        if app.close_confirmed || (app.close_requested && !app.unsaved_edits()) {
+        if !app.files.saving
+            && (app.close_confirmed || (app.close_requested && !app.unsaved_edits()))
+        {
             break;
         }
         let background = theme::base().to_array();
