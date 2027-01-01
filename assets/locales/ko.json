@@ -3045,5 +3045,8 @@
   "Mirror center Y": "반전 중심 Y",
   "Choose at least one mirror option": "반전할 항목을 하나 이상 선택하세요",
   "Paste mirrored at original time": "원래 시간에 반전하여 붙여넣기",
-  "Mirror pattern": "패턴 반전"
+  "Mirror pattern": "패턴 반전",
+  "Apply and save": "적용 후 저장",
+  "Apply changes before saving?": "저장하기 전에 변경 사항을 적용할까요?",
+  "Save without applying": "적용하지 않고 저장"
 }

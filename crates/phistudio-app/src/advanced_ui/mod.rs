@@ -58,6 +58,7 @@ pub(crate) struct StoryDraft {
     start: String,
     end: String,
     pub(crate) event: StoryEvent,
+    original: StoryEvent,
     pub(crate) link_endpoints: bool,
     revision: u64,
 }

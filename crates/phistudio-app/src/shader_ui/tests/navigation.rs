@@ -492,3 +492,49 @@ fn fx_tempo_draft_resets_without_history_and_applies_once() {
     app.history_step(false);
     assert_eq!(app.editor.document().as_json(), &original);
 }
+
+#[test]
+fn save_close_and_switch_protect_the_shader_draft() {
+    let mut app = app();
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.json");
+    let b = dir.path().join("b.json");
+    phistudio_core::save_chart(&ChartDocument::empty("Next", 120.).unwrap(), &b).unwrap();
+    app.add_shader();
+    app.save(a.clone());
+    app.open_panel(crate::workbench::Panel::Properties);
+    let original = app.shaders.draft.as_ref().unwrap().raw["global"]
+        .as_bool()
+        .unwrap_or(false);
+    app.shaders.draft.as_mut().unwrap().raw["global"] = json!(!original);
+    assert!(app.inspector_dirty() && !app.editor.is_dirty());
+    app.save_action();
+    assert!(app.modal_open());
+    app.resolve_inspector(false);
+    assert!(app.inspector_dirty() && !app.editor.is_dirty());
+    let saved = phistudio_core::load_chart(&a).unwrap();
+    app.request_close();
+    assert!(app.modal_open() && !app.close_requested);
+    app.back();
+    app.shaders.draft.as_mut().unwrap().start = "broken".into();
+    app.open_projects();
+    app.resolve_inspector(true);
+    assert!(!app.show_projects && app.error.is_some() && app.inspector_dirty());
+    assert_eq!(app.file.as_ref(), Some(&a));
+    app.shaders.draft.as_mut().unwrap().start = app.shaders.effects[0].start.to_string();
+    app.save_action();
+    app.resolve_inspector(true);
+    assert!(!app.unsaved_edits(), "{:?}", app.error);
+    let reopened = phistudio_core::load_chart(&a).unwrap();
+    assert_ne!(saved.as_json(), reopened.as_json());
+    assert_eq!(app.editor.document().as_json(), reopened.as_json());
+    app.shaders.draft.as_mut().unwrap().raw["global"] = json!(original);
+    app.open_created_project(phistudio_core::ProjectLocation {
+        chart: b.clone(),
+        assets: None,
+    });
+    assert_eq!(app.file, Some(a));
+    assert!(app.modal_open() && app.inspector_dirty());
+    app.resolve_inspector(false);
+    assert_eq!(app.file, Some(b));
+}

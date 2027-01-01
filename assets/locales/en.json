@@ -3045,5 +3045,8 @@
   "Mirror center Y": "Mirror center Y",
   "Choose at least one mirror option": "Choose at least one mirror option",
   "Paste mirrored at original time": "Paste mirrored at original time",
-  "Mirror pattern": "Mirror pattern"
+  "Mirror pattern": "Mirror pattern",
+  "Apply and save": "Apply and save",
+  "Apply changes before saving?": "Apply changes before saving?",
+  "Save without applying": "Save without applying"
 }

@@ -3045,5 +3045,8 @@
   "Mirror center Y": "反転の中心 Y",
   "Choose at least one mirror option": "反転する項目を選択してください",
   "Paste mirrored at original time": "元の時刻に反転して貼り付け",
-  "Mirror pattern": "パターンを反転"
+  "Mirror pattern": "パターンを反転",
+  "Apply and save": "適用して保存",
+  "Apply changes before saving?": "保存前に変更を適用しますか？",
+  "Save without applying": "適用せずに保存"
 }

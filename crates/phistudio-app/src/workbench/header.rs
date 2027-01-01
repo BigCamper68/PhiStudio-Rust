@@ -259,7 +259,7 @@ impl Workbench {
                 self.request_editor_playback(!self.transport.playing);
             }
             "save" => {
-                let dirty = self.editor.is_dirty();
+                let dirty = self.unsaved_edits();
                 let enabled = !self.files.busy && self.multiplayer.copies_allowed();
                 let save = if face.stock() && !menu {
                     let width = if ui.ctx().viewport_rect().width() >= 960. {

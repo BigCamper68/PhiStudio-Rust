@@ -1187,3 +1187,17 @@ fn field_and_key_inspector_changes_reach_the_grid_only_after_apply() {
     app.refresh_noise();
     assert!(paint(&app) != before);
 }
+
+#[test]
+fn noise_leaving_properties_guard() {
+    let mut app = app();
+    app.noise.format = Format::Next;
+    app.add_noise();
+    app.open_panel(crate::workbench::Panel::Properties);
+    app.noise.draft.as_mut().unwrap().raw["phiStudioName"] = json!("Draft");
+    assert!(app.inspector_dirty());
+    app.open_panel(crate::workbench::Panel::Edit);
+    assert!(app.modal_open());
+    app.resolve_inspector(false);
+    assert!(!app.inspector_dirty());
+}

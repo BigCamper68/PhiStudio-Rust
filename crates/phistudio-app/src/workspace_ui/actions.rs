@@ -22,6 +22,10 @@ impl Workbench {
     }
 
     pub(crate) fn open_workspace(&mut self, view: View) {
+        let target = view.clone();
+        if self.guard_inspector(move |app| app.open_workspace(target)) {
+            return;
+        }
         self.transport.playing = false;
         self.workspace.confirm_delete = None;
         self.workspace.confirm_restore = false;

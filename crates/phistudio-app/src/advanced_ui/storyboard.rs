@@ -68,6 +68,7 @@ impl Workbench {
             start: event.start_time.to_string(),
             end: event.end_time.to_string(),
             link_endpoints: false,
+            original: event.clone(),
             event,
             revision: self.editor.revision(),
         });
@@ -233,26 +234,49 @@ impl Workbench {
             return;
         }
 
-        if apply || delete {
-            let result = (|| -> Result<_, phistudio_core::ChartError> {
-                if delete {
-                    return Ok(None);
-                }
-                d.event.start_time = d.start.parse()?;
-                d.event.end_time = d.end.parse()?;
-                d.event.validate(d.kind)?;
-                Ok(Some(d.event.clone()))
-            })();
-            match result {
-                Ok(event) => self.apply_story(Some(id), id.kind, event),
-                Err(e) => {
-                    self.error = Some(e.to_string());
-                    self.advanced.story = Some(d);
-                }
-            }
+        if delete {
+            self.apply_story(Some(id), id.kind, None);
         } else {
             self.advanced.story = Some(d);
+            if apply {
+                self.apply_story_draft();
+            }
         }
+    }
+
+    pub(crate) fn story_draft_dirty(&self) -> bool {
+        let Some(id) = self.advanced.story_selected else {
+            return false;
+        };
+        self.advanced.story.as_ref().is_some_and(|d| {
+            (d.line, d.kind, d.index) == (id.line, id.kind, Some(id.index))
+                && d.revision == self.editor.revision()
+                && (d.event != d.original
+                    || d.start != d.original.start_time.to_string()
+                    || d.end != d.original.end_time.to_string())
+        })
+    }
+
+    pub(crate) fn apply_story_draft(&mut self) -> bool {
+        let (Some(id), Some(d)) = (self.advanced.story_selected, &self.advanced.story) else {
+            return false;
+        };
+        let mut event = d.event.clone();
+        let result = (|| -> Result<(), phistudio_core::ChartError> {
+            event.start_time = d.start.parse()?;
+            event.end_time = d.end.parse()?;
+            event.validate(d.kind)
+        })();
+        if let Err(e) = result {
+            self.error = Some(e.to_string());
+            return false;
+        }
+        if event == d.original {
+            self.advanced.story = None;
+            return true;
+        }
+        self.apply_story(Some(id), id.kind, Some(event));
+        self.error.is_none()
     }
 }
 
