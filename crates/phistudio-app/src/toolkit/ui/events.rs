@@ -9,23 +9,6 @@ impl Workbench {
         if crate::theme::rows::row(ui, "Clone events…").clicked() {
             self.open_clone();
         }
-        if crate::theme::rows::row(ui, "Synchronize X/Y timing in this layer").clicked() {
-            let edit = tools::synchronize_xy(
-                self.editor.document(),
-                self.line,
-                self.events.layer,
-                phistudio_prpr::slice_event,
-            );
-            self.apply_tool(edit);
-            if self
-                .editor
-                .document()
-                .validate_xy_layer(self.line, self.events.layer)
-                .is_ok()
-            {
-                self.options.xy_link = true;
-            }
-        }
         let selection = match self.timing_selection() {
             Ok(s) => s,
             Err(e) => {

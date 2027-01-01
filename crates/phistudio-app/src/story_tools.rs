@@ -188,11 +188,6 @@ impl Workbench {
             if crate::theme::rows::row(ui, "Invert").clicked() {
                 self.select_all_stories(true);
             }
-            crate::theme::checkbox(
-                ui,
-                &mut self.tools.additive,
-                crate::i18n::tr("Multi-select"),
-            );
         });
         ui.separator();
         ui.label(crate::i18n::tr("Select time range (beats)"));

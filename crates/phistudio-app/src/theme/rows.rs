@@ -101,7 +101,6 @@ fn compact(key: &str) -> Option<&'static str> {
         "Connect start values to previous ends" => "Connect values",
         "Swap start / end values" => "Swap values",
         "Reverse events in time" => "Reverse time",
-        "Synchronize X/Y timing in this layer" => "Synchronize X/Y",
         "Select matching X/Y intervals" => "Select X/Y pairs",
         "Apply easing to selection" => "Apply easing",
         _ => return None,

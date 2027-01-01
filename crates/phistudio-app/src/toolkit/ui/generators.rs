@@ -7,11 +7,6 @@ impl Workbench {
             {
                 self.selection_bounds();
             }
-            if crate::theme::rows::row(ui, "Start at cursor").clicked() {
-                self.tools.start = Beat::from_grid(self.transport.beat, self.timeline.division)
-                    .unwrap_or(Beat::ZERO)
-                    .to_string();
-            }
         });
         form.beat(ui, "Start beat", &mut self.tools.start, self.transport.beat);
         form.beat(ui, "End beat", &mut self.tools.end, self.transport.beat);

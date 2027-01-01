@@ -3,28 +3,6 @@ use super::*;
 impl Workbench {
     pub(crate) fn selection_tools_ui(&mut self, ui: &mut egui::Ui) {
         self.selection_actions(ui);
-        ui.vertical(|ui| {
-            if ui
-                .selectable_label(
-                    self.timeline.tool == Tool::BoxSelect,
-                    self.shortcut_hint("Box"),
-                )
-                .clicked()
-            {
-                self.set_tool(Tool::BoxSelect);
-            }
-            crate::theme::checkbox(
-                ui,
-                &mut self.tools.additive,
-                crate::i18n::tr("Multi-select"),
-            );
-        });
-        ui.small(
-            RichText::new(crate::i18n::tr(
-                "Tap to add or remove objects. Shift or Ctrl also works on desktop.",
-            ))
-            .color(muted()),
-        );
         egui::CollapsingHeader::new(crate::i18n::tr("Select by range"))
             .default_open(false)
             .show(ui, |ui| self.range_filters(ui));
