@@ -44,6 +44,24 @@ Use `tree.get(id)` for a single node or iterate `tree.children[parent]` in displ
 | `editor.line`, `editor.monitor`, `editor.bpm`, `editor.groups`, `editor.controls`, `editor.sounds`, `editor.notes`, `editor.lines` | Each has a `.body` section |
 | `editor.overlay` | Movable palettes over the editor |
 
+### Tools sections
+
+Each page below has a region under `editor.tools`. For example, `editor.tools.events.easing` is the easing group in Event tools. Sections can be reordered within their own region. A closed group reports its header bounds. An open group includes its visible fields. The section IDs remain independent of translated or overridden titles.
+
+| Region suffix | Native sections |
+| --- | --- |
+| `selection` | `range` |
+| `transform` | `shift`, `mirror`, `time`, `x`, `kind`, `line`, `repeat` |
+| `values` | `target`, `profile`, `random` |
+| `events` | `easing`, `split`, `values`, `clone` |
+| `notes` | `range`, `pattern` |
+| `path` | `source`, `shape`, `position`, `easing`, `simplify` |
+| `trace` | `source`, `output`, `precision` |
+| `text` | `source`, `position`, `style`, `help` |
+| `story` | `range`, `time`, `clone` |
+| `presets` | `save`, `load` |
+| `clipboard` | `list` |
+
 ## Compose and style
 
 - `Move` relocates a node. Use `Before` or `After` with a sibling ID and `First` or `Last` with a parent ID. Right-to-left rows follow their native layout direction.

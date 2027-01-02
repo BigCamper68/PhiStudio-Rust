@@ -489,6 +489,31 @@ const REGIONS: &[(&str, &[&str])] = &[
     ("editor.status", &["*clock", "*message"]),
     ("editor.edit", &["*body"]),
     ("editor.paste", &["*body"]),
+    (
+        "editor.tools.transform",
+        &[
+            "*shift", "*mirror", "*time", "*x", "*kind", "*line", "*repeat",
+        ],
+    ),
+    ("editor.tools.values", &["*target", "*profile", "*random"]),
+    (
+        "editor.tools.events",
+        &["*easing", "*split", "*values", "*clone"],
+    ),
+    ("editor.tools.notes", &["*range", "*pattern"]),
+    ("editor.tools.selection", &["*range"]),
+    (
+        "editor.tools.text",
+        &["*source", "*position", "*style", "*help"],
+    ),
+    ("editor.tools.story", &["*range", "*time", "*clone"]),
+    (
+        "editor.tools.path",
+        &["*source", "*shape", "*position", "*easing", "*simplify"],
+    ),
+    ("editor.tools.trace", &["*source", "*output", "*precision"]),
+    ("editor.tools.clipboard", &["*list"]),
+    ("editor.tools.presets", &["*save", "*load"]),
     ("editor.tools.mirror", &["*mode", "*channels", "*centers"]),
     ("editor.paste.mirror", &["*mode", "*channels", "*centers"]),
     (
