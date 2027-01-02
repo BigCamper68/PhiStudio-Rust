@@ -151,6 +151,10 @@ impl Category {
             ],
             Self::Editing => &[
                 Group {
+                    draw: Workbench::settings_handles,
+                    labels: &["Selection handles", "Presets"],
+                },
+                Group {
                     draw: Workbench::creation_defaults_buttons,
                     labels: &[
                         "New note defaults",
@@ -574,6 +578,14 @@ impl Workbench {
                 ui.label(tr("No matching settings"));
             }
         });
+    }
+
+    fn settings_handles(&mut self, ui: &mut egui::Ui) {
+        if rows::link(ui, "Selection handles").clicked() {
+            self.timeline.cancel_gesture();
+            self.windows.settings = false;
+            self.tools.axes.open = true;
+        }
     }
 
     fn settings_presence(&mut self, ui: &mut egui::Ui) {
@@ -1091,6 +1103,40 @@ mod tests {
                     },
                 ],
             );
+        }
+    }
+
+    #[test]
+    fn editing_and_localized_search_open_selection_handles_and_presets() {
+        for search in [false, true] {
+            let mut app = Workbench::new(
+                phistudio_core::ChartDocument::empty("Handles", 120.).unwrap(),
+                None,
+            );
+            app.windows.settings = true;
+            app.options.selection_handles = false;
+            app.options.language = phistudio_core::Language::Russian;
+            let _language = crate::i18n::Scope::enter(app.options.language);
+            if search {
+                app.windows.settings_navigation.query = tr("Presets");
+            } else {
+                app.windows.settings_navigation.category = Category::Editing;
+            }
+            let ctx = Context::default();
+            ctx.set_fonts(crate::fonts::definitions());
+            let size = egui::vec2(900., 640.);
+            for key in ["Selection handles", "Presets"] {
+                for _ in 0..3 {
+                    draw(&mut app, &ctx, size, vec![]);
+                }
+                let output = draw(&mut app, &ctx, size, vec![]);
+                let point = label(&output, &tr(key)).unwrap_or_else(|| panic!("Missing {key}"));
+                click(&mut app, &ctx, size, point);
+                assert!(app.tools.axes.open && !app.windows.settings);
+            }
+            let output = draw(&mut app, &ctx, size, vec![]);
+            assert!(label(&output, &tr("Compact")).is_some());
+            assert!(!app.options.selection_handles && !app.editor.is_dirty());
         }
     }
 

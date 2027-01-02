@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "Keep downloads (days)",
   "Keep partial files (hours)": "Keep partial files (hours)",
   "Keep removed plugins (days)": "Keep removed plugins (days)",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "The three dots open selection handles. Drag a handle to adjust selected objects.",
   "Selection handles": "Selection handles",
   "Snap value scale to 0.05": "Snap value scale to 0.05",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.",

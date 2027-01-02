@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "下载保留天数",
   "Keep partial files (hours)": "未完成下载保留时长（小时）",
   "Keep removed plugins (days)": "已移除插件保留天数",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "点击三点打开选择手柄设置，拖动手柄调整选中的对象。",
   "Selection handles": "选择控制点",
   "Snap value scale to 0.05": "数值缩放步长 0.05",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "竖拖事件中间控制点调整时长，横拖缩放数值。点击显示或隐藏轴。",

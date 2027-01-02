@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "下載保留天數",
   "Keep partial files (hours)": "未完成下載保留時間（小時）",
   "Keep removed plugins (days)": "已移除外掛保留天數",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "點按三點開啟選取控點設定，拖曳控點調整選取的物件。",
   "Selection handles": "選取控制點",
   "Snap value scale to 0.05": "數值縮放步長 0.05",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "垂直拖動事件中間控制點調整時長，水平拖動縮放數值。點擊顯示或隱藏軸。",

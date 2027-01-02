@@ -1,6 +1,6 @@
 # Selection handles
 
-Open **Selection handles** using the three colored dots in the note grid header alongside Lock X and Multiple lines. The button remains available when the handles are disabled. Narrow headers scroll horizontally.
+Open **Settings → Editing → Selection handles** or use the three colored dots in the note grid header alongside Lock X and Multiple lines. The button remains available when the handles are disabled. Narrow headers scroll horizontally.
 
 Select objects with Select or Box select. The two grids have independent handle groups. With a mixed selection, dragging a handle edits only the objects in its grid.
 

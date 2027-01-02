@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "Хранить загрузки (дни)",
   "Keep partial files (hours)": "Хранить неполные загрузки (часы)",
   "Keep removed plugins (days)": "Хранить удалённые плагины (дни)",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "Три точки открывают настройки маркеров. Потяните маркер, чтобы изменить выделенные объекты.",
   "Selection handles": "Маркеры выделения",
   "Snap value scale to 0.05": "Шаг масштаба значений 0,05",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "Тяни среднюю точку эвентов вертикально для изменения длительности или горизонтально для масштаба значений. Нажми для показа или скрытия осей.",

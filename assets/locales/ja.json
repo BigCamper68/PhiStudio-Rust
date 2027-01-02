@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "ダウンロードの保存日数",
   "Keep partial files (hours)": "未完了ファイルの保存時間",
   "Keep removed plugins (days)": "削除済みプラグインの保存日数",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "三点ボタンで選択ハンドルを設定できます。ハンドルをドラッグして選択対象を調整します。",
   "Selection handles": "選択ハンドル",
   "Snap value scale to 0.05": "値の倍率を0.05刻みにする",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "イベントの中央の点を縦に動かして長さを、横に動かして値の倍率を調整。タップで軸の表示を切り替えます。",

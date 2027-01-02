@@ -2957,6 +2957,7 @@
   "Keep downloads (days)": "Conservar descargas (días)",
   "Keep partial files (hours)": "Conservar descargas parciales (horas)",
   "Keep removed plugins (days)": "Conservar complementos eliminados (días)",
+  "The three dots open selection handles. Drag a handle to adjust selected objects.": "Los tres puntos abren los controles de selección. Arrastra un control para ajustar los objetos.",
   "Selection handles": "Controles de selección",
   "Snap value scale to 0.05": "Escala en pasos de 0,05",
   "Drag the middle event handle vertically to resize or horizontally to scale values. Tap to toggle axes.": "Arrastra el punto central en vertical para cambiar la duración o en horizontal para escalar valores. Toca para mostrar u ocultar los ejes.",
