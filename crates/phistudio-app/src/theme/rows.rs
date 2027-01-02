@@ -103,6 +103,11 @@ fn compact(key: &str) -> Option<&'static str> {
         "Reverse events in time" => "Reverse time",
         "Select matching X/Y intervals" => "Select X/Y pairs",
         "Apply easing to selection" => "Apply easing",
+        "Edit easing for selection…" => "Edit curve…",
+        "Apply batch values" => "Apply",
+        "Use selection bounds" => "From selection",
+        "Remove exact duplicate notes" => "Remove duplicates",
+        "Select all" => "All",
         _ => return None,
     })
 }

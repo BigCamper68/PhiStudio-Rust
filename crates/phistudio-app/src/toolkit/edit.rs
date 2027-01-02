@@ -1,9 +1,9 @@
-//! VUI-1. Reference implementation for action rows, pairs and compact tool strips.
+//! VUI-2. Reference implementation for action rows, pairs and compact tool strips.
 use super::*;
 use crate::workbench::Panel;
 
 impl Workbench {
-    fn edit_status(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
+    fn edit_status(&mut self, ui: &mut egui::Ui, show_clipboard: bool) -> (bool, bool) {
         let dedicated = self.advanced.right_mode.dedicated();
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
         if noise {
@@ -19,28 +19,51 @@ impl Workbench {
             } else {
                 ("{0} notes · {1} events", counts.events)
             };
-            ui.small(crate::i18n::format(
-                key,
-                &[counts.notes.to_string(), events.to_string()],
-            ));
+            let status = crate::i18n::format(key, &[counts.notes.to_string(), events.to_string()]);
+            if show_clipboard {
+                let link = crate::i18n::format("Clipboard · {0}", &[copied.to_string()]);
+                let measure = |s: &str| {
+                    ui.painter()
+                        .layout_no_wrap(
+                            s.into(),
+                            egui::TextStyle::Small.resolve(ui.style()),
+                            caption(),
+                        )
+                        .size()
+                        .x
+                };
+                let horizontal = measure(&status) + measure(&link) + 16. <= ui.available_width();
+                let layout = if horizontal {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 32.), layout, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.;
+                    ui.small(RichText::new(status).color(caption()));
+                    let width = ui.available_width();
+                    if ui
+                        .add_sized([width, 32.], egui::Link::new(RichText::new(link).small()))
+                        .clicked()
+                    {
+                        self.open_panel(Panel::Clipboard);
+                    }
+                });
+            } else {
+                ui.small(status);
+            }
             (count > 0, copied > 0)
         }
     }
 
     pub(super) fn quick_edits(&mut self, ui: &mut egui::Ui) {
         use egui::{Key, Modifiers};
-        let (selected, paste) = self.edit_status(ui);
-        if !self.advanced.right_mode.dedicated() {
-            let count = self.tools.clipboard.as_ref().map_or(0, |c| c.len());
-            if ui
-                .link(crate::i18n::format("Clipboard · {0}", &[count.to_string()]))
-                .clicked()
-            {
-                self.open_panel(Panel::Clipboard);
-            }
-        }
-        let width = ((ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.).max(32.);
+        let (selected, paste) = self.edit_status(ui, true);
+        let gap =
+            ((ui.available_width() - 5. * 32.) / 4.).clamp(1., ui.spacing().item_spacing.x.max(1.));
+        let width = ((ui.available_width() - 4. * gap) / 5.).max(32.);
         rows::strip(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = gap;
             for (key, label) in [
                 (Key::C, "Copy"),
                 (Key::V, "Paste at cursor"),
@@ -67,7 +90,7 @@ impl Workbench {
         use egui::{Key, Modifiers};
         let dedicated = self.advanced.right_mode.dedicated();
         let noise = self.advanced.right_mode == crate::advanced_ui::RightMode::NoiseFields;
-        let (selected, paste) = self.edit_status(ui);
+        let (selected, paste) = self.edit_status(ui, false);
         let copy = rows::enabled_row(ui, "Copy", selected);
         let insert = rows::enabled_row(ui, "Paste at cursor", paste);
         let [cut, duplicate] = rows::pair(ui, ("Cut", selected), ("Duplicate", selected));
@@ -176,10 +199,21 @@ impl Workbench {
                 self.select_scope(scope, false);
             }
         }
-        if rows::row(ui, "Invert selection").clicked() {
+        let [invert, clear] = rows::pair(
+            ui,
+            ("Invert", true),
+            ("Deselect", self.selected_object_count() > 0),
+        );
+        if invert
+            .on_hover_text(crate::i18n::tr("Invert selection"))
+            .clicked()
+        {
             self.select_scope(self.tools.scope, true);
         }
-        if rows::enabled_row(ui, "Clear selection", self.selected_object_count() > 0).clicked() {
+        if clear
+            .on_hover_text(crate::i18n::tr("Clear selection"))
+            .clicked()
+        {
             self.request_editor_action(phistudio_sdk::EditorAction::ClearSelection);
         }
     }

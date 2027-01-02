@@ -59,7 +59,9 @@ impl Workbench {
             let tools = &mut app.tools;
             match id.rsplit('.').next() {
                 Some("mode") => {
-                    ui.strong(tr("Mirror options"));
+                    if region != "editor.tools.mirror" {
+                        ui.strong(tr("Mirror options"));
+                    }
                     choice(
                         ui,
                         "mirror-mode",

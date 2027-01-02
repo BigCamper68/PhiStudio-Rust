@@ -1840,3 +1840,114 @@ fn pattern_selection_cancels_pending_deletion_and_inserts_the_selected_pattern()
         matches!(app.files.request,Some(FileRequest::Workspace(WorkspaceJob::InsertPattern { ref id, .. })) if id=="Third phrase")
     );
 }
+
+#[test]
+fn tools_sections_survive_navigation_resize_and_docking_without_editing() {
+    use crate::{toolkit::Page, workbench::Panel};
+    let mut app = Workbench::new(ChartDocument::empty("Tools", 120.).unwrap(), None);
+    let original = app.editor.document().as_json().clone();
+    app.tools.page = Page::Transform;
+    app.open_panel(Panel::Tools);
+    let ctx = context();
+    let size = vec2(1270., 1100.);
+    let has = |app: &mut Workbench, needle: &str| {
+        for _ in 0..3 {
+            draw(app, &ctx, size, vec![]);
+        }
+        let output = draw(app, &ctx, size, vec![]);
+        texts(&output).any(|(clip, text)| {
+            text.galley.job.text == needle && clip.contains(text.pos + text.galley.size() * 0.5)
+        })
+    };
+    assert!(has(&mut app, "Shift beats"));
+    assert!(!has(&mut app, "Mirror center X"));
+    let mirror_height = |app: &Workbench| {
+        app.plugins
+            .composition
+            .frame
+            .nodes
+            .iter()
+            .find(|node| node.id == "editor.tools.transform.mirror")
+            .unwrap()
+            .rect[3]
+    };
+    let closed = mirror_height(&app);
+    tap_label(&mut app, &ctx, size, "Mirror options");
+    assert!(has(&mut app, "Mirror center X"));
+    assert!(mirror_height(&app) > closed + 32.);
+    assert!(has(&mut app, "Shift beats"));
+    tap_label(&mut app, &ctx, size, "Shift");
+    assert!(!has(&mut app, "Shift beats"));
+    app.tools.page = Page::Notes;
+    assert!(has(&mut app, "Time range"));
+    app.tools.page = Page::Transform;
+    width(&ctx, size, 190.);
+    assert!(has(&mut app, "Mirror center X"));
+    tap_label(&mut app, &ctx, size, "↗");
+    assert!(app.tools.show);
+    // The floating window initially shows the mode, with the center below the fold.
+    assert!(has(&mut app, "Mirror X"));
+    tap_label(&mut app, &ctx, size, "Dock in sidebar");
+    assert_eq!(app.windows.dock.current(), Some(Panel::Tools));
+    assert!(!has(&mut app, "Shift beats"));
+    assert!(has(&mut app, "Mirror center X"));
+    app.tools.scroll_to_repeat = true;
+    assert!(has(&mut app, "Additional copies"));
+    assert!(!app.tools.scroll_to_repeat);
+    assert_eq!(app.editor.document().as_json(), &original);
+    assert!(!app.editor.can_undo());
+}
+
+#[test]
+fn tools_easing_window_stays_paired_across_locales_and_widths() {
+    let mut app = Workbench::new(ChartDocument::empty("Tools", 120.).unwrap(), None);
+    app.select_event(Some(EventId {
+        line: 0,
+        layer: 0,
+        kind: EventType::MoveX,
+        index: 0,
+    }));
+    app.tools.page = crate::toolkit::Page::Events;
+    for language in Language::ALL {
+        let _scope = crate::i18n::Scope::enter(language);
+        let ctx = context();
+        crate::theme::apply(&ctx, &Default::default());
+        for w in [156., 260., 400.] {
+            let output = crate::gui::run_headless(
+                ctx.clone(),
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, 1400.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    ctx.root_ui(|root| {
+                        egui::CentralPanel::default_margins()
+                            .frame(egui::Frame::new())
+                            .show(root, |ui| app.tools_content(ui));
+                    });
+                },
+            );
+            let bounds = |key: &str| {
+                let caption = crate::i18n::tr(key);
+                let (clip, t) = texts(&output)
+                    .find(|(_, t)| t.galley.job.text == caption)
+                    .unwrap_or_else(|| panic!("Missing {key} in {language:?} at {w}"));
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                assert!(
+                    clip.expand(1.).contains_rect(rect),
+                    "{caption} {rect:?} clip {clip:?} at {w} {language:?}"
+                );
+                rect
+            };
+            let left = bounds("Easing left");
+            let right = bounds("Easing right");
+            assert!(left.right() < right.left());
+            let first = bounds("0");
+            let last = bounds("1");
+            assert!(first.right() < last.left());
+            assert!((first.center().y - last.center().y).abs() < 1.);
+            assert!(first.top() > left.bottom().max(right.bottom()));
+            assert!(bounds("Split and join").top() > first.bottom());
+        }
+    }
+}

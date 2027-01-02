@@ -3,9 +3,17 @@ use super::*;
 impl Workbench {
     pub(crate) fn selection_tools_ui(&mut self, ui: &mut egui::Ui) {
         self.selection_actions(ui);
-        egui::CollapsingHeader::new(crate::i18n::tr("Select by range"))
-            .default_open(false)
-            .show(ui, |ui| self.range_filters(ui));
+        self.ui_region(ui, "editor.tools.selection", |app, ui, id| match id {
+            "editor.tools.selection.range" => app
+                .tool_section(id, "Select by range")
+                .collapsed()
+                .summary(format!(
+                    "{} – {}",
+                    app.tools.selection_range[0], app.tools.selection_range[1]
+                ))
+                .show(ui, |ui| app.range_filters(ui)),
+            _ => {}
+        });
         if rows::enabled_row(
             ui,
             "Remove exact duplicate notes",
@@ -47,7 +55,7 @@ impl Workbench {
                 (Scope::Both, "Notes and events"),
             ],
         );
-        let form = Form::new(ui, &["From beat", "To beat", "Minimum X", "Maximum X"]);
+        let form = Form::new(ui, &["From beat", "To beat"]);
         form.beat(
             ui,
             "From beat",
@@ -61,8 +69,7 @@ impl Workbench {
             self.transport.beat,
         );
         if self.tools.scope != Scope::Events {
-            form.number(ui, "Minimum X", &mut self.tools.x_range[0], 1., 5);
-            form.number(ui, "Maximum X", &mut self.tools.x_range[1], 1., 5);
+            number_pair(ui, ["Minimum X", "Maximum X"], &mut self.tools.x_range);
             choice(
                 ui,
                 "select-kind",

@@ -319,73 +319,89 @@ impl Workbench {
     pub(crate) fn tool_presets_ui(&mut self, ui: &mut egui::Ui) {
         let mut state = std::mem::take(&mut self.presets);
         let mut load = None;
-        ui.strong(crate::i18n::tr("Tool configurations"));
-        ui.small(crate::i18n::tr("Loading parameters does not edit the chart. A matching name replaces the saved configuration."));
-        ui.add(
-            crate::form::text_field(ui, &mut state.name)
-                .desired_width(ui.available_width())
-                .hint_text(crate::i18n::tr("Name")),
-        );
-        ui.small(crate::i18n::format(
-            "Save parameters for {0}",
-            &[page_caption(self.preset_page())],
-        ));
-        if crate::theme::rows::enabled_row(ui, "Save parameters", state.library.is_some()).clicked()
-        {
-            match self.parameter_snapshot() {
-                Ok(v) => state.send(Job::Save(state.name.clone(), v)),
-                Err(e) => self.error = Some(e.to_string()),
-            }
-        }
-        let entries = state
-            .library
-            .as_ref()
-            .map(|l| l.presets.as_slice())
-            .unwrap_or_default();
-        let selected_name = entries
-            .iter()
-            .find(|p| Some(p.id) == state.selected)
-            .map_or_else(|| crate::i18n::tr("Choose"), |p| p.name.clone());
-        TouchCombo::from_id_salt("saved-tool-configurations")
-            .selected_text(crate::theme::rows::combo(ui, selected_name))
-            .touch_show_ui(ui, |ui| {
-                for entry in entries {
-                    if ui
-                        .selectable_label(
-                            state.selected == Some(entry.id),
-                            format!("{} · {}", entry.name, caption(&entry.parameters)),
-                        )
+        const PRESETS_HINT: &str = "Loading parameters does not edit the chart. A matching name replaces the saved configuration.";
+        self.ui_region(ui, "editor.tools.presets", |app, ui, id| match id {
+            "editor.tools.presets.save" => app
+                .tool_section(id, "New configuration")
+                .summary(page_caption(app.preset_page()))
+                .show(ui, |ui| {
+                    ui.small(crate::i18n::tr(PRESETS_HINT));
+                    ui.add(
+                        crate::form::text_field(ui, &mut state.name)
+                            .desired_width(ui.available_width())
+                            .hint_text(crate::i18n::tr("Name")),
+                    );
+                    ui.small(crate::i18n::format(
+                        "Save parameters for {0}",
+                        &[page_caption(app.preset_page())],
+                    ));
+                    if crate::toolkit::primary(ui, "Save parameters", state.library.is_some())
                         .clicked()
                     {
-                        state.selected = Some(entry.id);
-                        state.name = entry.name.clone();
-                        load = Some(entry.parameters.clone());
-                    }
-                }
-            });
-        if let Some(id) = state.selected
-            && crate::theme::rows::row(ui, "Delete configuration").clicked()
-        {
-            state.send(Job::Remove(id));
-            state.selected = None;
-        }
-        TouchCombo::from_id_salt("recent-tool-configurations")
-            .selected_text(crate::theme::rows::combo(
-                ui,
-                crate::i18n::tr("Recent parameters"),
-            ))
-            .touch_show_ui(ui, |ui| {
-                if let Some(library) = &state.library {
-                    for (i, value) in library.recent.iter().enumerate() {
-                        if ui
-                            .selectable_label(false, format!("{} · {}", i + 1, caption(value)))
-                            .clicked()
-                        {
-                            load = Some(value.clone());
+                        match app.parameter_snapshot() {
+                            Ok(v) => state.send(Job::Save(state.name.clone(), v)),
+                            Err(e) => app.error = Some(e.to_string()),
                         }
                     }
+                }),
+            "editor.tools.presets.load" => app.tool_section(id, "Load parameters").show(ui, |ui| {
+                let entries = state
+                    .library
+                    .as_ref()
+                    .map(|l| l.presets.as_slice())
+                    .unwrap_or_default();
+                let selected_name = entries
+                    .iter()
+                    .find(|p| Some(p.id) == state.selected)
+                    .map_or_else(|| crate::i18n::tr("Choose"), |p| p.name.clone());
+                TouchCombo::from_id_salt("saved-tool-configurations")
+                    .width(ui.available_width())
+                    .selected_text(crate::theme::rows::combo(ui, selected_name))
+                    .touch_show_ui(ui, |ui| {
+                        for entry in entries {
+                            if ui
+                                .selectable_label(
+                                    state.selected == Some(entry.id),
+                                    format!("{} · {}", entry.name, caption(&entry.parameters)),
+                                )
+                                .clicked()
+                            {
+                                state.selected = Some(entry.id);
+                                state.name = entry.name.clone();
+                                load = Some(entry.parameters.clone());
+                            }
+                        }
+                    });
+                if let Some(id) = state.selected
+                    && crate::theme::rows::row(ui, "Delete configuration").clicked()
+                {
+                    state.send(Job::Remove(id));
+                    state.selected = None;
                 }
-            });
+                TouchCombo::from_id_salt("recent-tool-configurations")
+                    .width(ui.available_width())
+                    .selected_text(crate::theme::rows::combo(
+                        ui,
+                        crate::i18n::tr("Recent parameters"),
+                    ))
+                    .touch_show_ui(ui, |ui| {
+                        if let Some(library) = &state.library {
+                            for (i, value) in library.recent.iter().enumerate() {
+                                if ui
+                                    .selectable_label(
+                                        false,
+                                        format!("{} · {}", i + 1, caption(value)),
+                                    )
+                                    .clicked()
+                                {
+                                    load = Some(value.clone());
+                                }
+                            }
+                        }
+                    });
+            }),
+            _ => {}
+        });
         self.presets = state;
         if let Some(value) = load
             && let Err(error) = self.load_parameters(value)

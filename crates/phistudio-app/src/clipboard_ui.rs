@@ -154,32 +154,43 @@ impl Workbench {
     pub(crate) fn clipboard_history_ui(&mut self, ui: &mut egui::Ui) {
         let assets = self.asset_root().map(Path::to_owned);
         let mut state = std::mem::take(&mut self.clipboard_history);
-        ui.strong(crate::i18n::tr("Clipboard history"));
-        ui.small(crate::i18n::tr("20 recent copies and up to 20 pinned entries. Activating only changes the clipboard; paste when ready."));
-        egui::ScrollArea::vertical()
-            .max_height(140.)
-            .touch_show(ui, |ui| {
-                for (i, entry) in state.history.entries.iter().enumerate() {
-                    let name = if entry.name.is_empty() {
-                        crate::i18n::format("Copy {0}", &[(i + 1).to_string()])
-                    } else {
-                        entry.name.clone()
-                    };
-                    let label = format!(
-                        "{}{} · {}",
-                        if entry.pinned { "★ " } else { "" },
-                        name,
-                        entry.objects
-                    );
-                    if ui
-                        .selectable_label(state.selected.as_deref() == Some(&entry.id), label)
-                        .clicked()
-                    {
-                        state.selected = Some(entry.id.clone());
-                        state.name = entry.name.clone();
-                    }
-                }
-            });
+        const HISTORY_HINT: &str = "20 recent copies and up to 20 pinned entries. Activating only changes the clipboard; paste when ready.";
+        self.ui_region(ui, "editor.tools.clipboard", |app, ui, id| match id {
+            "editor.tools.clipboard.list" => app
+                .tool_section(id, "Copies")
+                .summary(state.history.entries.len().to_string())
+                .show(ui, |ui| {
+                    ui.small(crate::i18n::tr(HISTORY_HINT));
+                    egui::ScrollArea::vertical()
+                        .max_height(140.)
+                        .touch_show(ui, |ui| {
+                            for (i, entry) in state.history.entries.iter().enumerate() {
+                                let name = if entry.name.is_empty() {
+                                    crate::i18n::format("Copy {0}", &[(i + 1).to_string()])
+                                } else {
+                                    entry.name.clone()
+                                };
+                                let label = format!(
+                                    "{}{} · {}",
+                                    if entry.pinned { "★ " } else { "" },
+                                    name,
+                                    entry.objects
+                                );
+                                if ui
+                                    .selectable_label(
+                                        state.selected.as_deref() == Some(&entry.id),
+                                        label,
+                                    )
+                                    .clicked()
+                                {
+                                    state.selected = Some(entry.id.clone());
+                                    state.name = entry.name.clone();
+                                }
+                            }
+                        });
+                }),
+            _ => {}
+        });
         if let Some(entry) = state
             .history
             .entries
@@ -209,7 +220,7 @@ impl Workbench {
                 }
             });
             ui.vertical(|ui| {
-                if crate::theme::rows::row(ui, "Activate clipboard").clicked() {
+                if crate::toolkit::primary(ui, "Activate clipboard", true).clicked() {
                     state.send(Job::Activate(id.clone(), assets.clone(), self.session));
                 }
                 if crate::theme::rows::enabled_row(
@@ -226,10 +237,15 @@ impl Workbench {
                     };
                     state.send(Job::SavePattern(id.clone(), name, self.session));
                 }
-                if crate::theme::rows::row(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
+                let [pin, remove] = crate::theme::rows::pair(
+                    ui,
+                    (if pinned { "Unpin" } else { "Pin" }, true),
+                    ("Remove", true),
+                );
+                if pin.clicked() {
                     state.send(Job::Pin(id.clone(), !pinned));
                 }
-                if crate::theme::rows::row(ui, "Remove").clicked() {
+                if remove.clicked() {
                     state.send(Job::Remove(id));
                     state.selected = None;
                 }

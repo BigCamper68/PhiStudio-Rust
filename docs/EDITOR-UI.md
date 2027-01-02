@@ -23,6 +23,12 @@ VUI-2 keeps the docking, touch and layout rules of VUI-1. Projects, Plugins and 
 
 Use the [shared palette](../crates/phistudio-app/src/theme.rs), including semantic note colors. Draw custom icons with painter primitives or approved assets. Text glyphs may be missing from the active font. Register new editor controls in the [UI tree](UI-TREE.md) and check their visible bounds with Pick element.
 
+## Tools in VUI-2.1
+
+The Tools selector, plugin slot and scrolling body retain their VUI-2 identities. Keep frequent commands above the sections. Use [tool_section](../crates/phistudio-app/src/toolkit/section.rs) in a native page region for related fields and actions. The UI tree ID identifies the section across language changes, page switches and docking. Expansion lasts for the current editor session and is independent of saved tool parameters. Several sections can stay open together.
+
+Use a short summary when a collapsed group has a meaningful current value. The header gives priority to the full translated title. Use `reveal` when a command jumps directly to settings such as Repeat. Keep validation, worker polling and stale result checks outside collapsible content. Numeric pairs use one row of wrapping captions above two aligned fields. The event graph samples the same windowed RPE easing as the player.
+
 ## Legacy UI
 
 Source markers apply to the nearby block or function. Files may mix generations. The [existing SDK flow renderer](../crates/phistudio-app/src/plugins/widgets/legacy.rs) preserves the wrapping behavior of `Widget::Row`, tab headers and inline values. The bottom toolbar keeps all actions in one horizontally scrollable row. Navigation stays fixed on the right.

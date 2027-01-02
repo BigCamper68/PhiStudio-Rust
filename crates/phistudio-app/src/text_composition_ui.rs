@@ -126,17 +126,7 @@ impl Workbench {
                 }
             }
         }
-        ui.strong(crate::i18n::tr("Text from notes / lines"));
-        ui.small(crate::i18n::tr("Builds font outlines from ordinary chart objects. Preview first; the whole insertion has one Undo."));
-        ui.small(crate::i18n::tr(
-            "The first generated line controls the position and rotation of the text.",
-        ));
-        ui.label(crate::i18n::tr("Text"));
-        ui.add(
-            egui::TextEdit::multiline(&mut state.spec.text)
-                .desired_rows(2)
-                .desired_width(ui.available_width()),
-        );
+
         let form = crate::form::Form::new(
             ui,
             &[
@@ -155,48 +145,73 @@ impl Workbench {
                 "Note size",
             ],
         );
-        form.text(ui, "Name", &mut state.spec.name);
-        let modes = [
-            (Mode::Lines, "Judge lines"),
-            (Mode::Tap, "Fake Tap"),
-            (Mode::Drag, "Fake Drag"),
-            (Mode::Flick, "Fake Flick"),
-        ];
-        TouchCombo::from_id_salt("text-composition-mode")
-            .width(ui.available_width())
-            .selected_text(crate::theme::rows::combo(
-                ui,
-                crate::i18n::tr(modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1),
-            ))
-            .touch_show_ui(ui, |ui| {
-                for (mode, label) in modes {
-                    ui.selectable_value(&mut state.spec.mode, mode, crate::i18n::tr(label));
+        const TEXT_HINT: &str = "Builds font outlines from ordinary chart objects. Preview first; the whole insertion has one Undo.";
+        self.ui_region(ui, "editor.tools.text", |app, ui, id| match id {
+            "editor.tools.text.source" => app.tool_section(id, "Text and font").show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut state.spec.text)
+                        .desired_rows(2)
+                        .desired_width(ui.available_width()),
+                );
+                form.text(ui, "Name", &mut state.spec.name);
+                let modes = [
+                    (Mode::Lines, "Judge lines"),
+                    (Mode::Tap, "Fake Tap"),
+                    (Mode::Drag, "Fake Drag"),
+                    (Mode::Flick, "Fake Flick"),
+                ];
+                TouchCombo::from_id_salt("text-composition-mode")
+                    .width(ui.available_width())
+                    .selected_text(crate::theme::rows::combo(
+                        ui,
+                        crate::i18n::tr(
+                            modes.iter().find(|(m, _)| *m == state.spec.mode).unwrap().1,
+                        ),
+                    ))
+                    .touch_show_ui(ui, |ui| {
+                        for (mode, label) in modes {
+                            ui.selectable_value(&mut state.spec.mode, mode, crate::i18n::tr(label));
+                        }
+                    });
+                let before = (state.spec.font, state.font.selected);
+                if state.font.picker(ui, &mut state.spec.font) {
+                    app.open_media_picker(MediaKind::TextFont);
                 }
-            });
-        let before = (state.spec.font, state.font.selected);
-        if state.font.picker(ui, &mut state.spec.font) {
-            self.open_media_picker(MediaKind::TextFont);
-        }
-        if before != (state.spec.font, state.font.selected) {
-            state.preview = None;
-            state.worker = None;
-        }
-        ui.separator();
-        form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
-        form.beat(ui, "End beat", &mut state.end, self.transport.beat);
-        form.number(ui, "Text height", &mut state.spec.height, 0.1, 3);
-        form.number(ui, "Center X", &mut state.spec.center[0], 0.1, 3);
-        form.number(ui, "Center Y", &mut state.spec.center[1], 0.1, 3);
-        form.number(ui, "Rotate", &mut state.spec.rotation, 0.1, 3);
-        form.number(ui, "Letter spacing", &mut state.spec.tracking, 0.1, 3);
-        form.number(ui, "Line spacing", &mut state.spec.line_spacing, 0.1, 3);
-        form.number(ui, "Outline flatness", &mut state.spec.flatness, 0.1, 3);
-        if state.spec.mode == Mode::Lines {
-            form.number(ui, "Stroke width", &mut state.spec.thickness, 0.1, 3);
-        } else {
-            form.number(ui, "Point spacing", &mut state.spec.spacing, 0.1, 3);
-            form.number(ui, "Note size", &mut state.spec.note_size, 0.1, 3);
-        }
+                if before != (state.spec.font, state.font.selected) {
+                    state.preview = None;
+                    state.worker = None;
+                }
+            }),
+            "editor.tools.text.position" => app
+                .tool_section(id, "Time and position")
+                .summary(format!("{} – {}", state.start, state.end))
+                .show(ui, |ui| {
+                    form.beat(ui, "Start beat", &mut state.start, app.transport.beat);
+                    form.beat(ui, "End beat", &mut state.end, app.transport.beat);
+                    form.number(ui, "Text height", &mut state.spec.height, 0.1, 3);
+                    form.number(ui, "Center X", &mut state.spec.center[0], 0.1, 3);
+                    form.number(ui, "Center Y", &mut state.spec.center[1], 0.1, 3);
+                    form.number(ui, "Rotate", &mut state.spec.rotation, 0.1, 3);
+                }),
+            "editor.tools.text.style" => app.tool_section(id, "Style").show(ui, |ui| {
+                form.number(ui, "Letter spacing", &mut state.spec.tracking, 0.1, 3);
+                form.number(ui, "Line spacing", &mut state.spec.line_spacing, 0.1, 3);
+                form.number(ui, "Outline flatness", &mut state.spec.flatness, 0.1, 3);
+                if state.spec.mode == Mode::Lines {
+                    form.number(ui, "Stroke width", &mut state.spec.thickness, 0.1, 3);
+                } else {
+                    form.number(ui, "Point spacing", &mut state.spec.spacing, 0.1, 3);
+                    form.number(ui, "Note size", &mut state.spec.note_size, 0.1, 3);
+                }
+            }),
+            "editor.tools.text.help" => app.tool_section(id, "Help").collapsed().show(ui, |ui| {
+                ui.small(crate::i18n::tr(TEXT_HINT));
+                ui.small(crate::i18n::tr(
+                    "The first generated line controls the position and rotation of the text.",
+                ));
+            }),
+            _ => {}
+        });
         let parsed = (|| {
             state.spec.start = state.start.parse::<phistudio_core::Beat>()?;
             state.spec.end = state.end.parse()?;
@@ -306,7 +321,7 @@ impl Workbench {
                 }
             }
         }
-        if crate::theme::rows::enabled_row(ui, "Insert text objects", ready).clicked()
+        if crate::toolkit::primary(ui, "Insert text objects", ready).clicked()
             && let Some((_, Ok(plan))) = state.preview.take()
             && self.create_notes(crate::note_creation::Action::Text(Box::new(plan)))
             && let Ok(mut v) = self.parameter_snapshot()

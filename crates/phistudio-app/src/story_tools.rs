@@ -181,16 +181,13 @@ impl Workbench {
             }
             return;
         }
-        ui.vertical(|ui| {
-            if crate::theme::rows::row(ui, "Select all").clicked() {
-                self.select_all_stories(false);
-            }
-            if crate::theme::rows::row(ui, "Invert").clicked() {
-                self.select_all_stories(true);
-            }
-        });
-        ui.separator();
-        ui.label(crate::i18n::tr("Select time range (beats)"));
+        let [all, invert] = crate::theme::rows::pair(ui, ("Select all", true), ("Invert", true));
+        if all.clicked() {
+            self.select_all_stories(false);
+        }
+        if invert.clicked() {
+            self.select_all_stories(true);
+        }
         let form = crate::form::Form::new(
             ui,
             &[
@@ -202,123 +199,142 @@ impl Workbench {
                 "Spacing (beats)",
             ],
         );
-        form.beat(
-            ui,
-            "From beat",
-            &mut self.story_tools.range[0],
-            self.transport.beat,
-        );
-        form.beat(
-            ui,
-            "To beat",
-            &mut self.story_tools.range[1],
-            self.transport.beat,
-        );
-        if crate::theme::rows::row(ui, "Select range").clicked() {
-            let [start, end] = self.story_tools.range.clone();
-            self.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
-        }
-        ui.separator();
-        let selected = !self.story_selection().is_empty();
-        ui.strong(crate::i18n::tr("Time transforms"));
-        ui.vertical(|ui| {
-            form.text(ui, "Shift (beats)", &mut self.story_tools.shift);
-            if crate::theme::rows::enabled_row(ui, "Shift", selected).clicked() {
-                let edit = self.story_tools.shift.parse::<Beat>().and_then(|beats| {
-                    story_tools::transform(
-                        self.editor.document(),
-                        &self.story_selection(),
-                        Transform::Shift { beats, x: 0. },
-                    )
-                });
-                self.apply_story_tool(edit);
-            }
-        });
-        ui.vertical(|ui| {
-            form.text(ui, "Time scale", &mut self.story_tools.scale);
-            if crate::theme::rows::enabled_row(ui, "Scale", selected).clicked() {
-                let edit = self.story_tools.scale.parse::<Beat>().and_then(|factor| {
-                    story_tools::transform(
-                        self.editor.document(),
-                        &self.story_selection(),
-                        Transform::ScaleTime(factor),
-                    )
-                });
-                self.apply_story_tool(edit);
-            }
-        });
-        ui.vertical(|ui| {
-            for (label, op) in [
-                ("Reverse time", Transform::ReverseTime),
-                ("Swap values", Transform::ReverseValues),
-                ("Quantize", Transform::Quantize(self.timeline.division)),
-            ] {
-                if crate::theme::rows::enabled_row(ui, label, selected).clicked() {
-                    match op {
-                        Transform::ReverseTime => {
-                            self.request_editor_action(phistudio_sdk::EditorAction::ReverseTime)
-                        }
-                        Transform::Quantize(_) => {
-                            self.request_editor_action(phistudio_sdk::EditorAction::Quantize)
-                        }
-                        _ => self.transform_selection(op),
+        let reveal = std::mem::take(&mut self.tools.scroll_to_repeat);
+        self.ui_region(ui, "editor.tools.story", |app, ui, id| match id {
+            "editor.tools.story.range" => app
+                .tool_section(id, "Select time range (beats)")
+                .summary(format!(
+                    "{} – {}",
+                    app.story_tools.range[0], app.story_tools.range[1]
+                ))
+                .show(ui, |ui| {
+                    form.beat(
+                        ui,
+                        "From beat",
+                        &mut app.story_tools.range[0],
+                        app.transport.beat,
+                    );
+                    form.beat(
+                        ui,
+                        "To beat",
+                        &mut app.story_tools.range[1],
+                        app.transport.beat,
+                    );
+                    if crate::theme::rows::row(ui, "Select range").clicked() {
+                        let [start, end] = app.story_tools.range.clone();
+                        app.select_grid_range(crate::toolkit::Scope::Events, &start, &end);
                     }
-                }
-            }
-        });
-        ui.separator();
-        if std::mem::take(&mut self.tools.scroll_to_repeat) {
-            ui.scroll_to_cursor(Some(egui::Align::TOP));
-        }
-        ui.strong(crate::i18n::tr("Clone / move"));
-        TouchCombo::from_id_salt("story-clone-line")
-            .selected_text(crate::theme::rows::combo(ui, {
-                let __i18n_arg_0 = &(self.story_tools.destination);
-                crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
-            }))
-            .touch_show_ui(ui, |ui| {
-                for line in self.line_summaries().iter() {
-                    ui.selectable_value(&mut self.story_tools.destination, line.index, {
-                        let __i18n_arg_0 = &(line.index);
-                        let __i18n_arg_1 = &(line.name);
-                        crate::i18n::format(
-                            "L{0} · {1}",
-                            &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
-                        )
-                    });
-                }
-            });
-        form.field(ui, "Copies", |ui| {
-            ui.add(crate::numeric::Value::field(&mut self.story_tools.count).range(1..=2000));
-        });
-        form.text(ui, "Spacing (beats)", &mut self.story_tools.spacing);
-        crate::theme::checkbox(
-            ui,
-            &mut self.story_tools.move_source,
-            crate::i18n::tr("Move source"),
-        );
-        if crate::theme::rows::enabled_row(
-            ui,
-            "Apply clone / move",
-            !self.story_selection().is_empty(),
-        )
-        .clicked()
-        {
-            let edit = self
-                .story_tools
-                .spacing
-                .parse::<Beat>()
-                .and_then(|spacing| {
-                    story_tools::repeat(
-                        self.editor.document(),
-                        &self.story_selection(),
-                        self.story_tools.count,
-                        spacing,
-                        Some(self.story_tools.destination),
-                        self.story_tools.move_source,
-                    )
+                }),
+            "editor.tools.story.time" => app.tool_section(id, "Time transforms").show(ui, |ui| {
+                let selected = !app.story_selection().is_empty();
+                ui.vertical(|ui| {
+                    form.text(ui, "Shift (beats)", &mut app.story_tools.shift);
+                    if crate::theme::rows::enabled_row(ui, "Shift", selected).clicked() {
+                        let edit = app.story_tools.shift.parse::<Beat>().and_then(|beats| {
+                            story_tools::transform(
+                                app.editor.document(),
+                                &app.story_selection(),
+                                Transform::Shift { beats, x: 0. },
+                            )
+                        });
+                        app.apply_story_tool(edit);
+                    }
                 });
-            self.apply_story_tool(edit);
-        }
+                ui.vertical(|ui| {
+                    form.text(ui, "Time scale", &mut app.story_tools.scale);
+                    if crate::theme::rows::enabled_row(ui, "Scale", selected).clicked() {
+                        let edit = app.story_tools.scale.parse::<Beat>().and_then(|factor| {
+                            story_tools::transform(
+                                app.editor.document(),
+                                &app.story_selection(),
+                                Transform::ScaleTime(factor),
+                            )
+                        });
+                        app.apply_story_tool(edit);
+                    }
+                });
+                ui.vertical(|ui| {
+                    for (label, op) in [
+                        ("Reverse time", Transform::ReverseTime),
+                        ("Swap values", Transform::ReverseValues),
+                        ("Quantize", Transform::Quantize(app.timeline.division)),
+                    ] {
+                        if crate::theme::rows::enabled_row(ui, label, selected).clicked() {
+                            match op {
+                                Transform::ReverseTime => app.request_editor_action(
+                                    phistudio_sdk::EditorAction::ReverseTime,
+                                ),
+                                Transform::Quantize(_) => {
+                                    app.request_editor_action(phistudio_sdk::EditorAction::Quantize)
+                                }
+                                _ => app.transform_selection(op),
+                            }
+                        }
+                    }
+                });
+            }),
+            "editor.tools.story.clone" => app
+                .tool_section(id, "Clone / move")
+                .reveal(reveal)
+                .summary(format!(
+                    "×{} · {}",
+                    app.story_tools.count, app.story_tools.spacing
+                ))
+                .show(ui, |ui| {
+                    TouchCombo::from_id_salt("story-clone-line")
+                        .selected_text(crate::theme::rows::combo(ui, {
+                            let __i18n_arg_0 = &(app.story_tools.destination);
+                            crate::i18n::format("L{0}", &[__i18n_arg_0.to_string()])
+                        }))
+                        .touch_show_ui(ui, |ui| {
+                            for line in app.line_summaries().iter() {
+                                ui.selectable_value(
+                                    &mut app.story_tools.destination,
+                                    line.index,
+                                    {
+                                        let __i18n_arg_0 = &(line.index);
+                                        let __i18n_arg_1 = &(line.name);
+                                        crate::i18n::format(
+                                            "L{0} · {1}",
+                                            &[__i18n_arg_0.to_string(), __i18n_arg_1.to_string()],
+                                        )
+                                    },
+                                );
+                            }
+                        });
+                    form.field(ui, "Copies", |ui| {
+                        ui.add(
+                            crate::numeric::Value::field(&mut app.story_tools.count)
+                                .range(1..=2000),
+                        );
+                    });
+                    form.text(ui, "Spacing (beats)", &mut app.story_tools.spacing);
+                    crate::theme::checkbox(
+                        ui,
+                        &mut app.story_tools.move_source,
+                        crate::i18n::tr("Move source"),
+                    );
+                    if crate::theme::rows::enabled_row(
+                        ui,
+                        "Apply clone / move",
+                        !app.story_selection().is_empty(),
+                    )
+                    .clicked()
+                    {
+                        let edit = app.story_tools.spacing.parse::<Beat>().and_then(|spacing| {
+                            story_tools::repeat(
+                                app.editor.document(),
+                                &app.story_selection(),
+                                app.story_tools.count,
+                                spacing,
+                                Some(app.story_tools.destination),
+                                app.story_tools.move_source,
+                            )
+                        });
+                        app.apply_story_tool(edit);
+                    }
+                }),
+            _ => {}
+        });
     }
 }

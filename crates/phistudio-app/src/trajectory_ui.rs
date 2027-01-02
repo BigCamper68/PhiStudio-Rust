@@ -79,7 +79,6 @@ impl Workbench {
                 self.events.layer = layer;
             }
         }
-        ui.strong(crate::i18n::tr("Motion generator"));
         let form = crate::form::Form::new(
             ui,
             &[
@@ -111,10 +110,6 @@ impl Workbench {
                 "Rotation tolerance",
             ],
         );
-        form.field(ui, "Layer", |ui| {
-            ui.add(crate::numeric::Value::field(&mut self.events.layer).range(0..=3));
-        });
-        ui.small(crate::i18n::format("Creates paired Move X / Move Y intervals on line {0}, layer {1}. Existing events must leave this range free.",&[self.line.to_string(),self.events.layer.to_string()]));
         let entries = self.editor.document().as_json()["judgeLineList"][self.line]
             .get(trajectories::RECIPE_FIELD)
             .and_then(serde_json::Value::as_array);
@@ -127,177 +122,228 @@ impl Workbench {
             state.selected = None;
             state.preview = None;
         }
-        let mut load = None;
-        TouchCombo::from_id_salt("trajectory-recipes")
-            .selected_text(rows::combo(
-                ui,
-                if state.selected.is_some() {
-                    state.name.clone()
-                } else {
-                    crate::i18n::tr("New trajectory")
-                },
-            ))
-            .touch_show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(state.selected.is_none(), crate::i18n::tr("New trajectory"))
-                    .clicked()
-                {
-                    state.selected = None;
-                    state.preview = None;
-                }
-                for entry in entries.into_iter().flatten().take(128) {
-                    if let (Some(id), Some(name)) = (entry["id"].as_str(), entry["name"].as_str())
-                        && ui
-                            .selectable_label(state.selected.as_deref() == Some(id), name)
-                            .clicked()
-                    {
-                        load = Some((
-                            id.to_owned(),
-                            name.to_owned(),
-                            entry["spec"].clone(),
-                            entry["layer"].as_u64(),
-                        ));
+        const LAYER_HINT: &str = "Creates paired Move X / Move Y intervals on line {0}, layer {1}. Existing events must leave this range free.";
+        const SAMPLING_HINT: &str = "The preview follows the sampled events. Use a smaller step for finer curves. Tolerances are measured against the unsimplified samples.";
+        self.ui_region(ui, "editor.tools.path", |app, ui, id| match id {
+            "editor.tools.path.source" => app
+                .tool_section(id, "Line and trajectory")
+                .summary(state.name.clone())
+                .show(ui, |ui| {
+                    form.field(ui, "Layer", |ui| {
+                        ui.add(crate::numeric::Value::field(&mut app.events.layer).range(0..=3));
+                    });
+
+                    ui.small(crate::i18n::format(
+                        LAYER_HINT,
+                        &[app.line.to_string(), app.events.layer.to_string()],
+                    ));
+                    let entries = app.editor.document().as_json()["judgeLineList"][app.line]
+                        .get(trajectories::RECIPE_FIELD)
+                        .and_then(serde_json::Value::as_array);
+                    let mut load = None;
+                    TouchCombo::from_id_salt("trajectory-recipes")
+                        .selected_text(rows::combo(
+                            ui,
+                            if state.selected.is_some() {
+                                state.name.clone()
+                            } else {
+                                crate::i18n::tr("New trajectory")
+                            },
+                        ))
+                        .touch_show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(
+                                    state.selected.is_none(),
+                                    crate::i18n::tr("New trajectory"),
+                                )
+                                .clicked()
+                            {
+                                state.selected = None;
+                                state.preview = None;
+                            }
+                            for entry in entries.into_iter().flatten().take(128) {
+                                if let (Some(id), Some(name)) =
+                                    (entry["id"].as_str(), entry["name"].as_str())
+                                    && ui
+                                        .selectable_label(
+                                            state.selected.as_deref() == Some(id),
+                                            name,
+                                        )
+                                        .clicked()
+                                {
+                                    load = Some((
+                                        id.to_owned(),
+                                        name.to_owned(),
+                                        entry["spec"].clone(),
+                                        entry["layer"].as_u64(),
+                                    ));
+                                }
+                            }
+                        });
+                    if let Some((id, name, spec, layer)) = load {
+                        match serde_json::from_value::<Spec>(spec) {
+                            Ok(spec) => {
+                                state.start = spec.start.to_string();
+                                state.end = spec.end.to_string();
+                                state.step = spec.step.to_string();
+                                state.spec = spec;
+                                state.name = name;
+                                state.selected = Some(id);
+                                state.preview = None;
+                                if let Some(layer) = layer {
+                                    app.events.layer = (layer as usize).min(3);
+                                }
+                            }
+                            Err(error) => app.error = Some(error.to_string()),
+                        }
                     }
-                }
-            });
-        if let Some((id, name, spec, layer)) = load {
-            match serde_json::from_value::<Spec>(spec) {
-                Ok(spec) => {
-                    state.start = spec.start.to_string();
-                    state.end = spec.end.to_string();
-                    state.step = spec.step.to_string();
-                    state.spec = spec;
-                    state.name = name;
-                    state.selected = Some(id);
-                    state.preview = None;
-                    if let Some(layer) = layer {
-                        self.events.layer = (layer as usize).min(3);
+                    form.text(ui, "Name", &mut state.name);
+                }),
+            "editor.tools.path.shape" => app
+                .tool_section(id, "Shape and timing")
+                .summary(crate::i18n::tr(state.spec.shape.label()))
+                .show(ui, |ui| {
+                    TouchCombo::from_id_salt("trajectory-shape")
+                        .selected_text(rows::combo(ui, crate::i18n::tr(state.spec.shape.label())))
+                        .touch_show_ui(ui, |ui| {
+                            for shape in Shape::ALL {
+                                if ui
+                                    .selectable_value(
+                                        &mut state.spec.shape,
+                                        shape,
+                                        crate::i18n::tr(shape.label()),
+                                    )
+                                    .changed()
+                                    && shape == Shape::Polar
+                                {
+                                    state
+                                        .spec
+                                        .polar_expressions
+                                        .get_or_insert_with(|| ["300".into(), "2*pi*t".into()]);
+                                }
+                            }
+                        });
+                    form.beat(ui, "Start beat", &mut state.start, app.transport.beat);
+                    form.beat(ui, "End beat", &mut state.end, app.transport.beat);
+                    form.text(ui, "Step in beats", &mut state.step);
+                    if matches!(state.spec.shape, Shape::Formula | Shape::Polar) {
+                        let (labels, expressions) = if state.spec.shape == Shape::Polar {
+                            (
+                                ["Radius expression", "Angle expression (radians)"],
+                                state
+                                    .spec
+                                    .polar_expressions
+                                    .get_or_insert_with(|| state.spec.expressions.clone()),
+                            )
+                        } else {
+                            (["X(t)", "Y(t)"], &mut state.spec.expressions)
+                        };
+                        for (label, expression) in labels.into_iter().zip(expressions) {
+                            crate::form::wide_text(ui, label, expression);
+                        }
+                        form.number(ui, "Parameter start", &mut state.spec.parameter[0], 0.5, 4);
+                        form.number(ui, "Parameter end", &mut state.spec.parameter[1], 0.5, 4);
+                    } else {
+                        form.number(ui, "Radius X", &mut state.spec.radius[0], 0.5, 4);
+                        if state.spec.shape != Shape::Circle {
+                            form.number(ui, "Radius Y", &mut state.spec.radius[1], 0.5, 4);
+                        }
+                        if !matches!(
+                            state.spec.shape,
+                            Shape::Line
+                                | Shape::Arc
+                                | Shape::Triangle
+                                | Shape::Square
+                                | Shape::Pentagon
+                                | Shape::Hexagon
+                                | Shape::Octagon
+                        ) {
+                            form.number(ui, "Cycles", &mut state.spec.turns, 0.5, 4);
+                        }
+                        if matches!(
+                            state.spec.shape,
+                            Shape::Rose
+                                | Shape::Lissajous
+                                | Shape::Epicycloid
+                                | Shape::Hypocycloid
+                                | Shape::Epitrochoid
+                                | Shape::Hypotrochoid
+                                | Shape::Superellipse
+                                | Shape::Star
+                        ) {
+                            form.number(ui, "Frequency X", &mut state.spec.frequency[0], 0.5, 4);
+                        }
+                        if matches!(
+                            state.spec.shape,
+                            Shape::Lissajous | Shape::Epitrochoid | Shape::Hypotrochoid
+                        ) {
+                            form.number(ui, "Frequency Y", &mut state.spec.frequency[1], 0.5, 4);
+                        }
+                        if state.spec.shape == Shape::Lissajous {
+                            form.number(ui, "Phase (radians)", &mut state.spec.phase, 0.5, 4);
+                        }
+                        if state.spec.shape == Shape::RandomLoop {
+                            form.field(ui, "Random seed", |ui| {
+                                ui.add(crate::numeric::Value::field(&mut state.spec.seed));
+                            });
+                        }
                     }
-                }
-                Err(error) => self.error = Some(error.to_string()),
+                }),
+            "editor.tools.path.position" => app
+                .tool_section(id, "Position and scale")
+                .collapsed()
+                .show(ui, |ui| {
+                    form.number(ui, "Center X", &mut state.spec.center[0], 0.5, 4);
+                    form.number(ui, "Center Y", &mut state.spec.center[1], 0.5, 4);
+                    form.number(ui, "Scale X", &mut state.spec.scale[0], 0.5, 4);
+                    form.number(ui, "Scale Y", &mut state.spec.scale[1], 0.5, 4);
+                    form.number(ui, "Rotate", &mut state.spec.rotation, 0.5, 4);
+                }),
+            "editor.tools.path.easing" => {
+                app.tool_section(id, "Trim and easing")
+                    .collapsed()
+                    .show(ui, |ui| {
+                        form.number(ui, "Trim start", &mut state.spec.trim[0], 0.5, 4);
+                        form.number(ui, "Trim end", &mut state.spec.trim[1], 0.5, 4);
+                        for (label, value) in
+                            ["X time", "Y time"].into_iter().zip(&mut state.spec.easing)
+                        {
+                            crate::authoring_ui::easing_picker(ui, &form, label, value, false);
+                        }
+                        crate::theme::checkbox(
+                            ui,
+                            &mut state.spec.tangent,
+                            crate::i18n::tr("Follow trajectory tangent"),
+                        );
+                    })
             }
-        }
-        form.text(ui, "Name", &mut state.name);
-        TouchCombo::from_id_salt("trajectory-shape")
-            .selected_text(rows::combo(ui, crate::i18n::tr(state.spec.shape.label())))
-            .touch_show_ui(ui, |ui| {
-                for shape in Shape::ALL {
-                    if ui
-                        .selectable_value(
-                            &mut state.spec.shape,
-                            shape,
-                            crate::i18n::tr(shape.label()),
-                        )
-                        .changed()
-                        && shape == Shape::Polar
-                    {
-                        state
-                            .spec
-                            .polar_expressions
-                            .get_or_insert_with(|| ["300".into(), "2*pi*t".into()]);
+            "editor.tools.path.simplify" => app
+                .tool_section(id, "Simplification")
+                .collapsed()
+                .show(ui, |ui| {
+                    crate::theme::checkbox(
+                        ui,
+                        &mut state.spec.simplify,
+                        crate::i18n::tr("Simplify generated events"),
+                    );
+
+                    ui.small(crate::i18n::tr(SAMPLING_HINT));
+                    if state.spec.simplify {
+                        form.number(ui, "X tolerance", &mut state.spec.tolerance[0], 0.5, 4);
+                        form.number(ui, "Y tolerance", &mut state.spec.tolerance[1], 0.5, 4);
+                        if state.spec.tangent {
+                            form.number(
+                                ui,
+                                "Rotation tolerance",
+                                &mut state.spec.tolerance[2],
+                                0.5,
+                                4,
+                            );
+                        }
                     }
-                }
-            });
-        form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
-        form.beat(ui, "End beat", &mut state.end, self.transport.beat);
-        form.text(ui, "Step in beats", &mut state.step);
-        if matches!(state.spec.shape, Shape::Formula | Shape::Polar) {
-            let (labels, expressions) = if state.spec.shape == Shape::Polar {
-                (
-                    ["Radius expression", "Angle expression (radians)"],
-                    state
-                        .spec
-                        .polar_expressions
-                        .get_or_insert_with(|| state.spec.expressions.clone()),
-                )
-            } else {
-                (["X(t)", "Y(t)"], &mut state.spec.expressions)
-            };
-            for (label, expression) in labels.into_iter().zip(expressions) {
-                crate::form::wide_text(ui, label, expression);
-            }
-            form.number(ui, "Parameter start", &mut state.spec.parameter[0], 0.5, 4);
-            form.number(ui, "Parameter end", &mut state.spec.parameter[1], 0.5, 4);
-        } else {
-            form.number(ui, "Radius X", &mut state.spec.radius[0], 0.5, 4);
-            if state.spec.shape != Shape::Circle {
-                form.number(ui, "Radius Y", &mut state.spec.radius[1], 0.5, 4);
-            }
-            if !matches!(
-                state.spec.shape,
-                Shape::Line
-                    | Shape::Arc
-                    | Shape::Triangle
-                    | Shape::Square
-                    | Shape::Pentagon
-                    | Shape::Hexagon
-                    | Shape::Octagon
-            ) {
-                form.number(ui, "Cycles", &mut state.spec.turns, 0.5, 4);
-            }
-            if matches!(
-                state.spec.shape,
-                Shape::Rose
-                    | Shape::Lissajous
-                    | Shape::Epicycloid
-                    | Shape::Hypocycloid
-                    | Shape::Epitrochoid
-                    | Shape::Hypotrochoid
-                    | Shape::Superellipse
-                    | Shape::Star
-            ) {
-                form.number(ui, "Frequency X", &mut state.spec.frequency[0], 0.5, 4);
-            }
-            if matches!(
-                state.spec.shape,
-                Shape::Lissajous | Shape::Epitrochoid | Shape::Hypotrochoid
-            ) {
-                form.number(ui, "Frequency Y", &mut state.spec.frequency[1], 0.5, 4);
-            }
-            if state.spec.shape == Shape::Lissajous {
-                form.number(ui, "Phase (radians)", &mut state.spec.phase, 0.5, 4);
-            }
-            if state.spec.shape == Shape::RandomLoop {
-                form.field(ui, "Random seed", |ui| {
-                    ui.add(crate::numeric::Value::field(&mut state.spec.seed));
-                });
-            }
-        }
-        ui.separator();
-        form.number(ui, "Center X", &mut state.spec.center[0], 0.5, 4);
-        form.number(ui, "Center Y", &mut state.spec.center[1], 0.5, 4);
-        form.number(ui, "Scale X", &mut state.spec.scale[0], 0.5, 4);
-        form.number(ui, "Scale Y", &mut state.spec.scale[1], 0.5, 4);
-        form.number(ui, "Rotate", &mut state.spec.rotation, 0.5, 4);
-        form.number(ui, "Trim start", &mut state.spec.trim[0], 0.5, 4);
-        form.number(ui, "Trim end", &mut state.spec.trim[1], 0.5, 4);
-        for (label, value) in ["X time", "Y time"].into_iter().zip(&mut state.spec.easing) {
-            crate::authoring_ui::easing_picker(ui, &form, label, value, false);
-        }
-        crate::theme::checkbox(
-            ui,
-            &mut state.spec.tangent,
-            crate::i18n::tr("Follow trajectory tangent"),
-        );
-        crate::theme::checkbox(
-            ui,
-            &mut state.spec.simplify,
-            crate::i18n::tr("Simplify generated events"),
-        );
-        ui.small(crate::i18n::tr("The preview follows the sampled events. Use a smaller step for finer curves. Tolerances are measured against the unsimplified samples."));
-        if state.spec.simplify {
-            form.number(ui, "X tolerance", &mut state.spec.tolerance[0], 0.5, 4);
-            form.number(ui, "Y tolerance", &mut state.spec.tolerance[1], 0.5, 4);
-            if state.spec.tangent {
-                form.number(
-                    ui,
-                    "Rotation tolerance",
-                    &mut state.spec.tolerance[2],
-                    0.5,
-                    4,
-                );
-            }
-        }
+                }),
+            _ => {}
+        });
         let parsed = (|| {
             state.spec.start = state.start.parse()?;
             state.spec.end = state.end.parse()?;
@@ -387,7 +433,7 @@ impl Workbench {
                 } else {
                     "Generate motion"
                 };
-                if rows::enabled_row(ui, action, ready).clicked()
+                if crate::toolkit::primary(ui, action, ready).clicked()
                     && let Some(preview) = state.preview.take()
                     && let Ok((edit, _)) = preview.result
                 {

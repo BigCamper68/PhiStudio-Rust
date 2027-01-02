@@ -36,85 +36,100 @@ impl Workbench {
         }
         let lines = self.line_summaries();
         let selected = self.selection().notes.len() == 1;
-        if let Some((_, id)) = self.note_tracing.source {
-            ui.label(format(
-                "Line {0} · Note {1}",
-                &[(id.line + 1).to_string(), (id.index + 1).to_string()],
-            ));
-        } else {
-            ui.label(tr("Choose a source note"));
-        }
-        if theme::rows::enabled_row(ui, "Use selected note", selected).clicked() {
-            self.select_trace_source();
-        }
-        {
-            let state = &mut self.note_tracing;
-            let form = crate::form::Form::with_value_width(
-                ui,
-                &[
-                    "Start beat",
-                    "End beat",
-                    "Destination",
-                    "Layer",
-                    "Sample rate",
-                ],
-                152.,
-            );
-            form.beat(ui, "Start beat", &mut state.start, self.transport.beat);
-            form.beat(ui, "End beat", &mut state.end, self.transport.beat);
-            form.field(ui, "Destination", |ui| {
-                TouchCombo::from_id_salt("note-trace-destination")
-                    .width(ui.available_width())
-                    .selected_text(theme::rows::combo(
-                        ui,
-                        state
-                            .destination
-                            .and_then(|index| lines.get(index))
-                            .map_or_else(
-                                || tr("New judgment line"),
-                                |line| format!("L{} · {}", line.index, line.name),
-                            ),
-                    ))
-                    .touch_show_ui(ui, |ui| {
-                        ui.selectable_value(&mut state.destination, None, tr("New judgment line"));
-                        for line in lines.iter() {
-                            ui.selectable_value(
-                                &mut state.destination,
-                                Some(line.index),
-                                format!("L{} · {}", line.index, line.name),
-                            );
-                        }
+        let form = crate::form::Form::with_value_width(
+            ui,
+            &[
+                "Start beat",
+                "End beat",
+                "Destination",
+                "Layer",
+                "Sample rate",
+            ],
+            152.,
+        );
+        self.ui_region(ui, "editor.tools.trace", |app, ui, id| match id {
+            "editor.tools.trace.source" => app.tool_section(id, "Source").show(ui, |ui| {
+                if let Some((_, id)) = app.note_tracing.source {
+                    ui.label(format(
+                        "Line {0} · Note {1}",
+                        &[(id.line + 1).to_string(), (id.index + 1).to_string()],
+                    ));
+                } else {
+                    ui.label(tr("Choose a source note"));
+                }
+                if theme::rows::enabled_row(ui, "Use selected note", selected).clicked() {
+                    app.select_trace_source();
+                }
+            }),
+            "editor.tools.trace.output" => {
+                app.tool_section(id, "Time and destination").show(ui, |ui| {
+                    let state = &mut app.note_tracing;
+                    form.beat(ui, "Start beat", &mut state.start, app.transport.beat);
+                    form.beat(ui, "End beat", &mut state.end, app.transport.beat);
+                    form.field(ui, "Destination", |ui| {
+                        TouchCombo::from_id_salt("note-trace-destination")
+                            .width(ui.available_width())
+                            .selected_text(theme::rows::combo(
+                                ui,
+                                state
+                                    .destination
+                                    .and_then(|index| lines.get(index))
+                                    .map_or_else(
+                                        || tr("New judgment line"),
+                                        |line| format!("L{} · {}", line.index, line.name),
+                                    ),
+                            ))
+                            .touch_show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut state.destination,
+                                    None,
+                                    tr("New judgment line"),
+                                );
+                                for line in lines.iter() {
+                                    ui.selectable_value(
+                                        &mut state.destination,
+                                        Some(line.index),
+                                        format!("L{} · {}", line.index, line.name),
+                                    );
+                                }
+                            });
                     });
-            });
-            form.field(ui, "Layer", |ui| {
-                options(ui, &mut state.layer, &[0, 1, 2, 3], "");
-            });
-            form.field(ui, "Sample rate", |ui| {
-                options(ui, &mut state.rate, &[60, 120, 240], " Hz");
-            });
-            crate::theme::checkbox(ui, &mut state.rotation, tr("Track rotation"));
-            crate::theme::checkbox(ui, &mut state.replace, tr("Replace events in range"));
-            ui.collapsing(tr("Tracing precision"), |ui| {
-                let form = crate::form::Form::new(
-                    ui,
-                    &["Position tolerance", "Rotation tolerance (degrees)"],
-                );
-                form.field(ui, "Position tolerance", |ui| {
-                    ui.add(
-                        crate::numeric::Value::field(&mut state.tolerance)
-                            .speed(0.01)
-                            .range(0.001..=100.),
-                    )
-                });
-                form.field(ui, "Rotation tolerance (degrees)", |ui| {
-                    ui.add(
-                        crate::numeric::Value::field(&mut state.angle_tolerance)
-                            .speed(0.001)
-                            .range(0.001..=180.),
-                    )
-                });
-            });
-        }
+                    form.field(ui, "Layer", |ui| {
+                        options(ui, &mut state.layer, &[0, 1, 2, 3], "");
+                    });
+                    form.field(ui, "Sample rate", |ui| {
+                        options(ui, &mut state.rate, &[60, 120, 240], " Hz");
+                    });
+                    crate::theme::checkbox(ui, &mut state.rotation, tr("Track rotation"));
+                    crate::theme::checkbox(ui, &mut state.replace, tr("Replace events in range"));
+                })
+            }
+            "editor.tools.trace.precision" => app
+                .tool_section(id, "Tracing precision")
+                .collapsed()
+                .show(ui, |ui| {
+                    let state = &mut app.note_tracing;
+                    let form = crate::form::Form::new(
+                        ui,
+                        &["Position tolerance", "Rotation tolerance (degrees)"],
+                    );
+                    form.field(ui, "Position tolerance", |ui| {
+                        ui.add(
+                            crate::numeric::Value::field(&mut state.tolerance)
+                                .speed(0.01)
+                                .range(0.001..=100.),
+                        )
+                    });
+                    form.field(ui, "Rotation tolerance (degrees)", |ui| {
+                        ui.add(
+                            crate::numeric::Value::field(&mut state.angle_tolerance)
+                                .speed(0.001)
+                                .range(0.001..=180.),
+                        )
+                    });
+                }),
+            _ => {}
+        });
         let key = self.tracing_key();
         if self
             .note_tracing

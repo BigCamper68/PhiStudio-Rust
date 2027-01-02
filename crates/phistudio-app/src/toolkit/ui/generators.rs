@@ -14,69 +14,72 @@ impl Workbench {
     }
 
     pub(super) fn note_generator_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new(crate::i18n::tr("Note generator")).strong());
         let form = Form::new(
             ui,
             &[
                 "Start beat",
                 "End beat",
                 "Step in beats",
-                "From X",
-                "To X",
-                "Control 1 X",
-                "Control 2 X",
                 "Easing",
                 "Cycles",
                 "Hold length",
                 "Random seed",
             ],
         );
-        self.generator_range_ui(ui, &form);
-        choice(
-            ui,
-            "note-pattern",
-            &mut self.tools.pattern,
-            &[
-                (tools::Pattern::Line, "Curve / stream"),
-                (tools::Pattern::Staircase, "Staircase"),
-                (tools::Pattern::Zigzag, "Zigzag"),
-                (tools::Pattern::Sine, "Sine wave"),
-                (tools::Pattern::Bezier, "Cubic Bezier"),
-                (tools::Pattern::Random, "Seeded random"),
-            ],
-        );
-        choice(ui, "generate-kind", &mut self.tools.note_kind, &KINDS);
-        form.number(ui, "From X", &mut self.tools.pattern_x[0], 1., 5);
-        form.number(ui, "To X", &mut self.tools.pattern_x[1], 1., 5);
-        if self.tools.pattern == tools::Pattern::Bezier {
-            form.number(ui, "Control 1 X", &mut self.tools.controls[0], 1., 5);
-            form.number(ui, "Control 2 X", &mut self.tools.controls[1], 1., 5);
-        }
-        if self.tools.pattern == tools::Pattern::Line {
-            crate::authoring_ui::easing_picker(
-                ui,
-                &form,
-                "Easing",
-                &mut self.tools.generator_easing,
-                true,
-            );
-        }
-        if self.tools.pattern.uses_cycles() {
-            form.number(ui, "Cycles", &mut self.tools.generator_cycles, 1., 5);
-        }
-        if self.tools.note_kind == NoteKind::Hold {
-            form.text(ui, "Hold length", &mut self.tools.hold_length);
-        }
-        if self.tools.pattern == tools::Pattern::Random {
-            form.field(ui, "Random seed", |ui| {
-                ui.add(crate::numeric::Value::field(&mut self.tools.generator_seed));
-            });
-        }
-        crate::theme::checkbox(
-            ui,
-            &mut self.tools.include_ends,
-            crate::i18n::tr("Include endpoints"),
-        );
+        self.ui_region(ui, "editor.tools.notes", |app, ui, id| match id {
+            "editor.tools.notes.range" => app
+                .tool_section(id, "Time range")
+                .summary(format!("{} – {}", app.tools.start, app.tools.end))
+                .show(ui, |ui| {
+                    app.generator_range_ui(ui, &form);
+                }),
+            "editor.tools.notes.pattern" => app.tool_section(id, "Pattern").show(ui, |ui| {
+                choice(
+                    ui,
+                    "note-pattern",
+                    &mut app.tools.pattern,
+                    &[
+                        (tools::Pattern::Line, "Curve / stream"),
+                        (tools::Pattern::Staircase, "Staircase"),
+                        (tools::Pattern::Zigzag, "Zigzag"),
+                        (tools::Pattern::Sine, "Sine wave"),
+                        (tools::Pattern::Bezier, "Cubic Bezier"),
+                        (tools::Pattern::Random, "Seeded random"),
+                    ],
+                );
+                choice(ui, "generate-kind", &mut app.tools.note_kind, &KINDS);
+                number_pair(ui, ["From X", "To X"], &mut app.tools.pattern_x);
+                if app.tools.pattern == tools::Pattern::Bezier {
+                    number_pair(ui, ["Control 1 X", "Control 2 X"], &mut app.tools.controls);
+                }
+                if app.tools.pattern == tools::Pattern::Line {
+                    crate::authoring_ui::easing_picker(
+                        ui,
+                        &form,
+                        "Easing",
+                        &mut app.tools.generator_easing,
+                        true,
+                    );
+                }
+                if app.tools.pattern.uses_cycles() {
+                    form.number(ui, "Cycles", &mut app.tools.generator_cycles, 1., 5);
+                }
+                if app.tools.note_kind == NoteKind::Hold {
+                    form.text(ui, "Hold length", &mut app.tools.hold_length);
+                }
+                if app.tools.pattern == tools::Pattern::Random {
+                    form.field(ui, "Random seed", |ui| {
+                        ui.add(crate::numeric::Value::field(&mut app.tools.generator_seed));
+                    });
+                }
+                crate::theme::checkbox(
+                    ui,
+                    &mut app.tools.include_ends,
+                    crate::i18n::tr("Include endpoints"),
+                );
+            }),
+            _ => {}
+        });
         match self.generated_notes() {
             Ok(notes) => {
                 ui.small({
@@ -88,7 +91,7 @@ impl Workbench {
                     )
                 });
                 pattern_preview(ui, &notes);
-                if crate::theme::rows::row(ui, "Generate notes").clicked() {
+                if primary(ui, "Generate notes", true).clicked() {
                     self.create_tool_notes(
                         tools::generate_notes(
                             self.editor.document(),

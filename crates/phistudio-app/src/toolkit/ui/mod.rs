@@ -124,7 +124,7 @@ impl Workbench {
         ) {
             self.quick_edits(ui);
         }
-        ui.separator();
+        ui.add_space(3.);
         ui.push_id(self.tools.page as u8, |ui| {
             match self.tools.page {
                 Page::Selection => self.selection_tools_ui(ui),
@@ -165,4 +165,28 @@ fn pattern_preview(ui: &mut egui::Ui, notes: &[phistudio_core::Note]) {
             - ((note.start_time.as_f64() - start) / duration) as f32 * (rect.height() - 12.);
         p.circle_filled(egui::pos2(x, y), 2., accent());
     }
+}
+
+/// Give both captions their own row so a long translation cannot offset the inputs.
+fn number_pair(ui: &mut egui::Ui, labels: [&str; 2], values: &mut [f64; 2]) {
+    ui.push_id(labels, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.;
+        ui.columns(2, |cols| {
+            for (cell, key) in cols.iter_mut().zip(labels) {
+                cell.add(
+                    egui::Label::new(RichText::new(crate::i18n::tr(key)).small().color(caption()))
+                        .wrap(),
+                );
+            }
+        });
+        ui.columns(2, |cols| {
+            for (cell, value) in cols.iter_mut().zip(values) {
+                cell.add(
+                    crate::numeric::Value::field(value)
+                        .speed(1.)
+                        .max_decimals(5),
+                );
+            }
+        });
+    });
 }

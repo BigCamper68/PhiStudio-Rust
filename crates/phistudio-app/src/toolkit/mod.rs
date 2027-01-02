@@ -2,6 +2,7 @@ mod clipboard;
 mod edit;
 mod generators;
 mod mirror;
+mod section;
 mod selection;
 mod shortcuts;
 mod transactions;
@@ -17,6 +18,7 @@ use phistudio_core::{
 use std::sync::Arc;
 
 mod ui;
+pub(crate) use section::primary;
 pub(crate) use ui::choice;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Default)]
