@@ -3054,7 +3054,7 @@
   "Mirror X around 0": "Отразить X вокруг 0",
   "Duplicate offset · +{0} beats": "Сдвиг дубликата в долях · +{0}",
   "Repeat settings": "Настройки повторения",
-  "{0} notes · {1} storyboard events": "Ноты — {0} · Сториборд — {1}",
+  "{0} notes · {1} storyboard events": "Нот: {0} · Сториборд: {1}",
   "Clipboard · {0}": "Буфер · {0}",
   "Multi-select": "Мультивыбор",
   "Tap to add or remove objects. Shift or Ctrl also works on desktop.": "Касайтесь объектов, чтобы добавить или убрать их из выделения. На компьютере можно удерживать Shift или Ctrl.",
