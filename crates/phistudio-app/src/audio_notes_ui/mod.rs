@@ -109,7 +109,6 @@ impl Workbench {
         self.audio_notes.line = self.line;
         self.audio_notes.error = None;
         self.audio_guide.show = false;
-        self.windows.settings = false;
         if self.audio_notes.start.is_empty() {
             self.audio_notes.start = Beat::from_grid(self.transport.beat.max(0.), 1000000)
                 .unwrap_or(Beat::ZERO)

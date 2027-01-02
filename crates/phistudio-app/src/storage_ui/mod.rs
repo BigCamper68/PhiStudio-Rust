@@ -270,7 +270,6 @@ impl Workbench {
                     })
                 };
                 if scan.clicked() {
-                    app.windows.settings = false;
                     app.open_workspace(View::Resources);
                     let mut browser = std::mem::take(&mut app.workspace.browser);
                     app.begin_review(&mut browser);
@@ -279,7 +278,6 @@ impl Workbench {
                 if history.clicked()
                     && let Some(path) = project
                 {
-                    app.windows.settings = false;
                     app.open_workspace(View::Versions(path));
                 }
             }

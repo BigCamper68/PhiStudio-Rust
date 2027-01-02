@@ -8,7 +8,7 @@ VUI-2 keeps the docking, touch and layout rules of VUI-1. Projects, Plugins and 
 
 - Use [button roles](../crates/phistudio-app/src/theme/controls.rs) for custom painting. Reserve the inverted primary style for the main action. Keep toolbar commands quiet at rest, selected tools underlined, and destructive actions distinct. Assign roles from canonical keys before translation.
 - Use `theme::checkbox` and `numeric::Value::field` for inspector settings. Use `numeric::Value::field` in each cell of a numeric pair. Reserve `numeric::Value::new` for compact inline values. Let native controls own focus, the keyboard and drag gestures. The shared field style centers single-line values in a 28-point frame with a 32-point touch target.
-- Use text for note tools by default. Settings → General can replace these labels with live skin textures at any width. Keep accessible labels and fall back to text when no skin is loaded. Honor explicit plugin icons, tints and custom layouts.
+- Use text for note tools by default. Settings → Editing → Editor can replace these labels with live skin textures at any width. Keep accessible labels and fall back to text when no skin is loaded. Honor explicit plugin icons, tints and custom layouts.
 - Keep title controls outside the scrollable body. Window shadows and hover backgrounds must leave hit targets and resize bounds unchanged.
 
 | Task | Start here | Behavior to preserve |

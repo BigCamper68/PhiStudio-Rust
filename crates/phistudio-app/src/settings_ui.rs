@@ -104,11 +104,7 @@ impl Category {
                 },
                 Group {
                     draw: Workbench::settings_interface,
-                    labels: &[
-                        "Fullscreen application",
-                        "Interface size",
-                        "Show note textures instead of text on the toolbar",
-                    ],
+                    labels: &["Fullscreen application", "Interface size"],
                 },
                 Group {
                     draw: Workbench::settings_reset,
@@ -116,6 +112,10 @@ impl Category {
                 },
             ],
             Self::Appearance => &[
+                Group {
+                    draw: Workbench::theme_settings,
+                    labels: &["Theme", "Theme color…", "Customize…", "Reset theme"],
+                },
                 Group {
                     draw: Workbench::gradient_settings,
                     labels: &[
@@ -139,10 +139,6 @@ impl Category {
                         "Cycle duration",
                         "Hue range",
                     ],
-                },
-                Group {
-                    draw: Workbench::theme_settings,
-                    labels: &["Theme", "Theme color…", "Customize…", "Reset theme"],
                 },
                 Group {
                     draw: Workbench::skins_ui,
@@ -175,6 +171,7 @@ impl Category {
                 Group {
                     draw: Workbench::settings_editor,
                     labels: &[
+                        "Show note textures instead of text on the toolbar",
                         "Jump to changed objects on Undo / Redo",
                         "Connect following event after value edits",
                         "Warn before discarding event edits",
@@ -335,6 +332,7 @@ impl Category {
                         "Unused editor sounds",
                         "Automatic cleanup",
                         "Scan project resources",
+                        "Version history",
                         "Room cache limit (MiB)",
                         "Keep downloads (days)",
                         "Keep partial files (hours)",
@@ -583,7 +581,6 @@ impl Workbench {
     fn settings_handles(&mut self, ui: &mut egui::Ui) {
         if rows::link(ui, "Selection handles").clicked() {
             self.timeline.cancel_gesture();
-            self.windows.settings = false;
             self.tools.axes.open = true;
         }
     }
@@ -740,11 +737,6 @@ impl Workbench {
         .on_hover_text(crate::i18n::tr(
             "Use the whole display, including the camera cutout area on Android.",
         ));
-        crate::theme::checkbox(
-            ui,
-            &mut self.options.toolbar_note_textures,
-            tr("Show note textures instead of text on the toolbar"),
-        );
         Form::new(ui, &["Language", "Interface size"]).field(ui, "Interface size", |ui| {
             TouchCombo::from_id_salt("editor-ui-scale")
                 .width(ui.available_width())
@@ -976,6 +968,11 @@ impl Workbench {
         ui.strong(tr("Editor"));
         crate::theme::checkbox(
             ui,
+            &mut self.options.toolbar_note_textures,
+            tr("Show note textures instead of text on the toolbar"),
+        );
+        crate::theme::checkbox(
+            ui,
             &mut self.options.history_jump,
             crate::i18n::tr("Jump to changed objects on Undo / Redo"),
         );
@@ -1118,7 +1115,7 @@ mod tests {
             app.options.language = phistudio_core::Language::Russian;
             let _language = crate::i18n::Scope::enter(app.options.language);
             if search {
-                app.windows.settings_navigation.query = tr("Presets");
+                app.windows.settings_navigation.query = tr("Presets").to_lowercase();
             } else {
                 app.windows.settings_navigation.category = Category::Editing;
             }
@@ -1132,11 +1129,61 @@ mod tests {
                 let output = draw(&mut app, &ctx, size, vec![]);
                 let point = label(&output, &tr(key)).unwrap_or_else(|| panic!("Missing {key}"));
                 click(&mut app, &ctx, size, point);
-                assert!(app.tools.axes.open && !app.windows.settings);
+                assert!(app.tools.axes.open && app.windows.settings);
             }
             let output = draw(&mut app, &ctx, size, vec![]);
             assert!(label(&output, &tr("Compact")).is_some());
+            app.back();
+            assert!(!app.tools.axes.open && app.windows.settings);
             assert!(!app.options.selection_handles && !app.editor.is_dirty());
+        }
+    }
+
+    #[test]
+    fn storage_actions_return_to_the_same_settings_search() {
+        use crate::workspace_ui::View;
+        use phistudio_core::storage_cleanup::Session;
+
+        for key in ["Version history", "Scan project resources"] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = dir.path().join("projects/test");
+            std::fs::create_dir_all(&project).unwrap();
+            let mut app = Workbench::new(
+                phistudio_core::ChartDocument::empty("Storage", 120.).unwrap(),
+                None,
+            );
+            app.workspace.root = Some(dir.path().to_owned());
+            app.workspace
+                .storage
+                .attach(Some(Session::open(dir.path()).unwrap()));
+            app.options.storage_cleanup.automatic = false;
+            app.file = Some(project.join("chart.json"));
+            app.windows.settings = true;
+            app.windows.settings_navigation.query = key.to_lowercase();
+            let ctx = Context::default();
+            let size = egui::vec2(1040., 900.);
+            for _ in 0..4 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let output = draw(&mut app, &ctx, size, vec![]);
+            let point = label(&output, key).unwrap();
+            click(&mut app, &ctx, size, point);
+            for _ in 0..3 {
+                draw(&mut app, &ctx, size, vec![]);
+            }
+            let expected = if key == "Version history" {
+                View::Versions(project)
+            } else {
+                View::Resources
+            };
+            assert_eq!(app.workspace.view, Some(expected));
+            assert!(app.windows.settings);
+            app.back();
+            if app.workspace.view == Some(View::Resources) {
+                app.back();
+            }
+            assert!(app.workspace.view.is_none() && app.windows.settings);
+            assert_eq!(app.windows.settings_navigation.query, key.to_lowercase());
         }
     }
 
@@ -1155,6 +1202,7 @@ mod tests {
             draw(&mut app, &ctx, size, vec![]);
         }
         let output = draw(&mut app, &ctx, size, vec![]);
+        assert!(label(&output, "Editor").is_some());
         let point = label(&output, "Show note textures instead of text on the toolbar").unwrap();
         click(&mut app, &ctx, size, point);
         let bytes = serde_json::to_vec(&app.preferences()).unwrap();
@@ -1455,6 +1503,15 @@ mod tests {
         let ctx = Context::default();
         ctx.set_fonts(crate::fonts::definitions());
         let size = egui::vec2(1040., 720.);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, size, vec![]);
+        }
+        let frame = draw(&mut app, &ctx, size, vec![]);
+        let theme = label(&frame, "Theme").unwrap();
+        let gradient = label(&frame, "Background gradient").unwrap();
+        assert!(theme.y < gradient.y);
+        let zone = crate::scroll::at(&ctx, gradient).unwrap();
+        crate::scroll::move_by(&ctx, zone, theme.y - gradient.y);
         for caption in [
             "Color stops",
             "Add color stop",

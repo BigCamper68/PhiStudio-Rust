@@ -286,7 +286,7 @@ fn expanded_generator_controls_keep_custom_ranges_and_large_seeds_inside_compact
 }
 
 #[test]
-fn generator_launch_from_settings_replaces_settings_and_preserves_the_document() {
+fn generator_launch_from_settings_keeps_settings_and_preserves_the_document() {
     let mut app = app();
     app.audio_notes.close();
     app.windows.settings = true;
@@ -379,7 +379,9 @@ fn generator_launch_from_settings_replaces_settings_and_preserves_the_document()
     click(&mut app, &ctx, p);
     let p = find(&mut app, &ctx, "Generate notes from markers…");
     click(&mut app, &ctx, p);
-    assert!(app.audio_notes.show && !app.windows.settings && !app.audio_guide.show);
+    assert!(app.audio_notes.show && app.windows.settings && !app.audio_guide.show);
+    app.back();
+    assert!(!app.audio_notes.show && app.windows.settings);
     assert_eq!(app.editor.document().as_json(), &before);
 }
 
